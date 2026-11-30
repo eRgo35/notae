@@ -54,8 +54,12 @@ for i in $(seq 1 "$instances"); do
     as_runner "mkdir -p '$dir' && cd '$dir' && { [ -f config.sh ] || curl -sSL 'https://github.com/actions/runner/releases/download/v$runner_version/actions-runner-linux-x64-$runner_version.tar.gz' | tar xz; }"
     # config.sh refuses a folder it already set up (.runner); such an instance only gets its settings again.
     [ -f "$dir/.runner" ] || as_runner "cd '$dir' && ./config.sh --unattended --replace --url '$repo' --token '$token' --name '$name' --labels notae"
-    # What the jobs see: the runner's own Rust and Android SDK, never the maintainer's.
-    printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nCARGO_TARGET_DIR=%s\nLANG=C.UTF-8\n' "$home/android-sdk" "$home/android-sdk" "$home/target-$i" > "$dir/.env"
+    # What the jobs see: the runner's own Rust and Android SDK, never the maintainer's. Each instance has its own
+    # HOME, as tools such as install-action keep fixed temporary paths there that parallel jobs would share; Cargo,
+    # rustup and Gradle stay shared, so their caches are not kept three times.
+    install -d -o "$user" -g "$user" "$home/home-$i"
+    printf 'HOME=%s\nCARGO_HOME=%s\nRUSTUP_HOME=%s\nGRADLE_USER_HOME=%s\nANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nCARGO_TARGET_DIR=%s\nLANG=C.UTF-8\n' \
+        "$home/home-$i" "$home/.cargo" "$home/.rustup" "$home/.gradle" "$home/android-sdk" "$home/android-sdk" "$home/target-$i" > "$dir/.env"
     printf '%s\n' "$home/.cargo/bin:/usr/local/bin:/usr/bin:/bin" > "$dir/.path"
     chown "$user:$user" "$dir/.env" "$dir/.path"
     # svc.sh writes .service when it installs the unit; a second run only restarts it.
