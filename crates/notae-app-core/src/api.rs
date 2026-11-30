@@ -525,10 +525,12 @@ impl CoreState {
     }
 
     /// The details of a chosen search result are open over Search, which keeps its query and
-    /// results under them: Back returns to Search (issue #76).
+    /// results under them: Back returns to Search (issue #76). A result that left the hits (an
+    /// edit or a scan) is no longer open, so Back closes Search instead of doing nothing.
     fn result_open(&self) -> bool {
         self.result_over_search
             && matches!(self.model.state().screen(), crate::state::Screen::Search)
+            && self.model.selected_row().is_some()
     }
 
     /// Closes the details of a chosen search result, back to Search.
@@ -646,7 +648,11 @@ impl CoreState {
             }
             // Ctrl K on a result's details goes back to the Search under them.
             Action::OpenSearch if result_open => self.close_result(),
-            Action::OpenSearch => report(model.dispatch(UiEvent::OpenSearch)),
+            Action::OpenSearch => {
+                // Search opens over the library's details, never over a stale result.
+                self.result_over_search = false;
+                report(model.dispatch(UiEvent::OpenSearch));
+            }
             Action::SearchChanged { query } => {
                 report(model.dispatch(UiEvent::UpdateSearchQuery {
                     query: query.clone(),
@@ -926,9 +932,10 @@ impl CoreState {
     }
 
     /// Leaves search and refreshes the library rows. The details open before search stay open
-    /// (ruling R45); a chosen result's details over it close with it.
+    /// (ruling R45); a chosen result's details over it close with it, even when the result
+    /// left the hits, so it cannot reappear beside the library.
     fn close_search(&mut self) {
-        if self.result_open() {
+        if self.result_over_search {
             self.close_result();
         }
         let scope = self.model.state().search().scope;

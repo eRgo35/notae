@@ -725,6 +725,83 @@ fn closing_search_closes_a_chosen_result_with_it() {
     assert!(!closed.details_over_search);
 }
 
+/// One Back from Search whose chosen result left the hits closes Search, and the result does
+/// not reappear beside the library.
+fn assert_one_back_closes_search(harness: &Harness) {
+    let gone = harness.core.snapshot();
+    assert_eq!(gone.screen, Screen::Search);
+    assert!(!gone.details_over_search, "the result left the hits");
+    assert!(harness.core.back(), "closes search");
+    let library = harness.listener.wait_for("the library", is_library);
+    assert_eq!(library.selection, None);
+    assert!(!library.details_over_search);
+}
+
+#[test]
+fn back_closes_search_when_an_edit_drops_the_chosen_result_from_the_hits() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    let library = open_and_scan(&harness);
+    let save_composer = |composer: &str| {
+        let note_key = library.rows[0].note_key.clone();
+        harness.core.dispatch(Action::EditMetadata {
+            note_key: note_key.clone(),
+        });
+        harness.core.dispatch(Action::SaveMetadata {
+            note_key,
+            number: String::new(),
+            title: library.rows[0].title.clone(),
+            composer: composer.to_owned(),
+            tags: String::new(),
+        });
+    };
+    save_composer("Schubert");
+    harness
+        .listener
+        .wait_for("the composer section", |snapshot| {
+            !snapshot.composers.is_empty()
+        });
+
+    // A composer search, as file names would still match a title search.
+    harness.core.dispatch(Action::OpenSearch);
+    harness.core.dispatch(Action::SearchScopeChanged {
+        scope: SearchScope::Composers,
+    });
+    search_for(&harness, "Schubert", &["Ave Maria"]);
+    let hit = harness.core.snapshot().rows[0].note_key.clone();
+    harness
+        .core
+        .dispatch(Action::SearchResultChosen { note_key: hit });
+    assert!(harness.core.snapshot().details_over_search);
+
+    save_composer("Gounod");
+    harness
+        .listener
+        .wait_for("the search without hits", |snapshot| {
+            snapshot.rows.is_empty() && snapshot.metadata_editor.is_none()
+        });
+    assert_one_back_closes_search(&harness);
+}
+
+#[test]
+fn back_closes_search_when_a_scan_removes_the_chosen_result() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave Maria", "Barka"]);
+    let harness = start(dir.path(), Arc::clone(&platform));
+    open_and_scan(&harness);
+
+    choose_ave_maria(&harness);
+    platform.set_entries(Ok(vec![readable("Barka.pdf", b"Barka")]));
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    harness
+        .listener
+        .wait_for("the scan without Ave Maria", |snapshot| {
+            is_finished(snapshot) && snapshot.rows.is_empty()
+        });
+    assert_one_back_closes_search(&harness);
+}
+
 fn entry_ids(snapshot: &Snapshot) -> Vec<String> {
     snapshot
         .set_entries
