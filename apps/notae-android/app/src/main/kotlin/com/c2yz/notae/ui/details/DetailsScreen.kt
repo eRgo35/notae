@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import com.c2yz.notae.ui.components.HeightClass
@@ -296,24 +297,50 @@ private fun CompactBody(row: ScoreRowData, scroll: ScrollState, preview: Dp, onA
             Text(row.title, color = c.foreground, fontSize = screenTitleSize(narrow = true), fontWeight = FontWeight.SemiBold, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             row.composer?.takeIf { it.isNotEmpty() }?.let { Text(it, color = c.muted, fontSize = 17.sp) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HalvesOrStacked(8.dp) {
             PillButton(
                 stringResource(R.string.score_edit_details),
                 { onAction(Action.EditMetadata(row.noteKey)) },
-                Modifier.weight(1f),
                 icon = painterResource(R.drawable.ic_edit),
                 tonal = true,
             )
             PillButton(
                 stringResource(R.string.score_add_to_set),
                 { onAction(Action.AddToSet(row.noteKey)) },
-                Modifier.weight(1f),
                 icon = painterResource(R.drawable.ic_folder),
                 tonal = true,
             )
         }
         InfoCard(row, stretch = false, stacked = true, background = c.card)
         NotesCard(row, notes, background = c.card)
+    }
+}
+
+/**
+ * Its children side by side in equal halves [gap] apart, or, when a child's whole content does not fit its half (large
+ * text, a longer translation), one under the other at full width, so no label is cut short.
+ */
+@Composable
+private fun HalvesOrStacked(gap: Dp, content: @Composable () -> Unit) {
+    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val space = gap.roundToPx()
+        val half = (width - space * (measurables.size - 1)) / measurables.size.coerceAtLeast(1)
+        if (measurables.all { it.maxIntrinsicWidth(constraints.maxHeight) <= half }) {
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = half, maxWidth = half, minHeight = 0)) }
+            layout(width, placeables.maxOfOrNull { it.height } ?: 0) {
+                placeables.forEachIndexed { i, p -> p.placeRelative(i * (half + space), 0) }
+            }
+        } else {
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = width, minHeight = 0)) }
+            layout(width, placeables.sumOf { it.height } + space * (placeables.size - 1).coerceAtLeast(0)) {
+                var y = 0
+                placeables.forEach { p ->
+                    p.placeRelative(0, y)
+                    y += p.height + space
+                }
+            }
+        }
     }
 }
 
