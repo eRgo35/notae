@@ -1,0 +1,222 @@
+package com.c2yz.notae.platform
+
+import androidx.test.core.app.ApplicationProvider
+import com.sun.net.httpserver.HttpServer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.net.InetSocketAddress
+import java.security.MessageDigest
+
+/** Downloading the library ZIP from its link, and deciding when to check and apply. */
+@RunWith(RobolectricTestRunner::class)
+class LinkLibraryTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    private val servers = mutableListOf<HttpServer>()
+
+    @After
+    fun stop() = servers.forEach { it.stop(0) }
+
+    private val zipBytes = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4) + ByteArray(1000) { it.toByte() }
+
+    /** A local server answering `/` with [handle]; its base URL. */
+    private fun serve(handle: (com.sun.net.httpserver.HttpExchange) -> Unit): String {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange -> exchange.use(handle) }
+        server.start()
+        servers += server
+        return "http://127.0.0.1:${server.address.port}/"
+    }
+
+    private fun send(exchange: com.sun.net.httpserver.HttpExchange, code: Int, body: ByteArray, vararg headers: Pair<String, String>) {
+        headers.forEach { (k, v) -> exchange.responseHeaders.add(k, v) }
+        exchange.sendResponseHeaders(code, if (body.isEmpty()) -1 else body.size.toLong())
+        if (body.isNotEmpty()) exchange.responseBody.write(body)
+    }
+
+    private val into get() = File(temp.root, "link.zip")
+
+    private fun reason(block: () -> Unit): LinkException.Reason = try {
+        block()
+        fail("expected a LinkException")
+        error("unreachable")
+    } catch (error: LinkException) {
+        error.reason
+    }
+
+    @Test
+    fun fetchesZipAndHashes() {
+        val url = serve { send(it, 200, zipBytes, "ETag" to "\"a\"", "Last-Modified" to "Mon, 30 Nov 2026 18:50:10 GMT") }
+        val result = downloadLink(url, null, null, into) as Download.Fetched
+        assertEquals("\"a\"", result.etag)
+        assertEquals("Mon, 30 Nov 2026 18:50:10 GMT", result.lastModified)
+        val expected = MessageDigest.getInstance("SHA-256").digest(zipBytes).joinToString("") { "%02x".format(it) }
+        assertEquals(expected, result.sha256)
+        assertArrayEquals(zipBytes, result.file.readBytes())
+    }
+
+    @Test
+    fun sendsConditionalHeaders() {
+        var seen: String? = null
+        var since: String? = null
+        val url = serve {
+            seen = it.requestHeaders.getFirst("If-None-Match")
+            since = it.requestHeaders.getFirst("If-Modified-Since")
+            send(it, 304, ByteArray(0))
+        }
+        assertEquals(Download.NotModified, downloadLink(url, "\"a\"", "Mon, 30 Nov 2026 18:50:10 GMT", into))
+        assertEquals("\"a\"", seen)
+        assertEquals("Mon, 30 Nov 2026 18:50:10 GMT", since)
+        assertFalse(into.exists())
+    }
+
+    @Test
+    fun followsRedirectToAnotherHost() {
+        val target = serve { send(it, 200, zipBytes) }
+        val url = serve { send(it, 302, ByteArray(0), "Location" to target) }
+        assertTrue(downloadLink(url, null, null, into) is Download.Fetched)
+    }
+
+    @Test
+    fun tooManyRedirectsFails() {
+        var url = serve { send(it, 200, zipBytes) }
+        repeat(6) {
+            val next = url
+            url = serve { send(it, 302, ByteArray(0), "Location" to next) }
+        }
+        assertEquals(LinkException.Reason.HTTP, reason { downloadLink(url, null, null, into) })
+    }
+
+    @Test
+    fun htmlBodyIsNotAZip() {
+        val url = serve { send(it, 200, "<html>sign in</html>".toByteArray()) }
+        assertEquals(LinkException.Reason.NOT_ZIP, reason { downloadLink(url, null, null, into) })
+        assertFalse(into.exists())
+        assertFalse(File(into.path + ".part").exists())
+    }
+
+    @Test
+    fun serverErrorFails() {
+        val url = serve { send(it, 500, "no".toByteArray()) }
+        assertEquals(LinkException.Reason.HTTP, reason { downloadLink(url, null, null, into) })
+    }
+
+    @Test
+    fun truncatedBodyFails() {
+        val url = serve {
+            it.sendResponseHeaders(200, zipBytes.size.toLong() * 2)
+            it.responseBody.write(zipBytes)
+            it.responseBody.flush()
+            it.close()
+        }
+        try {
+            downloadLink(url, null, null, into)
+            fail("expected a failure")
+        } catch (_: java.io.IOException) {
+        }
+        assertFalse(into.exists())
+        assertFalse(File(into.path + ".part").exists())
+    }
+
+    @Test
+    fun noSpaceFails() {
+        val url = serve { send(it, 200, zipBytes) }
+        assertEquals(LinkException.Reason.NO_SPACE, reason { downloadLink(url, null, null, into, usableSpace = { 0 }) })
+        assertFalse(into.exists())
+    }
+
+    @Test
+    fun offlineIsItsOwnReason() {
+        assertEquals(LinkException.Reason.OFFLINE, reason { downloadLink("http://127.0.0.1:1/", null, null, into) })
+    }
+
+    @Test
+    fun storeRoundTrip() {
+        val store = LinkStore(ApplicationProvider.getApplicationContext())
+        assertNull(store.load())
+        val state = LinkState("https://czyz.icu/nutki", "\"a\"", null, "abc", 42L)
+        store.save(state)
+        assertEquals(state, store.load())
+        store.clear()
+        assertNull(store.load())
+    }
+
+    @Test
+    fun checksAtMostHourlyAndOnlyOnWifiUnlessAsked() {
+        val hour = CHECK_INTERVAL_MS
+        assertTrue(shouldCheck(manual = true, now = 10, checkedAt = 10, unmetered = false))
+        assertFalse(shouldCheck(manual = false, now = hour, checkedAt = 1, unmetered = true))
+        assertTrue(shouldCheck(manual = false, now = hour + 1, checkedAt = 1, unmetered = true))
+        assertFalse(shouldCheck(manual = false, now = hour + 1, checkedAt = 1, unmetered = false))
+    }
+
+    @Test
+    fun sameHashSkipsImport() {
+        val fetched = Download.Fetched(into, "\"b\"", null, "abc")
+        assertFalse(needsImport(fetched, "abc"))
+        assertTrue(needsImport(fetched, "def"))
+        assertTrue(needsImport(fetched, null))
+    }
+
+    @Test
+    fun updateWaitsForViewerToClose() {
+        val pending = PendingUpdate()
+        val update = Waiting("https://czyz.icu/nutki", Download.Fetched(into, "\"b\"", null, "abc"))
+        assertNull(pending.takeIfIdle(viewerOpen = false))
+        pending.offer(update)
+        assertTrue(pending.isWaiting())
+        assertNull(pending.takeIfIdle(viewerOpen = true))
+        assertEquals(update, pending.takeIfIdle(viewerOpen = false))
+        assertFalse(pending.isWaiting())
+        assertNull(pending.takeIfIdle(viewerOpen = false))
+    }
+
+    @Test
+    fun clearingDropsTheWaitingFile() {
+        into.writeBytes(zipBytes)
+        val pending = PendingUpdate()
+        pending.offer(Waiting("https://czyz.icu/nutki", Download.Fetched(into, null, null, "abc")))
+        pending.clear()
+        assertFalse(into.exists())
+        assertNull(pending.takeIfIdle(viewerOpen = false))
+    }
+
+    @Test
+    fun sendsOnlyNotaesNameAsUserAgent() {
+        var agent: String? = null
+        val url = serve {
+            agent = it.requestHeaders.getFirst("User-Agent")
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into, userAgent = "Notae/0.13.0")
+        assertEquals("Notae/0.13.0", agent)
+    }
+
+    @Test
+    fun aLinkNamesItsLibrary() {
+        assertEquals("nutki", linkName("https://czyz.icu/nutki"))
+        assertEquals("schola", linkName("https://c2yz.com/schola.zip"))
+        assertEquals("c2yz.com", linkName("https://c2yz.com/"))
+    }
+
+    @Test
+    fun onlyHttpsAddressesAreAccepted() {
+        assertEquals("https://czyz.icu/nutki", linkAddress("czyz.icu/nutki"))
+        assertEquals("https://c2yz.com/schola.zip", linkAddress(" https://c2yz.com/schola.zip "))
+        assertNull(linkAddress("http://c2yz.com/schola.zip"))
+        assertNull(linkAddress("ftp://x"))
+        assertNull(linkAddress(""))
+    }
+}

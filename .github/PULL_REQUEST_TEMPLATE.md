@@ -20,4 +20,4 @@ Change hygiene:
 - [ ] Commits follow Conventional Commits
 - [ ] `CHANGELOG.md` (`[Unreleased]`) and documentation updated for user-visible changes
 - [ ] No private data, PDFs from a real library, `Nutki/` content, keystores, tokens or other secrets are included
-- [ ] No new network access, telemetry or permissions (or the change is discussed in the linked issue)
+- [ ] No new network use beyond the library link (ADR 0005), no telemetry, no new permissions (or the change is discussed in the linked issue)

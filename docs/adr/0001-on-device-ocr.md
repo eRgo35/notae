@@ -51,7 +51,7 @@ No "Text pending" section and no "No text yet" badge anywhere. Settings → Libr
 
 ## Invariants this decision adds (each to be enforced by a check)
 
-- **No network.** The manifest declares no `INTERNET` permission. Verified on the v0.2.0 release APK (no `uses-permission` entries); a CI check keeps it so.
+- **No network.** (Superseded for the library link by [ADR 0005](0005-library-from-a-link.md) in 0.13.0.) The manifest declares no `INTERNET` permission. Verified on the v0.2.0 release APK (no `uses-permission` entries); a CI check keeps it so.
 - **Self-contained native code.** `readelf -d` shows only `libc`, `libm`, `libdl`, `liblog` as NEEDED, and `nm -uD` shows no `_ZNSt`/`__cxa` symbols (a cdylib otherwise links with undefined libc++ symbols and fails at load time; observed).
 - **Truthful progress.** Page and file counters change only on a real completed page or file. No estimate before three measured pages.
 - **Crash safety.** Tesseract/Leptonica may `abort()`. An `ocr_attempting` marker is written before each document; on startup a marked note becomes `OcrIncomplete`, so one bad file cannot crash the app on every launch.

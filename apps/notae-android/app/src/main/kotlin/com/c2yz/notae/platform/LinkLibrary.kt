@@ -1,0 +1,221 @@
+package com.c2yz.notae.platform
+
+import android.content.Context
+import android.net.Uri
+import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.net.UnknownHostException
+import java.security.MessageDigest
+
+/** The least time between two automatic checks of the link. */
+const val CHECK_INTERVAL_MS = 60L * 60 * 1000
+
+private const val MAX_REDIRECTS = 5
+private const val TIMEOUT_MS = 30_000
+
+/** The space a download leaves free at least, as an unpack does. */
+private const val SPARE_BYTES = 50L * 1024 * 1024
+
+/** The link the library comes from, and what Notae knew about the file behind it at the last check. */
+data class LinkState(val url: String, val etag: String?, val lastModified: String?, val sha256: String?, val checkedAt: Long)
+
+/** What a request for the link brought. */
+sealed interface Download {
+    /** The server says the file has not changed since [LinkState.etag] / [LinkState.lastModified]. */
+    data object NotModified : Download
+
+    /** The ZIP is in [file]; [sha256] is its hex digest. */
+    data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String) : Download
+}
+
+/** Why the link could not be downloaded; [detail] is the platform's message, for the log. */
+class LinkException(val reason: Reason, detail: String? = null) : IOException(detail ?: reason.name) {
+    enum class Reason { OFFLINE, HTTP, NOT_ZIP, NO_SPACE }
+}
+
+/** [text] as an `https://` address, with the scheme added when it names none; null for anything else. */
+fun linkAddress(text: String): String? {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return null
+    val address = if ("://" in trimmed || ':' in trimmed.substringBefore('/')) trimmed else "https://$trimmed"
+    val uri = Uri.parse(address)
+    return address.takeIf { uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrEmpty() }
+}
+
+/**
+ * Downloads [url] into [into], asking only for a file newer than [etag] / [lastModified]. It follows up to
+ * [MAX_REDIRECTS] redirects (to other hosts too), writes beside [into] first and moves the file into place only when
+ * it is complete and starts as a ZIP, hashing it on the way. Blocking: call it on `Dispatchers.IO`.
+ */
+fun downloadLink(
+    url: String,
+    etag: String?,
+    lastModified: String?,
+    into: File,
+    userAgent: String = "Notae",
+    usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
+): Download {
+    val part = File(into.path + ".part")
+    try {
+        var current = URL(url)
+        repeat(MAX_REDIRECTS + 1) {
+            if (current.protocol != "https" && current.protocol != "http") {
+                throw LinkException(LinkException.Reason.HTTP, "not a web address: $current")
+            }
+            val connection = current.openConnection() as HttpURLConnection
+            try {
+                connection.instanceFollowRedirects = false
+                // Only Notae's name and version: the platform's default names the device model and build.
+                connection.setRequestProperty("User-Agent", userAgent)
+                connection.connectTimeout = TIMEOUT_MS
+                connection.readTimeout = TIMEOUT_MS
+                etag?.let { connection.setRequestProperty("If-None-Match", it) }
+                lastModified?.let { connection.setRequestProperty("If-Modified-Since", it) }
+                when (val code = connection.responseCode) {
+                    HttpURLConnection.HTTP_NOT_MODIFIED -> return Download.NotModified
+                    in 300..399 -> {
+                        val location = connection.getHeaderField("Location") ?: throw LinkException(LinkException.Reason.HTTP, "redirect $code without Location")
+                        val next = URL(current, location)
+                        if (current.protocol == "https" && next.protocol != "https") {
+                            throw LinkException(LinkException.Reason.HTTP, "redirect from https to ${next.protocol}")
+                        }
+                        current = next
+                    }
+                    in 200..299 -> {
+                        val sha = save(connection, part, usableSpace)
+                        into.delete()
+                        if (!part.renameTo(into)) throw IOException("cannot move the download into place")
+                        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
+                    }
+                    else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw LinkException(LinkException.Reason.HTTP, "more than $MAX_REDIRECTS redirects")
+    } catch (error: UnknownHostException) {
+        throw LinkException(LinkException.Reason.OFFLINE, error.message)
+    } catch (error: ConnectException) {
+        throw LinkException(LinkException.Reason.OFFLINE, error.message)
+    } catch (error: SocketTimeoutException) {
+        throw LinkException(LinkException.Reason.OFFLINE, error.message)
+    } finally {
+        part.delete()
+    }
+}
+
+/** Streams the body into [part], checking the ZIP head and free space; the hex SHA-256. */
+private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> Long): String {
+    val length = connection.contentLengthLong
+    val free = usableSpace()
+    if (length > 0 && free - length < SPARE_BYTES) throw LinkException(LinkException.Reason.NO_SPACE)
+    val digest = MessageDigest.getInstance("SHA-256")
+    var written = 0L
+    connection.inputStream.use { input ->
+        val head = ByteArray(4)
+        var got = 0
+        while (got < head.size) {
+            val n = input.read(head, got, head.size - got)
+            if (n < 0) break
+            got += n
+        }
+        if (got < head.size || !isZipHead(head)) throw LinkException(LinkException.Reason.NOT_ZIP)
+        part.outputStream().use { out ->
+            digest.update(head)
+            out.write(head)
+            written = head.size.toLong()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                written += n
+                if (free - written < SPARE_BYTES) throw LinkException(LinkException.Reason.NO_SPACE)
+                digest.update(buffer, 0, n)
+                out.write(buffer, 0, n)
+            }
+        }
+    }
+    if (length >= 0 && written != length) throw IOException("the download stopped after $written of $length bytes")
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** Whether to ask the server now: always when the user asked, else at most hourly and only off mobile data. */
+fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean): Boolean =
+    manual || (unmetered && now - checkedAt >= CHECK_INTERVAL_MS)
+
+/** Whether [fetched] differs from the ZIP the library was last unpacked from. */
+fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetched.sha256 != storedSha
+
+/** A ZIP downloaded from [url], waiting to become the library. */
+data class Waiting(val url: String, val update: Download.Fetched)
+
+/** A downloaded update, held until no score is open. */
+class PendingUpdate {
+    private var waiting: Waiting? = null
+
+    @Synchronized
+    fun offer(waiting: Waiting) {
+        this.waiting?.update?.file?.delete()
+        this.waiting = waiting
+    }
+
+    /** Whether an update is waiting, so a check need not download it again. */
+    @Synchronized
+    fun isWaiting(): Boolean = waiting != null
+
+    /** The waiting update, once, when [viewerOpen] is false. */
+    @Synchronized
+    fun takeIfIdle(viewerOpen: Boolean): Waiting? {
+        if (viewerOpen) return null
+        return waiting.also { waiting = null }
+    }
+
+    /** Drops the waiting update and its file: the link it came from is gone. */
+    @Synchronized
+    fun clear() {
+        waiting?.update?.file?.delete()
+        waiting = null
+    }
+}
+
+/** How the last check of the link went, as Settings shows it. */
+enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED }
+
+/** The link the library is kept up to date from, as Settings shows it. */
+data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult)
+
+/** A name for the library from [url]: its last path part without `.zip`, or its host. */
+fun linkName(url: String): String {
+    val uri = Uri.parse(url)
+    val last = uri.lastPathSegment?.removeSuffix(".zip")?.removeSuffix(".ZIP")
+    return last?.takeIf { it.isNotBlank() } ?: uri.host ?: url
+}
+
+/** The link and its last check, kept in Notae's preferences. */
+class LinkStore(context: Context) {
+    private val prefs = context.getSharedPreferences("library-link", Context.MODE_PRIVATE)
+
+    fun load(): LinkState? {
+        val url = prefs.getString("url", null) ?: return null
+        return LinkState(url, prefs.getString("etag", null), prefs.getString("lastModified", null), prefs.getString("sha256", null), prefs.getLong("checkedAt", 0L))
+    }
+
+    fun save(state: LinkState) {
+        prefs.edit()
+            .putString("url", state.url)
+            .putString("etag", state.etag)
+            .putString("lastModified", state.lastModified)
+            .putString("sha256", state.sha256)
+            .putLong("checkedAt", state.checkedAt)
+            .apply()
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+}

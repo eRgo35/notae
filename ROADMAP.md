@@ -39,5 +39,5 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Not planned
 
-- Cloud sync, accounts or any network access.
+- Cloud sync, accounts, or network access beyond downloading the library from its link (ADR 0005).
 - Desktop or iOS apps.

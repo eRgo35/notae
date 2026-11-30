@@ -5,7 +5,20 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import android.net.ConnectivityManager
+import com.c2yz.notae.platform.Download
+import com.c2yz.notae.platform.LinkException
+import com.c2yz.notae.platform.LinkResult
+import com.c2yz.notae.platform.LinkState
+import com.c2yz.notae.platform.LinkStatus
+import com.c2yz.notae.platform.LinkStore
+import com.c2yz.notae.platform.PendingUpdate
 import com.c2yz.notae.platform.SafLibrary
+import com.c2yz.notae.platform.Waiting
+import com.c2yz.notae.platform.downloadLink
+import com.c2yz.notae.platform.linkName
+import com.c2yz.notae.platform.needsImport
+import com.c2yz.notae.platform.shouldCheck
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.platform.removeZipLibrary
@@ -14,7 +27,11 @@ import com.c2yz.notae.platform.zipLibraryHandle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.c2yz.notae.BuildConfig
+import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +59,15 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     /** The newest state. */
     val snapshot: StateFlow<Snapshot>
 
+    private val linkStore = LinkStore(app)
+    private val pendingUpdate = PendingUpdate()
+    private val checking = AtomicBoolean(false)
+    private val applying = AtomicBoolean(false)
+    private val linkState = MutableStateFlow(linkStore.load()?.let { LinkStatus(it.url, it.checkedAt, LinkResult.UP_TO_DATE) })
+
+    /** The link the library is kept up to date from, and how its last check went; null when there is none. */
+    val link: StateFlow<LinkStatus?> = linkState.asStateFlow()
+
     /** Platform work the core asked for, in order, each delivered once. */
     val effects: Flow<Effect> = pendingEffects.receiveAsFlow()
 
@@ -64,6 +90,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A folder was picked: it becomes the library, and the copy of an imported ZIP, if any, is no longer needed. */
     fun libraryRootPicked(displayName: String, handle: String) {
+        stopUpdating()
         core.libraryRootPicked(displayName, handle)
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) { removeZipLibrary(app.filesDir) }
@@ -90,7 +117,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     /** A ZIP shared to or opened with Notae: asked about first when it would replace an open library. */
     fun zipReceived(name: String, uri: Uri) {
         // One import at a time: a second one would unpack into the same staging folder.
-        if (zipState.value is ZipImport.Unpacking) return
+        if (busy()) return
         if (snapshot.value.screen is Screen.Setup) importZip(name, uri) else zipState.value = ZipImport.Confirm(name, uri)
     }
 
@@ -99,7 +126,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissZip() {
-        if (zipState.value !is ZipImport.Unpacking) zipState.value = null
+        if (!busy()) zipState.value = null
     }
 
     /**
@@ -107,7 +134,8 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
      * its extension. Unpacked again into the same folder, it is the same library: its notes, sets and drawings stay.
      */
     private fun importZip(name: String, uri: Uri) {
-        if (zipState.value is ZipImport.Unpacking) return
+        if (busy()) return
+        stopUpdating()
         zipState.value = ZipImport.Unpacking(name)
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
@@ -125,6 +153,164 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                 ZipImport.Failed(ZipImportException.Reason.UNREADABLE, error.message ?: error.toString())
             }
         }
+    }
+
+    /** One import at a time: a second one would unpack into the same staging folder. */
+    private fun busy() = zipState.value.let { it is ZipImport.Unpacking || it is ZipImport.Downloading } || applying.get()
+
+    /**
+     * Downloads the ZIP behind [url] and makes it the library, as a chosen ZIP is; with [keepUpdated] Notae then
+     * checks the link for a newer ZIP ([checkLink]).
+     */
+    fun downloadLink(url: String, keepUpdated: Boolean) {
+        if (busy()) return
+        val app = getApplication<Application>()
+        val name = linkName(url)
+        zipState.value = ZipImport.Downloading(name)
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = File(app.cacheDir, "link.zip")
+            zipState.value = try {
+                val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT) as? Download.Fetched
+                    ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
+                zipState.value = ZipImport.Unpacking(name)
+                unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
+                core.libraryRootPicked(name, zipLibraryHandle(app.filesDir))
+                val now = System.currentTimeMillis()
+                // An update from the link before is no longer wanted.
+                pendingUpdate.clear()
+                if (keepUpdated) {
+                    linkStore.save(LinkState(url, fetched.etag, fetched.lastModified, fetched.sha256, now))
+                    linkState.value = LinkStatus(url, now, LinkResult.UP_TO_DATE)
+                } else {
+                    stopUpdating()
+                }
+                null
+            } catch (error: LinkException) {
+                Log.w(TAG, "link download failed: ${error.message}")
+                ZipImport.LinkFailed(error.reason, url, keepUpdated)
+            } catch (error: ZipImportException) {
+                Log.w(TAG, "link import failed: ${error.message}")
+                ZipImport.Failed(error.reason, error.message)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "link download failed", error)
+                ZipImport.LinkFailed(LinkException.Reason.HTTP, url, keepUpdated)
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    /**
+     * Asks the link whether its ZIP changed: on the user's request ([manual]) at once, otherwise at most hourly and
+     * only on an unmetered network. A changed ZIP is downloaded and waits until no score is open, then replaces the
+     * library's files and the library is scanned again. A result for a link that was changed or forgotten meanwhile
+     * is dropped.
+     */
+    fun checkLink(manual: Boolean) {
+        val state = linkStore.load() ?: return
+        // One downloaded update is enough until it is applied.
+        if (pendingUpdate.isWaiting()) return
+        val app = getApplication<Application>()
+        val unmetered = app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+        if (!shouldCheck(manual, System.currentTimeMillis(), state.checkedAt, unmetered)) return
+        if (!checking.compareAndSet(false, true)) return
+        linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING)
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            var waiting: Waiting? = null
+            val file = File.createTempFile("link-update", ".zip", app.cacheDir)
+            val result = try {
+                when (val download = downloadLink(state.url, state.etag, state.lastModified, file, userAgent = USER_AGENT)) {
+                    Download.NotModified -> {
+                        saveIfCurrent(state.url) { it.copy(checkedAt = now) }
+                        LinkResult.UP_TO_DATE
+                    }
+                    is Download.Fetched -> if (needsImport(download, state.sha256)) {
+                        waiting = Waiting(state.url, download)
+                        LinkResult.WAITING
+                    } else {
+                        saveIfCurrent(state.url) { it.copy(etag = download.etag, lastModified = download.lastModified, checkedAt = now) }
+                        LinkResult.UP_TO_DATE
+                    }
+                }
+            } catch (error: LinkException) {
+                Log.w(TAG, "link check failed: ${error.message}")
+                if (error.reason == LinkException.Reason.OFFLINE) LinkResult.OFFLINE else LinkResult.FAILED
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "link check failed", error)
+                LinkResult.FAILED
+            } finally {
+                checking.set(false)
+                if (waiting == null) file.delete()
+            }
+            withContext(Dispatchers.Main) {
+                // The user may have forgotten the link, or downloaded another, while this ran.
+                if (linkStore.load()?.url != state.url) {
+                    waiting?.update?.file?.delete()
+                    return@withContext
+                }
+                waiting?.let(pendingUpdate::offer)
+                val failed = result == LinkResult.OFFLINE || result == LinkResult.FAILED
+                linkState.value = LinkStatus(state.url, if (failed) state.checkedAt else now, result)
+                if (waiting != null) applyUpdateIfIdle(snapshot.value.viewer != null)
+            }
+        }
+    }
+
+    /** Saves [change] of the stored link, unless it is no longer [url]. */
+    private fun saveIfCurrent(url: String, change: (LinkState) -> LinkState) {
+        val current = linkStore.load() ?: return
+        if (current.url == url) linkStore.save(change(current))
+    }
+
+    /** Forgets the link and any update it brought that waits; the scores it brought stay. */
+    fun stopUpdating() {
+        linkStore.clear()
+        pendingUpdate.clear()
+        linkState.value = null
+    }
+
+    /**
+     * Unpacks a waiting update when no score is open and no import runs, then scans the library again. Called on the
+     * main thread only, so it and an import cannot both start.
+     */
+    private fun applyUpdateIfIdle(viewerOpen: Boolean) {
+        if (zipState.value != null || applying.get()) return
+        val waiting = pendingUpdate.takeIfIdle(viewerOpen) ?: return
+        val state = linkStore.load()
+        if (state?.url != waiting.url) {
+            waiting.update.file.delete()
+            return
+        }
+        applying.set(true)
+        val update = waiting.update
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
+                core.dispatch(Action.Rescan)
+                val now = System.currentTimeMillis()
+                saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
+                if (linkStore.load()?.url == state.url) linkState.value = LinkStatus(state.url, now, LinkResult.UPDATED)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "link update failed", error)
+                linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.FAILED)
+            } finally {
+                update.file.delete()
+                applying.set(false)
+            }
+        }
+    }
+
+    init {
+        // After every property above exists: a downloaded update waits until no score is open.
+        viewModelScope.launch { snapshot.collect { applyUpdateIfIdle(it.viewer != null) } }
     }
 
     override fun onCleared() {
@@ -154,5 +340,8 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "Notae"
+
+        /** All a link's server learns about the app: its name and version. */
+        val USER_AGENT = "Notae/${BuildConfig.VERSION_NAME}"
     }
 }

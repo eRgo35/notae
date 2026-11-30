@@ -1,6 +1,5 @@
 package com.c2yz.notae.ui.setup
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.semantics.Role
+import com.c2yz.notae.platform.LinkException
+import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.platform.ZipImport
+import com.c2yz.notae.platform.linkAddress
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.NotaeDialog
@@ -28,8 +35,9 @@ import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * The ZIP import as the screens see it: its [state], owned by the view model, and what they can ask for. Notae has no
- * network access, so a link opens in the browser, which downloads the ZIP.
+ * The ZIP import as the screens see it: its [state], owned by the view model, and what they can ask for. A link is
+ * downloaded by Notae ([download]); one that does not lead to a ZIP can still be opened in the browser ([openLink]).
+ * [link] is the link the library is kept up to date from, with [check] and [stopUpdating] for Settings.
  */
 class ZipImports(
     val state: ZipImport?,
@@ -37,6 +45,10 @@ class ZipImports(
     val openLink: (url: String) -> Unit,
     val confirm: () -> Unit,
     val dismiss: () -> Unit,
+    val download: (url: String, keepUpdated: Boolean) -> Unit = { _, _ -> },
+    val link: LinkStatus? = null,
+    val check: () -> Unit = {},
+    val stopUpdating: () -> Unit = {},
 ) {
     companion object {
         /** No ZIP import: screenshots and screens shown on their own. */
@@ -44,29 +56,43 @@ class ZipImports(
     }
 }
 
-/** [text] as a web address to open, with `https://` added when it names no scheme; null unless it is http(s) with a host. */
-fun browserAddress(text: String): String? {
-    val trimmed = text.trim()
-    if (trimmed.isEmpty()) return null
-    val address = if ("://" in trimmed || trimmed.startsWith("javascript:", ignoreCase = true)) trimmed else "https://$trimmed"
-    val uri = Uri.parse(address)
-    val web = uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)
-    return address.takeIf { web && !uri.host.isNullOrEmpty() }
-}
-
-/** "Import scores from a ZIP": a link to open in the browser, with what to tap there, or a ZIP file to choose. */
+/** "Import scores from a ZIP": a link for Notae to download, and keep up to date if asked, or a ZIP file to choose. */
 @Composable
 fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
     val c = NotaeTheme.colors
     var link by remember { mutableStateOf("") }
-    val address = browserAddress(link)
+    var keepUpdated by remember { mutableStateOf(true) }
+    val address = linkAddress(link)
     val title = stringResource(R.string.zip_import)
     NotaeDialog(title, onDismiss = onClose) {
         Text(title, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.zip_from_link), color = c.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         TextField(link, { link = it }, stringResource(R.string.zip_link_hint))
-        PillButton(stringResource(R.string.zip_open_browser), { address?.let(zip.openLink) }, Modifier.fillMaxWidth(), tonal = true, enabled = address != null)
-        Text(stringResource(R.string.zip_link_steps), color = c.muted, fontSize = 14.sp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(keepUpdated, role = Role.Switch, onValueChange = { keepUpdated = it }),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.link_keep_updated), color = c.foreground, fontSize = 16.sp)
+                Text(stringResource(R.string.link_keep_updated_hint), color = c.muted, fontSize = 14.sp)
+            }
+            Switch(keepUpdated, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+        }
+        PillButton(
+            stringResource(R.string.link_download),
+            {
+                address?.let {
+                    onClose()
+                    zip.download(it, keepUpdated)
+                }
+            },
+            Modifier.fillMaxWidth(),
+            tonal = true,
+            enabled = address != null,
+        )
         DialogButtons(
             stringResource(R.string.set_cancel),
             onClose,
@@ -93,12 +119,44 @@ fun ZipImportStatus(zip: ZipImports) {
                 DialogButtons(stringResource(R.string.set_cancel), zip.dismiss, stringResource(R.string.zip_replace), zip.confirm)
             }
         }
-        is ZipImport.Unpacking -> {
-            val text = stringResource(R.string.zip_unpacking, state.name)
+        is ZipImport.Unpacking, is ZipImport.Downloading -> {
+            val text = when (state) {
+                is ZipImport.Downloading -> stringResource(R.string.link_downloading, state.name)
+                is ZipImport.Unpacking -> stringResource(R.string.zip_unpacking, state.name)
+                else -> ""
+            }
             NotaeDialog(text) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = c.accent)
                     Text(text, color = c.foreground, fontSize = 17.sp)
+                }
+            }
+        }
+        is ZipImport.LinkFailed -> {
+            val text = when (state.reason) {
+                LinkException.Reason.OFFLINE -> stringResource(R.string.link_error_offline)
+                LinkException.Reason.NOT_ZIP -> stringResource(R.string.link_error_not_zip)
+                LinkException.Reason.NO_SPACE -> stringResource(R.string.zip_error_no_space)
+                LinkException.Reason.HTTP -> stringResource(R.string.link_error_http)
+            }
+            NotaeDialog(text, onDismiss = zip.dismiss) {
+                Text(text, color = c.foreground, fontSize = 18.sp)
+                if (state.reason == LinkException.Reason.NOT_ZIP) {
+                    // A cloud drive's sharing page, not the file: the browser can download it.
+                    DialogButtons(
+                        stringResource(R.string.dismiss),
+                        zip.dismiss,
+                        stringResource(R.string.zip_open_browser),
+                        {
+                            zip.dismiss()
+                            zip.openLink(state.url)
+                        },
+                    )
+                } else {
+                    DialogButtons(stringResource(R.string.dismiss), zip.dismiss, stringResource(R.string.link_try_again), {
+                        zip.dismiss()
+                        zip.download(state.url, state.keepUpdated)
+                    })
                 }
             }
         }

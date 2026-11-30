@@ -44,7 +44,18 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
-            val zip = ZipImports(zipImport, effects::pickZip, { url -> openUrl(this, url) }, model::confirmZip, model::dismissZip)
+            val link by model.link.collectAsState()
+            val zip = ZipImports(
+                zipImport,
+                effects::pickZip,
+                { url -> openUrl(this, url) },
+                model::confirmZip,
+                model::dismissZip,
+                download = model::downloadLink,
+                link = link,
+                check = { model.checkLink(manual = true) },
+                stopUpdating = model::stopUpdating,
+            )
             NotaeTheme {
                 Box {
                     NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip)
@@ -54,6 +65,12 @@ class MainActivity : AppCompatActivity() {
         }
         // A recreated activity was handed the same intent again: its file was already read.
         if (savedInstanceState == null) receive(intent)
+    }
+
+    /** Each time Notae comes to the foreground: is there a newer ZIP behind the library's link? */
+    override fun onStart() {
+        super.onStart()
+        model.checkLink(manual = false)
     }
 
     override fun onNewIntent(intent: Intent) {

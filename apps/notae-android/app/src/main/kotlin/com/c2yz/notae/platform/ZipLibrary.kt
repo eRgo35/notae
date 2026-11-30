@@ -157,6 +157,12 @@ sealed interface ZipImport {
 
     data class Unpacking(val name: String) : ZipImport
 
+    /** The ZIP behind a link is being downloaded. */
+    data class Downloading(val name: String) : ZipImport
+
+    /** The link could not be downloaded; the library is as it was. */
+    data class LinkFailed(val reason: LinkException.Reason, val url: String, val keepUpdated: Boolean) : ZipImport
+
     /** The import stopped; the library is as it was. [detail] is the platform's message. */
     data class Failed(val reason: ZipImportException.Reason, val detail: String?) : ZipImport
 }
