@@ -243,7 +243,8 @@ private fun CompactDetails(snapshot: Snapshot, selection: Selection, onAction: (
                 stringResource(R.string.score_open),
                 { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
                 Modifier.weight(1f),
-                icon = painterResource(openScoreIcon(snapshot.layout.openScoresIn)),
+                // At large text the label needs the icon's room on a narrow phone.
+                icon = if (LocalDensity.current.fontScale >= 1.5f) null else painterResource(openScoreIcon(snapshot.layout.openScoresIn)),
                 primary = true,
             )
             StepButton(selection, previous = false, onAction)
