@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-11-30
+
+Notae 0.13.1 shows how far a library download is and tidies the ZIP import
+row. See [`docs/release-notes/v0.13.1.md`](docs/release-notes/v0.13.1.md).
+
 ### Fixed
 
 - Downloading the library from a link shows how far it is („10 MB of 84 MB”),
@@ -743,7 +748,8 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/eRgo35/notae/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/eRgo35/notae/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/eRgo35/notae/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/eRgo35/notae/compare/v0.10.0...v0.11.0
