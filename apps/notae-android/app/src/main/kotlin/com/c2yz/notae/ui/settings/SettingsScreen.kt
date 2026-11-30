@@ -95,6 +95,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.FlowRow
 import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
+import com.c2yz.notae.ui.setup.TransferProgress
 import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -204,7 +205,7 @@ private fun LinkRows(link: LinkStatus, zip: ZipImports) {
         DateUtils.getRelativeTimeSpanString(link.checkedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
     }
     val status = when (link.result) {
-        LinkResult.CHECKING -> stringResource(R.string.link_checking)
+        LinkResult.CHECKING -> stringResource(if (link.read > 0) R.string.link_downloading_update else R.string.link_checking)
         LinkResult.UP_TO_DATE -> stringResource(R.string.link_up_to_date, ago)
         LinkResult.UPDATED -> stringResource(R.string.link_updated, ago)
         LinkResult.WAITING -> stringResource(R.string.link_waiting)
@@ -213,6 +214,7 @@ private fun LinkRows(link: LinkStatus, zip: ZipImports) {
     }
     val alarm = link.result == LinkResult.OFFLINE || link.result == LinkResult.FAILED
     Text(status, color = if (alarm) c.error else c.muted, fontSize = 14.sp)
+    if (link.result == LinkResult.CHECKING && link.read > 0) TransferProgress(link.read, link.total)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PillButton(stringResource(R.string.link_check_now), zip.check, tonal = true, enabled = link.result != LinkResult.CHECKING)
         PillButton(stringResource(R.string.link_stop), zip.stopUpdating, tonal = false)

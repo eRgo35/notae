@@ -58,6 +58,7 @@ fun downloadLink(
     into: File,
     userAgent: String = "Notae",
     usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
+    onProgress: (read: Long, total: Long) -> Unit = { _, _ -> },
 ): Download {
     val part = File(into.path + ".part")
     try {
@@ -71,6 +72,9 @@ fun downloadLink(
                 connection.instanceFollowRedirects = false
                 // Only Notae's name and version: the platform's default names the device model and build.
                 connection.setRequestProperty("User-Agent", userAgent)
+                // A ZIP gains nothing from gzip, and a server that compresses it on the fly drops its length, which
+                // the progress bar needs.
+                connection.setRequestProperty("Accept-Encoding", "identity")
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 etag?.let { connection.setRequestProperty("If-None-Match", it) }
@@ -86,7 +90,7 @@ fun downloadLink(
                         current = next
                     }
                     in 200..299 -> {
-                        val sha = save(connection, part, usableSpace)
+                        val sha = save(connection, part, usableSpace, onProgress)
                         into.delete()
                         if (!part.renameTo(into)) throw IOException("cannot move the download into place")
                         return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
@@ -110,12 +114,16 @@ fun downloadLink(
 }
 
 /** Streams the body into [part], checking the ZIP head and free space; the hex SHA-256. */
-private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> Long): String {
+/** How often a download reports its progress: every 256 KiB. */
+private const val PROGRESS_STEP = 256L * 1024
+
+private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> Long, onProgress: (read: Long, total: Long) -> Unit): String {
     val length = connection.contentLengthLong
     val free = usableSpace()
     if (length > 0 && free - length < SPARE_BYTES) throw LinkException(LinkException.Reason.NO_SPACE)
     val digest = MessageDigest.getInstance("SHA-256")
     var written = 0L
+    var reported = 0L
     connection.inputStream.use { input ->
         val head = ByteArray(4)
         var got = 0
@@ -134,12 +142,17 @@ private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> L
                 val n = input.read(buffer)
                 if (n < 0) break
                 written += n
+                if (written - reported >= PROGRESS_STEP) {
+                    reported = written
+                    onProgress(written, length)
+                }
                 if (free - written < SPARE_BYTES) throw LinkException(LinkException.Reason.NO_SPACE)
                 digest.update(buffer, 0, n)
                 out.write(buffer, 0, n)
             }
         }
     }
+    onProgress(written, length)
     if (length >= 0 && written != length) throw IOException("the download stopped after $written of $length bytes")
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
@@ -186,8 +199,8 @@ class PendingUpdate {
 /** How the last check of the link went, as Settings shows it. */
 enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED }
 
-/** The link the library is kept up to date from, as Settings shows it. */
-data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult)
+/** The link the library is kept up to date from, as Settings shows it; [read] of [total] bytes while a check downloads. */
+data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult, val read: Long = 0, val total: Long = -1)
 
 /** A name for the library from [url]: its last path part without `.zip`, or its host. */
 fun linkName(url: String): String {

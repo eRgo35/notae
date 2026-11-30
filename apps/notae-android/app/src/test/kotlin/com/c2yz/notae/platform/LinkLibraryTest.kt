@@ -68,6 +68,17 @@ class LinkLibraryTest {
     }
 
     @Test
+    fun reportsProgressUpToTheWholeFile() {
+        val big = zipBytes + ByteArray(600 * 1024)
+        val url = serve { send(it, 200, big) }
+        val seen = mutableListOf<Pair<Long, Long>>()
+        downloadLink(url, null, null, into, onProgress = { read, total -> seen += read to total })
+        assertTrue(seen.size >= 2)
+        assertEquals(big.size.toLong() to big.size.toLong(), seen.last())
+        assertTrue(seen.zipWithNext().all { (a, b) -> a.first <= b.first })
+    }
+
+    @Test
     fun sendsConditionalHeaders() {
         var seen: String? = null
         var since: String? = null
@@ -202,6 +213,17 @@ class LinkLibraryTest {
         }
         downloadLink(url, null, null, into, userAgent = "Notae/0.13.0")
         assertEquals("Notae/0.13.0", agent)
+    }
+
+    @Test
+    fun asksForTheFileUncompressed() {
+        var encoding: String? = null
+        val url = serve {
+            encoding = it.requestHeaders.getFirst("Accept-Encoding")
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into)
+        assertEquals("identity", encoding)
     }
 
     @Test

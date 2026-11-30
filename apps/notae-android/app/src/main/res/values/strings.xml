@@ -40,6 +40,8 @@
     <string name="link_just_now">just now</string>
     <string name="link_check_now">Check now</string>
     <string name="link_stop">Stop updating</string>
+    <string name="link_progress">%1$s of %2$s</string>
+    <string name="link_downloading_update">Downloading new scores…</string>
     <string name="zip_unpacking">Unpacking “%1$s”…</string>
     <string name="zip_replace_question">Replace your library with the scores in “%1$s”?</string>
     <string name="zip_replace_detail">Notes, favorites, sets and drawings stay with the scores that are in it.</string>
