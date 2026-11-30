@@ -334,6 +334,30 @@ class LibraryScreenTest {
     }
 
     @Test
+    fun the_scanning_card_fades_out_without_asking_for_a_scan() {
+        val library = Fixture.library()
+        show(library.copy(rows = emptyList(), banner = Fixture.running, rescanEnabled = false))
+        compose.onNodeWithText("Looking for your scores").assertIsDisplayed()
+
+        // The scan finishes with scores: frame by frame, the card fading out over them keeps saying it is looking.
+        compose.mainClock.autoAdvance = false
+        shown = library.copy(banner = Fixture.done)
+        var fading = 0
+        repeat(FADE_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.onAllNodesWithText("Scan library").assertCountEquals(0)
+            compose.onAllNodesWithText("A little space for your scores").assertCountEquals(0)
+            if (compose.onAllNodesWithText("Looking for your scores").fetchSemanticsNodes().isNotEmpty()) fading++
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("the card fades out over a few frames: $fading", fading > 1)
+        compose.onNodeWithText("Looking for your scores").assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
+    }
+
+    @Test
     fun empty_sets_offer_a_new_set() {
         show(Fixture.sets().copy(setCards = emptyList()))
 
@@ -551,6 +575,9 @@ class LibraryScreenTest {
 
 /** Frames to watch a grid take new columns over. */
 private const val SNAP_FRAMES = 4
+
+/** Frames past a short (120 ms) fade. */
+private const val FADE_FRAMES = 12
 
 /** Frames into a glide: well on the way, far from done. */
 internal const val GLIDE_FRAMES = 6
