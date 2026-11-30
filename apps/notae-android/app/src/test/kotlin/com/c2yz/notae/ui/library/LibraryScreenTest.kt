@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -366,6 +369,23 @@ class LibraryScreenTest {
         compose.onNodeWithText("Remove from set").performClick()
 
         assertEquals(listOf(Action.SaveSetNote("item-8", "Copy at the desk"), Action.RemoveSetItem("item-8")), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 2f)
+    fun a_list_row_grows_with_large_text() {
+        val row = Fixture.row(0, "Ave Maria", "Schubert").copy(number = "12", tags = listOf("Advent", "Marian"))
+        compose.setContent { NotaeTheme { ScoreRow(row, {}, {}, Modifier.testTag("row")) } }
+
+        val bounds = compose.onNodeWithTag("row").getBoundsInRoot()
+        for (text in listOf("12 · Schubert", "Advent, Marian")) {
+            val node = compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+            val line = node.getBoundsInRoot()
+            assertTrue("$text sits inside the row: $line, $bounds", line.top >= bounds.top && line.bottom <= bounds.bottom)
+            val layout = mutableListOf<TextLayoutResult>()
+            node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertTrue("$text is not clipped", !layout.single().didOverflowHeight)
+        }
     }
 
     @Test

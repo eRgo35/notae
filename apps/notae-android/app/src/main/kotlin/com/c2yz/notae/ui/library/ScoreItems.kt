@@ -257,8 +257,8 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
 }
 
 /**
- * 0.3.0's `ScoreRow`: one 80 dp line with the position, a small page, the text, a star on a favorite and the ⋮. The
- * set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
+ * 0.3.0's `ScoreRow`: one line at least 80 dp tall with the position, a small page, the text, a star on a favorite and
+ * the ⋮. The set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
  */
 @Composable
 internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false) {
@@ -272,12 +272,13 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (compact) Modifier.heightIn(min = 80.dp) else Modifier.height(80.dp))
+            .heightIn(min = 80.dp)
             .clip(shape)
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .scoreClick(row, source, onOpen, selected)
-            .padding(start = 14.dp, end = 8.dp, top = if (compact) 8.dp else 0.dp, bottom = if (compact) 8.dp else 0.dp),
+            // Large text grows the row, never touching its edges.
+            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
