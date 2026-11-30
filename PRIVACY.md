@@ -10,7 +10,7 @@ Notae does not collect, send or sell any personal data. It has no accounts, no a
 
 ## Permissions
 
-Notae requests no permission that you have to approve: no storage, microphone, camera, location or contacts access. It has the internet permission, used only for the library link below, and the network state permission, used only to check for updates on Wi-Fi and not on mobile data. The only other permission is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
+Notae requests no permission that you have to approve: no storage, microphone, camera, location or contacts access. It has the internet permission, used only for the library link below, and the network state permission, used only to check for updates on Wi-Fi (or another unmetered network) and not on mobile data. The only other permission is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
 
 ## Your PDF folder
 
@@ -22,7 +22,7 @@ If you choose a folder from a cloud storage app, that app, not Notae, may downlo
 
 Instead of a folder, you can import a ZIP file of PDF scores: one you pick in Android's file picker, or one you share to or open with Notae. Notae reads only that file. It unpacks the PDFs in it (and a `.notae/` folder from the Notae PC tool) into its private app storage, which then is your library; other files in the ZIP are skipped, and the ZIP itself is not changed. Importing another ZIP replaces those PDFs. Choosing a folder instead deletes Notae's copy; your ZIP file stays where it is.
 
-**From a link** downloads the ZIP from the address you type (HTTPS only). With **Keep up to date** on, Notae keeps that address and, when you open the app on Wi-Fi (at most once an hour) or tap **Check now** in Settings, asks the server whether the ZIP changed and downloads it if it did. These requests contain only what any download does: the address, your device's IP address as the server sees it, a standard user agent and the version markers the server sent last time. Notae sends no identifier, account or usage data. The server that hosts the link (chosen by whoever gave you the link) may log these requests under its own policy. **Stop updating** in Settings forgets the address. If a link leads to a web page rather than a ZIP, Notae offers to open it in your browser.
+**From a link** downloads the ZIP from the address you type (HTTPS only). With **Keep up to date** on, Notae keeps that address and, when you open the app on Wi-Fi or another unmetered network (at most once an hour) or tap **Check now** in Settings, asks the server whether the ZIP changed and downloads it if it did. Each request contains only the address, the app's name and version (`Notae/0.13.0`, not your device model), and the version markers the server sent last time; the server also sees your IP address, as with any download. Notae sends no identifier, account or usage data. The server that hosts the link, and any server it redirects to (chosen by whoever gave you the link, not by Notae), may log these requests under its own policy. **Stop updating** in Settings forgets the address. If a link leads to a web page rather than a ZIP, Notae offers to open it in your browser.
 
 ## Data stored on your device
 

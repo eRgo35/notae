@@ -133,7 +133,7 @@ class LinkLibraryTest {
     @Test
     fun noSpaceFails() {
         val url = serve { send(it, 200, zipBytes) }
-        assertEquals(LinkException.Reason.NO_SPACE, reason { downloadLink(url, null, null, into) { 0 } })
+        assertEquals(LinkException.Reason.NO_SPACE, reason { downloadLink(url, null, null, into, usableSpace = { 0 }) })
         assertFalse(into.exists())
     }
 
@@ -173,12 +173,35 @@ class LinkLibraryTest {
     @Test
     fun updateWaitsForViewerToClose() {
         val pending = PendingUpdate()
-        val update = Download.Fetched(into, "\"b\"", null, "abc")
+        val update = Waiting("https://czyz.icu/nutki", Download.Fetched(into, "\"b\"", null, "abc"))
         assertNull(pending.takeIfIdle(viewerOpen = false))
         pending.offer(update)
+        assertTrue(pending.isWaiting())
         assertNull(pending.takeIfIdle(viewerOpen = true))
         assertEquals(update, pending.takeIfIdle(viewerOpen = false))
+        assertFalse(pending.isWaiting())
         assertNull(pending.takeIfIdle(viewerOpen = false))
+    }
+
+    @Test
+    fun clearingDropsTheWaitingFile() {
+        into.writeBytes(zipBytes)
+        val pending = PendingUpdate()
+        pending.offer(Waiting("https://czyz.icu/nutki", Download.Fetched(into, null, null, "abc")))
+        pending.clear()
+        assertFalse(into.exists())
+        assertNull(pending.takeIfIdle(viewerOpen = false))
+    }
+
+    @Test
+    fun sendsOnlyNotaesNameAsUserAgent() {
+        var agent: String? = null
+        val url = serve {
+            agent = it.requestHeaders.getFirst("User-Agent")
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into, userAgent = "Notae/0.13.0")
+        assertEquals("Notae/0.13.0", agent)
     }
 
     @Test

@@ -51,14 +51,26 @@ fun linkAddress(text: String): String? {
  * [MAX_REDIRECTS] redirects (to other hosts too), writes beside [into] first and moves the file into place only when
  * it is complete and starts as a ZIP, hashing it on the way. Blocking: call it on `Dispatchers.IO`.
  */
-fun downloadLink(url: String, etag: String?, lastModified: String?, into: File, usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L }): Download {
+fun downloadLink(
+    url: String,
+    etag: String?,
+    lastModified: String?,
+    into: File,
+    userAgent: String = "Notae",
+    usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
+): Download {
     val part = File(into.path + ".part")
     try {
         var current = URL(url)
         repeat(MAX_REDIRECTS + 1) {
+            if (current.protocol != "https" && current.protocol != "http") {
+                throw LinkException(LinkException.Reason.HTTP, "not a web address: $current")
+            }
             val connection = current.openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
+                // Only Notae's name and version: the platform's default names the device model and build.
+                connection.setRequestProperty("User-Agent", userAgent)
                 connection.connectTimeout = TIMEOUT_MS
                 connection.readTimeout = TIMEOUT_MS
                 etag?.let { connection.setRequestProperty("If-None-Match", it) }
@@ -67,7 +79,11 @@ fun downloadLink(url: String, etag: String?, lastModified: String?, into: File, 
                     HttpURLConnection.HTTP_NOT_MODIFIED -> return Download.NotModified
                     in 300..399 -> {
                         val location = connection.getHeaderField("Location") ?: throw LinkException(LinkException.Reason.HTTP, "redirect $code without Location")
-                        current = URL(current, location)
+                        val next = URL(current, location)
+                        if (current.protocol == "https" && next.protocol != "https") {
+                            throw LinkException(LinkException.Reason.HTTP, "redirect from https to ${next.protocol}")
+                        }
+                        current = next
                     }
                     in 200..299 -> {
                         val sha = save(connection, part, usableSpace)
@@ -135,20 +151,35 @@ fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean)
 /** Whether [fetched] differs from the ZIP the library was last unpacked from. */
 fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetched.sha256 != storedSha
 
+/** A ZIP downloaded from [url], waiting to become the library. */
+data class Waiting(val url: String, val update: Download.Fetched)
+
 /** A downloaded update, held until no score is open. */
 class PendingUpdate {
-    private var update: Download.Fetched? = null
+    private var waiting: Waiting? = null
 
     @Synchronized
-    fun offer(update: Download.Fetched) {
-        this.update = update
+    fun offer(waiting: Waiting) {
+        this.waiting?.update?.file?.delete()
+        this.waiting = waiting
     }
+
+    /** Whether an update is waiting, so a check need not download it again. */
+    @Synchronized
+    fun isWaiting(): Boolean = waiting != null
 
     /** The waiting update, once, when [viewerOpen] is false. */
     @Synchronized
-    fun takeIfIdle(viewerOpen: Boolean): Download.Fetched? {
+    fun takeIfIdle(viewerOpen: Boolean): Waiting? {
         if (viewerOpen) return null
-        return update.also { update = null }
+        return waiting.also { waiting = null }
+    }
+
+    /** Drops the waiting update and its file: the link it came from is gone. */
+    @Synchronized
+    fun clear() {
+        waiting?.update?.file?.delete()
+        waiting = null
     }
 }
 

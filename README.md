@@ -315,8 +315,10 @@ architecture are in the
 
 - **Network only for your library link.** Notae connects only to the HTTPS
   link you type under **Import scores from a ZIP → From a link**, to download
-  the ZIP and to check it for a newer one (on Wi-Fi, at most hourly, or when
-  you tap Check now). Without a link it makes no network request.
+  the ZIP and to check it for a newer one (on Wi-Fi or another unmetered
+  network, at most hourly, or when you tap Check now), sending only
+  `Notae/<version>` as its user agent. Without a link it makes no network
+  request.
   `aapt2 dump permissions notae-$V-arm64.apk` prints `INTERNET`,
   `ACCESS_NETWORK_STATE` (to tell Wi-Fi from mobile data) and AndroidX's
   app-private `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
