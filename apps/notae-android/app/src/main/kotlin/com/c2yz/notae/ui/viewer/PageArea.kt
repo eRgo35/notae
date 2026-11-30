@@ -54,16 +54,16 @@ import com.c2yz.notae.platform.PageSource
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-private const val EDGE = 0.2f
 private val PAGE_GAP = 8.dp
 
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
- * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row
- * on screen holding [page] keeps it. A tap on the outer fifth of either side turns as the finger lifts, as do an
- * arrow key and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom]) on top of the
- * chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns to it. [overlay] draws over
- * each page, sized to it. A turn past the last page, or before the first, calls [onBeyond] with 1 or -1 instead.
+ * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row on
+ * screen holding [page] keeps it. A tap on the outer third of either side turns as the finger lifts, as do an arrow key
+ * and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom])
+ * on top of the chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns
+ * to it. [overlay] draws over each page, sized to it. A turn past the last page, or before the first, calls [onBeyond]
+ * with 1 or -1 instead.
  */
 @Composable
 fun PageArea(
@@ -110,7 +110,7 @@ private fun Modifier.turnKeys(turn: (Int) -> Unit): Modifier = onKeyEvent { even
 }
 
 /**
- * Taps: the outer fifths call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
+ * Taps: the outer thirds call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
  * follows, and a double tap there [onDoubleTap]. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
  */
 private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
@@ -120,9 +120,9 @@ private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onD
             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
             up.consume()
             when {
-                up.position.x < size.width * EDGE -> turn(-1)
-                up.position.x > size.width * (1 - EDGE) -> turn(1)
-                up.position.x > size.width / 3f && up.position.x < size.width * 2f / 3f -> {
+                up.position.x < size.width / 3f -> turn(-1)
+                up.position.x > size.width * 2f / 3f -> turn(1)
+                else -> {
                     // Only the middle waits, to tell a double tap from a single one.
                     val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
                     if (second == null) {

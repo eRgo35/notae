@@ -124,6 +124,16 @@ class PageAreaTest {
     }
 
     @Test
+    fun taps_just_inside_the_outer_thirds_turn() {
+        show()
+        tap { Offset(it.width * 0.75f, it.centerY) }
+        assertEquals(2, page)
+        tap { Offset(it.width * 0.25f, it.centerY) }
+        assertEquals(0, page)
+        assertEquals(0, toggles)
+    }
+
+    @Test
     fun middle_tap_toggles_the_bars() {
         show()
         tap { it.center }
