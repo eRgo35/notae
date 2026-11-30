@@ -1,0 +1,43 @@
+# Keeps the planned part of ROADMAP.md in step with the open milestones (scripts/roadmap.sh): whenever an issue or
+# a milestone changes, it rewrites that part and commits it to main if anything changed. A push made with
+# GITHUB_TOKEN starts no other workflow, so this does not run CI.
+name: Roadmap
+
+on:
+  issues:
+    types: [opened, edited, deleted, transferred, closed, reopened, milestoned, demilestoned]
+  milestone:
+    types: [created, edited, closed, opened, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, in order, so two quick changes never race on main.
+concurrency:
+  group: roadmap
+  cancel-in-progress: false
+
+jobs:
+  roadmap:
+    name: Write the roadmap
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Write the planned versions from the milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/roadmap.sh
+      - name: Commit it if it changed
+        run: |
+          git diff --quiet -- ROADMAP.md && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs(roadmap): follow the milestones" -- ROADMAP.md
+          git push origin HEAD:main
