@@ -133,7 +133,7 @@ class MetadataEditorTest {
         draft = aveMaria.copy(error = Failure.EmptyTitle)
         compose.waitForIdle()
 
-        compose.onNodeWithText("title must not be empty").assertIsDisplayed()
+        compose.onNodeWithText("The title cannot be empty.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Score title").assertEditable("")
     }
 

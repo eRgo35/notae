@@ -108,28 +108,29 @@
     <string name="summary_deleted" tools:ignore="PluralsCandidate">%d deleted</string>
     <string name="summary_conflicts" tools:ignore="PluralsCandidate">%d number conflicts</string>
     <string name="summary_failures" tools:ignore="PluralsCandidate">%d unreadable files</string>
-    <!-- Failure and viewer messages were never translated (texts.rs): both languages show this English. -->
-    <string name="failure_index_query">library search failed: %1$s</string>
-    <string name="failure_invalid_note_id">invalid note id: %1$s</string>
-    <string name="failure_empty_title">title must not be empty</string>
-    <string name="failure_invalid_sha256">invalid sha256 digest</string>
-    <string name="failure_invalid_path">invalid root-relative path: %1$s</string>
-    <string name="failure_missing_provenance">missing metadata provenance: expected `provenance` or legacy `origin`</string>
-    <string name="failure_note_not_found">indexed note not found: %1$s</string>
-    <string name="failure_already_running">a rescan is already in progress</string>
-    <string name="failure_nothing_running">no operation is in progress</string>
-    <string name="failure_not_cancellable">the rescan has already committed and can no longer be canceled</string>
-    <string name="failure_worker_stopped">the index worker has stopped</string>
-    <string name="failure_worker_start">failed to start the index worker: %1$s</string>
-    <string name="failure_library_unreadable">library root is not readable: %1$s</string>
-    <string name="failure_enumeration">library enumeration failed: %1$s</string>
-    <string name="failure_permission_lost">permission for the library root was lost; reauthorize to continue</string>
-    <string name="failure_cancellation_closed">rescan cancellation state closed unexpectedly</string>
-    <string name="index_failure_database">sqlite error: %1$s</string>
-    <string name="index_failure_duplicate_id">note id %1$d is already used by another indexed record</string>
-    <string name="index_failure_schema_newer">index schema version %1$d is newer than the supported version %2$d</string>
-    <string name="index_failure_schema_incomplete">index schema version %1$d is incomplete: %2$s</string>
-    <string name="index_failure_unknown_note">no indexed record has content hash %1$s</string>
+    <!-- Failures in the banner and the details editor: what happened, in plain words; the technical detail goes to the log. -->
+    <string name="banner_choose_folder">Choose folder</string>
+    <string name="banner_try_again">Try again</string>
+    <string name="failure_invalid_note_id">The score number must be a whole number, such as 12.</string>
+    <string name="failure_empty_title">The title cannot be empty.</string>
+    <string name="failure_invalid_sha256">Notae could not find this score in the library.</string>
+    <string name="failure_invalid_path">Notae could not use the name of a file in your library folder.</string>
+    <string name="failure_missing_provenance">Notae could not read the details saved for a score.</string>
+    <string name="failure_note_not_found">This score is no longer in the library.</string>
+    <string name="failure_already_running">A library scan is already running.</string>
+    <string name="failure_nothing_running">There is no scan to cancel.</string>
+    <string name="failure_not_cancellable">The scan is almost done and can no longer be cancelled.</string>
+    <string name="failure_worker_stopped">Notae stopped working on your library; close and reopen the app to continue.</string>
+    <string name="failure_worker_start">Notae could not start working on your library; close and reopen the app to try again.</string>
+    <string name="failure_library_unreadable">Notae cannot open your library folder.</string>
+    <string name="failure_enumeration">Notae could not read all the files in your library folder.</string>
+    <string name="failure_permission_lost">Notae no longer has access to your library folder.</string>
+    <string name="failure_cancellation_closed">The library scan stopped unexpectedly.</string>
+    <string name="index_failure_database">Notae could not read or save its list of your scores.</string>
+    <string name="index_failure_duplicate_id">Another score already has the number %1$d.</string>
+    <string name="index_failure_schema_newer">Your library was last used by a newer version of Notae; update the app to open it.</string>
+    <string name="index_failure_schema_incomplete">Notae\'s list of your scores is damaged.</string>
+    <string name="index_failure_unknown_note">This score is no longer in the library.</string>
     <string name="viewer_error_invalid_uri">external PDF access requires a SAF content URI</string>
     <string name="viewer_error_no_viewer">no installed application can open PDFs</string>
     <string name="viewer_error_platform">could not launch PDF viewer: %1$s</string>

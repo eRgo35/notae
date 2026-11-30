@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.components
 
+import android.util.Log
 import com.c2yz.notae.ui.theme.NotaeMotion
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,9 +59,9 @@ import com.c2yz.notae.ui.theme.Tokens
 import kotlin.math.roundToInt
 
 /**
- * 0.3.0's `OperationBanner` (library, Search and Settings): the phase text with a glyph, Cancel or Dismiss,
- * and while busy a 4 dp bar, filled to [Banner.fraction] or swept when the total is unknown. Shows nothing
- * without a message.
+ * 0.3.0's `OperationBanner` (library, Search and Settings): the phase text with a glyph, Cancel or Dismiss
+ * (with a failure's next step, [failureStep], beside it), and while busy a 4 dp bar, filled to [Banner.fraction]
+ * or swept when the total is unknown. Shows nothing without a message.
  */
 @Composable
 fun OperationBanner(banner: Banner, onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
@@ -87,6 +89,9 @@ private fun BannerCard(banner: Banner, onAction: (Action) -> Unit) {
                     PillButton(stringResource(R.string.banner_cancel), { onAction(Action.CancelRescan) }, tonal = true)
                 }
                 if (banner.acknowledgeEnabled) {
+                    (message as? StatusMessage.Failed)?.let { failureStep(it.failure) }?.let { (label, actions) ->
+                        PillButton(stringResource(label), { actions.forEach(onAction) }, tonal = true)
+                    }
                     PillButton(stringResource(R.string.banner_dismiss), { onAction(Action.AcknowledgeOperation) }, tonal = true)
                 }
             }
@@ -153,36 +158,59 @@ private fun summaryText(summary: ScanSummary): String {
     return if (parts.isEmpty()) stringResource(R.string.summary_no_changes) else parts.joinToString(", ")
 }
 
-/** A failed operation or metadata edit, in the English it has always carried (texts.rs `failure`). */
+/**
+ * A failed operation or metadata edit, as one plain sentence. The technical detail is not shown: it is logged
+ * once per failure, for the logcat advice in docs/android-debugging.md.
+ */
 @Composable
-fun failureText(failure: Failure): String = when (failure) {
-    is Failure.IndexQuery -> stringResource(R.string.failure_index_query, indexFailureText(failure.index))
-    is Failure.IndexUpdate -> indexFailureText(failure.index)
-    is Failure.InvalidNoteId -> stringResource(R.string.failure_invalid_note_id, failure.value)
-    Failure.EmptyTitle -> stringResource(R.string.failure_empty_title)
-    Failure.InvalidSha256Digest -> stringResource(R.string.failure_invalid_sha256)
-    is Failure.InvalidRelativePath -> stringResource(R.string.failure_invalid_path, failure.path)
-    Failure.MissingProvenance -> stringResource(R.string.failure_missing_provenance)
-    is Failure.NoteNotFound -> stringResource(R.string.failure_note_not_found, failure.key)
-    Failure.OperationAlreadyInProgress -> stringResource(R.string.failure_already_running)
-    Failure.NoOperationInProgress -> stringResource(R.string.failure_nothing_running)
-    Failure.RescanNotCancellable -> stringResource(R.string.failure_not_cancellable)
-    Failure.WorkerStopped -> stringResource(R.string.failure_worker_stopped)
-    is Failure.WorkerStart -> stringResource(R.string.failure_worker_start, failure.detail)
-    is Failure.LibraryUnreadable -> stringResource(R.string.failure_library_unreadable, failure.detail)
-    Failure.LibraryPermissionLost -> stringResource(R.string.failure_permission_lost)
-    is Failure.EnumerationFailed -> stringResource(R.string.failure_enumeration, failure.detail)
-    Failure.CancellationStateClosed -> stringResource(R.string.failure_cancellation_closed)
+fun failureText(failure: Failure): String {
+    LaunchedEffect(failure) { Log.w("Notae", "failure shown: $failure") }
+    return when (failure) {
+        is Failure.IndexQuery -> indexFailureText(failure.index)
+        is Failure.IndexUpdate -> indexFailureText(failure.index)
+        is Failure.InvalidNoteId -> stringResource(R.string.failure_invalid_note_id)
+        Failure.EmptyTitle -> stringResource(R.string.failure_empty_title)
+        Failure.InvalidSha256Digest -> stringResource(R.string.failure_invalid_sha256)
+        is Failure.InvalidRelativePath -> stringResource(R.string.failure_invalid_path)
+        Failure.MissingProvenance -> stringResource(R.string.failure_missing_provenance)
+        is Failure.NoteNotFound -> stringResource(R.string.failure_note_not_found)
+        Failure.OperationAlreadyInProgress -> stringResource(R.string.failure_already_running)
+        Failure.NoOperationInProgress -> stringResource(R.string.failure_nothing_running)
+        Failure.RescanNotCancellable -> stringResource(R.string.failure_not_cancellable)
+        Failure.WorkerStopped -> stringResource(R.string.failure_worker_stopped)
+        is Failure.WorkerStart -> stringResource(R.string.failure_worker_start)
+        is Failure.LibraryUnreadable -> stringResource(R.string.failure_library_unreadable)
+        Failure.LibraryPermissionLost -> stringResource(R.string.failure_permission_lost)
+        is Failure.EnumerationFailed -> stringResource(R.string.failure_enumeration)
+        Failure.CancellationStateClosed -> stringResource(R.string.failure_cancellation_closed)
+    }
 }
+
+/**
+ * What the user can do about a failure besides dismissing it, as a button label and the actions it sends, or
+ * null. A folder that cannot be read is chosen again; a scan or database hiccup is retried by a new scan,
+ * which starts only once the failure is dismissed.
+ */
+internal fun failureStep(failure: Failure): Pair<Int, List<Action>>? = when (failure) {
+    is Failure.LibraryUnreadable, is Failure.EnumerationFailed, Failure.LibraryPermissionLost ->
+        R.string.banner_choose_folder to listOf(Action.PickLibraryRoot)
+    is Failure.IndexQuery -> failure.index.retryStep()
+    is Failure.IndexUpdate -> failure.index.retryStep()
+    Failure.CancellationStateClosed -> TRY_AGAIN
+    else -> null
+}
+
+private val TRY_AGAIN = R.string.banner_try_again to listOf(Action.AcknowledgeOperation, Action.Rescan)
+
+private fun IndexFailure.retryStep() = TRY_AGAIN.takeIf { this is IndexFailure.Database }
 
 @Composable
 private fun indexFailureText(failure: IndexFailure): String = when (failure) {
-    is IndexFailure.Database -> stringResource(R.string.index_failure_database, failure.detail)
+    is IndexFailure.Database -> stringResource(R.string.index_failure_database)
     is IndexFailure.DuplicateNoteId -> stringResource(R.string.index_failure_duplicate_id, failure.id.toLong())
-    is IndexFailure.UnsupportedSchemaVersion ->
-        stringResource(R.string.index_failure_schema_newer, failure.found.toLong(), failure.supported.toLong())
-    is IndexFailure.IncompleteSchema -> stringResource(R.string.index_failure_schema_incomplete, failure.version.toLong(), failure.missing)
-    is IndexFailure.UnknownNote -> stringResource(R.string.index_failure_unknown_note, failure.hash)
+    is IndexFailure.UnsupportedSchemaVersion -> stringResource(R.string.index_failure_schema_newer)
+    is IndexFailure.IncompleteSchema -> stringResource(R.string.index_failure_schema_incomplete)
+    is IndexFailure.UnknownNote -> stringResource(R.string.index_failure_unknown_note)
 }
 
 /** A count for a plural rule; one past `Int.MAX_VALUE` picks the same form as any large number. */

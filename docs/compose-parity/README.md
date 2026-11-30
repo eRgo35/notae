@@ -211,7 +211,7 @@ Each line is one action and what should happen. Section and screen names are the
 
 - [x] The dialog shows "Update the details without renaming your PDF." with Title, Composer or artist, Score number (optional) and Tags (comma-separated) fields filled from the score, and **Cancel** and **Save details**. Close (×), Cancel, Back or Escape discard the edit.
 - [x] Edit the fields and tap **Save details** → the dialog closes, the score's title, composer, number and tags update everywhere (cards, details, search, composer list), and the PDF is not renamed. Tags are split on commas, trimmed, and empty ones dropped.
-- [x] Save with an empty title → the dialog stays open with the red message "title must not be empty"; nothing is saved.
+- [x] Save with an empty title → the dialog stays open with the red message "The title cannot be empty."; nothing is saved.
 - [x] Any other save or load failure → the error text appears in red in the dialog.
 
 ### Search
