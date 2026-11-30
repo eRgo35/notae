@@ -3,7 +3,9 @@ package com.c2yz.notae.ui.viewer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +24,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,16 +56,16 @@ import com.c2yz.notae.platform.PageSource
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-private const val EDGE = 0.2f
 private val PAGE_GAP = 8.dp
 
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
- * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row
- * on screen holding [page] keeps it. A tap on the outer fifth of either side, an arrow key or Page Up/Down turns,
- * animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom]) on top of the
- * chosen scale, from half the fit to four times the printed size, and a double tap returns to it. [overlay] draws over
- * each page, sized to it. A turn past the last page, or before the first, calls [onBeyond] with 1 or -1 instead.
+ * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row on
+ * screen holding [page] keeps it. A tap on the outer third of either side turns as the finger lifts, as do an arrow key
+ * and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom])
+ * on top of the chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns
+ * to it. [overlay] draws over each page, sized to it. A turn past the last page, or before the first, calls [onBeyond]
+ * with 1 or -1 instead.
  */
 @Composable
 fun PageArea(
@@ -107,19 +111,36 @@ private fun Modifier.turnKeys(turn: (Int) -> Unit): Modifier = onKeyEvent { even
     }
 }
 
-/** Taps: the outer fifths call [turn], the middle third [onToggleBars], a double tap [onDoubleTap]. */
+/**
+ * Taps: the outer thirds call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
+ * follows, and a second tap in the middle [onDoubleTap]. A second tap outside it toggles the bars for the first and
+ * turns. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
+ */
 private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
     pointerInput(Unit) {
-        detectTapGestures(
-            onDoubleTap = { onDoubleTap() },
-            onTap = { at ->
-                when {
-                    at.x < size.width * EDGE -> turn(-1)
-                    at.x > size.width * (1 - EDGE) -> turn(1)
-                    at.x > size.width / 3f && at.x < size.width * 2f / 3f -> onToggleBars()
-                }
-            },
-        )
+        // -1 or 1 on the outer thirds, 0 in the middle.
+        val side = { x: Float -> if (x < size.width / 3f) -1 else if (x > size.width * 2f / 3f) 1 else 0 }
+        awaitEachGesture {
+            awaitFirstDown()
+            val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+            up.consume()
+            val by = side(up.position.x)
+            if (by != 0) {
+                turn(by)
+                return@awaitEachGesture
+            }
+            // Only the middle waits, to tell a double tap from a single one.
+            val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+            val again = second?.let { waitForUpOrCancellation() }
+            again?.consume()
+            val next = again?.let { side(it.position.x) }
+            if (next == 0) {
+                onDoubleTap()
+            } else {
+                onToggleBars()
+                next?.let(turn)
+            }
+        }
     }
 
 /** The screen's dots per inch, for a percentage of the printed size. */
@@ -165,9 +186,14 @@ private fun PagedRows(
     val pager = remember(rows) { PagerState(initialRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) { rows.size } }
     val scope = rememberCoroutineScope()
     val report by rememberUpdatedState(onPage)
+    // Turns under way. Meanwhile the pager leaves touches to the taps: it would claim a quick next tap as a drag and
+    // settle back, losing that turn.
+    var turning by remember(pager) { mutableIntStateOf(0) }
     LaunchedEffect(pager) {
         var settled = pager.settledPage
-        snapshotFlow { pager.settledPage }.collect { row ->
+        // Not between two quick turns, where the pager settles for a moment.
+        snapshotFlow { pager.settledPage.takeIf { turning == 0 } }.collect { row ->
+            if (row == null) return@collect
             if (row != settled) zoom.reset()
             settled = row
             rows.getOrNull(row)?.let { report(it.first) }
@@ -179,7 +205,14 @@ private fun PagedRows(
             onBeyond(by)
         } else {
             zoom.reset()
-            scope.launch { pager.animateScrollToPage(next) }
+            turning++
+            scope.launch {
+                try {
+                    pager.animateScrollToPage(next)
+                } finally {
+                    turning--
+                }
+            }
         }
     }
     val dpi = screenDpi()
@@ -227,7 +260,7 @@ private fun PagedRows(
                     },
                 ),
         ) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !overflowX, key = { rows[it].first }) { index ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !overflowX && turning == 0, key = { rows[it].first }) { index ->
                 val current = index == pager.currentPage
                 val zoomed by remember(current) { derivedStateOf { current && zoom.factor > 1f } }
                 val row = rows[index]
@@ -290,13 +323,30 @@ private fun ScrolledRows(
     // At the end of the score the last row may be too short to reach the top: then it is the row being read.
     val shownRow = { if (!list.canScrollForward && list.canScrollBackward) rows.lastIndex else list.firstVisibleItemIndex }
     LaunchedEffect(list) { snapshotFlow { shownRow() }.collect { row -> rows.getOrNull(row)?.let { report(it.first) } } }
+    // Turns under way, and the row they go to: a quick next turn goes on from it. Meanwhile the list leaves touches to
+    // the taps, as the pager does.
+    var turning by remember(list) { mutableIntStateOf(0) }
+    var target by remember(list) { mutableIntStateOf(0) }
     val turn: (Int) -> Unit = { by ->
-        if (if (by > 0) !list.canScrollForward else !list.canScrollBackward) onBeyond(by)
-        val first = shownRow()
-        // Back from part way down a row goes to that row's top first.
-        val from = if (by < 0 && first == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) first + 1 else first
+        val from = if (turning > 0) {
+            target
+        } else {
+            if (if (by > 0) !list.canScrollForward else !list.canScrollBackward) onBeyond(by)
+            val first = shownRow()
+            // Back from part way down a row goes to that row's top first.
+            if (by < 0 && first == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) first + 1 else first
+        }
         val next = (from + by).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-        scope.launch { list.animateScrollToItem(next) }
+        if (turning > 0 && next == from) onBeyond(by)
+        target = next
+        turning++
+        scope.launch {
+            try {
+                list.animateScrollToItem(next)
+            } finally {
+                turning--
+            }
+        }
     }
     val dpi = screenDpi()
     val gap = with(LocalDensity.current) { PAGE_GAP.toPx() }
@@ -346,6 +396,7 @@ private fun ScrolledRows(
                     }
                     .fillMaxHeight(),
                 state = list,
+                userScrollEnabled = turning == 0,
                 verticalArrangement = Arrangement.spacedBy(PAGE_GAP),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

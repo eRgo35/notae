@@ -7,12 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -329,6 +335,30 @@ class LibraryScreenTest {
     }
 
     @Test
+    fun the_scanning_card_fades_out_without_asking_for_a_scan() {
+        val library = Fixture.library()
+        show(library.copy(rows = emptyList(), banner = Fixture.running, rescanEnabled = false))
+        compose.onNodeWithText("Looking for your scores").assertIsDisplayed()
+
+        // The scan finishes with scores: frame by frame, the card fading out over them keeps saying it is looking.
+        compose.mainClock.autoAdvance = false
+        shown = library.copy(banner = Fixture.done)
+        var fading = 0
+        repeat(FADE_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.onAllNodesWithText("Scan library").assertCountEquals(0)
+            compose.onAllNodesWithText("A little space for your scores").assertCountEquals(0)
+            if (compose.onAllNodesWithText("Looking for your scores").fetchSemanticsNodes().isNotEmpty()) fading++
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("the card fades out over a few frames: $fading", fading > 1)
+        compose.onNodeWithText("Looking for your scores").assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
+    }
+
+    @Test
     fun empty_sets_offer_a_new_set() {
         show(Fixture.sets().copy(setCards = emptyList()))
 
@@ -366,6 +396,82 @@ class LibraryScreenTest {
         compose.onNodeWithText("Remove from set").performClick()
 
         assertEquals(listOf(Action.SaveSetNote("item-8", "Copy at the desk"), Action.RemoveSetItem("item-8")), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 2f)
+    fun a_list_row_grows_with_large_text() {
+        val row = Fixture.row(0, "Ave Maria", "Schubert").copy(number = "12", tags = listOf("Advent", "Marian"))
+        compose.setContent { NotaeTheme { ScoreRow(row, {}, {}, Modifier.testTag("row")) } }
+
+        val bounds = compose.onNodeWithTag("row").getBoundsInRoot()
+        for (text in listOf("12 · Schubert", "Advent, Marian")) {
+            val node = compose.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
+            val line = node.getBoundsInRoot()
+            assertTrue("$text sits inside the row: $line, $bounds", line.top >= bounds.top && line.bottom <= bounds.bottom)
+            val layout = mutableListOf<TextLayoutResult>()
+            node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertTrue("$text is not clipped", !layout.single().didOverflowHeight)
+        }
+    }
+
+    @Test
+    fun a_title_only_row_has_no_blank_subtitle_line() {
+        val titleOnly = Fixture.row(0, "Agnus Dei")
+        var card by mutableStateOf(false)
+        compose.setContent {
+            NotaeTheme {
+                if (card) ScoreCard(titleOnly, {}, {}, Modifier.width(200.dp).height(300.dp)) else ScoreRow(titleOnly, {}, {})
+            }
+        }
+        // The title clears its own semantics, so any text node left is the subtitle.
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        texts.assertCountEquals(0)
+        // A grid card keeps the blank line, so its page is as tall as its neighbours'.
+        card = true
+        compose.waitForIdle()
+        texts.assertCountEquals(1)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun grid_titles_take_two_lines_at_large_text() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        val short = Fixture.row(1, "Barka", "Schubert")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long), SetEntry.Piece(short)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        // The title clears its own semantics, but the set-note glyph centres on it: two lines put it more than half a
+        // line above the subtitle, one only a few dp.
+        val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("the title wraps: $glyph, $bach", bach.top - glyph.bottom > (bach.bottom - bach.top) / 2)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun a_short_grid_title_keeps_its_composer_under_it_at_large_text() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        val short = Fixture.row(1, "Barka", "Schubert").copy(setNote = "Kantor")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long), SetEntry.Piece(short)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        // Each set-note glyph centres on its title: the long one on its two lines, the short one on its single line.
+        val glyphs = compose.onAllNodesWithContentDescription("Has a set note", useUnmergedTree = true)
+        val longGlyph = glyphs[0].getBoundsInRoot()
+        val shortGlyph = glyphs[1].getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
+        val schubert = compose.onNodeWithText("Schubert", useUnmergedTree = true).getBoundsInRoot()
+        val longCentre = (longGlyph.top + longGlyph.bottom) / 2
+        val shortCentre = (shortGlyph.top + shortGlyph.bottom) / 2
+        // The subtitle sits 2 dp under its title, so the long title's line height follows from its glyph and subtitle.
+        val line = bach.top - 2.dp - longCentre
+        // No blank line between the short title and its composer.
+        assertTrue("the composer is under the title: $shortGlyph, $schubert", schubert.top - shortCentre < line)
+        // Both titles start at the same height, so the pages above them stay level.
+        assertEquals((longCentre - line).value, (shortCentre - line / 2).value, 1f)
     }
 
     @Test
@@ -511,6 +617,9 @@ class LibraryScreenTest {
 
 /** Frames to watch a grid take new columns over. */
 private const val SNAP_FRAMES = 4
+
+/** Frames past a short (120 ms) fade. */
+private const val FADE_FRAMES = 12
 
 /** Frames into a glide: well on the way, far from done. */
 internal const val GLIDE_FRAMES = 6

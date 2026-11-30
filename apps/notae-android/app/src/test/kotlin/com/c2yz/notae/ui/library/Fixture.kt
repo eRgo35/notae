@@ -248,6 +248,7 @@ object Fixture {
         setEntries = emptyList(),
         setCards = emptyList(),
         selection = null,
+        detailsOverSearch = false,
         viewer = null,
         search = SearchBox("", SearchScope.EVERYTHING),
         banner = Banner(message = null, busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = false),

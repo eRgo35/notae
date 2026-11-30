@@ -566,11 +566,14 @@ private fun ColumnScope.Content(
         list -> ContentMode.LIST
         else -> ContentMode.GRID
     }
+    // All scores' empty card says a running scan is looking; the flag rides with the mode, so the card fading out when
+    // the scan finishes keeps saying so instead of asking for another scan.
+    val scanning = mode == ContentMode.EMPTY && snapshot.sectionKey == "all" && snapshot.banner.busy
     // Grid and list, reorder mode and an emptied section fade into each other instead of swapping in one frame.
     // The part of the library that slides when the section or the screen changes.
-    Crossfade(mode, Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
-        when (shown) {
-            ContentMode.EMPTY -> EmptyState(snapshot, onAction, area)
+    Crossfade(Shown(mode, scanning), Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
+        when (shown.mode) {
+            ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
             ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected)
@@ -581,16 +584,18 @@ private fun ColumnScope.Content(
 
 private enum class ContentMode { EMPTY, SETS, REORDER, LIST, GRID }
 
+/** What the library's content area shows: the [mode], and on the empty card whether a scan is [scanning]. */
+private data class Shown(val mode: ContentMode, val scanning: Boolean)
+
 /**
  * The section's empty card: glyph, title and detail, and the one action that fills the section: Scan library on All
- * scores, New set on Sets, Add pieces in a set. While a scan runs, All scores says so instead of asking for one. A phone
- * already offers New set and Add as its floating button, so its card does not repeat them.
+ * scores, New set on Sets, Add pieces in a set. While a scan runs ([scanning]), All scores says so instead of asking for
+ * one. A phone already offers New set and Add as its floating button, so its card does not repeat them.
  */
 @Composable
-private fun EmptyState(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier) {
+private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action) -> Unit, modifier: Modifier) {
     val c = NotaeTheme.colors
     val key = snapshot.sectionKey
-    val scanning = key == "all" && snapshot.banner.busy
     val (title, detail) = when {
         scanning -> R.string.library_scanning to R.string.library_scanning_detail
         key == "all" -> R.string.library_empty_all to R.string.library_empty_all_detail

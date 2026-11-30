@@ -53,6 +53,9 @@ pub struct Snapshot {
     pub set_cards: Vec<SetCard>,
     /// The details screen's score, when it is open.
     pub selection: Option<Selection>,
+    /// The [`Snapshot::selection`] is a search result chosen on [`Screen::Search`], drawn over
+    /// it: Back returns to the results. Otherwise Search is drawn over the details (ruling R45).
+    pub details_over_search: bool,
     /// Notae's viewer, drawn over everything else while it is open.
     pub viewer: Option<Viewer>,
     /// The search field and scope.
@@ -816,6 +819,7 @@ pub(super) struct Extras<'a> {
     pub(super) export: Option<&'a ExportStatus>,
     pub(super) pending_import: Option<&'a ImportFile>,
     pub(super) import_status: Option<&'a ImportStatus>,
+    pub(super) details_over_search: bool,
 }
 
 /// Builds the snapshot of `model`.
@@ -954,6 +958,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                 }),
             }
         }),
+        details_over_search: extras.details_over_search,
         search: SearchBox {
             query: state.search().query.clone(),
             scope: state.search().scope.into(),

@@ -195,7 +195,7 @@ Each line is one action and what should happen. Section and screen names are the
 
 - [x] Compose differs from 0.3.0 here (owner decision 2026-11-01, spec §4.4, ruling R37). On a window at least 840 dp wide (a 1280×800 tablet in landscape), the library or the open set and the details show side by side as one list-detail scene. The library keeps its header, chips and scores in a 720 dp pane; at that width the side panel is hidden and the chips show, so the header fits. The details take the rest of the width (528 dp card at 1280 dp, as the split pane Slint had before 0.2.0) in their stacked layout. The shown score is highlighted in the library (accent-soft background, as Slint's list). The operation banner and the PDF error show once, in the library pane. Below 840 dp (portrait) the details replace the whole library chrome as in 0.3.0. 0.3.0's Slint references show only the full-screen layout; there is no Slint reference for two panes.
 - [x] The details header: back arrow, "N of M" position, favorite star, previous, next.
-- [x] With both panes showing: choosing another score (⋮ → Score details, Previous/Next, Left/Right) updates the detail pane in place, without moving the library or resetting either pane's scroll. Opening and closing the details does not animate the library. Left/Right, Escape and Ctrl K work with nothing tapped, also after the metadata editor or a ⋮ sheet closes. Back or Escape closes the details and leaves the library where it was. *(Fixed in the Task 21 fix round, ruling R45: Search and Settings opened from the details sit above them; Back or Escape returns to the details with their keys.)*
+- [x] With both panes showing: choosing another score (⋮ → Score details, Previous/Next, Left/Right) updates the detail pane in place, without moving the library or resetting either pane's scroll. Opening and closing the details does not animate the library. Left/Right, Escape and Ctrl K work with nothing tapped, also after the metadata editor or a ⋮ sheet closes. Back or Escape closes the details and leaves the library where it was. *(Fixed in the Task 21 fix round, ruling R45: Search and Settings opened from the details sit above them; Back or Escape returns to the details with their keys. Changed 2026-11-30, issue #76: a chosen search result no longer closes Search; its details open above Search, and Back returns to the results.)*
 - [x] In two panes, opening or closing Details does not animate and predictive Back shows no preview (same scene); portrait still animates.
 - [x] Wide layout (800 px or more) → page preview on the left; on the right the "No. <number>" line, title, composer, **Open score**, an **Edit details** icon, and an info card with Title, Composer, Tags, File (path and its status). Narrow layout stacks them centered. Missing values show "—". The page scrolls when it is taller than the window.
 - [x] Tap **Back to library**, press Android Back or Escape → returns to the layout, section and scroll position it came from.
@@ -211,7 +211,7 @@ Each line is one action and what should happen. Section and screen names are the
 
 - [x] The dialog shows "Update the details without renaming your PDF." with Title, Composer or artist, Score number (optional) and Tags (comma-separated) fields filled from the score, and **Cancel** and **Save details**. Close (×), Cancel, Back or Escape discard the edit.
 - [x] Edit the fields and tap **Save details** → the dialog closes, the score's title, composer, number and tags update everywhere (cards, details, search, composer list), and the PDF is not renamed. Tags are split on commas, trimmed, and empty ones dropped.
-- [x] Save with an empty title → the dialog stays open with the red message "title must not be empty"; nothing is saved.
+- [x] Save with an empty title → the dialog stays open with the red message "The title cannot be empty."; nothing is saved.
 - [x] Any other save or load failure → the error text appears in red in the dialog.
 
 ### Search
@@ -223,7 +223,7 @@ Each line is one action and what should happen. Section and screen names are the
 - [x] No match → "No scores found", "Try another word, or switch the scope above."
 - [x] Tap the clear (×) button → the query empties and the empty prompt returns.
 - [ ] Tap the microphone (shown only when a speech recognizer exists) → the system voice recognizer opens; the spoken phrase fills the query and searches. If the recognizer is unavailable the button disappears. *(Task 21: the button shows and opens the system recognizer; the emulator cannot speak a phrase, so filling the query was not checked on the device.)*
-- [x] Tap a result → the Search screen closes and that score's details screen opens.
+- [ ] Tap a result → that score's details screen opens above Search. Back or Escape from the details (or from the viewer opened from them, then the details) returns to Search with the same query, scope chip, results and scroll position. *(Changed 2026-11-30, issue #76, replacing R45's "a result closes Search"; not yet checked on the device.)*
 - [x] Tap the back arrow, press Android Back or Escape → returns to the library, the section as it was.
 - [x] The operation banner shows here too while a scan runs.
 

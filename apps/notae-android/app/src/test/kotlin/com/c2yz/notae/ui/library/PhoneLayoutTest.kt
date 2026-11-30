@@ -26,10 +26,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.Banner
+import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
+import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.details.DetailsScreen
@@ -251,4 +255,21 @@ class PhoneLayoutTest {
     @Test fun shot_details_light() = shot("details", details(), dark = false, details = true)
 
     @Test fun shot_details_dark() = shot("details", details(), dark = true, details = true)
+
+    // The banner on the narrowest phone, where its buttons go under the text.
+
+    private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
+    private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false)))
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun shot_banner_failed_light() = shot("banner-failed", Fixture.library().copy(banner = failedBanner), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    fun shot_banner_failed_large_text_light() = shot("banner-failed-fs2", Fixture.library().copy(banner = failedBanner), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    fun shot_banner_done_large_text_light() = shot("banner-done-fs2", Fixture.library().copy(banner = noChanges), dark = false)
 }

@@ -132,11 +132,12 @@ fun NotaeNavDisplay(
         // something of its own, which then closes first whatever the order the handlers registered in.
         NavigationBackHandler(
             state = backState,
-            // Reorder mode is not an entry: Back ends it without previewing the list of sets below the set. Search closes
-            // here too: Navigation 3 draws the screen below over it when Back starts and ends at once (the Back key with
-            // 3-button navigation on Android 16 starts a back gesture), so Search would vanish instead of rising out.
+            // Reorder mode is not an entry: Back ends it without previewing the list of sets below the set. Search on top
+            // closes here too: Navigation 3 draws the screen below over it when Back starts and ends at once (the Back key
+            // with 3-button navigation on Android 16 starts a back gesture), so Search would vanish instead of rising out.
+            // A result's details over Search go back to it as any screen does.
             isBackEnabled = !claims.any &&
-                (backStack.size == 1 || overlayOpen(snapshot) || snapshot.reordering || snapshot.screen is Screen.Search),
+                (backStack.size == 1 || overlayOpen(snapshot) || snapshot.reordering || backStack.last() == Route.Search),
             onBackCompleted = onBack,
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.
@@ -208,11 +209,19 @@ internal class ScreenMotion(
     fun forward(from: Scene<NavKey>, to: Scene<NavKey>): ContentTransform =
         if (goesBack(from, to)) back(from, to) else start(lateralChange(from, to) ?: if (isSearch(to)) Change.Drop else Change.Push)
 
-    /** Whether [to] is a screen below [from] on the stack: the top of [to] is among the entries under [from]'s. */
+    /**
+     * Whether [to] is a screen below [from] on the stack: its stack is a strict prefix of [from]'s. A result's details
+     * moving from under Search to over it share their content key, but go forward.
+     */
     private fun goesBack(from: Scene<NavKey>, to: Scene<NavKey>): Boolean {
-        val top = to.entries.lastOrNull()?.contentKey ?: return false
-        return from.key != to.key && from.previousEntries.any { it.contentKey == top }
+        val above = stackOf(from)
+        val below = stackOf(to)
+        return from.key != to.key && below.size < above.size && above.take(below.size) == below
     }
+
+    /** The content keys of the stack [scene] shows, from the root to its top. */
+    private fun stackOf(scene: Scene<NavKey>): List<Any> =
+        scene.previousEntries.map { it.contentKey } + listOfNotNull(scene.entries.lastOrNull()?.contentKey)
 
     fun back(from: Scene<NavKey>, to: Scene<NavKey>): ContentTransform =
         lateralChange(from, to)?.let { start(it) } ?: start(if (isSearch(from)) Change.Drop else Change.Pop, popping = true)
@@ -333,7 +342,9 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     }
     Route.Search -> NavEntry(key, metadata = metadata { put(SearchPage, true) }) {
         val it = shownFor(key, shown)
-        ScreenFrame(motion) { SearchScreen(it.snapshot, it.onAction, it.voiceAvailable) }
+        // Not on top while a back gesture from a result's details over it previews it.
+        val onTop = shown.value.stack.lastOrNull() == key
+        ScreenFrame(motion) { SearchScreen(it.snapshot, it.onAction, it.voiceAvailable, onTop = onTop) }
     }
     Route.Settings -> NavEntry(key) {
         val it = shownFor(key, shown)

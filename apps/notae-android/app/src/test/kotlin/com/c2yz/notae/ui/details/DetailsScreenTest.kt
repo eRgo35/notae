@@ -31,7 +31,9 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import com.c2yz.notae.nav.NotaeNavDisplay
 import androidx.compose.ui.unit.Density
 import com.c2yz.notae.core.Action
@@ -48,6 +50,7 @@ import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -213,6 +216,22 @@ class DetailsScreenTest {
         // not in a column to the right of the page.
         assertTrue("the title starts at ${title.top}", title.top > 400.dp)
         assertEquals(400f, (open.left + open.right).value / 2, 48f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi", fontScale = 2f)
+    fun a_phone_stacks_edit_details_and_add_to_set_at_large_text() {
+        show(aveMariaDetails())
+
+        // Neither label fits half the width at 2×, so the buttons stack and each shows its whole label.
+        val edit = compose.onNodeWithText("Edit details", useUnmergedTree = true)
+        val add = compose.onNodeWithText("Add to set…", useUnmergedTree = true)
+        for (label in listOf(edit, add)) {
+            val layout = mutableListOf<TextLayoutResult>()
+            label.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertFalse("${layout.first().layoutInput.text} is cut short", layout.first().isLineEllipsized(0))
+        }
+        assertTrue("stacked", add.getBoundsInRoot().top > edit.getBoundsInRoot().bottom)
     }
 
     @Test

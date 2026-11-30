@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -45,10 +46,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +61,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -242,9 +247,24 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
-            Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ScoreTitle(row, highlighted)
-                ScoreSubtitle(row, 14, selected = highlighted)
+            if (LocalDensity.current.fontScale >= 1.3f) {
+                // Large text lets the title take two lines with the subtitle right under it; an invisible two-line
+                // title and subtitle hold the same height on every card, so the pages in a row stay level.
+                Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+                    Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
+                        Text("", fontSize = 14.sp)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ScoreTitle(row, highlighted, lines = 2)
+                        ScoreSubtitle(row, 14, selected = highlighted)
+                    }
+                }
+            } else {
+                Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ScoreTitle(row, highlighted)
+                    ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
+                }
             }
         }
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -257,8 +277,8 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
 }
 
 /**
- * 0.3.0's `ScoreRow`: one 80 dp line with the position, a small page, the text, a star on a favorite and the ⋮. The
- * set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
+ * 0.3.0's `ScoreRow`: one line at least 80 dp tall with the position, a small page, the text, a star on a favorite and
+ * the ⋮. The set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
  */
 @Composable
 internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false) {
@@ -272,12 +292,13 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (compact) Modifier.heightIn(min = 80.dp) else Modifier.height(80.dp))
+            .heightIn(min = 80.dp)
             .clip(shape)
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .scoreClick(row, source, onOpen, selected)
-            .padding(start = 14.dp, end = 8.dp, top = if (compact) 8.dp else 0.dp, bottom = if (compact) 8.dp else 0.dp),
+            // Large text grows the row, never touching its edges.
+            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -299,11 +320,11 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
 }
 
 /**
- * The card or row's title (the item's own label reads it), followed inside a set by a small note glyph when the piece has
- * a set note; TalkBack reads that as "Has a set note" after the item's name.
+ * The card or row's title (the item's own label reads it) on up to [lines] lines, hyphenating long words when it wraps, followed inside a set by a small note
+ * glyph when the piece has a set note; TalkBack reads that as "Has a set note" after the item's name.
  */
 @Composable
-private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean) {
+private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean, lines: Int = 1) {
     val c = NotaeTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -312,8 +333,10 @@ private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean) {
             color = if (highlighted) c.onAccentSoft else c.foreground,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = lines,
             overflow = TextOverflow.Ellipsis,
+            // A wrapped title breaks a long word with a hyphen, not at an arbitrary letter; one line keeps today's ellipsis.
+            style = if (lines > 1) LocalTextStyle.current.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph) else LocalTextStyle.current,
         )
         if (!row.setNote.isNullOrBlank()) {
             Icon(
@@ -356,14 +379,16 @@ private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSou
 
 /**
  * "number · composer" (either alone when the other is missing), or "number · Missing from library" in the error colour; in the
- * accent-soft text colour on a selected item, as 0.3.0's.
+ * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own;
+ * [keepLine] keeps its blank line instead, where the line holds the layout (a grid card's page keeps its size).
  */
 @Composable
-internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false) {
+internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false, keepLine: Boolean = false) {
     val c = NotaeTheme.colors
     // In a set the badge carries the place in the set, so the catalogue number says what it is.
     val number = row.number?.let { if (row.position != null) stringResource(R.string.details_number, it) else it }
     val text = listOfNotNull(number, if (row.missing) stringResource(R.string.score_missing) else row.composer).joinToString(" · ")
+    if (text.isEmpty() && !keepLine) return
     Text(
         text,
         color = when {

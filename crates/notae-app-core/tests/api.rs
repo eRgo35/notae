@@ -14,8 +14,8 @@ use fake_platform::{FakePlatform, entry, readable};
 use notae_app_core::SetStore;
 use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
-    NotaeCore, PositionOf, Screen, SetEntry, SetupError, SetupScreen, SharedSetReview, Snapshot,
-    StatusMessage, Subtitle, UnmatchedPiece,
+    NotaeCore, PositionOf, Screen, SearchScope, SetEntry, SetupError, SetupScreen, SharedSetReview,
+    Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
@@ -620,6 +620,186 @@ fn a_score_deleted_during_search_is_unselected_when_search_closes() {
 
     let closed = close_search_and_wait(&harness, 1);
     assert_eq!(selected_id(&closed), None);
+}
+
+/// Searches the titles for "Ave" and chooses the hit, opening its details over Search.
+fn choose_ave_maria(harness: &Harness) -> Snapshot {
+    harness.core.dispatch(Action::OpenSearch);
+    harness.core.dispatch(Action::SearchScopeChanged {
+        scope: SearchScope::Titles,
+    });
+    search_for(harness, "Ave", &["Ave Maria"]);
+    let hit = harness.core.snapshot().rows[0].note_key.clone();
+    harness
+        .core
+        .dispatch(Action::SearchResultChosen { note_key: hit });
+    harness.core.snapshot()
+}
+
+/// Search as it was left: the query, the scope and the hits.
+fn assert_results_kept(snapshot: &Snapshot) {
+    assert_eq!(snapshot.screen, Screen::Search);
+    assert_eq!(snapshot.search.query, "Ave");
+    assert_eq!(snapshot.search.scope, SearchScope::Titles);
+    assert_eq!(titles(snapshot), ["Ave Maria"]);
+    assert_eq!(snapshot.selection, None);
+    assert!(!snapshot.details_over_search);
+}
+
+#[test]
+fn back_from_a_chosen_result_returns_to_the_results() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    open_and_scan(&harness);
+
+    let chosen = choose_ave_maria(&harness);
+    assert_eq!(
+        chosen.screen,
+        Screen::Search,
+        "Search stays under the details"
+    );
+    assert!(chosen.details_over_search);
+    assert_eq!(
+        chosen.selection.map(|selection| selection.row.title),
+        Some("Ave Maria".to_owned())
+    );
+
+    // The viewer opened from the details closes first, then the details.
+    open(&harness, &harness.core.snapshot().rows[0]);
+    assert!(harness.core.back(), "closes the viewer");
+    let after = harness.core.snapshot();
+    assert_eq!(after.viewer, None);
+    assert!(after.details_over_search, "the details stay over Search");
+    assert!(harness.core.back(), "closes the details");
+    assert_results_kept(&harness.core.snapshot());
+
+    // Back from Search returns to the library under it, with nothing selected.
+    assert!(harness.core.back(), "closes search");
+    let library = harness.listener.wait_for("the library rows", |snapshot| {
+        is_library(snapshot) && snapshot.rows.len() == 2
+    });
+    assert_eq!(library.selection, None);
+    assert!(!library.details_over_search);
+
+    // Search opened afresh starts empty.
+    harness.core.dispatch(Action::OpenSearch);
+    let fresh = harness.core.snapshot();
+    assert_eq!(fresh.screen, Screen::Search);
+    assert_eq!(fresh.search.query, "");
+    assert_eq!(fresh.search.scope, SearchScope::Everything);
+}
+
+#[test]
+fn escape_and_ctrl_k_from_a_chosen_result_return_to_the_results() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    open_and_scan(&harness);
+
+    choose_ave_maria(&harness);
+    // Escape and the back arrow on the details.
+    harness.core.dispatch(Action::ClearSelection);
+    assert_results_kept(&harness.core.snapshot());
+
+    let hit = harness.core.snapshot().rows[0].note_key.clone();
+    harness
+        .core
+        .dispatch(Action::SearchResultChosen { note_key: hit });
+    assert!(harness.core.snapshot().details_over_search);
+    // Search is already under the details, so Ctrl K goes back to it.
+    harness.core.dispatch(Action::OpenSearch);
+    assert_results_kept(&harness.core.snapshot());
+}
+
+#[test]
+fn closing_search_closes_a_chosen_result_with_it() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    let library = open_and_scan(&harness);
+    // Details open before Search stay under it (ruling R45) until a result replaces them.
+    harness.core.dispatch(Action::SelectScore {
+        selection_id: library.rows[1].selection_id.clone(),
+    });
+    choose_ave_maria(&harness);
+    let closed = close_search_and_wait(&harness, 2);
+    assert_eq!(closed.selection, None);
+    assert!(!closed.details_over_search);
+}
+
+/// One Back from Search whose chosen result left the hits closes Search, and the result does
+/// not reappear beside the library.
+fn assert_one_back_closes_search(harness: &Harness) {
+    let gone = harness.core.snapshot();
+    assert_eq!(gone.screen, Screen::Search);
+    assert!(!gone.details_over_search, "the result left the hits");
+    assert!(harness.core.back(), "closes search");
+    let library = harness.listener.wait_for("the library", is_library);
+    assert_eq!(library.selection, None);
+    assert!(!library.details_over_search);
+}
+
+#[test]
+fn back_closes_search_when_an_edit_drops_the_chosen_result_from_the_hits() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    let library = open_and_scan(&harness);
+    let save_composer = |composer: &str| {
+        let note_key = library.rows[0].note_key.clone();
+        harness.core.dispatch(Action::EditMetadata {
+            note_key: note_key.clone(),
+        });
+        harness.core.dispatch(Action::SaveMetadata {
+            note_key,
+            number: String::new(),
+            title: library.rows[0].title.clone(),
+            composer: composer.to_owned(),
+            tags: String::new(),
+        });
+    };
+    save_composer("Schubert");
+    harness
+        .listener
+        .wait_for("the composer section", |snapshot| {
+            !snapshot.composers.is_empty()
+        });
+
+    // A composer search, as file names would still match a title search.
+    harness.core.dispatch(Action::OpenSearch);
+    harness.core.dispatch(Action::SearchScopeChanged {
+        scope: SearchScope::Composers,
+    });
+    search_for(&harness, "Schubert", &["Ave Maria"]);
+    let hit = harness.core.snapshot().rows[0].note_key.clone();
+    harness
+        .core
+        .dispatch(Action::SearchResultChosen { note_key: hit });
+    assert!(harness.core.snapshot().details_over_search);
+
+    save_composer("Gounod");
+    harness
+        .listener
+        .wait_for("the search without hits", |snapshot| {
+            snapshot.rows.is_empty() && snapshot.metadata_editor.is_none()
+        });
+    assert_one_back_closes_search(&harness);
+}
+
+#[test]
+fn back_closes_search_when_a_scan_removes_the_chosen_result() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave Maria", "Barka"]);
+    let harness = start(dir.path(), Arc::clone(&platform));
+    open_and_scan(&harness);
+
+    choose_ave_maria(&harness);
+    platform.set_entries(Ok(vec![readable("Barka.pdf", b"Barka")]));
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    harness
+        .listener
+        .wait_for("the scan without Ave Maria", |snapshot| {
+            is_finished(snapshot) && snapshot.rows.is_empty()
+        });
+    assert_one_back_closes_search(&harness);
 }
 
 fn entry_ids(snapshot: &Snapshot) -> Vec<String> {

@@ -9,6 +9,28 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- A search result opens its details above Search: Back returns to the same
+  query, scope and place in the results, and Previous/Next step through the
+  hits (#76).
+- Failure banners say what happened in plain words, in English and Polish,
+  and offer the next step (Choose folder, Try again); the technical detail
+  goes to the log (#71).
+
+### Fixed
+
+- A tap on the page's edge turns at once instead of waiting for a possible
+  double tap, every fast tap counts, and the whole width responds: the outer
+  thirds turn, the middle shows the bars (#69, #70).
+- At large font sizes list rows grow instead of clipping, grid titles wrap to
+  two lines and hyphenate with their composer under them, the details' buttons
+  stack, and the banner's buttons move under its text on a phone (#72, #75,
+  #77).
+- A list row without a number or composer centres its title (#73).
+- The empty "Scan library" card no longer flashes over the results when the
+  first scan finishes (#74).
+
 ## [0.11.0] - 2026-11-28
 
 Notae 0.11.0 plays a set from start to end, keeps the tablet's navigation in

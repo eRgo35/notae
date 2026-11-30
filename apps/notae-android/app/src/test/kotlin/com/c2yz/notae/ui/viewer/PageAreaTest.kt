@@ -99,8 +99,8 @@ class PageAreaTest {
         show()
         compose.mainClock.autoAdvance = false
         compose.onRoot().performTouchInput { click(Offset(width * 0.95f, centerY)) }
-        // Past the double-tap wait, not yet settled.
-        compose.mainClock.advanceTimeBy(400)
+        // Under way, not yet settled.
+        compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithTag("p-0").assertExists()
         compose.onNodeWithTag("p-2").assertExists()
         compose.mainClock.advanceTimeBy(2000)
@@ -110,11 +110,106 @@ class PageAreaTest {
     }
 
     @Test
+    fun edge_tap_turns_without_waiting_for_a_double_tap() {
+        show()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput { click(Offset(width * 0.95f, centerY)) }
+        // Well short of the double-tap wait, the next spread is already on its way in.
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithTag("p-2").assertExists()
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(2, page)
+    }
+
+    /** Quick taps at [sides] (1 the right edge, -1 the left), 100 ms apart, each landing while the last turn moves. */
+    private fun fastTaps(vararg sides: Int) {
+        compose.mainClock.autoAdvance = false
+        sides.forEach { by ->
+            compose.onRoot().performTouchInput { click(Offset(if (by > 0) width * 0.95f else width * 0.05f, centerY)) }
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun two_fast_edge_taps_turn_two_pages() {
+        show(onePage)
+        fastTaps(1, 1)
+        assertEquals(2, page)
+    }
+
+    @Test
+    fun three_fast_edge_taps_turn_three_pages() {
+        show(onePage)
+        fastTaps(1, 1, 1)
+        assertEquals(3, page)
+    }
+
+    @Test
+    fun a_fast_back_then_forward_ends_where_it_started() {
+        page = 2
+        show(onePage)
+        fastTaps(-1, 1)
+        assertEquals(2, page)
+    }
+
+    @Test
+    fun two_fast_edge_taps_turn_two_spreads() {
+        show(source = FakePages(7))
+        fastTaps(1, 1)
+        assertEquals(4, page)
+    }
+
+    @Test
+    fun fast_edge_taps_scroll_a_row_each() {
+        show(ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitPage))
+        fastTaps(1, 1)
+        assertEquals(2, page)
+        fastTaps(1, 1, 1)
+        assertEquals("the last row", 4, page)
+        fastTaps(-1, 1)
+        assertEquals(4, page)
+    }
+
+    @Test
+    fun taps_just_inside_the_outer_thirds_turn() {
+        show()
+        tap { Offset(it.width * 0.75f, it.centerY) }
+        assertEquals(2, page)
+        tap { Offset(it.width * 0.25f, it.centerY) }
+        assertEquals(0, page)
+        assertEquals(0, toggles)
+    }
+
+    @Test
     fun middle_tap_toggles_the_bars() {
         show()
         tap { it.center }
         assertEquals(1, toggles)
         assertEquals(0, page)
+    }
+
+    @Test
+    fun middle_tap_then_edge_tap_toggles_the_bars_and_turns() {
+        // Scrolled, where a turn keeps the zoom, so a double tap's reset would show.
+        show(ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitPage))
+        pinchOut { it.center }
+        val pinched = zoom.factor
+        assertTrue("pinched in: $pinched", pinched > 1f)
+        compose.onRoot().performTouchInput {
+            click(center)
+            advanceEventTime(100)
+            click(Offset(width * 0.95f, centerY))
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        assertEquals(1, toggles)
+        assertEquals(1, page)
+        assertEquals("not a double tap", pinched, zoom.factor)
     }
 
     @Test
