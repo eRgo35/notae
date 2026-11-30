@@ -464,6 +464,20 @@ class ScreenMotionTest {
         assertTrue("the body comes in from the end: $bodyAtRest <- $bodyMiddle", bodyMiddle.left > bodyAtRest.left + 100f)
     }
 
+    /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun a_result_chosen_over_search_slides_in_forward() {
+        val under = selecting(ave).copy(screen = Screen.Search)
+        show(under)
+
+        halfway(under.copy(detailsOverSearch = true))
+        val bodyMiddle = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
+        finish()
+        val bodyAtRest = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
+        assertTrue("the body comes in from the end: $bodyAtRest <- $bodyMiddle", bodyMiddle.left > bodyAtRest.left + 100f)
+    }
+
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun a_bar_only_the_coming_screen_has_shows_only_in_the_second_half() {

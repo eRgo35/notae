@@ -209,11 +209,19 @@ internal class ScreenMotion(
     fun forward(from: Scene<NavKey>, to: Scene<NavKey>): ContentTransform =
         if (goesBack(from, to)) back(from, to) else start(lateralChange(from, to) ?: if (isSearch(to)) Change.Drop else Change.Push)
 
-    /** Whether [to] is a screen below [from] on the stack: the top of [to] is among the entries under [from]'s. */
+    /**
+     * Whether [to] is a screen below [from] on the stack: its stack is a strict prefix of [from]'s. A result's details
+     * moving from under Search to over it share their content key, but go forward.
+     */
     private fun goesBack(from: Scene<NavKey>, to: Scene<NavKey>): Boolean {
-        val top = to.entries.lastOrNull()?.contentKey ?: return false
-        return from.key != to.key && from.previousEntries.any { it.contentKey == top }
+        val above = stackOf(from)
+        val below = stackOf(to)
+        return from.key != to.key && below.size < above.size && above.take(below.size) == below
     }
+
+    /** The content keys of the stack [scene] shows, from the root to its top. */
+    private fun stackOf(scene: Scene<NavKey>): List<Any> =
+        scene.previousEntries.map { it.contentKey } + listOfNotNull(scene.entries.lastOrNull()?.contentKey)
 
     fun back(from: Scene<NavKey>, to: Scene<NavKey>): ContentTransform =
         lateralChange(from, to)?.let { start(it) } ?: start(if (isSearch(from)) Change.Drop else Change.Pop, popping = true)
