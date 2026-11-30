@@ -141,6 +141,7 @@ impl NotaeCore {
                 pending_import: load_pending_set(&pending_set_path),
                 pending_set_path,
                 import_status: None,
+                result_over_search: false,
             }),
             platform,
             listener,
@@ -182,10 +183,11 @@ impl NotaeCore {
         }
     }
 
-    /// Closes the innermost thing open: a sheet, a dialog, the details, search or settings,
-    /// then reorder mode, then an open set (back to the list of sets), then any section other
-    /// than All (back to the library). Returns `false` when nothing is left, so Kotlin lets the
-    /// system finish the activity.
+    /// Closes the innermost thing open: the viewer, a sheet, a dialog, a chosen search result's
+    /// details (back to Search), search or settings, the details below them, then reorder mode,
+    /// then an open set (back to the list of sets), then any section other than All (back to the
+    /// library). Returns `false` when nothing is left, so Kotlin lets the system finish the
+    /// activity.
     pub fn back(&self) -> bool {
         let snapshot = {
             let mut state = self.shared.lock();
@@ -251,7 +253,7 @@ impl NotaeCore {
                     if matches!(file, ImportFile::Set(_))
                         && matches!(state.model.state().screen(), crate::state::Screen::Search)
                     {
-                        state.close_search(None);
+                        state.close_search();
                     }
                     state.import_status = None;
                     state.hold_import(file, &text);
@@ -503,6 +505,8 @@ struct CoreState {
     pending_set_path: PathBuf,
     /// The outcome of the last import.
     import_status: Option<ImportStatus>,
+    /// The details show a chosen search result, over Search; see [`CoreState::result_open`].
+    result_over_search: bool,
 }
 
 impl CoreState {
@@ -515,8 +519,22 @@ impl CoreState {
                 export: self.export.as_ref(),
                 pending_import: self.pending_import.as_ref(),
                 import_status: self.import_status.as_ref(),
+                details_over_search: self.result_open(),
             },
         )
+    }
+
+    /// The details of a chosen search result are open over Search, which keeps its query and
+    /// results under them: Back returns to Search (issue #76).
+    fn result_open(&self) -> bool {
+        self.result_over_search
+            && matches!(self.model.state().screen(), crate::state::Screen::Search)
+    }
+
+    /// Closes the details of a chosen search result, back to Search.
+    fn close_result(&mut self) {
+        self.result_over_search = false;
+        self.model.select_note(None);
     }
 
     /// Holds `file`, read from `text`, for the import confirmation. A shared set is also saved,
@@ -605,6 +623,7 @@ impl CoreState {
     }
 
     fn apply(&mut self, action: Action) -> Vec<Effect> {
+        let result_open = self.result_open();
         let model = &mut self.model;
         match action {
             Action::PickLibraryRoot => {
@@ -625,6 +644,8 @@ impl CoreState {
             Action::OpenSet { set_id } => {
                 log_prefs(model.select_section(LibrarySection::Set(set_id)));
             }
+            // Ctrl K on a result's details goes back to the Search under them.
+            Action::OpenSearch if result_open => self.close_result(),
             Action::OpenSearch => report(model.dispatch(UiEvent::OpenSearch)),
             Action::SearchChanged { query } => {
                 report(model.dispatch(UiEvent::UpdateSearchQuery {
@@ -640,8 +661,12 @@ impl CoreState {
                 self.search(|controller| controller.set_search(query, scope));
             }
             Action::VoiceSearch => return vec![Effect::StartVoiceSearch],
-            Action::CloseSearch => self.close_search(None),
-            Action::SearchResultChosen { note_key } => self.close_search(Some(note_key)),
+            Action::CloseSearch => self.close_search(),
+            // The result's details open over Search, which stays as it is under them.
+            Action::SearchResultChosen { note_key } => {
+                model.select_note(Some(note_key));
+                self.result_over_search = true;
+            }
             Action::EditMetadata { note_key } => {
                 model.begin_metadata_edit(note_key.clone());
                 if let Err(error) = self.on_worker(|worker| worker.load_metadata(note_key)) {
@@ -702,6 +727,7 @@ impl CoreState {
                 collapsed,
             } => log_prefs(model.set_sidebar_collapsed(portrait, collapsed)),
             Action::SelectScore { selection_id } => model.select_note(Some(selection_id)),
+            Action::ClearSelection if result_open => self.close_result(),
             Action::ClearSelection => model.select_note(None),
             Action::ToggleFavorite { note_key } => {
                 if let Err(error) = model.toggle_favorite(&note_key) {
@@ -899,14 +925,14 @@ impl CoreState {
         }
     }
 
-    /// Leaves search, opening `selected`'s details when a result was chosen, and refreshes the
-    /// library rows. Without one, the details open before search stay open (ruling R45).
-    fn close_search(&mut self, selected: Option<String>) {
+    /// Leaves search and refreshes the library rows. The details open before search stay open
+    /// (ruling R45); a chosen result's details over it close with it.
+    fn close_search(&mut self) {
+        if self.result_open() {
+            self.close_result();
+        }
         let scope = self.model.state().search().scope;
         report(self.model.dispatch(UiEvent::CloseSearch));
-        if selected.is_some() {
-            self.model.select_note(selected);
-        }
         self.search(|controller| controller.set_search(String::new(), scope));
     }
 
@@ -929,6 +955,8 @@ impl CoreState {
         if !library_open {
             return false;
         }
+        let result_open = self.result_open();
+        let model = &mut self.model;
         if model.cancel_remove_item() || model.close_viewer() {
         } else if model.add_to_set_key().is_some() {
             model.add_to_set_closed();
@@ -940,10 +968,13 @@ impl CoreState {
             model.close_metadata_editor();
         } else if model.add_picker_open() {
             model.add_picker_closed();
+        // A chosen result's details are drawn over Search, so they close first, back to it.
+        } else if result_open {
+            self.close_result();
         // Search and Settings (with the licenses over it) are drawn over the details, so they close
         // before them (ruling R45).
         } else if matches!(model.state().screen(), crate::state::Screen::Search) {
-            self.close_search(None);
+            self.close_search();
         } else if matches!(model.state().screen(), crate::state::Screen::Licenses) {
             report(model.dispatch(UiEvent::CloseLicenses));
         } else if matches!(model.state().screen(), crate::state::Screen::Settings) {

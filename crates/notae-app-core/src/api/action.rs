@@ -29,7 +29,8 @@ pub enum Action {
         /// The section's key.
         key: String,
     },
-    /// The search icon or Ctrl K.
+    /// The search icon or Ctrl K. On a chosen result's details, it goes back to the Search under
+    /// them.
     OpenSearch,
     /// The search text changed.
     SearchChanged {
@@ -47,7 +48,8 @@ pub enum Action {
     VoiceSearch,
     /// The search screen's back arrow.
     CloseSearch,
-    /// A search result: closes search and opens its details.
+    /// A search result: opens its details over Search, which Back returns to with the query,
+    /// scope and results kept.
     SearchResultChosen {
         /// The result's content key.
         note_key: String,

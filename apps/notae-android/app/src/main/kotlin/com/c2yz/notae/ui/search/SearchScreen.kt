@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -34,11 +35,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -84,16 +89,26 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * 0.3.0's `SearchScreen`, the app's one search: back, the search field (focused, with the keyboard, on open) and the
  * microphone when a speech recognizer exists ([voiceAvailable]); the operation banner; the scope chips; then the
  * results, "No scores found", or the empty prompt. Every edit and chip goes to the core, which runs the search;
- * a result closes search and opens its details. Escape closes search, as Back does.
+ * a result opens its details over search, and Back from them returns to it as it was left, scrolled where it was.
+ * Escape closes search, as Back does.
  */
 @Composable
 fun SearchScreen(snapshot: Snapshot, onAction: (Action) -> Unit, voiceAvailable: Boolean, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val field = remember { FocusRequester() }
+    val keys = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // The keyboard comes up when search opens, not when Back returns to it from a result's details, which would cover
+    // the results; the screen then holds the focus itself, so Escape still closes it.
+    var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        field.requestFocus()
-        keyboard?.show()
+        if (opened) {
+            keys.requestFocus()
+        } else {
+            opened = true
+            field.requestFocus()
+            keyboard?.show()
+        }
     }
     BoxWithConstraints(
         modifier
@@ -103,7 +118,9 @@ fun SearchScreen(snapshot: Snapshot, onAction: (Action) -> Unit, voiceAvailable:
             .pointerInput(Unit) { detectTapGestures { } }
             .onPreviewKeyEvent { event ->
                 (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) onAction(Action.CloseSearch) }
-            },
+            }
+            .focusRequester(keys)
+            .focusable(),
     ) {
         val compact = maxWidth < COMPACT_WIDTH
         val side = if (compact) 16.dp else 24.dp
@@ -155,8 +172,16 @@ private fun ColumnScope.Results(snapshot: Snapshot, onAction: (Action) -> Unit) 
         else -> NotaeCard(area) {
             val state = rememberLazyListState()
             // A new best match goes to the top: the list would otherwise keep the old first row in view, so a
-            // longer query that ranks titles above it would leave them scrolled off.
-            LaunchedEffect(snapshot.rows.first().selectionId) { state.scrollToItem(0) }
+            // longer query that ranks titles above it would leave them scrolled off. The same best match, as on the
+            // way back from a result's details, keeps the list where it was.
+            val first = snapshot.rows.first().selectionId
+            var top by rememberSaveable { mutableStateOf(first) }
+            LaunchedEffect(first) {
+                if (first != top) {
+                    top = first
+                    state.scrollToItem(0)
+                }
+            }
             LazyColumn(Modifier.fillMaxSize().padding(8.dp), state = state) {
                 items(snapshot.rows, key = { it.selectionId }) { row ->
                     Box(Modifier.animateItem()) { ResultRow(row) { onAction(Action.SearchResultChosen(row.noteKey)) } }

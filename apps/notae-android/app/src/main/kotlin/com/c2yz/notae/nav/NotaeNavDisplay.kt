@@ -132,11 +132,12 @@ fun NotaeNavDisplay(
         // something of its own, which then closes first whatever the order the handlers registered in.
         NavigationBackHandler(
             state = backState,
-            // Reorder mode is not an entry: Back ends it without previewing the list of sets below the set. Search closes
-            // here too: Navigation 3 draws the screen below over it when Back starts and ends at once (the Back key with
-            // 3-button navigation on Android 16 starts a back gesture), so Search would vanish instead of rising out.
+            // Reorder mode is not an entry: Back ends it without previewing the list of sets below the set. Search on top
+            // closes here too: Navigation 3 draws the screen below over it when Back starts and ends at once (the Back key
+            // with 3-button navigation on Android 16 starts a back gesture), so Search would vanish instead of rising out.
+            // A result's details over Search go back to it as any screen does.
             isBackEnabled = !claims.any &&
-                (backStack.size == 1 || overlayOpen(snapshot) || snapshot.reordering || snapshot.screen is Screen.Search),
+                (backStack.size == 1 || overlayOpen(snapshot) || snapshot.reordering || backStack.last() == Route.Search),
             onBackCompleted = onBack,
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.

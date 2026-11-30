@@ -56,6 +56,20 @@ class BackStackTest {
     }
 
     @Test
+    fun a_chosen_result_sits_above_search() {
+        // NotaeCore.back closes a chosen result's details first, back to Search, then Search (issue #76).
+        val overSearch = Fixture.base.copy(screen = Screen.Search, sectionKey = "all", selection = selection("score"), detailsOverSearch = true)
+        assertEquals(listOf(Route.Library("all"), Route.Search, Route.Details("score")), backStackFor(overSearch))
+        assertEquals(
+            listOf(Route.Library("all"), Route.Search, Route.Details("score"), Route.Viewer("score", null)),
+            backStackFor(overSearch.copy(viewer = Fixture.viewer(selection("score").row))),
+        )
+        // Search alone once the details close, and the library once Search does.
+        assertEquals(listOf(Route.Library("all"), Route.Search), backStackFor(overSearch.copy(selection = null, detailsOverSearch = false)))
+        assertEquals(listOf(Route.Library("all")), backStackFor(Fixture.base.copy(screen = Screen.Library, sectionKey = "all")))
+    }
+
+    @Test
     fun viewer_sits_above_the_screen_it_opened_from() {
         val base = Fixture.base
         val details = selection("score")
