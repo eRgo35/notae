@@ -118,6 +118,28 @@ The service account key can only release to testing tracks; if it leaks, delete 
 
 If the upload key ever leaks, Google can reset it for Play without users reinstalling, but GitHub users are still on the same key, so treat it as a leak of the release key.
 
+## Local runner
+
+CI and release jobs can run on the maintainer's own Linux machine instead of GitHub's, which is about four times
+faster since its toolchains and caches stay warm. `scripts/setup-local-runner.sh` sets up a self-hosted runner,
+labelled `notae`, as the system user `notae-runner` (home `/opt/notae-runner`, no sudo, its own rustup and
+Android SDK, never the maintainer's), as a systemd service:
+
+```sh
+sudo scripts/setup-local-runner.sh "$(gh api -X POST repos/eRgo35/notae/actions/runners/registration-token --jq .token)"
+gh variable set LOCAL_RUNNER --body on
+```
+
+- Jobs go to it only for pushes to `main`, tags and manual runs, and only while the repository variable
+  `LOCAL_RUNNER` is `on` (`ci.yml`, `release.yml`). Pull requests always run on GitHub's machines.
+- The repository requires approval before any outside contributor's pull request runs a workflow, since a pull
+  request can change the workflow it runs.
+- When the machine is off, `gh variable set LOCAL_RUNNER --body off` sends everything back to GitHub; jobs queued
+  for the runner can be cancelled and re-run.
+- The release key and Play key are written to the job's temporary folder and deleted at the end of the step, as on
+  GitHub's machines. The disk clean-up steps run only on GitHub's machines.
+- To remove it: `sudo scripts/setup-local-runner.sh --remove "$(gh api -X POST repos/eRgo35/notae/actions/runners/remove-token --jq .token)"`.
+
 ## Debug-key and release-key installs are incompatible
 
 The Galaxy Tab S10 FE+ currently has a **debug-key** install of Notae. Android refuses to update an app with a different signing key, so installing the release-signed APK requires uninstalling the debug build first, and uninstalling **deletes the app's private data**: preferences, the SAF folder grant and the local index. The index can be rebuilt by scanning again and the PDFs are untouched, but export or back up anything you need first (note edits live only in the app index). Never `adb install -r` a release APK over the debug install; keep emulator experiments on a scratch AVD. After the move to the release key, upgrades between release builds work in place.
