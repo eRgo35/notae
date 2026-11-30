@@ -9,6 +9,17 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Fixed
+
+- Downloading the library from a link shows how far it is („10 MB of 84 MB”),
+  in the dialog and in Settings for an update; Notae asks for the ZIP
+  uncompressed, as a server that gzips it on the fly drops its size.
+
+### Changed
+
+- Settings → Library folder: Import scores from a ZIP is a row like the
+  folder's, its label on the left and an import button on the right.
+
 ## [0.13.0] - 2026-11-30
 
 Notae 0.13.0 downloads your library from a link and keeps it up to date. See

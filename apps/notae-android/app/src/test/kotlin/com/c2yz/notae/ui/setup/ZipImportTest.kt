@@ -62,6 +62,13 @@ class ZipImportTest {
     }
 
     @Test
+    fun a_download_shows_how_far_it_is() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.Downloading("nutki", 12_000_000, 80_000_000))) } }
+        compose.onNodeWithText("Downloading “nutki”…").assertExists()
+        compose.onNodeWithText("12 MB of 80 MB").assertExists()
+    }
+
+    @Test
     fun a_link_to_a_page_offers_the_browser() {
         compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.LinkFailed(LinkException.Reason.NOT_ZIP, "https://drive.google.com/x", true))) } }
         compose.onNodeWithText("Open in browser").performClick()

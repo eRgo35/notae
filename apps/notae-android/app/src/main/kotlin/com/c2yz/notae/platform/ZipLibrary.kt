@@ -157,8 +157,8 @@ sealed interface ZipImport {
 
     data class Unpacking(val name: String) : ZipImport
 
-    /** The ZIP behind a link is being downloaded. */
-    data class Downloading(val name: String) : ZipImport
+    /** The ZIP behind a link is being downloaded: [read] of [total] bytes ([total] is -1 when the server did not say). */
+    data class Downloading(val name: String, val read: Long = 0, val total: Long = -1) : ZipImport
 
     /** The link could not be downloaded; the library is as it was. */
     data class LinkFailed(val reason: LinkException.Reason, val url: String, val keepUpdated: Boolean) : ZipImport

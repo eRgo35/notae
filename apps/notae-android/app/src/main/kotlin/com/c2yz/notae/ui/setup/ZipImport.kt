@@ -18,7 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -105,6 +108,31 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
     }
 }
 
+/**
+ * A download's progress: a bar that fills, with „12 MB of 80 MB” under it; a moving bar and only the bytes so far
+ * when the server did not say how big the file is.
+ */
+@Composable
+fun TransferProgress(read: Long, total: Long, modifier: Modifier = Modifier) {
+    val c = NotaeTheme.colors
+    val context = LocalContext.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (total > 0) {
+            LinearProgressIndicator(
+                progress = { (read.toFloat() / total).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = c.accent,
+                trackColor = c.field,
+            )
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.field)
+        }
+        val done = Formatter.formatShortFileSize(context, read)
+        val text = if (total > 0) stringResource(R.string.link_progress, done, Formatter.formatShortFileSize(context, total)) else done
+        Text(text, color = c.muted, fontSize = 14.sp)
+    }
+}
+
 /** Over every screen while a ZIP import needs the user: the replace question, the unpacking, or why it failed. */
 @Composable
 fun ZipImportStatus(zip: ZipImports) {
@@ -119,12 +147,15 @@ fun ZipImportStatus(zip: ZipImports) {
                 DialogButtons(stringResource(R.string.set_cancel), zip.dismiss, stringResource(R.string.zip_replace), zip.confirm)
             }
         }
-        is ZipImport.Unpacking, is ZipImport.Downloading -> {
-            val text = when (state) {
-                is ZipImport.Downloading -> stringResource(R.string.link_downloading, state.name)
-                is ZipImport.Unpacking -> stringResource(R.string.zip_unpacking, state.name)
-                else -> ""
+        is ZipImport.Downloading -> {
+            val text = stringResource(R.string.link_downloading, state.name)
+            NotaeDialog(text) {
+                Text(text, color = c.foreground, fontSize = 17.sp)
+                TransferProgress(state.read, state.total)
             }
+        }
+        is ZipImport.Unpacking -> {
+            val text = stringResource(R.string.zip_unpacking, state.name)
             NotaeDialog(text) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = c.accent)

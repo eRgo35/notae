@@ -170,7 +170,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val file = File(app.cacheDir, "link.zip")
             zipState.value = try {
-                val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT) as? Download.Fetched
+                val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT, onProgress = { read, total -> zipState.value = ZipImport.Downloading(name, read, total) }) as? Download.Fetched
                     ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
                 zipState.value = ZipImport.Unpacking(name)
                 unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
@@ -222,7 +222,11 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
             var waiting: Waiting? = null
             val file = File.createTempFile("link-update", ".zip", app.cacheDir)
             val result = try {
-                when (val download = downloadLink(state.url, state.etag, state.lastModified, file, userAgent = USER_AGENT)) {
+                val progress = { read: Long, total: Long ->
+                    // Only while the link is still the one being checked.
+                    if (linkState.value?.url == state.url) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING, read, total)
+                }
+                when (val download = downloadLink(state.url, state.etag, state.lastModified, file, userAgent = USER_AGENT, onProgress = progress)) {
                     Download.NotModified -> {
                         saveIfCurrent(state.url) { it.copy(checkedAt = now) }
                         LinkResult.UP_TO_DATE

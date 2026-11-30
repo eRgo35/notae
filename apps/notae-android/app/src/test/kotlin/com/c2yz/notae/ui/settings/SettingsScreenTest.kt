@@ -296,6 +296,15 @@ class SettingsScreenTest {
         compose.onNodeWithText("No connection at the last check.").assertIsDisplayed()
     }
 
+    @Test
+    fun an_update_shows_its_download() {
+        shown = settings()
+        val zip = ZipImports(null, {}, {}, {}, {}, link = LinkStatus("https://czyz.icu/nutki", 0L, LinkResult.CHECKING, 40_000_000, 80_000_000))
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, {}, ABOUT, zip = zip) } } }
+        compose.onNodeWithText("Downloading new scores…").assertIsDisplayed()
+        compose.onNodeWithText("40 MB of 80 MB").assertIsDisplayed()
+    }
+
     @Test fun shot_link_landscape_light() = shot("settings-link", settings(), landscape = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE))
 
     @Test fun shot_link_landscape_dark() = shot("settings-link", settings(), landscape = true, dark = true, zip = linkZip(LinkResult.UP_TO_DATE))
