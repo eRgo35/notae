@@ -161,7 +161,7 @@ by the official release APK (and vice versa); see
 - Keep commits small and focused; do not mix refactors with behaviour changes.
   No hook is mandatory, so run the gates yourself (or enable the opt-in hook).
 - Open a pull request against `main` and fill in the template. The CI jobs
-  (**Rust gates**, **Gradle gates**) must pass; run
+  (**Rust checks**, **Rust tests and coverage**, **Gradle gates**) must pass; run
   `scripts/check.sh full` locally too and say so in the pull request. A newer push cancels the older run on
   the same branch.
 - Update documentation and [`CHANGELOG.md`](CHANGELOG.md) (under

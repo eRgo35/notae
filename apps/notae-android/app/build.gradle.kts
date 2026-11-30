@@ -74,6 +74,10 @@ android {
 
     // Robolectric needs the merged resources for the Compose component tests.
     testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions.unitTests.all { test ->
+        // The Robolectric tests are independent: spread them over half the cores, each fork with its own heap.
+        test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    }
 
     // VersionCodeTest tests the build's own versionCodeFor.
     sourceSets.getByName("test").kotlin.directories += "../buildSrc/src/main/kotlin"

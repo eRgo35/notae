@@ -136,7 +136,7 @@ gh variable set LOCAL_RUNNER --body on
   request can change the workflow it runs.
 - When the machine is off, `gh variable set LOCAL_RUNNER --body off` sends everything back to GitHub; jobs queued
   for the runner can be cancelled and re-run.
-- It keeps its Rust builds in `/opt/notae-runner/target` and `~/.gradle` between runs, and uploads no caches to GitHub.
+- It runs three instances, so a run's jobs go side by side. Each keeps its Rust builds in `/opt/notae-runner/target-N` and `~/.gradle` between runs, and uploads no caches to GitHub.
 - The release key and Play key are written to the job's temporary folder and deleted at the end of the step, as on
   GitHub's machines. The disk clean-up steps run only on GitHub's machines.
 - To remove it: `sudo scripts/setup-local-runner.sh --remove "$(gh api -X POST repos/eRgo35/notae/actions/runners/remove-token --jq .token)"`.
