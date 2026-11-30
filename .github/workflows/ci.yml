@@ -27,8 +27,53 @@ env:
   NDK_VERSION: 28.2.13676358
 
 jobs:
+  # The Rust gates in two jobs that run side by side: the checks, and the tests with the coverage floor.
   rust:
-    name: Rust gates
+    name: Rust checks
+    runs-on: ${{ vars.LOCAL_RUNNER == 'on' && github.event_name != 'pull_request' && fromJSON('["self-hosted","notae"]') || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Free preinstalled runner disk space
+        # Only on GitHub's throwaway machines: never on the maintainer's own runner.
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+      - uses: actions/checkout@v7
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+      # Registry and git sources only: caching target/ fills the runner disk.
+      # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
+      - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      # Prebuilt binaries: compiling them took five minutes of every run.
+      - name: Install cargo-deny and cargo-about
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.20.2,cargo-about@0.9.3
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Lint all targets
+        run: cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
+      - name: Enforce production panic policy
+        run: cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+      - name: Build docs
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+      - name: Check dependencies
+        run: cargo deny check
+      - name: Check the third-party license notices are current
+        run: |
+          cargo fetch --locked
+          cargo about generate -c about.toml -m crates/notae-app-core/Cargo.toml --no-default-features \
+            --locked --offline --fail about.hbs -o "$RUNNER_TEMP/third_party_licenses.txt"
+          diff -u apps/notae-android/app/src/main/assets/third_party_licenses.txt "$RUNNER_TEMP/third_party_licenses.txt"
+
+  rust-tests:
+    name: Rust tests and coverage
     runs-on: ${{ vars.LOCAL_RUNNER == 'on' && github.event_name != 'pull_request' && fromJSON('["self-hosted","notae"]') || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
@@ -42,38 +87,23 @@ jobs:
           rustup show active-toolchain
           rustup component add llvm-tools-preview
       # Registry and git sources only: caching target/ fills the runner disk.
+      # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-      # Prebuilt binaries: compiling them took five minutes of every run.
-      - name: Install cargo-deny, cargo-llvm-cov and cargo-about
+      - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-deny@0.20.2,cargo-llvm-cov@0.9.1,cargo-about@0.9.3
-      - name: Check formatting
-        run: cargo fmt --check
-      - name: Lint all targets
-        run: cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
-      - name: Enforce production panic policy
-        run: cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+          tool: cargo-llvm-cov@0.9.1
       - name: Run tests
         run: cargo test --workspace
-      - name: Build docs
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-      - name: Check dependencies
-        run: cargo deny check
       - name: Enforce the coverage floor
         run: cargo llvm-cov --workspace --summary-only --fail-under-lines 84
-      - name: Check the third-party license notices are current
-        run: |
-          cargo fetch --locked
-          cargo about generate -c about.toml -m crates/notae-app-core/Cargo.toml --no-default-features \
-            --locked --offline --fail about.hbs -o "$RUNNER_TEMP/third_party_licenses.txt"
-          diff -u apps/notae-android/app/src/main/assets/third_party_licenses.txt "$RUNNER_TEMP/third_party_licenses.txt"
 
   gradle:
     name: Gradle gates
@@ -89,7 +119,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
+          # Likewise ~/.gradle on the maintainer's runner.
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
           cache-dependency-path: |
             apps/notae-android/gradle/libs.versions.toml
             apps/notae-android/gradle/wrapper/gradle-wrapper.properties
@@ -101,7 +132,9 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-ndk@4.1.2
+      # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/.cargo/registry/index
@@ -115,7 +148,7 @@ jobs:
             "platforms;android-37.2" "build-tools;36.0.0" "ndk;$NDK_VERSION"
       - name: Lint, unit and screenshot tests, Roborazzi verify and the release build
         working-directory: apps/notae-android
-        run: ./gradlew lint testDebugUnitTest verifyRoborazziDebug assembleRelease
+        run: ./gradlew --build-cache lint testDebugUnitTest verifyRoborazziDebug assembleRelease
       - name: Check 16 KB page alignment
         # `shell: bash` adds pipefail, so a failed llvm-readelf fails the check.
         shell: bash
