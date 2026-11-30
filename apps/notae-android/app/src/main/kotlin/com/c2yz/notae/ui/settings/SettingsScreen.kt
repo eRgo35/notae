@@ -92,6 +92,7 @@ import com.c2yz.notae.ui.library.isCtrlK
 import com.c2yz.notae.ui.sets.closeOnEscape
 import com.c2yz.notae.ui.sets.overlayOpen
 import android.text.format.DateUtils
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.FlowRow
 import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
@@ -189,7 +190,11 @@ private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: (
             PillButton(stringResource(R.string.settings_change), { onAction(Action.PickLibraryRoot) }, tonal = true)
         }
         zip.link?.let { LinkRows(it, zip) }
-        PillButton(stringResource(R.string.zip_import), onZip, tonal = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val label = stringResource(R.string.zip_import)
+            Text(label, Modifier.weight(1f), color = c.foreground, fontSize = 15.sp)
+            IconButton(label, painterResource(R.drawable.ic_import), onZip, Modifier.background(c.field, CircleShape))
+        }
     }
 }
 
