@@ -433,6 +433,25 @@ class LibraryScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun grid_titles_take_two_lines_at_large_text() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        val short = Fixture.row(1, "Barka", "Schubert")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long), SetEntry.Piece(short)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        // The title clears its own semantics, but the set-note glyph centres on it: two lines put it more than half a
+        // line above the subtitle, one only a few dp.
+        val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("the title wraps: $glyph, $bach", bach.top - glyph.bottom > (bach.bottom - bach.top) / 2)
+        // Every card in the row wraps the same, so their subtitles stay level.
+        val schubert = compose.onNodeWithText("Schubert", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(bach.top.value, schubert.top.value, 1f)
+    }
+
+    @Test
     fun banner_text_follows_the_0_3_0_wording() {
         // Indexing uses the singular only for one PDF, as 0.3.0's text does.
         show(Fixture.library().copy(banner = Fixture.running.copy(message = StatusMessage.Indexing(1u))))

@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -242,8 +243,10 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
+            // Large text wraps the title to two lines on every card, so the pages in a row stay level.
+            val titleLines = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ScoreTitle(row, highlighted)
+                ScoreTitle(row, highlighted, titleLines)
                 ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
             }
         }
@@ -300,11 +303,11 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
 }
 
 /**
- * The card or row's title (the item's own label reads it), followed inside a set by a small note glyph when the piece has
- * a set note; TalkBack reads that as "Has a set note" after the item's name.
+ * The card or row's title (the item's own label reads it) on exactly [lines] lines, followed inside a set by a small note
+ * glyph when the piece has a set note; TalkBack reads that as "Has a set note" after the item's name.
  */
 @Composable
-private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean) {
+private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean, lines: Int = 1) {
     val c = NotaeTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -313,7 +316,8 @@ private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean) {
             color = if (highlighted) c.onAccentSoft else c.foreground,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = lines,
+            minLines = lines,
             overflow = TextOverflow.Ellipsis,
         )
         if (!row.setNote.isNullOrBlank()) {
