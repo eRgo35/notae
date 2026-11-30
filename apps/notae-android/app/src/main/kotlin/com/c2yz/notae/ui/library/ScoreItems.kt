@@ -244,7 +244,7 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ScoreTitle(row, highlighted)
-                ScoreSubtitle(row, 14, selected = highlighted)
+                ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
             }
         }
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -357,14 +357,16 @@ private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSou
 
 /**
  * "number · composer" (either alone when the other is missing), or "number · Missing from library" in the error colour; in the
- * accent-soft text colour on a selected item, as 0.3.0's.
+ * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own;
+ * [keepLine] keeps its blank line instead, where the line holds the layout (a grid card's page keeps its size).
  */
 @Composable
-internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false) {
+internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false, keepLine: Boolean = false) {
     val c = NotaeTheme.colors
     // In a set the badge carries the place in the set, so the catalogue number says what it is.
     val number = row.number?.let { if (row.position != null) stringResource(R.string.details_number, it) else it }
     val text = listOfNotNull(number, if (row.missing) stringResource(R.string.score_missing) else row.composer).joinToString(" · ")
+    if (text.isEmpty() && !keepLine) return
     Text(
         text,
         color = when {

@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
@@ -386,6 +388,24 @@ class LibraryScreenTest {
             node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
             assertTrue("$text is not clipped", !layout.single().didOverflowHeight)
         }
+    }
+
+    @Test
+    fun a_title_only_row_has_no_blank_subtitle_line() {
+        val titleOnly = Fixture.row(0, "Agnus Dei")
+        var card by mutableStateOf(false)
+        compose.setContent {
+            NotaeTheme {
+                if (card) ScoreCard(titleOnly, {}, {}, Modifier.width(200.dp).height(300.dp)) else ScoreRow(titleOnly, {}, {})
+            }
+        }
+        // The title clears its own semantics, so any text node left is the subtitle.
+        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        texts.assertCountEquals(0)
+        // A grid card keeps the blank line, so its page is as tall as its neighbours'.
+        card = true
+        compose.waitForIdle()
+        texts.assertCountEquals(1)
     }
 
     @Test
