@@ -9,6 +9,12 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-30
+
+Notae 0.12.0 turns the page the moment you tap, brings Search back with your
+results, explains failures in plain words, and holds up at large font sizes.
+See [`docs/release-notes/v0.12.0.md`](docs/release-notes/v0.12.0.md).
+
 ### Changed
 
 - A search result opens its details above Search: Back returns to the same
@@ -708,7 +714,8 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/eRgo35/notae/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/eRgo35/notae/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/eRgo35/notae/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/eRgo35/notae/compare/v0.9.1...v0.9.2
