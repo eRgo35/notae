@@ -36,7 +36,10 @@ import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.testCore
+import com.c2yz.notae.platform.LinkResult
+import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.platform.setAppLanguage
+import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.assertInsideWindow
@@ -247,10 +250,10 @@ class SettingsScreenTest {
 
     // Screenshots (app/src/test/screenshots), named after their docs/compose-parity references.
 
-    private fun shot(state: String, snapshot: Snapshot, landscape: Boolean, dark: Boolean, scrollTo: String? = null) {
+    private fun shot(state: String, snapshot: Snapshot, landscape: Boolean, dark: Boolean, scrollTo: String? = null, zip: ZipImports = ZipImports.None) {
         RuntimeEnvironment.setQualifiers(if (landscape) "+w1280dp-h800dp-xhdpi" else "+w800dp-h1280dp-xhdpi")
         shown = snapshot
-        compose.setContent { NotaeTheme(dark = dark) { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT) } } }
+        compose.setContent { NotaeTheme(dark = dark) { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, zip = zip) } } }
         compose.waitForIdle()
         scrollTo?.let { compose.scrollListTo(it) }
         compose.waitForIdle()
@@ -271,6 +274,40 @@ class SettingsScreenTest {
 
     @Test fun shot_export_done_landscape_dark() =
         shot("settings-export-done", settings(export = ExportStatus.Exported), landscape = true, dark = true, scrollTo = EXPORTED)
+
+    @Test
+    fun the_link_shows_its_last_check_with_check_now_and_stop() {
+        val calls = mutableListOf<String>()
+        shown = settings()
+        compose.setContent {
+            NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, zip = linkZip(LinkResult.UP_TO_DATE, check = { calls += "check" }, stop = { calls += "stop" })) } }
+        }
+        compose.onNodeWithText("Kept up to date from https://czyz.icu/nutki").assertIsDisplayed()
+        compose.onNodeWithText("Up to date · checked 5 minutes ago").assertIsDisplayed()
+        compose.onNodeWithText("Check now").performClick()
+        compose.onNodeWithText("Stop updating").performClick()
+        assertEquals(listOf("check", "stop"), calls)
+    }
+
+    @Test
+    fun a_failed_check_says_so() {
+        shown = settings()
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, {}, ABOUT, zip = linkZip(LinkResult.OFFLINE)) } } }
+        compose.onNodeWithText("No connection at the last check.").assertIsDisplayed()
+    }
+
+    @Test fun shot_link_landscape_light() = shot("settings-link", settings(), landscape = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    @Test fun shot_link_landscape_dark() = shot("settings-link", settings(), landscape = true, dark = true, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    @Test fun shot_link_portrait_light() = shot("settings-link", settings(), landscape = false, dark = false, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    private fun linkZip(result: LinkResult, check: () -> Unit = {}, stop: () -> Unit = {}) = ZipImports(
+        null, {}, {}, {}, {},
+        link = LinkStatus("https://czyz.icu/nutki", System.currentTimeMillis() - 330_000L, result),
+        check = check,
+        stopUpdating = stop,
+    )
 
     private object NoPlatform : PlatformLibrary {
         override fun checkRoot(handle: String) = error("no library folder")
