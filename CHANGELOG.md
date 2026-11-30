@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-30
+
+Notae 0.13.0 downloads your library from a link and keeps it up to date. See
+[`docs/release-notes/v0.13.0.md`](docs/release-notes/v0.13.0.md).
+
 ### Added
 
 - **From a link** downloads the ZIP in Notae, and with **Keep up to date**
@@ -727,7 +732,8 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/eRgo35/notae/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/eRgo35/notae/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/eRgo35/notae/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/eRgo35/notae/compare/v0.9.2...v0.10.0
