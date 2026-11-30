@@ -24,6 +24,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -184,9 +186,14 @@ private fun PagedRows(
     val pager = remember(rows) { PagerState(initialRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) { rows.size } }
     val scope = rememberCoroutineScope()
     val report by rememberUpdatedState(onPage)
+    // Turns under way. Meanwhile the pager leaves touches to the taps: it would claim a quick next tap as a drag and
+    // settle back, losing that turn.
+    var turning by remember(pager) { mutableIntStateOf(0) }
     LaunchedEffect(pager) {
         var settled = pager.settledPage
-        snapshotFlow { pager.settledPage }.collect { row ->
+        // Not between two quick turns, where the pager settles for a moment.
+        snapshotFlow { pager.settledPage.takeIf { turning == 0 } }.collect { row ->
+            if (row == null) return@collect
             if (row != settled) zoom.reset()
             settled = row
             rows.getOrNull(row)?.let { report(it.first) }
@@ -198,7 +205,14 @@ private fun PagedRows(
             onBeyond(by)
         } else {
             zoom.reset()
-            scope.launch { pager.animateScrollToPage(next) }
+            turning++
+            scope.launch {
+                try {
+                    pager.animateScrollToPage(next)
+                } finally {
+                    turning--
+                }
+            }
         }
     }
     val dpi = screenDpi()
@@ -246,7 +260,7 @@ private fun PagedRows(
                     },
                 ),
         ) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !overflowX, key = { rows[it].first }) { index ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !overflowX && turning == 0, key = { rows[it].first }) { index ->
                 val current = index == pager.currentPage
                 val zoomed by remember(current) { derivedStateOf { current && zoom.factor > 1f } }
                 val row = rows[index]
@@ -309,13 +323,30 @@ private fun ScrolledRows(
     // At the end of the score the last row may be too short to reach the top: then it is the row being read.
     val shownRow = { if (!list.canScrollForward && list.canScrollBackward) rows.lastIndex else list.firstVisibleItemIndex }
     LaunchedEffect(list) { snapshotFlow { shownRow() }.collect { row -> rows.getOrNull(row)?.let { report(it.first) } } }
+    // Turns under way, and the row they go to: a quick next turn goes on from it. Meanwhile the list leaves touches to
+    // the taps, as the pager does.
+    var turning by remember(list) { mutableIntStateOf(0) }
+    var target by remember(list) { mutableIntStateOf(0) }
     val turn: (Int) -> Unit = { by ->
-        if (if (by > 0) !list.canScrollForward else !list.canScrollBackward) onBeyond(by)
-        val first = shownRow()
-        // Back from part way down a row goes to that row's top first.
-        val from = if (by < 0 && first == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) first + 1 else first
+        val from = if (turning > 0) {
+            target
+        } else {
+            if (if (by > 0) !list.canScrollForward else !list.canScrollBackward) onBeyond(by)
+            val first = shownRow()
+            // Back from part way down a row goes to that row's top first.
+            if (by < 0 && first == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) first + 1 else first
+        }
         val next = (from + by).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-        scope.launch { list.animateScrollToItem(next) }
+        if (turning > 0 && next == from) onBeyond(by)
+        target = next
+        turning++
+        scope.launch {
+            try {
+                list.animateScrollToItem(next)
+            } finally {
+                turning--
+            }
+        }
     }
     val dpi = screenDpi()
     val gap = with(LocalDensity.current) { PAGE_GAP.toPx() }
@@ -365,6 +396,7 @@ private fun ScrolledRows(
                     }
                     .fillMaxHeight(),
                 state = list,
+                userScrollEnabled = turning == 0,
                 verticalArrangement = Arrangement.spacedBy(PAGE_GAP),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

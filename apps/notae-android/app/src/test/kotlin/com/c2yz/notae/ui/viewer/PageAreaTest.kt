@@ -123,6 +123,58 @@ class PageAreaTest {
         assertEquals(2, page)
     }
 
+    /** Quick taps at [sides] (1 the right edge, -1 the left), 100 ms apart, each landing while the last turn moves. */
+    private fun fastTaps(vararg sides: Int) {
+        compose.mainClock.autoAdvance = false
+        sides.forEach { by ->
+            compose.onRoot().performTouchInput { click(Offset(if (by > 0) width * 0.95f else width * 0.05f, centerY)) }
+            compose.mainClock.advanceTimeBy(100)
+        }
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun two_fast_edge_taps_turn_two_pages() {
+        show(onePage)
+        fastTaps(1, 1)
+        assertEquals(2, page)
+    }
+
+    @Test
+    fun three_fast_edge_taps_turn_three_pages() {
+        show(onePage)
+        fastTaps(1, 1, 1)
+        assertEquals(3, page)
+    }
+
+    @Test
+    fun a_fast_back_then_forward_ends_where_it_started() {
+        page = 2
+        show(onePage)
+        fastTaps(-1, 1)
+        assertEquals(2, page)
+    }
+
+    @Test
+    fun two_fast_edge_taps_turn_two_spreads() {
+        show(source = FakePages(7))
+        fastTaps(1, 1)
+        assertEquals(4, page)
+    }
+
+    @Test
+    fun fast_edge_taps_scroll_a_row_each() {
+        show(ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitPage))
+        fastTaps(1, 1)
+        assertEquals(2, page)
+        fastTaps(1, 1, 1)
+        assertEquals("the last row", 4, page)
+        fastTaps(-1, 1)
+        assertEquals(4, page)
+    }
+
     @Test
     fun taps_just_inside_the_outer_thirds_turn() {
         show()
