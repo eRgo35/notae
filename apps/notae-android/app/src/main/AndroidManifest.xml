@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Only to download the library's ZIP from the link the user typed, and to check it only on Wi-Fi (ADR 0005). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Apps that can open a PDF or take a note, and speech recognition for search. -->
     <queries>
         <package android:name="com.samsung.android.app.notes" />

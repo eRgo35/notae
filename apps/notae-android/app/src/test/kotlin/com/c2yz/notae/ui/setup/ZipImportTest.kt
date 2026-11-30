@@ -8,11 +8,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.c2yz.notae.platform.LinkException
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,25 +33,47 @@ class ZipImportTest {
         openLink = { calls += "open $it" },
         confirm = { calls += "confirm" },
         dismiss = { calls += "dismiss" },
+        download = { url, keep -> calls += "download $url $keep" },
     )
 
     @Test
-    fun an_address_gets_https_and_only_web_addresses_open() {
-        assertEquals("https://example.com/nuty.zip", browserAddress("  example.com/nuty.zip "))
-        assertEquals("http://chor.pl/a.zip", browserAddress("http://chor.pl/a.zip"))
-        assertNull(browserAddress(""))
-        assertNull(browserAddress("ftp://chor.pl/a.zip"))
-        assertNull(browserAddress("javascript:alert(1)"))
-        assertNull(browserAddress("https://"))
+    fun the_dialog_downloads_the_link_and_keeps_it_up_to_date() {
+        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = { calls += "close" }) } }
+        compose.onNodeWithText("Download").assertIsNotEnabled()
+        compose.onNodeWithText("Paste the link to the ZIP").performTextInput("czyz.icu/nutki")
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("close", "download https://czyz.icu/nutki true"), calls)
     }
 
     @Test
-    fun the_dialog_opens_the_link_in_the_browser() {
-        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = { calls += "close" }) } }
-        compose.onNodeWithText("Open in browser").assertIsNotEnabled()
-        compose.onNodeWithText("Paste the link to the ZIP").performTextInput("drive.google.com/file/abc")
+    fun keep_up_to_date_can_be_turned_off() {
+        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = {}) } }
+        compose.onNodeWithText("Paste the link to the ZIP").performTextInput("https://c2yz.com/schola.zip")
+        compose.onNodeWithText("Keep up to date").performClick()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("download https://c2yz.com/schola.zip false"), calls)
+    }
+
+    @Test
+    fun a_plain_http_link_is_not_downloaded() {
+        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = {}) } }
+        compose.onNodeWithText("Paste the link to the ZIP").performTextInput("http://c2yz.com/schola.zip")
+        compose.onNodeWithText("Download").assertIsNotEnabled()
+    }
+
+    @Test
+    fun a_link_to_a_page_offers_the_browser() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.LinkFailed(LinkException.Reason.NOT_ZIP, "https://drive.google.com/x", true))) } }
         compose.onNodeWithText("Open in browser").performClick()
-        assertEquals(listOf("open https://drive.google.com/file/abc"), calls)
+        assertEquals(listOf("dismiss", "open https://drive.google.com/x"), calls)
+    }
+
+    @Test
+    fun an_offline_download_can_be_tried_again() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.LinkFailed(LinkException.Reason.OFFLINE, "https://czyz.icu/nutki", false))) } }
+        compose.onNodeWithText("Notae could not reach the link. Check the connection and try again.").assertExists()
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(listOf("dismiss", "download https://czyz.icu/nutki false"), calls)
     }
 
     @Test

@@ -173,11 +173,19 @@ class LinkLibraryTest {
     @Test
     fun updateWaitsForViewerToClose() {
         val pending = PendingUpdate()
+        val update = Download.Fetched(into, "\"b\"", null, "abc")
         assertNull(pending.takeIfIdle(viewerOpen = false))
-        pending.offer(into)
+        pending.offer(update)
         assertNull(pending.takeIfIdle(viewerOpen = true))
-        assertEquals(into, pending.takeIfIdle(viewerOpen = false))
+        assertEquals(update, pending.takeIfIdle(viewerOpen = false))
         assertNull(pending.takeIfIdle(viewerOpen = false))
+    }
+
+    @Test
+    fun aLinkNamesItsLibrary() {
+        assertEquals("nutki", linkName("https://czyz.icu/nutki"))
+        assertEquals("schola", linkName("https://c2yz.com/schola.zip"))
+        assertEquals("c2yz.com", linkName("https://c2yz.com/"))
     }
 
     @Test

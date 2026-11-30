@@ -137,19 +137,32 @@ fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetche
 
 /** A downloaded update, held until no score is open. */
 class PendingUpdate {
-    private var file: File? = null
+    private var update: Download.Fetched? = null
 
     @Synchronized
-    fun offer(file: File) {
-        this.file = file
+    fun offer(update: Download.Fetched) {
+        this.update = update
     }
 
     /** The waiting update, once, when [viewerOpen] is false. */
     @Synchronized
-    fun takeIfIdle(viewerOpen: Boolean): File? {
+    fun takeIfIdle(viewerOpen: Boolean): Download.Fetched? {
         if (viewerOpen) return null
-        return file.also { file = null }
+        return update.also { update = null }
     }
+}
+
+/** How the last check of the link went, as Settings shows it. */
+enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED }
+
+/** The link the library is kept up to date from, as Settings shows it. */
+data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult)
+
+/** A name for the library from [url]: its last path part without `.zip`, or its host. */
+fun linkName(url: String): String {
+    val uri = Uri.parse(url)
+    val last = uri.lastPathSegment?.removeSuffix(".zip")?.removeSuffix(".ZIP")
+    return last?.takeIf { it.isNotBlank() } ?: uri.host ?: url
 }
 
 /** The link and its last check, kept in Notae's preferences. */

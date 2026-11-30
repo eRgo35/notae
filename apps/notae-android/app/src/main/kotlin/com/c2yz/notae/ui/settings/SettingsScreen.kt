@@ -91,6 +91,10 @@ import com.c2yz.notae.ui.library.ListScrollbar
 import com.c2yz.notae.ui.library.isCtrlK
 import com.c2yz.notae.ui.sets.closeOnEscape
 import com.c2yz.notae.ui.sets.overlayOpen
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.FlowRow
+import com.c2yz.notae.platform.LinkResult
+import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -147,7 +151,7 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
                 ) {
                     val card = Modifier.widthIn(max = 720.dp).fillMaxWidth()
                     // The choices first, then the library's state, and About last.
-                    item { LibraryFolderCard(snapshot.settings.libraryName.orEmpty(), onAction, { zipDialog = true }, card) }
+                    item { LibraryFolderCard(snapshot.settings.libraryName.orEmpty(), onAction, { zipDialog = true }, zip, card) }
                     item { OpenScoresInCard(snapshot.layout.openScoresIn, onAction, card) }
                     item { LanguageCard(card) }
                     item { SetsCard(snapshot.settings, onAction, card) }
@@ -175,7 +179,7 @@ private fun CardTitle(text: String) {
 }
 
 @Composable
-private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: () -> Unit, modifier: Modifier) {
+private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: () -> Unit, zip: ZipImports, modifier: Modifier) {
     val c = NotaeTheme.colors
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_library_folder))
@@ -183,7 +187,30 @@ private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: (
             Text(name, Modifier.weight(1f), color = c.foreground, fontSize = 15.sp)
             PillButton(stringResource(R.string.settings_change), { onAction(Action.PickLibraryRoot) }, tonal = true)
         }
+        zip.link?.let { LinkRows(it, zip) }
         PillButton(stringResource(R.string.zip_import), onZip, tonal = true)
+    }
+}
+
+/** The link the library is kept up to date from: where, how the last check went, Check now and Stop updating. */
+@Composable
+private fun LinkRows(link: LinkStatus, zip: ZipImports) {
+    val c = NotaeTheme.colors
+    Text(stringResource(R.string.link_updates_from, link.url), color = c.foreground, fontSize = 15.sp)
+    val ago = DateUtils.getRelativeTimeSpanString(link.checkedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    val status = when (link.result) {
+        LinkResult.CHECKING -> stringResource(R.string.link_checking)
+        LinkResult.UP_TO_DATE -> stringResource(R.string.link_up_to_date, ago)
+        LinkResult.UPDATED -> stringResource(R.string.link_updated, ago)
+        LinkResult.WAITING -> stringResource(R.string.link_waiting)
+        LinkResult.OFFLINE -> stringResource(R.string.link_check_offline)
+        LinkResult.FAILED -> stringResource(R.string.link_check_failed)
+    }
+    val alarm = link.result == LinkResult.OFFLINE || link.result == LinkResult.FAILED
+    Text(status, color = if (alarm) c.error else c.muted, fontSize = 14.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(stringResource(R.string.link_check_now), zip.check, tonal = true, enabled = link.result != LinkResult.CHECKING)
+        PillButton(stringResource(R.string.link_stop), zip.stopUpdating, tonal = false)
     }
 }
 
