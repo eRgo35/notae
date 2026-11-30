@@ -52,7 +52,8 @@ instances=${RUNNERS:-3}
 for i in $(seq 1 "$instances"); do
     if [ "$i" = 1 ]; then dir="$home/actions-runner" name="$(hostname -s)-notae"; else dir="$home/actions-runner-$i" name="$(hostname -s)-notae-$i"; fi
     as_runner "mkdir -p '$dir' && cd '$dir' && { [ -f config.sh ] || curl -sSL 'https://github.com/actions/runner/releases/download/v$runner_version/actions-runner-linux-x64-$runner_version.tar.gz' | tar xz; }"
-    as_runner "cd '$dir' && ./config.sh --unattended --replace --url '$repo' --token '$token' --name '$name' --labels notae"
+    # config.sh refuses a folder it already set up (.runner); such an instance only gets its settings again.
+    [ -f "$dir/.runner" ] || as_runner "cd '$dir' && ./config.sh --unattended --replace --url '$repo' --token '$token' --name '$name' --labels notae"
     # What the jobs see: the runner's own Rust and Android SDK, never the maintainer's.
     printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nCARGO_TARGET_DIR=%s\nLANG=C.UTF-8\n' "$home/android-sdk" "$home/android-sdk" "$home/target-$i" > "$dir/.env"
     printf '%s\n' "$home/.cargo/bin:/usr/local/bin:/usr/bin:/bin" > "$dir/.path"
