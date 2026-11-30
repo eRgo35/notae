@@ -58,7 +58,7 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
 ## Cutting a release
 
 1. On `main`, bump `[workspace.package] version` in the root `Cargo.toml` and the `version = "…"` of every internal path dependency in the crates' `Cargo.toml` files, then regenerate the lockfile (`cargo update --workspace`). The Gradle build reads `versionName` from that version and derives `versionCode` as `(1 << 24) | major << 16 | minor << 8 | patch` (`apps/notae-android/buildSrc/src/main/kotlin/VersionCode.kt`, the formula every release has used), so the code rises with every semantic-version increase. Version 0.2.2 is `16777730`, 0.5.0 is `16778496`.
-2. Add `docs/release-notes/vX.Y.Z.md`. It becomes the hand-written section of the GitHub Release; GitHub's generated notes are appended after it. State what was and was not verified on a physical device.
+2. Check the version's milestone (`vX.Y.Z`): every issue in it is closed, and any that is not is moved to the next version's milestone (create it if needed; `docs/agents/issue-tracker.md`). Update the released-versions paragraph of `ROADMAP.md`; its planned part follows the milestones by itself. Add `docs/release-notes/vX.Y.Z.md`. It becomes the hand-written section of the GitHub Release; GitHub's generated notes are appended after it. State what was and was not verified on a physical device.
 3. Run `scripts/check.sh full`, then commit (`chore(release): vX.Y.Z`), push `main` and wait for CI to pass.
 4. Tag that commit and push the tag:
 
@@ -73,6 +73,7 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
    - runs `scripts/verify-release-apk.sh`, which checks `versionName`, `versionCode`, `apksigner verify` (v2 scheme), that the certificate is not the Android debug certificate and that it equals the pinned fingerprint, and writes `notae-X.Y.Z-arm64.apk` plus `.sha256`; then checks the AAB's certificate;
    - keeps the APK, its checksum and `notae-X.Y.Z.aab` as workflow artifacts (the AAB is for a store upload; it is not attached to the release);
    - publishes the GitHub Release with the hand-written notes followed by GitHub's generated notes, and the APK and its `.sha256` attached.
+   - closes the `vX.Y.Z` milestone, which rewrites the roadmap's planned part (`roadmap.yml`).
 6. Check the assets: `gh release view vX.Y.Z --json assets -q '.assets[].name'` lists `notae-X.Y.Z-arm64.apk` and `notae-X.Y.Z-arm64.apk.sha256`.
 
 To retry a failed run after fixing the cause on `main`, delete the tag locally and on `origin` (and the release, if one was created), tag the fixed commit and push the tag again.

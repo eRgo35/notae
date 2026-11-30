@@ -14,6 +14,29 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+## Milestones, the board and the roadmap
+
+The plan lives in three places that follow each other. Keep them current **while working**, not afterwards.
+
+- **Milestones:** one per version, titled `vX.Y.Z` (the release tag), plus `Later` for planned work with no version yet. An issue with no milestone is not planned. Set one with `gh issue edit <n> --milestone v0.14.0` (or `--milestone Later`); create the next version's with `gh api -X POST repos/eRgo35/notae/milestones -f title=vX.Y.Z -f description="<one line>"`. `release.yml` closes the version's milestone when the release is published; move any open issue left in it to the next version first.
+- **The board:** [project 10](https://github.com/users/eRgo35/projects/10), field **Status**. Its own workflows set Backlog when an item is added and Done when it is closed or its pull request merged. Set the rest by hand:
+
+  | When | Status |
+  |---|---|
+  | Triaged into a version milestone, ready to build (`ready-for-agent` / `ready-for-human`) | Ready |
+  | Work on it starts (the first commit or branch for it) | In progress |
+  | Its pull request is open | In review |
+
+  ```sh
+  item=$(gh project item-add 10 --owner eRgo35 --url https://github.com/eRgo35/notae/issues/<n> --format json --jq .id)  # adds it, or returns the existing item
+  gh project item-edit --project-id PVT_kwHOAZuPIs4Bq4u5 --id "$item" \
+    --field-id PVTSSF_lAHOAZuPIs4Bq4u5zhpN1Xw --single-select-option-id <option>
+  ```
+
+  Options: Backlog `f75ad846`, Ready `04802e2c`, In progress `47fc9ee4`, In review `90858ab1`, Done `98236657`.
+- **`ROADMAP.md`:** its planned part, between the `roadmap:start` and `roadmap:end` markers, is written by `scripts/roadmap.sh` from the open milestones. `roadmap.yml` runs it on every issue or milestone change and commits the result to `main` as `docs(roadmap): follow the milestones`, so pull before pushing. Never edit that part by hand; change the milestones. The text about released versions above it is updated in each release commit.
+- **Commits and pull requests** name their issue: `Refs #<n>` while working, `Fixes #<n>` in the change that finishes it, so merging closes it (and the board moves it to Done).
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_

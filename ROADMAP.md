@@ -1,9 +1,11 @@
 # Roadmap
 
 Notae has one maintainer. Work is tracked in
-[GitHub issues](https://github.com/eRgo35/notae/issues) and
-[milestones](https://github.com/eRgo35/notae/milestones); this page is the
-short version.
+[GitHub issues](https://github.com/eRgo35/notae/issues), one
+[milestone](https://github.com/eRgo35/notae/milestones) per version plus
+`Later`, and the [project board](https://github.com/users/eRgo35/projects/10).
+The planned versions below are written from the open milestones whenever an
+issue or milestone changes; this page is the short version.
 
 ## Released: 0.13.1
 
@@ -29,14 +31,30 @@ keeps it up to date (ADR 0005); 0.13.1 shows the download's progress. See
 Notae has been on Google Play (internal testing) since 0.7.1
 ([`docs/android-release.md`](docs/android-release.md)).
 
+<!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
+
+## Next: 0.14.0
+
+Incremental library updates from the link (#79) and the open viewer and library fixes.
+
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
+
+- [ ] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
+- [ ] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
+- [ ] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
+- [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
+- [ ] [#79](https://github.com/eRgo35/notae/issues/79) Library link: incremental updates instead of downloading the whole ZIP
+
 ## Later
 
-- On-device OCR for scanned PDFs, started manually and run in the foreground
-  ([#28](https://github.com/eRgo35/notae/issues/28),
-  [ADR 0001](docs/adr/0001-on-device-ocr.md)).
-- Turning scanned scores into music notation shown in Notae, with comments
-  pinned to the music (research,
-  [#52](https://github.com/eRgo35/notae/issues/52)).
+Planned, with no version yet.
+
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+
+- [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
+- [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
+
+<!-- roadmap:end -->
 
 ## Not planned
 

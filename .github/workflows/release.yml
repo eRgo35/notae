@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      # Only to close the version's milestone once it is out.
+      issues: write
     steps:
       - name: Free preinstalled runner disk space
         # Only on GitHub's throwaway machines: never on the maintainer's own runner.
@@ -155,6 +157,13 @@ jobs:
           gh release create "$TAG" --verify-tag --title "Notae $TAG" \
             --notes-file "docs/release-notes/$TAG.md" --generate-notes \
             "dist/notae-$version-arm64.apk" "dist/notae-$version-arm64.apk.sha256"
+      - name: Close the version's milestone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" --jq ".[] | select(.title == \"$TAG\") | .number")
+          if [ -z "$number" ]; then echo "::notice::No open milestone $TAG"; exit 0; fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/milestones/$number" -f state=closed --jq '"Closed milestone \(.title): \(.closed_issues) closed, \(.open_issues) open"'
 
   # Uploads the verified AAB to a Google Play track with plain curl calls to the Play Developer
   # API, authenticated by a service account (docs/android-release.md). It is a separate job, so the
