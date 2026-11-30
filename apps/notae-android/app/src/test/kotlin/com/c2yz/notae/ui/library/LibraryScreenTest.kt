@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -446,9 +447,31 @@ class LibraryScreenTest {
         val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
         val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the title wraps: $glyph, $bach", bach.top - glyph.bottom > (bach.bottom - bach.top) / 2)
-        // Every card in the row wraps the same, so their subtitles stay level.
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun a_short_grid_title_keeps_its_composer_under_it_at_large_text() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        val short = Fixture.row(1, "Barka", "Schubert").copy(setNote = "Kantor")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long), SetEntry.Piece(short)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        // Each set-note glyph centres on its title: the long one on its two lines, the short one on its single line.
+        val glyphs = compose.onAllNodesWithContentDescription("Has a set note", useUnmergedTree = true)
+        val longGlyph = glyphs[0].getBoundsInRoot()
+        val shortGlyph = glyphs[1].getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
         val schubert = compose.onNodeWithText("Schubert", useUnmergedTree = true).getBoundsInRoot()
-        assertEquals(bach.top.value, schubert.top.value, 1f)
+        val longCentre = (longGlyph.top + longGlyph.bottom) / 2
+        val shortCentre = (shortGlyph.top + shortGlyph.bottom) / 2
+        // The subtitle sits 2 dp under its title, so the long title's line height follows from its glyph and subtitle.
+        val line = bach.top - 2.dp - longCentre
+        // No blank line between the short title and its composer.
+        assertTrue("the composer is under the title: $shortGlyph, $schubert", schubert.top - shortCentre < line)
+        // Both titles start at the same height, so the pages above them stay level.
+        assertEquals((longCentre - line).value, (shortCentre - line / 2).value, 1f)
     }
 
     @Test

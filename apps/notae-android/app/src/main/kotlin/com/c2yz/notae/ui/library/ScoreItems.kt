@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -45,6 +46,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -59,6 +61,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -243,11 +247,24 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
-            // Large text wraps the title to two lines on every card, so the pages in a row stay level.
-            val titleLines = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1
-            Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ScoreTitle(row, highlighted, titleLines)
-                ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
+            if (LocalDensity.current.fontScale >= 1.3f) {
+                // Large text lets the title take two lines with the subtitle right under it; an invisible two-line
+                // title and subtitle hold the same height on every card, so the pages in a row stay level.
+                Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+                    Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
+                        Text("", fontSize = 14.sp)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ScoreTitle(row, highlighted, lines = 2)
+                        ScoreSubtitle(row, 14, selected = highlighted)
+                    }
+                }
+            } else {
+                Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ScoreTitle(row, highlighted)
+                    ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
+                }
             }
         }
         Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -303,7 +320,7 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
 }
 
 /**
- * The card or row's title (the item's own label reads it) on exactly [lines] lines, followed inside a set by a small note
+ * The card or row's title (the item's own label reads it) on up to [lines] lines, hyphenating long words when it wraps, followed inside a set by a small note
  * glyph when the piece has a set note; TalkBack reads that as "Has a set note" after the item's name.
  */
 @Composable
@@ -317,8 +334,9 @@ private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean, lines: Int = 1) 
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = lines,
-            minLines = lines,
             overflow = TextOverflow.Ellipsis,
+            // A wrapped title breaks a long word with a hyphen, not at an arbitrary letter; one line keeps today's ellipsis.
+            style = if (lines > 1) LocalTextStyle.current.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph) else LocalTextStyle.current,
         )
         if (!row.setNote.isNullOrBlank()) {
             Icon(
