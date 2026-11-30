@@ -42,7 +42,9 @@ jobs:
           rustup show active-toolchain
           rustup component add llvm-tools-preview
       # Registry and git sources only: caching target/ fills the runner disk.
+      # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/.cargo/registry/index
@@ -89,7 +91,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
+          # Likewise ~/.gradle on the maintainer's runner.
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
           cache-dependency-path: |
             apps/notae-android/gradle/libs.versions.toml
             apps/notae-android/gradle/wrapper/gradle-wrapper.properties
@@ -101,7 +104,9 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-ndk@4.1.2
+      # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/.cargo/registry/index
@@ -115,7 +120,7 @@ jobs:
             "platforms;android-37.2" "build-tools;36.0.0" "ndk;$NDK_VERSION"
       - name: Lint, unit and screenshot tests, Roborazzi verify and the release build
         working-directory: apps/notae-android
-        run: ./gradlew lint testDebugUnitTest verifyRoborazziDebug assembleRelease
+        run: ./gradlew --build-cache lint testDebugUnitTest verifyRoborazziDebug assembleRelease
       - name: Check 16 KB page alignment
         # `shell: bash` adds pipefail, so a failed llvm-readelf fails the check.
         shell: bash

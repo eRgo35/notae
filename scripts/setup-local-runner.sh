@@ -50,7 +50,8 @@ as_runner "mkdir -p '$home/actions-runner' && cd '$home/actions-runner' && { [ -
 as_runner "cd '$home/actions-runner' && ./config.sh --unattended --replace --url '$repo' --token '$token' --name '$(hostname -s)-notae' --labels notae"
 
 # What the jobs see: the runner's own Rust and Android SDK, never the maintainer's.
-printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nLANG=C.UTF-8\n' "$home/android-sdk" "$home/android-sdk" > "$home/actions-runner/.env"
+# CARGO_TARGET_DIR outside the checkout, which actions/checkout cleans, so Rust builds stay warm between runs.
+printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nCARGO_TARGET_DIR=%s\nLANG=C.UTF-8\n' "$home/android-sdk" "$home/android-sdk" "$home/target" > "$home/actions-runner/.env"
 printf '%s\n' "$home/.cargo/bin:/usr/local/bin:/usr/bin:/bin" > "$home/actions-runner/.path"
 chown "$user:$user" "$home/actions-runner/.env" "$home/actions-runner/.path"
 
