@@ -3,7 +3,7 @@
 <img src="docs/images/notae-banner.svg" alt="Notae: local-first sheet-music library for Android phones and tablets" width="720">
 
 **Browse and search your sheet-music PDFs on an Android phone or tablet. No
-cloud, no account, no network access.**
+cloud, no account, no tracking.**
 
 <sub>Version 0.7.1 · Android phone and tablet (arm64) · one maintainer ·
 <a href="ROADMAP.md">roadmap</a></sub>
@@ -115,8 +115,9 @@ physical tablet.</sub>
 
 Notae reads the folder you pick through Android's Storage Access Framework and
 builds its own private index from it. A ZIP you import is unpacked into Notae's
-private storage and read from there; the browser downloads it, as Notae has no
-network access.
+private storage and read from there. Given a link, Notae downloads the ZIP
+itself and can keep the library up to date from it (ADR 0005); that link is
+its only network use.
 
 ```mermaid
 flowchart LR
@@ -312,11 +313,14 @@ architecture are in the
 
 ## Privacy & security
 
-- **No network access by Notae.** The Android manifest requests no Android
-  permissions, so there is no `INTERNET` permission. Check an APK yourself:
-  `aapt2 dump permissions notae-$V-arm64.apk` prints only the package name and
-  AndroidX's `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, an app-private
-  permission that keeps the app's internal broadcasts to itself.
+- **Network only for your library link.** Notae connects only to the HTTPS
+  link you type under **Import scores from a ZIP → From a link**, to download
+  the ZIP and to check it for a newer one (on Wi-Fi, at most hourly, or when
+  you tap Check now). Without a link it makes no network request.
+  `aapt2 dump permissions notae-$V-arm64.apk` prints `INTERNET`,
+  `ACCESS_NETWORK_STATE` (to tell Wi-Fi from mobile data) and AndroidX's
+  app-private `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
+  ([ADR 0005](docs/adr/0005-library-from-a-link.md)).
   The Rust core's Android dependency graph
   (`cargo tree -p notae-app-core --no-default-features --target aarch64-linux-android`)
   contains no HTTP client, TLS or async-network crates. There are no accounts and no

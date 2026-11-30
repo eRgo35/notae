@@ -197,7 +197,12 @@ private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: (
 private fun LinkRows(link: LinkStatus, zip: ZipImports) {
     val c = NotaeTheme.colors
     Text(stringResource(R.string.link_updates_from, link.url), color = c.foreground, fontSize = 15.sp)
-    val ago = DateUtils.getRelativeTimeSpanString(link.checkedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    val now = System.currentTimeMillis()
+    val ago = if (now - link.checkedAt < DateUtils.MINUTE_IN_MILLIS) {
+        stringResource(R.string.link_just_now)
+    } else {
+        DateUtils.getRelativeTimeSpanString(link.checkedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
     val status = when (link.result) {
         LinkResult.CHECKING -> stringResource(R.string.link_checking)
         LinkResult.UP_TO_DATE -> stringResource(R.string.link_up_to_date, ago)

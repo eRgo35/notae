@@ -18,7 +18,7 @@ cp -r "$repo/docs/images" "$out/docs/images"
 cp "$repo/.github/pages/default.html" "$out/_layouts/default.html"
 cat > "$out/_config.yml" <<'YAML'
 title: Notae
-description: Browse and search your sheet-music PDFs on an Android phone or tablet. No cloud, no account, no network access.
+description: Browse and search your sheet-music PDFs on an Android phone or tablet. No cloud, no account, no tracking.
 YAML
 
 # Empty front matter keeps Jekyll from also publishing the Markdown source next to the page.

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Notae is local-first: PDFs are never modified, and the Android app uses no network. Ideas that fit
+        Notae is local-first: PDFs are never modified, and the Android app uses the network only to download the library from its link. Ideas that fit
         those principles are the easiest to accept. See the product scope in
         [the design spec](https://github.com/eRgo35/notae/blob/main/docs/superpowers/specs/2026-10-09-notae-design.md).
   - type: dropdown
@@ -43,5 +43,5 @@ body:
     attributes:
       label: Fit with the project
       options:
-        - label: This does not need network access, an account or telemetry.
+        - label: This does not need network access (beyond the library link), an account or telemetry.
         - label: This does not copy, move, rename or modify the user's PDFs.

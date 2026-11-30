@@ -1,16 +1,16 @@
 # Notae privacy policy
 
-Effective date: 23 November 2026
+Effective date: 30 November 2026
 
 This is the privacy policy of Notae, a score library app for Android developed by Michał Czyż as an open-source project (<https://github.com/eRgo35/notae>).
 
 ## Summary
 
-Notae does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting, and it cannot connect to the internet. Everything Notae stores stays on your device, under your control. No data reaches the developer.
+Notae does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting. It connects to the internet only to download your library from a link you typed, and sends nothing about you. Everything Notae stores stays on your device, under your control. No data reaches the developer.
 
 ## Permissions
 
-Notae does not request the internet permission, and no permission that you have to approve: no storage, microphone, camera, location or contacts access. The only permission in the app is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
+Notae requests no permission that you have to approve: no storage, microphone, camera, location or contacts access. It has the internet permission, used only for the library link below, and the network state permission, used only to check for updates on Wi-Fi and not on mobile data. The only other permission is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
 
 ## Your PDF folder
 
@@ -22,7 +22,7 @@ If you choose a folder from a cloud storage app, that app, not Notae, may downlo
 
 Instead of a folder, you can import a ZIP file of PDF scores: one you pick in Android's file picker, or one you share to or open with Notae. Notae reads only that file. It unpacks the PDFs in it (and a `.notae/` folder from the Notae PC tool) into its private app storage, which then is your library; other files in the ZIP are skipped, and the ZIP itself is not changed. Importing another ZIP replaces those PDFs. Choosing a folder instead deletes Notae's copy; your ZIP file stays where it is.
 
-**From a link** only opens the address you type in your web browser. The browser, not Notae, downloads the file, under its own privacy policy; Notae still has no internet access.
+**From a link** downloads the ZIP from the address you type (HTTPS only). With **Keep up to date** on, Notae keeps that address and, when you open the app on Wi-Fi (at most once an hour) or tap **Check now** in Settings, asks the server whether the ZIP changed and downloads it if it did. These requests contain only what any download does: the address, your device's IP address as the server sees it, a standard user agent and the version markers the server sent last time. Notae sends no identifier, account or usage data. The server that hosts the link (chosen by whoever gave you the link) may log these requests under its own policy. **Stop updating** in Settings forgets the address. If a link leads to a web page rather than a ZIP, Notae offers to open it in your browser.
 
 ## Data stored on your device
 
@@ -57,7 +57,7 @@ Data leaves Notae only when you act. The app that receives it then handles it un
 
 ## Security
 
-Notae's data is protected by Android's app sandbox: other apps cannot read it. Because Notae has no network access, it never sends your data anywhere, and it offers other apps only the files you hand them: a set you share, or a score you open in another app.
+Notae's data is protected by Android's app sandbox: other apps cannot read it. Notae never sends your data anywhere (its only network use is downloading the library link), and it offers other apps only the files you hand them: a set you share, or a score you open in another app.
 
 ## Google Play
 

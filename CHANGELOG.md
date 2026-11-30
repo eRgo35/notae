@@ -9,6 +9,19 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- **From a link** downloads the ZIP in Notae, and with **Keep up to date**
+  Notae checks the link for a newer ZIP when it opens on Wi-Fi (at most hourly)
+  and replaces the library's scores once no score is open; notes, favorites,
+  sets and drawings stay. Settings shows the link, its last check, **Check
+  now** and **Stop updating** (#54, ADR 0005).
+
+### Changed
+
+- Notae has the `INTERNET` and `ACCESS_NETWORK_STATE` permissions, used only
+  for the library link; the privacy policy says what is sent.
+
 ## [0.12.0] - 2026-11-30
 
 Notae 0.12.0 turns the page the moment you tap, brings Search back with your

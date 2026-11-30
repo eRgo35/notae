@@ -37,6 +37,7 @@
     <string name="link_waiting">Nowe nuty są gotowe. Pojawią się, gdy zamkniesz utwór.</string>
     <string name="link_check_offline">Brak połączenia przy ostatnim sprawdzaniu.</string>
     <string name="link_check_failed">Ostatnie sprawdzanie się nie udało. Sprawdź link.</string>
+    <string name="link_just_now">przed chwilą</string>
     <string name="link_check_now">Sprawdź teraz</string>
     <string name="link_stop">Nie aktualizuj</string>
     <string name="zip_unpacking">Rozpakowuję „%1$s”…</string>
