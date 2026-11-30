@@ -142,6 +142,25 @@ class PageAreaTest {
     }
 
     @Test
+    fun middle_tap_then_edge_tap_toggles_the_bars_and_turns() {
+        // Scrolled, where a turn keeps the zoom, so a double tap's reset would show.
+        show(ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitPage))
+        pinchOut { it.center }
+        val pinched = zoom.factor
+        assertTrue("pinched in: $pinched", pinched > 1f)
+        compose.onRoot().performTouchInput {
+            click(center)
+            advanceEventTime(100)
+            click(Offset(width * 0.95f, centerY))
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        assertEquals(1, toggles)
+        assertEquals(1, page)
+        assertEquals("not a double tap", pinched, zoom.factor)
+    }
+
+    @Test
     fun swipe_left_turns() {
         show()
         compose.onRoot().performTouchInput { swipeLeft() }

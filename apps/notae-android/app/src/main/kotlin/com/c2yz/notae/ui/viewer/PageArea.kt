@@ -111,29 +111,32 @@ private fun Modifier.turnKeys(turn: (Int) -> Unit): Modifier = onKeyEvent { even
 
 /**
  * Taps: the outer thirds call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
- * follows, and a double tap there [onDoubleTap]. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
+ * follows, and a second tap in the middle [onDoubleTap]. A second tap outside it toggles the bars for the first and
+ * turns. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
  */
 private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
     pointerInput(Unit) {
+        // -1 or 1 on the outer thirds, 0 in the middle.
+        val side = { x: Float -> if (x < size.width / 3f) -1 else if (x > size.width * 2f / 3f) 1 else 0 }
         awaitEachGesture {
             awaitFirstDown()
             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
             up.consume()
-            when {
-                up.position.x < size.width / 3f -> turn(-1)
-                up.position.x > size.width * 2f / 3f -> turn(1)
-                else -> {
-                    // Only the middle waits, to tell a double tap from a single one.
-                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
-                    if (second == null) {
-                        onToggleBars()
-                    } else {
-                        waitForUpOrCancellation()?.let {
-                            it.consume()
-                            onDoubleTap()
-                        }
-                    }
-                }
+            val by = side(up.position.x)
+            if (by != 0) {
+                turn(by)
+                return@awaitEachGesture
+            }
+            // Only the middle waits, to tell a double tap from a single one.
+            val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+            val again = second?.let { waitForUpOrCancellation() }
+            again?.consume()
+            val next = again?.let { side(it.position.x) }
+            if (next == 0) {
+                onDoubleTap()
+            } else {
+                onToggleBars()
+                next?.let(turn)
             }
         }
     }
