@@ -99,9 +99,23 @@ class PageAreaTest {
         show()
         compose.mainClock.autoAdvance = false
         compose.onRoot().performTouchInput { click(Offset(width * 0.95f, centerY)) }
-        // Past the double-tap wait, not yet settled.
-        compose.mainClock.advanceTimeBy(400)
+        // Under way, not yet settled.
+        compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithTag("p-0").assertExists()
+        compose.onNodeWithTag("p-2").assertExists()
+        compose.mainClock.advanceTimeBy(2000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(2, page)
+    }
+
+    @Test
+    fun edge_tap_turns_without_waiting_for_a_double_tap() {
+        show()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput { click(Offset(width * 0.95f, centerY)) }
+        // Well short of the double-tap wait, the next spread is already on its way in.
+        compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithTag("p-2").assertExists()
         compose.mainClock.advanceTimeBy(2000)
         compose.mainClock.autoAdvance = true

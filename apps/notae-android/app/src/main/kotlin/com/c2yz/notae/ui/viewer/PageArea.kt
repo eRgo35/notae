@@ -3,7 +3,9 @@ package com.c2yz.notae.ui.viewer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,9 +60,9 @@ private val PAGE_GAP = 8.dp
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
  * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row
- * on screen holding [page] keeps it. A tap on the outer fifth of either side, an arrow key or Page Up/Down turns,
- * animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom]) on top of the
- * chosen scale, from half the fit to four times the printed size, and a double tap returns to it. [overlay] draws over
+ * on screen holding [page] keeps it. A tap on the outer fifth of either side turns as the finger lifts, as do an
+ * arrow key and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom]) on top of the
+ * chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns to it. [overlay] draws over
  * each page, sized to it. A turn past the last page, or before the first, calls [onBeyond] with 1 or -1 instead.
  */
 @Composable
@@ -107,19 +109,33 @@ private fun Modifier.turnKeys(turn: (Int) -> Unit): Modifier = onKeyEvent { even
     }
 }
 
-/** Taps: the outer fifths call [turn], the middle third [onToggleBars], a double tap [onDoubleTap]. */
+/**
+ * Taps: the outer fifths call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
+ * follows, and a double tap there [onDoubleTap]. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
+ */
 private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
     pointerInput(Unit) {
-        detectTapGestures(
-            onDoubleTap = { onDoubleTap() },
-            onTap = { at ->
-                when {
-                    at.x < size.width * EDGE -> turn(-1)
-                    at.x > size.width * (1 - EDGE) -> turn(1)
-                    at.x > size.width / 3f && at.x < size.width * 2f / 3f -> onToggleBars()
+        awaitEachGesture {
+            awaitFirstDown()
+            val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+            up.consume()
+            when {
+                up.position.x < size.width * EDGE -> turn(-1)
+                up.position.x > size.width * (1 - EDGE) -> turn(1)
+                up.position.x > size.width / 3f && up.position.x < size.width * 2f / 3f -> {
+                    // Only the middle waits, to tell a double tap from a single one.
+                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+                    if (second == null) {
+                        onToggleBars()
+                    } else {
+                        waitForUpOrCancellation()?.let {
+                            it.consume()
+                            onDoubleTap()
+                        }
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 
 /** The screen's dots per inch, for a percentage of the printed size. */
