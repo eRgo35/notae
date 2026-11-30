@@ -334,7 +334,9 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     }
     Route.Search -> NavEntry(key, metadata = metadata { put(SearchPage, true) }) {
         val it = shownFor(key, shown)
-        ScreenFrame(motion) { SearchScreen(it.snapshot, it.onAction, it.voiceAvailable) }
+        // Not on top while a back gesture from a result's details over it previews it.
+        val onTop = shown.value.stack.lastOrNull() == key
+        ScreenFrame(motion) { SearchScreen(it.snapshot, it.onAction, it.voiceAvailable, onTop = onTop) }
     }
     Route.Settings -> NavEntry(key) {
         val it = shownFor(key, shown)

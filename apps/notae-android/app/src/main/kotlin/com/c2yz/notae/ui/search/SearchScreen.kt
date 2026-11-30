@@ -90,18 +90,26 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * microphone when a speech recognizer exists ([voiceAvailable]); the operation banner; the scope chips; then the
  * results, "No scores found", or the empty prompt. Every edit and chip goes to the core, which runs the search;
  * a result opens its details over search, and Back from them returns to it as it was left, scrolled where it was.
- * Escape closes search, as Back does.
+ * Escape closes search, as Back does. Search takes the focus only [onTop], not while a back gesture from a result's
+ * details previews it underneath, which would leave the details without the keys if the gesture is cancelled.
  */
 @Composable
-fun SearchScreen(snapshot: Snapshot, onAction: (Action) -> Unit, voiceAvailable: Boolean, modifier: Modifier = Modifier) {
+fun SearchScreen(
+    snapshot: Snapshot,
+    onAction: (Action) -> Unit,
+    voiceAvailable: Boolean,
+    modifier: Modifier = Modifier,
+    onTop: Boolean = true,
+) {
     val c = NotaeTheme.colors
     val field = remember { FocusRequester() }
     val keys = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // The keyboard comes up when search opens, not when Back returns to it from a result's details, which would cover
-    // the results; the screen then holds the focus itself, so Escape still closes it.
+    // the results; the results area then holds the focus, so Escape still closes it.
     var opened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(onTop) {
+        if (!onTop) return@LaunchedEffect
         if (opened) {
             keys.requestFocus()
         } else {
@@ -118,9 +126,7 @@ fun SearchScreen(snapshot: Snapshot, onAction: (Action) -> Unit, voiceAvailable:
             .pointerInput(Unit) { detectTapGestures { } }
             .onPreviewKeyEvent { event ->
                 (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) onAction(Action.CloseSearch) }
-            }
-            .focusRequester(keys)
-            .focusable(),
+            },
     ) {
         val compact = maxWidth < COMPACT_WIDTH
         val side = if (compact) 16.dp else 24.dp
@@ -145,7 +151,7 @@ fun SearchScreen(snapshot: Snapshot, onAction: (Action) -> Unit, voiceAvailable:
             OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
             // On a phone the chips start at the edge, under Back, instead of lining up with the field.
             ScopeChips(snapshot.search.scope, onAction, indent = if (compact) 0.dp else 56.dp, Modifier.screenFade())
-            Results(snapshot, onAction)
+            Results(snapshot, onAction, keys)
         }
     }
 }
@@ -163,9 +169,10 @@ private fun ScopeChips(selected: SearchScope, onAction: (Action) -> Unit, indent
 }
 
 @Composable
-private fun ColumnScope.Results(snapshot: Snapshot, onAction: (Action) -> Unit) {
-    // The part of search that slides when the screen changes.
-    val area = Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background)
+private fun ColumnScope.Results(snapshot: Snapshot, onAction: (Action) -> Unit, keys: FocusRequester) {
+    // The part of search that slides when the screen changes. It takes the focus on the way back from a result's
+    // details, as the result rows cannot in touch mode.
+    val area = Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background).focusRequester(keys).focusable()
     when {
         snapshot.search.query.isEmpty() -> Message(R.string.search_empty_title, R.string.search_empty_detail, area, glyph = true)
         snapshot.rows.isEmpty() -> Message(R.string.search_no_results_title, R.string.search_no_results_detail, area, glyph = false)
