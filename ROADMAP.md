@@ -37,20 +37,27 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Incremental library updates from the link (#79) and the open viewer and library fixes.
 
-0 of 6 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
+1 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
+
+- [x] [#79](https://github.com/eRgo35/notae/issues/79) Library link: incremental updates instead of downloading the whole ZIP
+- [ ] [#81](https://github.com/eRgo35/notae/issues/81) Update a linked library by downloading only the changed scores
+
+## Next: 0.15.0
+
+Viewer and composer fixes left from v0.14.0
+
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
 
 - [ ] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
 - [ ] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
 - [ ] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
 - [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
-- [ ] [#79](https://github.com/eRgo35/notae/issues/79) Library link: incremental updates instead of downloading the whole ZIP
-- [ ] [#81](https://github.com/eRgo35/notae/issues/81) Update a linked library by downloading only the changed scores
 
 ## Later
 
 Planned, with no version yet.
 
-0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
