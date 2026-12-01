@@ -9,6 +9,12 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- A library kept up to date from a link now downloads only the scores that changed, not the whole ZIP: Notae reads
+  the ZIP's table of contents and fetches the changed entries with range requests, then replaces those files and
+  deletes the ones that left the ZIP (#81).
+
 ## [0.13.1] - 2026-11-30
 
 Notae 0.13.1 shows how far a library download is and tidies the ZIP import

@@ -205,6 +205,19 @@ class LinkLibraryTest {
     }
 
     @Test
+    fun offeringANewUpdateDropsTheOldPatch() {
+        val old = File(temp.root, "link-patch-1").apply { mkdirs(); File(this, "a.pdf").writeBytes(zipBytes) }
+        val new = File(temp.root, "link-patch-2").apply { mkdirs() }
+        val pending = PendingUpdate()
+        pending.offer(Waiting("https://czyz.icu/nutki", Download.Patched(old, emptyList(), listOf("b.pdf"), null, null)))
+        pending.offer(Waiting("https://czyz.icu/nutki", Download.Patched(new, emptyList(), listOf("c.pdf"), null, null)))
+        assertFalse(old.exists())
+        assertTrue(new.exists())
+        pending.clear()
+        assertFalse(new.exists())
+    }
+
+    @Test
     fun sendsOnlyNotaesNameAsUserAgent() {
         var agent: String? = null
         val url = serve {

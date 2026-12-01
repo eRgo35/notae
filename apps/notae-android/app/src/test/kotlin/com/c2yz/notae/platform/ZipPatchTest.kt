@@ -117,7 +117,6 @@ class ZipPatchTest {
         assertArrayEquals(bytes(1, 100), File(library, "keep.pdf").readBytes())
         assertEquals(1_000_000_000_000, File(library, "keep.pdf").lastModified())
         assertArrayEquals(bytes(4, 100), File(library, "old.pdf").readBytes())
-        assertFalse(File(filesDir, "$ZIP_LIBRARY_DIR.new").exists())
         assertFalse(patch.exists())
     }
 
@@ -134,7 +133,6 @@ class ZipPatchTest {
             assertEquals(ZipImportException.Reason.UNREADABLE, error.reason)
         }
         assertEquals(listOf("a.pdf"), library.list()!!.toList())
-        assertFalse(File(filesDir, "$ZIP_LIBRARY_DIR.new").exists())
     }
 
     private fun entry(name: String, offset: Long) = ZipEntryInfo(name, 0, 1, 1, 0, offset, 0)

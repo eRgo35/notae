@@ -15,6 +15,10 @@ import com.c2yz.notae.platform.LinkStore
 import com.c2yz.notae.platform.PendingUpdate
 import com.c2yz.notae.platform.SafLibrary
 import com.c2yz.notae.platform.Waiting
+import com.c2yz.notae.platform.ZIP_LIBRARY_DIR
+import com.c2yz.notae.platform.applyPatch
+import com.c2yz.notae.platform.checkLinkIncremental
+import com.c2yz.notae.platform.discard
 import com.c2yz.notae.platform.downloadLink
 import com.c2yz.notae.platform.linkName
 import com.c2yz.notae.platform.needsImport
@@ -221,18 +225,27 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
             val now = System.currentTimeMillis()
             var waiting: Waiting? = null
             val file = File.createTempFile("link-update", ".zip", app.cacheDir)
+            // Its own folder per check: a patch waiting from an earlier one is never overwritten.
+            val patchDir = File(app.cacheDir, "link-patch-${System.nanoTime()}")
             val result = try {
                 val progress = { read: Long, total: Long ->
                     // Only while the link is still the one being checked.
                     if (linkState.value?.url == state.url) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING, read, total)
                 }
-                when (val download = downloadLink(state.url, state.etag, state.lastModified, file, userAgent = USER_AGENT, onProgress = progress)) {
+                val library = File(app.filesDir, ZIP_LIBRARY_DIR)
+                when (val download = checkLinkIncremental(state.url, state.etag, state.lastModified, library, patchDir, file, userAgent = USER_AGENT, onProgress = progress)) {
                     Download.NotModified -> {
                         saveIfCurrent(state.url) { it.copy(checkedAt = now) }
                         LinkResult.UP_TO_DATE
                     }
-                    // Not asked for yet: checkLink moves to the incremental check next.
-                    is Download.Patched -> throw IllegalStateException("unexpected patch")
+                    is Download.Patched -> if (download.changed.isNotEmpty() || download.removed.isNotEmpty()) {
+                        waiting = Waiting(state.url, download)
+                        LinkResult.WAITING
+                    } else {
+                        // The ZIP was rebuilt with the same scores.
+                        saveIfCurrent(state.url) { it.copy(etag = download.etag, lastModified = download.lastModified, checkedAt = now) }
+                        LinkResult.UP_TO_DATE
+                    }
                     is Download.Fetched -> if (needsImport(download, state.sha256)) {
                         waiting = Waiting(state.url, download)
                         LinkResult.WAITING
@@ -251,12 +264,14 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                 LinkResult.FAILED
             } finally {
                 checking.set(false)
-                if (waiting == null) file.delete()
+                val kept = waiting?.update
+                if (kept !is Download.Fetched) file.delete()
+                if (kept !is Download.Patched) patchDir.deleteRecursively()
             }
             withContext(Dispatchers.Main) {
                 // The user may have forgotten the link, or downloaded another, while this ran.
                 if (linkStore.load()?.url != state.url) {
-                    waiting?.update?.file?.delete()
+                    waiting?.update?.discard()
                     return@withContext
                 }
                 waiting?.let(pendingUpdate::offer)
@@ -289,7 +304,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         val waiting = pendingUpdate.takeIfIdle(viewerOpen) ?: return
         val state = linkStore.load()
         if (state?.url != waiting.url) {
-            waiting.update.file.delete()
+            waiting.update.discard()
             return
         }
         applying.set(true)
@@ -297,10 +312,21 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
-                core.dispatch(Action.Rescan)
                 val now = System.currentTimeMillis()
-                saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
+                when (update) {
+                    is Download.Fetched -> {
+                        unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
+                        core.dispatch(Action.Rescan)
+                        saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
+                    }
+                    is Download.Patched -> {
+                        applyPatch(update, app.filesDir)
+                        core.dispatch(Action.Rescan)
+                        // The library no longer matches one whole ZIP's hash.
+                        saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = null, checkedAt = now) }
+                    }
+                    Download.NotModified -> Unit
+                }
                 if (linkStore.load()?.url == state.url) linkState.value = LinkStatus(state.url, now, LinkResult.UPDATED)
             } catch (error: CancellationException) {
                 throw error
@@ -308,7 +334,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                 Log.w(TAG, "link update failed", error)
                 linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.FAILED)
             } finally {
-                update.file.delete()
+                update.discard()
                 applying.set(false)
             }
         }

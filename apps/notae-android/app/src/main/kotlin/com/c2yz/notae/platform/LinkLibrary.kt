@@ -199,8 +199,17 @@ fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean)
 /** Whether [fetched] differs from the ZIP the library was last unpacked from. */
 fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetched.sha256 != storedSha
 
-/** A ZIP downloaded from [url], waiting to become the library. */
-data class Waiting(val url: String, val update: Download.Fetched)
+/** An update downloaded from [url] (a whole ZIP or a patch), waiting to be applied to the library. */
+data class Waiting(val url: String, val update: Download)
+
+/** Deletes what this download left on disk: the ZIP file or the patch folder. */
+fun Download.discard() {
+    when (this) {
+        is Download.Fetched -> file.delete()
+        is Download.Patched -> dir.deleteRecursively()
+        Download.NotModified -> Unit
+    }
+}
 
 /** A downloaded update, held until no score is open. */
 class PendingUpdate {
@@ -208,7 +217,7 @@ class PendingUpdate {
 
     @Synchronized
     fun offer(waiting: Waiting) {
-        this.waiting?.update?.file?.delete()
+        this.waiting?.update?.discard()
         this.waiting = waiting
     }
 
@@ -226,7 +235,7 @@ class PendingUpdate {
     /** Drops the waiting update and its file: the link it came from is gone. */
     @Synchronized
     fun clear() {
-        waiting?.update?.file?.delete()
+        waiting?.update?.discard()
         waiting = null
     }
 }

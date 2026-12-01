@@ -3,7 +3,6 @@ package com.c2yz.notae.platform
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.nio.file.Files
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
@@ -372,51 +371,42 @@ private fun java.io.DataInputStream.skipFully(count: Long) {
 }
 
 /**
- * Applies [patch] to the library in `filesDir/zip-library` and returns that folder: builds `zip-library.new` from the
- * library's files that are neither changed nor removed (hard links, copies where linking fails) and the patch's files,
- * then swaps the folders as [unpackZipLibrary] does. A failure keeps the old library and throws [ZipImportException];
- * the staging folder and the patch are deleted either way.
+ * Applies [patch] to the library in `filesDir/zip-library` in place and returns that folder: each changed file is moved
+ * over the old one (an atomic rename on the same disk), then the removed files are deleted. Every patch file is checked
+ * first, so a broken patch throws [ZipImportException] with the library untouched. Unchanged files are left alone:
+ * Android does not let apps hard-link their files, and copying the whole library to a staging folder would cost as
+ * much as the full download did. The patch folder is deleted either way.
  */
 fun applyPatch(patch: Download.Patched, filesDir: File): File {
     val target = File(filesDir, ZIP_LIBRARY_DIR)
-    val staging = File(filesDir, "$ZIP_LIBRARY_DIR.new")
     try {
-        staging.deleteRecursively()
-        if (!staging.mkdirs()) throw IOException("cannot create $staging")
-        val replaced = patch.changed.mapTo(HashSet()) { it.name } + patch.removed
-        val root = target.absoluteFile
-        if (root.isDirectory) {
-            root.walkTopDown().filter { it.isFile }.forEach { file ->
-                val path = file.relativeTo(root).invariantSeparatorsPath
-                if (path in replaced) return@forEach
-                val out = File(staging, path)
-                out.parentFile?.mkdirs()
-                try {
-                    Files.createLink(out.toPath(), file.toPath())
-                } catch (_: Exception) {
-                    file.copyTo(out)
-                    out.setLastModified(file.lastModified())
-                }
-            }
-        }
-        for (entry in patch.changed) {
+        val root = target.canonicalFile
+        val moves = patch.changed.map { entry ->
             val from = File(patch.dir, entry.name)
             if (!from.isFile) throw IOException("the patch has no ${entry.name}")
-            val out = File(staging, entry.name)
+            val out = File(root, entry.name).canonicalFile
+            if (!out.path.startsWith(root.path + File.separator)) throw IOException("an entry leaves the folder: ${entry.name}")
+            from to out
+        }
+        for ((from, out) in moves) {
             out.parentFile?.mkdirs()
             val time = from.lastModified()
             if (!from.renameTo(out)) {
-                from.copyTo(out, overwrite = true)
+                // Not on the same disk: copy beside the file, then rename over it.
+                val part = File(out.parentFile, ".${out.name}.part")
+                from.copyTo(part, overwrite = true)
+                if (!part.renameTo(out)) throw IOException("cannot replace ${out.name}")
             }
             out.setLastModified(time)
         }
-        target.deleteRecursively()
-        if (!staging.renameTo(target)) throw IOException("cannot move the updated scores into place")
+        for (path in patch.removed) {
+            val file = File(root, path).canonicalFile
+            if (file.path.startsWith(root.path + File.separator)) file.delete()
+        }
         return target
     } catch (error: IOException) {
         throw ZipImportException(ZipImportException.Reason.UNREADABLE, error.message)
     } finally {
-        staging.deleteRecursively()
         patch.dir.deleteRecursively()
     }
 }

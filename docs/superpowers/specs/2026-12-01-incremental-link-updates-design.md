@@ -69,8 +69,9 @@ should download only the scores that changed.
   checked against their CRC-32 and size, and written to a patch folder in `cacheDir`; others are skipped.
 - **Result.** `Download.Patched(dir, changed, removed, etag, lastModified)` beside `NotModified` and `Fetched`. It
   waits in `PendingUpdate` like a fetched ZIP. Its stored `sha256` becomes null (it is only the full-download skip).
-- **Apply.** Build `zip-library.new` from `zip-library/`: hard-link (copy if linking fails) every file that is neither
-  changed nor removed, move the patch files in with their ZIP times, then swap folders as the unpack does, and rescan.
+- **Apply.** In place: check every patch file exists, move each over the old file (an atomic rename), delete the
+  removed ones, and rescan. A staging copy of the library was tried first and dropped: Android's SELinux denies apps
+  hard links (`avc: denied { link }` for `app_data_file`), so it copied the whole library on every update.
 - **Progress.** The bar counts the bytes of the data requests.
 
 ## Left to the builder

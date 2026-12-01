@@ -24,6 +24,9 @@ corrected. Notae had no `INTERNET` permission, so it could not do this itself.
    network; **Check now** in Settings works on any network. A changed ZIP (by `ETag`, then by its SHA-256) is
    downloaded, waits until no score is open, then replaces the library's files, which are scanned again as after a
    ZIP import. Notes, favorites, sets and drawings stay with the scores that still exist.
+   Since v0.14.0 a check asks for byte ranges of the same file (`Range`, `If-Range`): the ZIP's table of contents,
+   then only the entries that differ from the library on the device, at most five requests per check; a server
+   without ranges gets the whole ZIP as before (`docs/superpowers/specs/2026-12-01-incremental-link-updates-design.md`).
 6. **Stop updating**, choosing a ZIP file, or choosing a folder forgets the link.
 
 ## Options considered
