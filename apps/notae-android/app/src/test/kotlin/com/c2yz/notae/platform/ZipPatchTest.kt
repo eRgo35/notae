@@ -1,9 +1,12 @@
 package com.c2yz.notae.platform
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -94,6 +97,44 @@ class ZipPatchTest {
     fun spansCoverOnlyChangedEntries() {
         val all = listOf(entry("a.pdf", 0), entry("b.pdf", 100), entry("c.pdf", 300))
         assertEquals(listOf(100L until 300L), dataSpans(listOf(all[1]), all, cdOffset = 400))
+    }
+
+    @Test
+    fun applyRemovesAndReplaces() {
+        val filesDir = temp.newFolder("files")
+        val library = File(filesDir, ZIP_LIBRARY_DIR).apply { mkdirs() }
+        File(library, "keep.pdf").apply { writeBytes(bytes(1, 100)); setLastModified(1_000_000_000_000) }
+        File(library, "old.pdf").writeBytes(bytes(2, 100))
+        File(library, "gone.pdf").writeBytes(bytes(3, 100))
+        val patch = temp.newFolder("patch")
+        File(patch, "old.pdf").writeBytes(bytes(4, 100))
+        File(patch, ".notae").mkdirs()
+        File(patch, ".notae/library.json").writeText("{}")
+        val changed = listOf(entry("old.pdf", 0), entry(".notae/library.json", 10))
+        val result = applyPatch(Download.Patched(patch, changed, listOf("gone.pdf"), "\"2\"", null), filesDir)
+        assertEquals(library.canonicalPath, result.canonicalPath)
+        assertEquals(setOf("keep.pdf", "old.pdf", ".notae/library.json"), library.walkTopDown().filter { it.isFile }.map { it.relativeTo(library).invariantSeparatorsPath }.toSet())
+        assertArrayEquals(bytes(1, 100), File(library, "keep.pdf").readBytes())
+        assertEquals(1_000_000_000_000, File(library, "keep.pdf").lastModified())
+        assertArrayEquals(bytes(4, 100), File(library, "old.pdf").readBytes())
+        assertFalse(File(filesDir, "$ZIP_LIBRARY_DIR.new").exists())
+        assertFalse(patch.exists())
+    }
+
+    @Test
+    fun failedApplyKeepsTheLibrary() {
+        val filesDir = temp.newFolder("files")
+        val library = File(filesDir, ZIP_LIBRARY_DIR).apply { mkdirs() }
+        File(library, "a.pdf").writeBytes(bytes(1, 100))
+        val patch = temp.newFolder("patch")
+        try {
+            applyPatch(Download.Patched(patch, listOf(entry("missing.pdf", 0)), emptyList(), null, null), filesDir)
+            fail("expected a ZipImportException")
+        } catch (error: ZipImportException) {
+            assertEquals(ZipImportException.Reason.UNREADABLE, error.reason)
+        }
+        assertEquals(listOf("a.pdf"), library.list()!!.toList())
+        assertFalse(File(filesDir, "$ZIP_LIBRARY_DIR.new").exists())
     }
 
     private fun entry(name: String, offset: Long) = ZipEntryInfo(name, 0, 1, 1, 0, offset, 0)
