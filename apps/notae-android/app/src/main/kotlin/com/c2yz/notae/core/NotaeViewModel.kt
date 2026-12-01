@@ -216,6 +216,8 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         val state = linkStore.load() ?: return
         // One downloaded update is enough until it is applied.
         if (pendingUpdate.isWaiting()) return
+        // The library is half replaced while an update is applied: a check now would compare against that.
+        if (applying.get()) return
         val app = getApplication<Application>()
         val unmetered = app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
         if (!shouldCheck(manual, System.currentTimeMillis(), state.checkedAt, unmetered)) return
@@ -320,8 +322,12 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
                     }
                     is Download.Patched -> {
-                        applyPatch(update, app.filesDir)
-                        core.dispatch(Action.Rescan)
+                        try {
+                            applyPatch(update, app.filesDir)
+                        } finally {
+                            // Files moved before a failure are already in the library.
+                            core.dispatch(Action.Rescan)
+                        }
                         // The library no longer matches one whole ZIP's hash.
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = null, checkedAt = now) }
                     }

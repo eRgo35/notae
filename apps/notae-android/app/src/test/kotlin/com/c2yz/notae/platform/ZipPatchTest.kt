@@ -106,17 +106,20 @@ class ZipPatchTest {
         File(library, "keep.pdf").apply { writeBytes(bytes(1, 100)); setLastModified(1_000_000_000_000) }
         File(library, "old.pdf").writeBytes(bytes(2, 100))
         File(library, "gone.pdf").writeBytes(bytes(3, 100))
+        File(library, "Advent").mkdirs()
+        File(library, "Advent/gone.pdf").writeBytes(bytes(5, 100))
         val patch = temp.newFolder("patch")
         File(patch, "old.pdf").writeBytes(bytes(4, 100))
         File(patch, ".notae").mkdirs()
         File(patch, ".notae/library.json").writeText("{}")
         val changed = listOf(entry("old.pdf", 0), entry(".notae/library.json", 10))
-        val result = applyPatch(Download.Patched(patch, changed, listOf("gone.pdf"), "\"2\"", null), filesDir)
+        val result = applyPatch(Download.Patched(patch, changed, listOf("gone.pdf", "Advent/gone.pdf"), "\"2\"", null), filesDir)
         assertEquals(library.canonicalPath, result.canonicalPath)
         assertEquals(setOf("keep.pdf", "old.pdf", ".notae/library.json"), library.walkTopDown().filter { it.isFile }.map { it.relativeTo(library).invariantSeparatorsPath }.toSet())
         assertArrayEquals(bytes(1, 100), File(library, "keep.pdf").readBytes())
         assertEquals(1_000_000_000_000, File(library, "keep.pdf").lastModified())
         assertArrayEquals(bytes(4, 100), File(library, "old.pdf").readBytes())
+        assertFalse("a folder its scores left", File(library, "Advent").exists())
         assertFalse(patch.exists())
     }
 

@@ -55,9 +55,13 @@ should download only the scores that changed.
   `If-None-Match` / `If-Modified-Since`. `304` → not modified, as today. `200` → the server ignores ranges: the body is
   the whole ZIP, handled as today's full download. `206` → parse the end record from the tail.
 - **Fall back to a full download** when: the end record is not found, the ZIP is ZIP64 or spans disks, an entry name is
-  not UTF-8, the server answers a later range request with anything but `206`, or the changed spans add up to more
-  than 60 % of the ZIP (one full request is then cheaper than several). A full download after a `206` tail is a new
-  plain `GET`.
+  not UTF-8, the offsets do not add up (bytes before the ZIP, an entry past the central directory), the ZIP keeps no
+  PDF (the full import refuses it rather than emptying the library), or the changed spans add up to more than 60 % of
+  the ZIP (one full request is then cheaper than several). A full download after a `206` tail is a new plain `GET`. A
+  later range answered with `200` (the ZIP changed meanwhile) is that full download already; any other answer fails the
+  check. A weak `ETag` never matches `If-Range`, so `Last-Modified` is the validator then.
+- **Bounds.** The tail and the central directory are read only up to the bytes asked for (the directory at most 16 MB),
+  and each entry is streamed to its file, never written past its own size.
 - **Central directory.** Read from the tail when it starts inside it, else one more range request with `If-Range` set
   to the tail's `ETag` (or `Last-Modified`). Only entries the unpack keeps count (PDFs and `.notae/`, the same `keep`
   rule).
