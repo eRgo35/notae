@@ -30,6 +30,12 @@ sealed interface Download {
 
     /** The ZIP is in [file]; [sha256] is its hex digest. */
     data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String) : Download
+
+    /**
+     * Only what changed was downloaded: the [changed] entries' files are in [dir] at their paths, and [removed] are the
+     * library's paths the ZIP no longer has. Both empty: the ZIP was rebuilt with the same contents.
+     */
+    data class Patched(val dir: File, val changed: List<ZipEntryInfo>, val removed: List<String>, val etag: String?, val lastModified: String?) : Download
 }
 
 /** Why the link could not be downloaded; [detail] is the platform's message, for the log. */

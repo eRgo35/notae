@@ -1,0 +1,228 @@
+package com.c2yz.notae.platform
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.zip.ZipInputStream
+
+/** The incremental check of a linked ZIP against a server that serves byte ranges as files.c2yz.com does. */
+@RunWith(RobolectricTestRunner::class)
+class ZipPatchCheckTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    /** A ZIP server: `If-None-Match`, single `Range` (`a-b` and `-n`) and `If-Range`, with counters. */
+    private inner class ZipServer(var zip: ByteArray, var etag: String = "\"1\"") {
+        var requests = 0
+        var bodyBytes = 0L
+        var ignoreRanges = false
+        var answerDataWith: Int? = null
+        var flipByteAt: Long? = null
+        var newEtagAfterFirstRequest: String? = null
+        private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange -> exchange.use(::handle) }
+            start()
+        }
+        val url = "http://127.0.0.1:${server.address.port}/nutki"
+
+        private fun handle(exchange: HttpExchange) {
+            requests++
+            if (requests == 2) newEtagAfterFirstRequest?.let { etag = it }
+            exchange.responseHeaders.add("ETag", etag)
+            if (exchange.requestHeaders.getFirst("If-None-Match") == etag) return exchange.sendResponseHeaders(304, -1)
+            val range = exchange.requestHeaders.getFirst("Range")
+            val ifRange = exchange.requestHeaders.getFirst("If-Range")
+            val data = flipByteAt?.let { at -> zip.copyOf().also { it[at.toInt()] = (it[at.toInt()].toInt() xor 0xFF).toByte() } } ?: zip
+            if (range == null || ignoreRanges || (ifRange != null && ifRange != etag)) return send(exchange, 200, data)
+            answerDataWith?.let { code -> if (!range.startsWith("bytes=-")) return exchange.sendResponseHeaders(code, -1) }
+            val spec = range.removePrefix("bytes=")
+            val (from, to) = if (spec.startsWith("-")) {
+                (data.size - spec.drop(1).toLong()).coerceAtLeast(0) to data.size - 1L
+            } else {
+                spec.substringBefore('-').toLong() to spec.substringAfter('-').toLong().coerceAtMost(data.size - 1L)
+            }
+            exchange.responseHeaders.add("Content-Range", "bytes $from-$to/${data.size}")
+            send(exchange, 206, data.copyOfRange(from.toInt(), to.toInt() + 1))
+        }
+
+        private fun send(exchange: HttpExchange, code: Int, body: ByteArray) {
+            bodyBytes += body.size
+            exchange.sendResponseHeaders(code, body.size.toLong())
+            exchange.responseBody.write(body)
+        }
+
+        fun stop() = server.stop(0)
+    }
+
+    private val servers = mutableListOf<ZipServer>()
+
+    @After
+    fun stop() = servers.forEach(ZipServer::stop)
+
+    private fun server(zip: ByteArray) = ZipServer(zip).also { servers += it }
+
+    private val library get() = File(temp.root, "zip-library")
+    private val patchDir get() = File(temp.root, "patch")
+    private val into get() = File(temp.root, "link.zip")
+
+    /** The library as a first download of [zip] leaves it. */
+    private fun unpacked(zip: ByteArray) {
+        library.mkdirs()
+        ZipInputStream(ByteArrayInputStream(zip)).use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (entry.isDirectory) continue
+                File(library, entry.name).apply { parentFile?.mkdirs() }.writeBytes(input.readBytes())
+            }
+        }
+    }
+
+    private fun check(server: ZipServer, etag: String? = "\"0\"") =
+        checkLinkIncremental(server.url, etag, null, library, patchDir, into)
+
+    private fun scores(count: Int, size: Int, seed: Int = 0) = (0 until count).map { "%03d - Utwór.pdf".format(it) to bytes(it + seed, size) }
+
+    private fun failsWithHttp(block: () -> Unit) {
+        try {
+            block()
+            fail("expected a LinkException")
+        } catch (error: LinkException) {
+            assertEquals(LinkException.Reason.HTTP, error.reason)
+        }
+    }
+
+    private fun snapshot() = library.walkTopDown().filter { it.isFile }.associate { it.relativeTo(library).path to it.readBytes().toList() }
+
+    @Test
+    fun unchangedZipIsNotModified() {
+        val server = server(zipOf(*scores(3, 1000).toTypedArray()))
+        unpacked(server.zip)
+        assertEquals(Download.NotModified, check(server, etag = server.etag))
+        assertEquals(1, server.requests)
+    }
+
+    @Test
+    fun rebuiltZipDownloadsNothing() {
+        val zip = zipOf(*scores(20, 50_000).toTypedArray())
+        val server = server(zip)
+        unpacked(zip)
+        val result = check(server) as Download.Patched
+        assertTrue(result.changed.isEmpty() && result.removed.isEmpty())
+        assertTrue("requests: ${server.requests}", server.requests <= 2)
+        assertTrue("bytes: ${server.bodyBytes}", server.bodyBytes <= 65_558)
+    }
+
+    @Test
+    fun oneChangedScoreFetchesOnlyItsSpan() {
+        val old = scores(20, 50_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.toMutableList().also { it[7] = it[7].first to bytes(99, 50_000) }
+        val server = server(zipOf(*new.toTypedArray()))
+        val result = check(server) as Download.Patched
+        assertEquals(listOf(new[7].first), result.changed.map { it.name })
+        assertArrayEquals(new[7].second, File(result.dir, new[7].first).readBytes())
+        assertTrue("bytes: ${server.bodyBytes}", server.bodyBytes < 70_000 + 65_558)
+    }
+
+    @Test
+    fun addedAndRemovedScores() {
+        val old = scores(5, 1000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.drop(1) + ("600 - Asperges me.pdf" to bytes(50, 1000))
+        val result = check(server(zipOf(*new.toTypedArray()))) as Download.Patched
+        assertEquals(listOf("600 - Asperges me.pdf"), result.changed.map { it.name })
+        assertEquals(listOf(old[0].first), result.removed)
+    }
+
+    @Test
+    fun sidecarChangesAreFetched() {
+        val old = scores(3, 1000) + (".notae/library.json" to "{\"v\":1}".toByteArray())
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = scores(3, 1000) + (".notae/library.json" to "{\"v\":2}".toByteArray())
+        val result = check(server(zipOf(*new.toTypedArray()))) as Download.Patched
+        assertEquals(listOf(".notae/library.json"), result.changed.map { it.name })
+        assertEquals("{\"v\":2}", File(result.dir, ".notae/library.json").readText())
+    }
+
+    @Test
+    fun serverWithoutRangesFallsBackToFull() {
+        val zip = zipOf(*scores(3, 1000).toTypedArray())
+        unpacked(zipOf(*scores(3, 1000, seed = 5).toTypedArray()))
+        val server = server(zip).apply { ignoreRanges = true }
+        val result = check(server) as Download.Fetched
+        assertArrayEquals(zip, result.file.readBytes())
+    }
+
+    @Test
+    fun mostlyChangedFallsBackToFull() {
+        unpacked(zipOf(*scores(10, 10_000).toTypedArray()))
+        val zip = zipOf(*scores(10, 10_000, seed = 3).toTypedArray())
+        assertTrue(check(server(zip)) is Download.Fetched)
+    }
+
+    @Test
+    fun aMissingLibraryFallsBackToFull() {
+        assertTrue(check(server(zipOf(*scores(3, 1000).toTypedArray()))) is Download.Fetched)
+    }
+
+    @Test
+    fun ifRangeMismatchFails() {
+        val old = scores(20, 50_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.toMutableList().also { it[3] = it[3].first to bytes(77, 50_000) }
+        // The ZIP is replaced between the tail and the data request: the server answers the whole new file.
+        val server = server(zipOf(*new.toTypedArray())).apply { newEtagAfterFirstRequest = "\"2\"" }
+        val before = snapshot()
+        failsWithHttp { check(server) }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun rateLimitedRangeFails() {
+        val old = scores(20, 50_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.toMutableList().also { it[3] = it[3].first to bytes(77, 50_000) }
+        val server = server(zipOf(*new.toTypedArray())).apply { answerDataWith = 429 }
+        failsWithHttp { check(server) }
+    }
+
+    @Test
+    fun corruptSpanFailsWithoutTouchingTheLibrary() {
+        val old = scores(20, 50_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.toMutableList().also { it[3] = it[3].first to bytes(77, 50_000) }
+        val zip = zipOf(*new.toTypedArray())
+        val server = server(zip)
+        val before = snapshot()
+        // A byte in the middle of entry 3's compressed data.
+        server.flipByteAt = 3L * (zip.size / 20) + 25_000
+        failsWithHttp { check(server) }
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun staysWithinFiveRequests() {
+        val old = scores(60, 5_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        // Four groups of changes: more spans than requests allowed, but well under the full-download share once merged.
+        val changedAt = setOf(0, 1, 2, 20, 21, 22, 40, 41, 42, 59)
+        val new = old.mapIndexed { i, (name, data) -> if (i in changedAt) name to bytes(1000 + i, 5_000) else name to data }
+        val server = server(zipOf(*new.toTypedArray()))
+        val result = check(server) as Download.Patched
+        assertEquals(10, result.changed.size)
+        assertTrue("requests: ${server.requests}", server.requests <= 5)
+        result.changed.forEach { entry -> assertArrayEquals(new.first { it.first == entry.name }.second, File(result.dir, entry.name).readBytes()) }
+    }
+}

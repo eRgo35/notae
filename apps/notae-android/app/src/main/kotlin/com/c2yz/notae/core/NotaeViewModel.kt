@@ -231,6 +231,8 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                         saveIfCurrent(state.url) { it.copy(checkedAt = now) }
                         LinkResult.UP_TO_DATE
                     }
+                    // Not asked for yet: checkLink moves to the incremental check next.
+                    is Download.Patched -> throw IllegalStateException("unexpected patch")
                     is Download.Fetched -> if (needsImport(download, state.sha256)) {
                         waiting = Waiting(state.url, download)
                         LinkResult.WAITING

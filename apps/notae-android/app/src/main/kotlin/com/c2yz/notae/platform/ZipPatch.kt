@@ -1,12 +1,16 @@
 package com.c2yz.notae.platform
 
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.GregorianCalendar
 import java.util.zip.CRC32
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
 
 /**
  * Updating a library that came from a link by downloading only what changed in its ZIP: the ZIP's table of contents
@@ -177,4 +181,191 @@ fun dataSpans(changed: List<ZipEntryInfo>, all: List<ZipEntryInfo>, cdOffset: Lo
         spans.removeAt(at + 1)
     }
     return spans
+}
+
+/** The tail asked for first: the largest end-of-central-directory record (22 bytes and a 65535-byte comment). */
+private const val TAIL_BYTES = 65_557L
+
+/** Above this share of the ZIP's bytes, one full download is cheaper than several range requests. */
+private const val FULL_DOWNLOAD_SHARE = 0.6
+
+/** The largest entry read into memory to inflate it; a bigger one makes the update a full download. */
+private const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
+
+/** The space an update leaves free at least, as a download does. */
+private const val PATCH_SPARE_BYTES = 50L * 1024 * 1024
+
+private const val LOCAL_SIGNATURE = 0x04034b50
+private const val LOCAL_SIZE = 30
+
+/**
+ * Checks [url] for a newer ZIP than [etag] / [lastModified] and downloads only what differs from [library]: the ZIP's
+ * tail and central directory, then the changed entries into [patchDir] (emptied first). It answers [Download.NotModified]
+ * on a `304`, and falls back to a whole download into [into] ([Download.Fetched]) when the server does not serve ranges,
+ * the ZIP is one this cannot read (ZIP64, names not in UTF-8, a method other than stored or deflated), or most of it
+ * changed. A range answered with anything but `206` (the ZIP was replaced meanwhile, a rate limit) or an entry that does
+ * not match its CRC-32 is a [LinkException]; [library] is never touched. Blocking: call it on `Dispatchers.IO`.
+ */
+fun checkLinkIncremental(
+    url: String,
+    etag: String?,
+    lastModified: String?,
+    library: File,
+    patchDir: File,
+    into: File,
+    userAgent: String = "Notae",
+    usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
+    onProgress: (read: Long, total: Long) -> Unit = { _, _ -> },
+): Download = mapOffline {
+    val conditional = buildMap {
+        etag?.let { put("If-None-Match", it) }
+        lastModified?.let { put("If-Modified-Since", it) }
+    }
+    val tail: ByteArray
+    val size: Long
+    val newEtag: String?
+    val newLastModified: String?
+    val target: String
+    val head = request(url, conditional + ("Range" to "bytes=-$TAIL_BYTES"), userAgent)
+    try {
+        when (val code = head.responseCode) {
+            HttpURLConnection.HTTP_NOT_MODIFIED -> return@mapOffline Download.NotModified
+            HttpURLConnection.HTTP_OK -> return@mapOffline fetched(head, into, usableSpace, onProgress)
+            HttpURLConnection.HTTP_PARTIAL -> {
+                size = totalSize(head.getHeaderField("Content-Range")) ?: -1
+                tail = head.inputStream.use { it.readBytes() }
+                newEtag = head.getHeaderField("ETag")
+                newLastModified = head.getHeaderField("Last-Modified")
+                target = head.url.toString()
+            }
+            else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
+        }
+    } finally {
+        head.disconnect()
+    }
+    val full = { downloadLink(url, null, null, into, userAgent, usableSpace, onProgress) }
+    val validator = newEtag ?: newLastModified
+    if (size <= 0 || validator == null) return@mapOffline full()
+    val end = findEndRecord(tail) ?: return@mapOffline full()
+    val tailStart = size - tail.size
+    if (end.cdOffset + end.cdSize > size - 22) return@mapOffline full()
+    val range = { span: LongRange -> rangeRequest(target, span, validator, userAgent) }
+    val cd = if (end.cdOffset >= tailStart) {
+        tail.copyOfRange((end.cdOffset - tailStart).toInt(), (end.cdOffset - tailStart + end.cdSize).toInt())
+    } else {
+        range(end.cdOffset until end.cdOffset + end.cdSize).let { connection ->
+            try {
+                connection.inputStream.use { it.readBytes() }
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+    val entries = parseCentralDirectory(cd, end.entries) ?: return@mapOffline full()
+    val diff = diffLibrary(entries, library)
+    patchDir.deleteRecursively()
+    if (!patchDir.mkdirs()) throw IOException("cannot create $patchDir")
+    if (diff.changed.isEmpty()) return@mapOffline Download.Patched(patchDir, emptyList(), diff.removed, newEtag, newLastModified)
+    if (diff.changed.any { (it.method != 0 && it.method != 8) || it.compressedSize > MAX_ENTRY_BYTES }) return@mapOffline full()
+    val spans = dataSpans(diff.changed, entries, end.cdOffset)
+    val total = spans.sumOf { it.last - it.first + 1 }
+    if (total > size * FULL_DOWNLOAD_SHARE) return@mapOffline full()
+    if (usableSpace() - diff.changed.sumOf { it.size } < PATCH_SPARE_BYTES) throw LinkException(LinkException.Reason.NO_SPACE)
+    val root = patchDir.canonicalFile
+    var read = 0L
+    val byOffset = diff.changed.sortedBy { it.localOffset }
+    try {
+        for (span in spans) {
+            val connection = range(span)
+            try {
+                connection.inputStream.use { raw ->
+                    val input = java.io.DataInputStream(java.io.BufferedInputStream(raw))
+                    var position = span.first
+                    for (entry in byOffset.filter { it.localOffset in span }) {
+                        input.skipFully(entry.localOffset - position)
+                        val header = ByteArray(LOCAL_SIZE).also(input::readFully)
+                        val buffer = header.le()
+                        if (buffer.getInt(0) != LOCAL_SIGNATURE) throw LinkException(LinkException.Reason.HTTP, "no local header for ${entry.name}")
+                        input.skipFully((buffer.u16(26) + buffer.u16(28)).toLong())
+                        val data = ByteArray(entry.compressedSize.toInt()).also(input::readFully)
+                        position = entry.localOffset + LOCAL_SIZE + buffer.u16(26) + buffer.u16(28) + entry.compressedSize
+                        val out = File(root, entry.name).canonicalFile
+                        if (!out.path.startsWith(root.path + File.separator)) throw LinkException(LinkException.Reason.HTTP, "an entry leaves the folder: ${entry.name}")
+                        out.parentFile?.mkdirs()
+                        out.writeBytes(contents(entry, data))
+                        if (entry.time > 0) out.setLastModified(entry.time)
+                        read += entry.compressedSize
+                        onProgress(read, diff.changed.sumOf { it.compressedSize })
+                    }
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+    } catch (error: java.io.EOFException) {
+        patchDir.deleteRecursively()
+        throw LinkException(LinkException.Reason.HTTP, "a range ended early: ${error.message}")
+    } catch (error: Exception) {
+        patchDir.deleteRecursively()
+        throw error
+    }
+    Download.Patched(patchDir, diff.changed, diff.removed, newEtag, newLastModified)
+}
+
+/** The size after the `/` of a `Content-Range: bytes a-b/size` header; null when missing or `*`. */
+private fun totalSize(header: String?): Long? = header?.substringAfterLast('/', "")?.trim()?.toLongOrNull()
+
+/** Opens [span] of [url] only while the file is still [validator] (`If-Range`); anything but `206` throws. */
+private fun rangeRequest(url: String, span: LongRange, validator: String, userAgent: String): HttpURLConnection {
+    val connection = request(url, mapOf("Range" to "bytes=${span.first}-${span.last}", "If-Range" to validator), userAgent)
+    val code = connection.responseCode
+    if (code != HttpURLConnection.HTTP_PARTIAL) {
+        connection.disconnect()
+        throw LinkException(LinkException.Reason.HTTP, "range answered HTTP $code")
+    }
+    return connection
+}
+
+/** [data] of [entry] uncompressed and checked against its size and CRC-32. */
+private fun contents(entry: ZipEntryInfo, data: ByteArray): ByteArray {
+    val out = if (entry.method == 0) {
+        data
+    } else {
+        val inflater = Inflater(true)
+        try {
+            // A raw deflate stream may need one byte past its end to finish.
+            inflater.setInput(data + 0)
+            val result = java.io.ByteArrayOutputStream(entry.size.toInt().coerceAtLeast(0))
+            val buffer = ByteArray(64 * 1024)
+            while (!inflater.finished()) {
+                val n = try {
+                    inflater.inflate(buffer)
+                } catch (error: DataFormatException) {
+                    throw LinkException(LinkException.Reason.HTTP, "${entry.name} does not inflate: ${error.message}")
+                }
+                if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
+                result.write(buffer, 0, n)
+                if (result.size() > entry.size) break
+            }
+            result.toByteArray()
+        } finally {
+            inflater.end()
+        }
+    }
+    val crc = CRC32().apply { update(out) }.value
+    if (out.size.toLong() != entry.size || crc != entry.crc) throw LinkException(LinkException.Reason.HTTP, "${entry.name} does not match its CRC-32")
+    return out
+}
+
+private fun java.io.DataInputStream.skipFully(count: Long) {
+    var left = count
+    while (left > 0) {
+        val skipped = skip(left)
+        if (skipped <= 0) {
+            if (read() < 0) throw java.io.EOFException("skipping $count bytes")
+            left--
+        } else {
+            left -= skipped
+        }
+    }
 }
