@@ -60,57 +60,86 @@ fun downloadLink(
     usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
     onProgress: (read: Long, total: Long) -> Unit = { _, _ -> },
 ): Download {
+    val headers = buildMap {
+        etag?.let { put("If-None-Match", it) }
+        lastModified?.let { put("If-Modified-Since", it) }
+    }
+    return mapOffline {
+        val connection = request(url, headers, userAgent)
+        try {
+            when (val code = connection.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> Download.NotModified
+                in 200..299 -> fetched(connection, into, usableSpace, onProgress)
+                else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+/** Saves the whole ZIP [connection] answers with into [into], through a `.part` file beside it. */
+internal fun fetched(connection: HttpURLConnection, into: File, usableSpace: () -> Long, onProgress: (read: Long, total: Long) -> Unit): Download.Fetched {
     val part = File(into.path + ".part")
     try {
-        var current = URL(url)
-        repeat(MAX_REDIRECTS + 1) {
-            if (current.protocol != "https" && current.protocol != "http") {
-                throw LinkException(LinkException.Reason.HTTP, "not a web address: $current")
-            }
-            val connection = current.openConnection() as HttpURLConnection
-            try {
-                connection.instanceFollowRedirects = false
-                // Only Notae's name and version: the platform's default names the device model and build.
-                connection.setRequestProperty("User-Agent", userAgent)
-                // A ZIP gains nothing from gzip, and a server that compresses it on the fly drops its length, which
-                // the progress bar needs.
-                connection.setRequestProperty("Accept-Encoding", "identity")
-                connection.connectTimeout = TIMEOUT_MS
-                connection.readTimeout = TIMEOUT_MS
-                etag?.let { connection.setRequestProperty("If-None-Match", it) }
-                lastModified?.let { connection.setRequestProperty("If-Modified-Since", it) }
-                when (val code = connection.responseCode) {
-                    HttpURLConnection.HTTP_NOT_MODIFIED -> return Download.NotModified
-                    in 300..399 -> {
-                        val location = connection.getHeaderField("Location") ?: throw LinkException(LinkException.Reason.HTTP, "redirect $code without Location")
-                        val next = URL(current, location)
-                        if (current.protocol == "https" && next.protocol != "https") {
-                            throw LinkException(LinkException.Reason.HTTP, "redirect from https to ${next.protocol}")
-                        }
-                        current = next
-                    }
-                    in 200..299 -> {
-                        val sha = save(connection, part, usableSpace, onProgress)
-                        into.delete()
-                        if (!part.renameTo(into)) throw IOException("cannot move the download into place")
-                        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
-                    }
-                    else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
-        throw LinkException(LinkException.Reason.HTTP, "more than $MAX_REDIRECTS redirects")
-    } catch (error: UnknownHostException) {
-        throw LinkException(LinkException.Reason.OFFLINE, error.message)
-    } catch (error: ConnectException) {
-        throw LinkException(LinkException.Reason.OFFLINE, error.message)
-    } catch (error: SocketTimeoutException) {
-        throw LinkException(LinkException.Reason.OFFLINE, error.message)
+        val sha = save(connection, part, usableSpace, onProgress)
+        into.delete()
+        if (!part.renameTo(into)) throw IOException("cannot move the download into place")
+        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
     } finally {
         part.delete()
     }
+}
+
+/**
+ * Opens [url] with [headers], following up to [MAX_REDIRECTS] redirects (to other hosts too, never from https to http),
+ * and returns the connection holding the first answer that is not a redirect; the caller disconnects it.
+ */
+internal fun request(url: String, headers: Map<String, String>, userAgent: String): HttpURLConnection {
+    var current = URL(url)
+    repeat(MAX_REDIRECTS + 1) {
+        if (current.protocol != "https" && current.protocol != "http") {
+            throw LinkException(LinkException.Reason.HTTP, "not a web address: $current")
+        }
+        val connection = current.openConnection() as HttpURLConnection
+        var keep = false
+        try {
+            connection.instanceFollowRedirects = false
+            // Only Notae's name and version: the platform's default names the device model and build.
+            connection.setRequestProperty("User-Agent", userAgent)
+            // A ZIP gains nothing from gzip, and a server that compresses it on the fly drops its length, which
+            // the progress bar needs.
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+            val code = connection.responseCode
+            if (code !in 300..399 || code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                keep = true
+                return connection
+            }
+            val location = connection.getHeaderField("Location") ?: throw LinkException(LinkException.Reason.HTTP, "redirect $code without Location")
+            val next = URL(current, location)
+            if (current.protocol == "https" && next.protocol != "https") {
+                throw LinkException(LinkException.Reason.HTTP, "redirect from https to ${next.protocol}")
+            }
+            current = next
+        } finally {
+            if (!keep) connection.disconnect()
+        }
+    }
+    throw LinkException(LinkException.Reason.HTTP, "more than $MAX_REDIRECTS redirects")
+}
+
+/** Runs [block], turning a missing network (no host, no connection, a timeout) into [LinkException.Reason.OFFLINE]. */
+internal inline fun <T> mapOffline(block: () -> T): T = try {
+    block()
+} catch (error: UnknownHostException) {
+    throw LinkException(LinkException.Reason.OFFLINE, error.message)
+} catch (error: ConnectException) {
+    throw LinkException(LinkException.Reason.OFFLINE, error.message)
+} catch (error: SocketTimeoutException) {
+    throw LinkException(LinkException.Reason.OFFLINE, error.message)
 }
 
 /** Streams the body into [part], checking the ZIP head and free space; the hex SHA-256. */
