@@ -11,3 +11,4 @@
 # Release downloads (APK, AAB, Play release notes), kept locally only.
 /dist/
 /dist-*/
+.unslop-anything/
