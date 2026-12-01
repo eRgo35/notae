@@ -141,7 +141,7 @@ private fun isPdf(name: String) = name.endsWith(".pdf", ignoreCase = true)
  * PDFs and the sidecar folder; nothing hidden (a segment starting with a dot, `.notae` aside), nothing from macOS and
  * nothing in the root folders a scan skips ([SKIPPED_ROOT_DIRS]).
  */
-private fun keep(name: String): Boolean {
+internal fun keep(name: String): Boolean {
     val segments = name.split('/').filter { it.isNotEmpty() }
     if (segments.isEmpty() || segments.first() == "__MACOSX") return false
     val sidecar = segments.first() == SIDECAR_DIR
