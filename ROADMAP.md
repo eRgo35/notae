@@ -49,12 +49,13 @@ Incremental library updates from the link (#79) and the open viewer and library 
 
 Planned, with no version yet.
 
-0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
 - [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
+- [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
 
 <!-- roadmap:end -->
 
