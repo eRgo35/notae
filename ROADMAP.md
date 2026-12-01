@@ -38,10 +38,10 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Incremental library updates from the link (#79) and the open viewer and library fixes.
 
-1 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
+2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
 
 - [x] [#79](https://github.com/eRgo35/notae/issues/79) Library link: incremental updates instead of downloading the whole ZIP
-- [ ] [#81](https://github.com/eRgo35/notae/issues/81) Update a linked library by downloading only the changed scores
+- [x] [#81](https://github.com/eRgo35/notae/issues/81) Update a linked library by downloading only the changed scores
 
 ## Next: 0.15.0
 
