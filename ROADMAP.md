@@ -64,6 +64,8 @@ Planned, with no version yet.
 - [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
+- [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
+- [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
 
 <!-- roadmap:end -->
 
