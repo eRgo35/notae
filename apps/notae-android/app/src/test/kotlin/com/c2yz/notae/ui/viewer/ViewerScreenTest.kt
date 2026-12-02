@@ -22,6 +22,14 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import com.c2yz.notae.core.Overlay
+import com.c2yz.notae.core.PageOverlay
+import com.c2yz.notae.core.Stroke
+import com.c2yz.notae.core.Tool
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -286,5 +294,89 @@ class ViewerScreenTest {
         compose.onNodeWithContentDescription("Page layout and size").performClick()
         compose.onNodeWithText("Scale (", substring = true).assertExists()
         compose.onNodeWithText("Fit pages").assertIsNotSelected()
+    }
+
+    private val longTitle = "Ave Maria from the Mass in honour of Saint Cecilia"
+
+    /** A set's piece with drawings, so the top bar holds every button it can. */
+    private fun fullBar() = Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1", title = longTitle), setId = "palm").copy(
+        overlay = Overlay(
+            Fixture.rows[0].noteKey,
+            listOf(PageOverlay(0u, listOf(Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))), emptyList())),
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun on_a_phone_the_title_keeps_its_room() {
+        show(fullBar())
+
+        val width = with(compose.density) { compose.onNodeWithText(longTitle).fetchSemanticsNode().size.width.toDp() }
+        assertTrue("the title is $width wide", width >= 100.dp)
+        compose.onNodeWithContentDescription("Hide drawings").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun on_a_phone_the_page_count_sits_under_the_title() {
+        show(fullBar())
+
+        val title = compose.onNodeWithText(longTitle).fetchSemanticsNode().boundsInRoot
+        val set = compose.onNodeWithText("Niedziela Palmowa · 1 of 2").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithText("· 1 / 3", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("the count is under the title", count.top >= title.bottom)
+        assertTrue("the count follows the set, within the title's room", count.left >= set.right && count.right <= title.right + 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun on_a_phone_the_page_count_shows_outside_a_set() {
+        show(Fixture.viewer())
+
+        val title = compose.onNodeWithText(Fixture.rows[0].title).fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithText("1 / 3").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("the count is under the title", count.top >= title.bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun on_a_phone_the_view_menu_shows_and_hides_drawings() {
+        show(fullBar())
+        compose.onNodeWithTag("drawings-0").assertExists()
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.onNodeWithText("Show drawings").assertIsOn().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("drawings-0").assertDoesNotExist()
+
+        // Like the share menu's "Include drawings", the row leaves the menu open.
+        compose.onNodeWithText("Show drawings").assertIsOff().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("drawings-0").assertExists()
+    }
+
+    @Test
+    fun a_wide_window_keeps_the_drawings_button_in_the_bar() {
+        show(fullBar())
+
+        compose.onNodeWithContentDescription("Hide drawings").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.onNodeWithText("Show drawings").assertDoesNotExist()
+    }
+
+    @Test
+    fun each_page_is_named_with_its_number() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(Fixture.viewer())
+
+        compose.onNodeWithContentDescription("Page 1 of 3").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun pages_are_named_in_polish() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(Fixture.viewer())
+
+        compose.onNodeWithContentDescription("Strona 1 z 3").assertIsDisplayed()
     }
 }

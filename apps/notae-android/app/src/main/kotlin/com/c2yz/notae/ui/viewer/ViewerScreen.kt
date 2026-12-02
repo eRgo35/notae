@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -229,6 +230,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val compact = windowWidthClass() == WidthClass.COMPACT
     val wide = windowWidthClass() == WidthClass.EXPANDED
     val rows = rowsFor(source?.pageCount ?: 0, look.twoPages)
+    val pageCount = source?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -265,25 +267,37 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         overflow = TextOverflow.Ellipsis,
                     )
                     val setName = viewer.setName
-                    if (place != null && setName != null) {
-                        Text(
-                            stringResource(R.string.viewer_set_place, setName, place.position.toInt(), place.total.toInt()),
-                            color = c.muted,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    val setPlace = setName?.let { name -> place?.let { stringResource(R.string.viewer_set_place, name, it.position.toInt(), it.total.toInt()) } }
+                    // On a phone the page count ends the line under the title, so the title keeps its room; a long set
+                    // name gives way to it.
+                    Row {
+                        setPlace?.let {
+                            Text(it, Modifier.weight(1f, fill = false), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (compact) {
+                            pageCount?.let { Text(if (setPlace != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1) }
+                        }
                     }
                 }
-                source?.let { Text(stringResource(R.string.viewer_page_of, page + 1, it.pageCount), color = c.muted, fontSize = 15.sp) }
+                if (!compact) pageCount?.let { Text(it, color = c.muted, fontSize = 15.sp) }
+                // The eye shows or hides a set piece's drawings; on a phone it is a row of the View menu instead.
+                val canHideDrawings = setId != null && session == null && viewer.overlay != null
                 Box {
                     IconButton(stringResource(R.string.viewer_view), painterResource(R.drawable.ic_book_open), { viewMenu = true }, selected = viewMenu)
-                    ViewMenu(look, stored, zoom.percent.takeIf { zoom.factor != 1f }, viewMenu, { viewMenu = false }) { l, p, s ->
+                    ViewMenu(
+                        look,
+                        stored,
+                        zoom.percent.takeIf { zoom.factor != 1f },
+                        viewMenu,
+                        { viewMenu = false },
+                        showDrawings.takeIf { compact && canHideDrawings },
+                        { showDrawings = !showDrawings },
+                    ) { l, p, s ->
                         onAction(Action.SetViewerLook(l, p, s))
                     }
                 }
                 if (setId != null) {
-                    if (session == null && viewer.overlay != null) {
+                    if (canHideDrawings && !compact) {
                         IconButton(
                             stringResource(if (showDrawings) R.string.drawings_hide else R.string.drawings_show),
                             painterResource(if (showDrawings) R.drawable.ic_eye_off else R.drawable.ic_eye),
@@ -433,12 +447,21 @@ private fun NotesContent(viewer: Viewer, onEdit: (ViewerNote) -> Unit) {
 private fun NotesSheet(viewer: Viewer, onClose: () -> Unit, onEdit: (ViewerNote) -> Unit) {
     val c = NotaeTheme.colors
     ModalSurface(stringResource(R.string.viewer_notes), onDismiss = onClose, bottomSheet = true, cardWidth = 560.dp, modifier = Modifier.closeOnEscape(onClose)) {
-        Text(stringResource(R.string.viewer_notes), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            stringResource(R.string.viewer_notes),
+            Modifier.semantics { heading() },
+            color = c.foreground,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
         NotesContent(viewer, onEdit)
     }
 }
 
-/** The notes as a 360 dp panel on the right of the score, with a close button. */
+/**
+ * The notes as a 360 dp panel on the right of the score, with a close button. The notes run edge to edge, so their own
+ * 20 dp inset lines their text up under the title.
+ */
 @Composable
 private fun NotesPanel(viewer: Viewer, onClose: () -> Unit, onEdit: (ViewerNote) -> Unit) {
     val c = NotaeTheme.colors
@@ -449,10 +472,16 @@ private fun NotesPanel(viewer: Viewer, onClose: () -> Unit, onEdit: (ViewerNote)
             .padding(start = 0.dp, end = 12.dp, bottom = 12.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(c.card)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.viewer_notes), Modifier.weight(1f), color = c.foreground, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.viewer_notes),
+                Modifier.weight(1f).semantics { heading() },
+                color = c.foreground,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             IconButton(stringResource(R.string.viewer_close_notes), painterResource(R.drawable.ic_close), onClose)
         }
         Column(Modifier.verticalScroll(rememberScrollState())) { NotesContent(viewer, onEdit) }
