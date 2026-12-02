@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
     steps:
       - name: Check that the signing secrets are configured
         env:
@@ -72,10 +73,14 @@ jobs:
       - name: Check that CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
+        # Each of ci.yml's jobs has a successful check run on the commit. The check runs, not the list of workflow
+        # runs, which GitHub indexes late during an Actions incident.
         run: |
-          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" \
-            --status success --limit 1 --json databaseId --jq length)
-          [ "$passed" = 1 ] || { echo "::error::CI has not passed on $GITHUB_SHA; let it pass on main (or run it with gh workflow run ci.yml), then delete and push the tag again"; exit 1; }
+          for job in "Rust checks" "Rust tests and coverage" "Gradle gates"; do
+            passed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -f check_name="$job" \
+              --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+            [ "$passed" -ge 1 ] || { echo "::error::CI job \"$job\" has not passed on $GITHUB_SHA; let CI pass on main (or run it with gh workflow run ci.yml), then delete and push the tag again"; exit 1; }
+          done
 
   release:
     name: Build, sign, verify and publish
