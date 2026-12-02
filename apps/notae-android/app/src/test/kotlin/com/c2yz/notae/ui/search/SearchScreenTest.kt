@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -147,9 +148,9 @@ class SearchScreenTest {
 
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
 
-        // While the ⋮ sheet is open, 0.3.0 ignored it.
+        // While the ⋮ menu is open (a window of its own, which has the keys), 0.3.0 ignored it.
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        compose.onNode(isPopup()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
     }
 

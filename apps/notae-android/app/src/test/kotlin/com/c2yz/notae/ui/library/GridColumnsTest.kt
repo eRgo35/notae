@@ -11,20 +11,25 @@ class GridColumnsTest {
 
     @Test
     fun short_window_adds_columns_until_a_card_fits() {
-        val n = gridColumns(496.dp, 16.dp, 176.dp, 240.dp, 1.3f, 64.dp)
-        val cell = (496.dp - 16.dp * (n - 1)) / n
+        val n = gridColumns(700.dp, 16.dp, 176.dp, 300.dp, 1.3f, 64.dp)
+        val cell = (700.dp - 16.dp * (n - 1)) / n
 
-        assertTrue("$n columns, cell $cell", cell * 1.3f + 64.dp <= 240.dp)
-        assertTrue("$n columns, cell $cell", cell >= 96.dp)
+        assertTrue("$n columns, cell $cell", n > 3)
+        assertTrue("$n columns, cell $cell", cell * 1.3f + 64.dp <= 300.dp)
+        assertTrue("$n columns, cell $cell", cell >= 140.dp)
     }
 
     @Test
-    fun never_narrower_than_96dp() {
+    fun never_narrower_than_140dp() {
         val n = gridColumns(496.dp, 16.dp, 176.dp, 80.dp, 1.3f, 64.dp)
         val cell = (496.dp - 16.dp * (n - 1)) / n
 
-        assertTrue("$n columns, cell $cell", cell >= 96.dp)
+        assertTrue("$n columns, cell $cell", cell >= 140.dp)
     }
+
+    /** A phone on its side keeps cards wide enough for a title beside the ⋮, rather than four cards to the row. */
+    @Test
+    fun a_phone_on_its_side_keeps_three_columns() = assertEquals(3, gridColumns(460.dp, 16.dp, 176.dp, 200.dp, 1.3f, 64.dp))
 
     /** A foldable or small tablet (a 490 dp grid) shows three columns, not two huge ones. */
     @Test

@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -87,8 +86,11 @@ internal const val FAVORITE_BADGE_TAG = "favorite-badge"
 /** A grid narrower than this (a phone) packs its cards tighter, two to a row. */
 internal val NARROW_GRID = 480.dp
 
-/** Cards never get narrower than this to fit a short grid. */
-private val MIN_SHORT_CELL = 96.dp
+/**
+ * Cards never get narrower than this to fit a short grid (a phone on its side), as a phone's own cards: narrower, the
+ * title beside the ⋮ would read a few letters.
+ */
+private val MIN_SHORT_CELL = 140.dp
 
 /** A phone's card width: a grid with room for three cards at least this wide shows three, not two huge ones. */
 private val THREE_COLUMN_CELL = 140.dp
@@ -96,7 +98,7 @@ private val THREE_COLUMN_CELL = 140.dp
 /**
  * A grid's columns: as many cells of at least [minCell] as fit [inner] width, [gap] apart; then, while a card
  * ([aspect] times as tall as wide plus [extra] for its text) would be taller than [visibleHeight], one more column,
- * until it fits or the cells would be narrower than 96 dp. So a short window shows at least one whole row. A grid that
+ * until it fits or the cells would be narrower than [MIN_SHORT_CELL]. So a short window shows at least one whole row. A grid that
  * fits three cells of [THREE_COLUMN_CELL] shows at least three (a foldable or a small tablet; phones keep two).
  */
 internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, aspect: Float, extra: Dp): Int {
@@ -120,6 +122,7 @@ internal fun ScoreGrid(
     onNoteMore: (SetEntry.Note) -> Unit,
     modifier: Modifier = Modifier,
     selectedId: String? = null,
+    menu: @Composable (ScoreRowData) -> Unit = {},
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -147,7 +150,9 @@ internal fun ScoreGrid(
                             when (entry) {
                                 is SetEntry.Piece -> {
                                     val row = entry.row
-                                    ScoreCard(row, { onOpen(row) }, { onMore(row) }, Modifier.cellHeight(1.3f, 64.dp), selected = row.selectionId == selectedId)
+                                    ScoreCard(row, { onOpen(row) }, { onMore(row) }, Modifier.cellHeight(1.3f, 64.dp), selected = row.selectionId == selectedId) {
+                                        menu(row)
+                                    }
                                 }
                                 is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, Modifier.cellHeight(1.3f, 64.dp))
                             }
@@ -179,6 +184,7 @@ internal fun ScoreList(
     onNoteMore: (SetEntry.Note) -> Unit,
     modifier: Modifier = Modifier,
     selectedId: String? = null,
+    menu: @Composable (ScoreRowData) -> Unit = {},
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         val state = rememberLazyListState()
@@ -188,7 +194,7 @@ internal fun ScoreList(
                     when (entry) {
                         is SetEntry.Piece -> {
                             val row = entry.row
-                            ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId)
+                            ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId) { menu(row) }
                         }
                         is SetEntry.Note -> NoteRow(entry, { onNoteMore(entry) })
                     }
@@ -228,7 +234,14 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier) {
  * The set's item opened last is highlighted like a selected one and carries the "Just opened" chip.
  */
 @Composable
-internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false) {
+internal fun ScoreCard(
+    row: ScoreRowData,
+    onOpen: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    menu: @Composable () -> Unit = {},
+) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val shape = RoundedCornerShape(20.dp)
@@ -247,23 +260,16 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
-            if (LocalDensity.current.fontScale >= 1.3f) {
-                // Large text lets the title take two lines with the subtitle right under it; an invisible two-line
-                // title and subtitle hold the same height on every card, so the pages in a row stay level.
-                Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
-                    Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
-                        Text("", fontSize = 14.sp)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ScoreTitle(row, highlighted, lines = 2)
-                        ScoreSubtitle(row, 14, selected = highlighted)
-                    }
+            // The title takes up to two lines with the subtitle right under it; an invisible two-line title and
+            // subtitle hold the same height on every card, so the pages in a row stay level.
+            Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+                Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
+                    Text("", fontSize = 14.sp)
                 }
-            } else {
-                Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ScoreTitle(row, highlighted)
-                    ScoreSubtitle(row, 14, selected = highlighted, keepLine = true)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ScoreTitle(row, highlighted, lines = 2)
+                    ScoreSubtitle(row, 14, selected = highlighted)
                 }
             }
         }
@@ -272,7 +278,11 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
             if (row.justOpened) JustOpenedChip()
         }
         if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(14.dp))
-        MoreActions(row.title, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+        // The menu drops down at the ⋮ ([menu], a tablet's; a phone's sheet is the screen's).
+        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
+            MoreActions(row.title, onMore)
+            menu()
+        }
     }
 }
 
@@ -281,7 +291,14 @@ internal fun ScoreCard(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit
  * the ⋮. The set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
  */
 @Composable
-internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false) {
+internal fun ScoreRow(
+    row: ScoreRowData,
+    onOpen: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    menu: @Composable () -> Unit = {},
+) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val compact = windowWidthClass() == WidthClass.COMPACT
@@ -315,7 +332,10 @@ internal fun ScoreRow(row: ScoreRowData, onOpen: () -> Unit, onMore: () -> Unit,
         }
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
-        MoreActions(row.title, onMore)
+        Box {
+            MoreActions(row.title, onMore)
+            menu()
+        }
     }
 }
 
@@ -361,13 +381,16 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
 }
 
 /**
- * The card or row's own target: named "N. title" as in 0.3.0 (with ", Just opened" on the set's item opened last), read
+ * The card or row's own target: named "N. title" as in 0.3.0 (with ", Favorite" on a favorite and ", Just opened" on the
+ * set's item opened last), read
  * with its composer line, and opening the PDF. A piece missing from the library has nothing to open, so it is not
  * clickable. The score shown beside the list is marked selected.
  */
 @Composable
 private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSource, onOpen: () -> Unit, selected: Boolean): Modifier {
-    val name = (row.position?.let { "$it. " } ?: "") + row.title
+    val numbered = (row.position?.let { "$it. " } ?: "") + row.title
+    // The star is only drawn, so the name says it.
+    val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
     val label = if (row.justOpened) stringResource(R.string.score_label_just_opened, name) else name
     val opens = stringResource(R.string.score_opens)
     return semantics {
@@ -379,16 +402,15 @@ private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSou
 
 /**
  * "number · composer" (either alone when the other is missing), or "number · Missing from library" in the error colour; in the
- * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own;
- * [keepLine] keeps its blank line instead, where the line holds the layout (a grid card's page keeps its size).
+ * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own.
  */
 @Composable
-internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false, keepLine: Boolean = false) {
+internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false) {
     val c = NotaeTheme.colors
     // In a set the badge carries the place in the set, so the catalogue number says what it is.
     val number = row.number?.let { if (row.position != null) stringResource(R.string.details_number, it) else it }
     val text = listOfNotNull(number, if (row.missing) stringResource(R.string.score_missing) else row.composer).joinToString(" · ")
-    if (text.isEmpty() && !keepLine) return
+    if (text.isEmpty()) return
     Text(
         text,
         color = when {

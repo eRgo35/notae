@@ -21,6 +21,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
@@ -125,7 +129,7 @@ class ListDetailSceneTest {
         val back = compose.onNodeWithContentDescription("Back to library").fetchSemanticsNode().boundsInRoot
         assertTrue("details right of the library: $grid, $back", back.left >= grid.right)
         // The shown score looks selected in the library, as 0.3.0's list did.
-        compose.onNodeWithContentDescription("Ave Maria").assertIsSelected()
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").assertIsSelected()
         compose.onNodeWithContentDescription(rows[ave + 1].title).assert(!isSelected())
         // The banner shows once, in the library pane.
         snapshot = snapshot.copy(banner = Fixture.running)
@@ -224,7 +228,7 @@ class ListDetailSceneTest {
 
         compose.onNodeWithText("${ave + 2} of ${rows.size}").assertIsDisplayed()
         compose.onNodeWithContentDescription(rows[ave + 1].title).assertIsSelected()
-        compose.onNodeWithContentDescription("Ave Maria").assert(!isSelected())
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").assert(!isSelected())
         // The same pane, updated: a new entry would start at the top.
         val range = compose.onNodeWithTag(DETAILS_BODY_TAG).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         assertEquals(minOf(scrolled, range.maxValue()), range.value(), 0.5f)
@@ -271,9 +275,10 @@ class ListDetailSceneTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf<Action>(next), actions)
 
-        // The library's own ⋮ sheet opens in its pane, and Escape closes it.
+        // The library's own ⋮ menu opens at the ⋮ in its pane, and Escape closes it.
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        compose.onNode(isPopup()).assertExists()
+        libraryRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
         compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf<Action>(next, next), actions)
@@ -310,7 +315,7 @@ class ListDetailSceneTest {
 
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
         compose.onNodeWithText("Edit details").assertIsDisplayed()
-        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        libraryRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
 
         compose.onNodeWithText("Edit details").assertDoesNotExist()
@@ -332,6 +337,13 @@ class ListDetailSceneTest {
         sheetAction.assertIsFocused()
     }
 
+    /**
+     * The library's window, not the ⋮ menu's popup over it. A device sends Escape to the popup, whose window turns it
+     * into Back and closes; Compose's test input reaches only Compose, so Escape goes to the library, which closes the
+     * menu as it closes a sheet.
+     */
+    private fun libraryRoot() = compose.onNode(isRoot() and hasAnyDescendant(hasContentDescription("More actions for Ave Maria")))
+
     /** A tablet is in touch mode, where the sheet's actions cannot take the focus. */
     private fun enterTouchMode() = setTouchMode(true)
 
@@ -346,6 +358,10 @@ class ListDetailSceneTest {
             ensure.isAccessible = true
             ensure.invoke(root, on)
             assertEquals(on, compose.activity.window.decorView.isInTouchMode)
+            // Touch mode is the display's on a device: a window opened later (the ⋮ menu's popup) starts in it too.
+            val global = Class.forName("org.robolectric.shadows.ShadowWindowManagerGlobal").getDeclaredMethod("setInTouchMode", Boolean::class.javaPrimitiveType)
+            global.isAccessible = true
+            global.invoke(null, on)
         }
     }
 

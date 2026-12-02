@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,32 +67,8 @@ internal fun ScoreActionsSheet(row: ScoreRowData, openIcon: Int, onDismiss: () -
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-        val itemId = row.itemId
-        if (row.missing) {
-            if (itemId != null) {
-                SheetAction(stringResource(R.string.edit_set_note), painterResource(R.drawable.ic_note), onEditSetNote, Modifier.focusRequester(first))
-                SheetAction(stringResource(R.string.score_remove_from_set), painterResource(R.drawable.ic_delete), { onAction(Action.RemoveSetItem(itemId)) })
-            }
-        } else {
-            SheetAction(
-                stringResource(R.string.score_open),
-                painterResource(openIcon),
-                { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
-                Modifier.focusRequester(first),
-            )
-            SheetAction(
-                stringResource(if (row.favorite) R.string.score_remove_favorite else R.string.score_add_favorite),
-                painterResource(if (row.favorite) R.drawable.ic_star_filled else R.drawable.ic_star),
-                { onAction(Action.ToggleFavorite(row.noteKey)) },
-            )
-            SheetAction(stringResource(R.string.score_add_to_set), painterResource(R.drawable.ic_folder), { onAction(Action.AddToSet(row.noteKey)) })
-            // Inside a set the selection id names this copy of a repeated piece.
-            SheetAction(stringResource(R.string.score_details), painterResource(R.drawable.ic_info), { onAction(Action.SelectScore(row.selectionId)) })
-            SheetAction(stringResource(R.string.score_edit_details), painterResource(R.drawable.ic_edit), { onAction(Action.EditMetadata(row.noteKey)) })
-            if (itemId != null) {
-                SheetAction(stringResource(R.string.edit_set_note), painterResource(R.drawable.ic_note), onEditSetNote)
-                SheetAction(stringResource(R.string.score_remove_from_set), painterResource(R.drawable.ic_delete), { onAction(Action.RemoveSetItem(itemId)) })
-            }
+        scoreActions(row, openIcon, onAction, onEditSetNote).forEachIndexed { index, action ->
+            SheetAction(action.label, painterResource(action.icon), action.onClick, if (index == 0) Modifier.focusRequester(first) else Modifier)
         }
     }
     // A missing piece outside a set (which the core never sends) would have no action to focus.
@@ -98,6 +76,69 @@ internal fun ScoreActionsSheet(row: ScoreRowData, openIcon: Int, onDismiss: () -
     LaunchedEffect(row.selectionId) {
         if (hasAction) first.requestFocus()
     }
+}
+
+/**
+ * The score's ⋮ on a medium or expanded window (a tablet): [scoreActions] as a menu dropped down at the ⋮, styled as
+ * the header's and the share menu, with the outline that sets it apart from the card it opens over. Back and a tap
+ * outside close it ([onDismiss]); every action closes it too. Focus starts on the first action, as in the sheet.
+ */
+@Composable
+internal fun ScoreActionsMenu(
+    row: ScoreRowData,
+    openIcon: Int,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onAction: (Action) -> Unit,
+    onEditSetNote: () -> Unit,
+) {
+    val c = NotaeTheme.colors
+    val first = remember { FocusRequester() }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = c.card,
+        border = BorderStroke(1.dp, c.divider),
+    ) {
+        val actions = scoreActions(row, openIcon, onAction, onEditSetNote)
+        actions.forEachIndexed { index, action ->
+            // Focus starts on the first action, as in the sheet, for a keyboard.
+            Box(if (index == 0) Modifier.focusRequester(first) else Modifier) { MenuItem(action.label, painterResource(action.icon), action.onClick) }
+        }
+        LaunchedEffect(row.selectionId) { if (actions.isNotEmpty()) first.requestFocus() }
+    }
+}
+
+private class ScoreAction(val label: String, val icon: Int, val onClick: () -> Unit)
+
+/**
+ * The ⋮'s actions in order, the same in the sheet and the menu: Open score, the favorite toggle, Add to set…, Score
+ * details, Edit details and, inside a set, Set note and Remove from set; a piece missing from the library only the last two.
+ */
+@Composable
+private fun scoreActions(row: ScoreRowData, openIcon: Int, onAction: (Action) -> Unit, onEditSetNote: () -> Unit): List<ScoreAction> {
+    val itemId = row.itemId
+    val setActions = if (itemId != null) {
+        listOf(
+            ScoreAction(stringResource(R.string.edit_set_note), R.drawable.ic_note, onEditSetNote),
+            ScoreAction(stringResource(R.string.score_remove_from_set), R.drawable.ic_delete) { onAction(Action.RemoveSetItem(itemId)) },
+        )
+    } else {
+        emptyList()
+    }
+    if (row.missing) return setActions
+    return listOf(
+        ScoreAction(stringResource(R.string.score_open), openIcon) { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
+        ScoreAction(
+            stringResource(if (row.favorite) R.string.score_remove_favorite else R.string.score_add_favorite),
+            if (row.favorite) R.drawable.ic_star_filled else R.drawable.ic_star,
+        ) { onAction(Action.ToggleFavorite(row.noteKey)) },
+        ScoreAction(stringResource(R.string.score_add_to_set), R.drawable.ic_folder) { onAction(Action.AddToSet(row.noteKey)) },
+        // Inside a set the selection id names this copy of a repeated piece.
+        ScoreAction(stringResource(R.string.score_details), R.drawable.ic_info) { onAction(Action.SelectScore(row.selectionId)) },
+        ScoreAction(stringResource(R.string.score_edit_details), R.drawable.ic_edit) { onAction(Action.EditMetadata(row.noteKey)) },
+    ) + setActions
 }
 
 /** Open score's icon: a page when Notae shows the score, the external-link arrow only when another app does. */

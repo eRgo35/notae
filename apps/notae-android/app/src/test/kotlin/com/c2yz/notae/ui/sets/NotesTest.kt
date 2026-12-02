@@ -251,7 +251,7 @@ class NotesTest {
         psalm.assertIsDisplayed()
         // A note has nothing to open: it is not a click target, and its ⋮ is its only action.
         assertEquals(0, compose.onAllNodes(hasContentDescription("Note:", substring = true) and hasClickAction()).fetchSemanticsNodes().size)
-        compose.onNodeWithContentDescription("4. Magnificat").assertIsDisplayed()
+        compose.onNodeWithContentDescription("4. Magnificat, Favorite").assertIsDisplayed()
         assertEquals(emptyList<Action>(), actions)
     }
 
