@@ -1206,3 +1206,70 @@ fn scan_progress_after_search_closes_keeps_the_selection_until_the_library_rows_
         Some("Barka")
     );
 }
+
+fn finish_scan(
+    model: &mut notae_app_core::ui::UiModel,
+    summary: notae_app_core::operations::events::RescanSummary,
+) {
+    model
+        .apply_operation_event(OperationEvent::Started)
+        .expect("start event");
+    model
+        .apply_operation_event(OperationEvent::Completed {
+            query: String::new(),
+            summary,
+            rows: Vec::new(),
+        })
+        .expect("completion event");
+}
+
+fn opened_library() -> notae_app_core::ui::UiModel {
+    let mut model = notae_app_core::ui::UiModel::new();
+    model
+        .dispatch(notae_app_core::state::UiEvent::PickLibraryRoot {
+            root: std::path::PathBuf::from("/library"),
+        })
+        .expect("pick library");
+    model
+}
+
+#[test]
+fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
+    use notae_app_core::operations::events::RescanSummary;
+    use notae_app_core::state::OperationState;
+
+    let mut model = opened_library();
+    model.start_automatic_rescan().expect("start scan");
+    finish_scan(&mut model, RescanSummary::default());
+    assert_eq!(model.state().operation(), &OperationState::Idle);
+
+    // One that found something still says what.
+    let found = RescanSummary {
+        added: 2,
+        ..RescanSummary::default()
+    };
+    model.start_automatic_rescan().expect("start scan");
+    finish_scan(&mut model, found);
+    assert_eq!(
+        model.state().operation(),
+        &OperationState::Completed { summary: found }
+    );
+}
+
+#[test]
+fn a_scan_the_user_started_confirms_even_without_changes() {
+    use notae_app_core::operations::events::RescanSummary;
+    use notae_app_core::state::OperationState;
+
+    let mut model = opened_library();
+    model.start_automatic_rescan().expect("start scan");
+    finish_scan(&mut model, RescanSummary::default());
+    model.start_rescan().expect("start scan");
+    finish_scan(&mut model, RescanSummary::default());
+    assert_eq!(
+        model.state().operation(),
+        &OperationState::Completed {
+            summary: RescanSummary::default()
+        }
+    );
+}

@@ -432,7 +432,7 @@ impl Shared {
                         });
                     }
                     state.operations = Some(Arc::new(controller));
-                    state.begin_rescan();
+                    state.begin_scan(true);
                     if let Err(error) = save_root(&self.data_dir.join(ROOT_FILE), &root) {
                         eprintln!("notae: cannot save the library folder: {error}");
                     }
@@ -612,7 +612,18 @@ impl CoreState {
     /// Starts a scan of the open library: the model shows it, the worker runs it. A scan
     /// already in progress is reported, not doubled.
     fn begin_rescan(&mut self) {
-        match self.model.start_rescan() {
+        self.begin_scan(false);
+    }
+
+    /// Starts a scan as [`Self::begin_rescan`]; an `automatic` one (on opening the library)
+    /// leaves no banner when it changed nothing.
+    fn begin_scan(&mut self, automatic: bool) {
+        let started = if automatic {
+            self.model.start_automatic_rescan()
+        } else {
+            self.model.start_rescan()
+        };
+        match started {
             Ok(Transition::BeginRescan) => {
                 if let Err(error) = self.on_worker(OperationController::start_rescan) {
                     self.apply_event(OperationEvent::Failed {

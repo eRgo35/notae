@@ -133,6 +133,8 @@ pub struct UiModel {
     library_keys: HashSet<String>,
     indexed_count: usize,
     latest_rescan: Option<RescanSummary>,
+    /// The scan under way started by itself (on opening the library), so it confirms only a change.
+    automatic_scan: bool,
     metadata_editor: Option<EditableMetadata>,
     metadata_error: Option<Failure>,
     pdf_launch_error: Option<ViewerError>,
@@ -188,6 +190,7 @@ impl UiModel {
             library_keys: HashSet::new(),
             indexed_count: 0,
             latest_rescan: None,
+            automatic_scan: false,
             metadata_editor: None,
             metadata_error: None,
             pdf_launch_error: None,
@@ -1604,6 +1607,9 @@ impl UiModel {
                 self.take_rows(&query, rows);
                 self.startup_presentation = StartupPresentation::Ready;
                 self.controller.complete_operation(summary);
+                if std::mem::take(&mut self.automatic_scan) && summary == RescanSummary::default() {
+                    self.controller.dispatch(UiEvent::AcknowledgeOperation)?;
+                }
             }
             OperationEvent::SearchRows { query, rows } => {
                 self.startup_presentation = StartupPresentation::Ready;
@@ -1719,7 +1725,16 @@ impl UiModel {
     /// The "Rescan" button handler. Forwards to
     /// [`AppController::dispatch`] with [`UiEvent::RequestRescan`].
     pub fn start_rescan(&mut self) -> Result<Transition, EventError> {
+        self.automatic_scan = false;
         self.dispatch(UiEvent::RequestRescan)
+    }
+
+    /// Starts the scan that opening the library runs by itself: unlike [`Self::start_rescan`],
+    /// it leaves no banner when it changed nothing.
+    pub fn start_automatic_rescan(&mut self) -> Result<Transition, EventError> {
+        let transition = self.dispatch(UiEvent::RequestRescan);
+        self.automatic_scan = transition.is_ok();
+        transition
     }
 }
 
