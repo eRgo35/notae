@@ -23,10 +23,10 @@ cloud, no account, no tracking.**
 [Contributing](CONTRIBUTING.md)
 
 <img src="docs/images/screenshot-library.png"
-     alt="Notae Library in light theme: a collapsible sidebar and a grid of four score cards with first-page thumbnails"
+     alt="Notae on a tablet in the light theme: the sidebar with All scores, Recent, Favorites and Sets, and a grid of hymn scores with first-page thumbnails, five of them starred"
      width="860">
 
-<sub>Android emulator capture of a development build, with sample scores.</sub>
+<sub>Notae 0.15.0 on an Android tablet emulator, with the sample scores from <a href="docs/store/">docs/store</a>.</sub>
 
 </div>
 
@@ -84,32 +84,32 @@ setting hands them to the viewer you already use instead.
   <tr>
     <td width="50%">
       <img src="docs/images/screenshot-search.png"
-           alt="Search with the query Hex: the matching score is listed with its lyric text highlighted; scope chips All, Titles, Composers, Lyrics and Tags are shown above">
+           alt="Search for night: Silent Night is listed with the matching word highlighted; scope chips All, Titles, Composers, Lyrics and Tags are shown above">
       <br><sub><b>Search</b> titles, composers, tags and lyrics.</sub>
     </td>
     <td width="50%">
       <img src="docs/images/screenshot-preview.png"
-           alt="Full-width score preview showing the first page next to the title, number, file name and an Open score button">
-      <br><sub><b>Preview</b> with details and an <i>Open score</i> action.</sub>
+           alt="Score details for Silent Night: the first page beside its number, title, Open score, Edit details and Add to set buttons, and the title, composer, tags and file">
+      <br><sub><b>Details</b> with <i>Open score</i>, <i>Edit details</i> and <i>Add to set</i>.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
       <img src="docs/images/screenshot-library-list.png"
-           alt="Notae Library as a dense list of four scores, each with a thumbnail, title, number and an info button">
+           alt="All scores as a list: each score with a thumbnail, title, number, a star for favorites and a more-actions button">
       <br><sub><b>List view</b> for dense libraries.</sub>
     </td>
     <td width="50%">
-      <img src="docs/images/screenshot-library-dark.png"
-           alt="Notae Library in the dark theme with the sidebar and four score cards">
-      <br><sub><b>Dark theme</b> follows the system setting.</sub>
+      <img src="docs/images/screenshot-set-dark.png"
+           alt="The set Christmas Midnight Mass in the dark theme: numbered scores in order, with a text note Homily between them">
+      <br><sub><b>Sets</b> for each service, here in the <b>dark theme</b>.</sub>
     </td>
   </tr>
 </table>
 
-<sub>All screenshots are real captures from an Android 15 tablet **emulator**
-(2560×1600) of the v0.2.1 development build, showing sample scores, not from a
-physical tablet.</sub>
+<sub>All screenshots are real captures of Notae 0.15.0 on an Android 15 tablet
+**emulator** (2560×1600), not a physical tablet, with the public-domain sample
+scores and demo sets from <a href="docs/store/">docs/store</a>.</sub>
 
 ## How it works
 
