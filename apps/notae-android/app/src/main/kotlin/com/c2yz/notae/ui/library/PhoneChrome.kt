@@ -27,6 +27,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -485,7 +489,14 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
     val c = NotaeTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listHeight = maxOf(112.dp, maxHeight - 200.dp)
-        ActionSheet(stringResource(R.string.library_composers), onDismiss, spacing = 8.dp) {
+        // The shell keeps the screens clear of the system bars and the cutout; the scrim dims those strips too, so it
+        // covers the whole window as on the tablet, while the card stays clear of them.
+        ActionSheet(
+            stringResource(R.string.library_composers),
+            onDismiss,
+            spacing = 8.dp,
+            scrimModifier = Modifier.outset(WindowInsets.safeDrawing),
+        ) {
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
                 Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
             }
@@ -627,4 +638,16 @@ private fun NavItem(label: String, icon: Painter, selected: Boolean, onClick: ()
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** Lays the element out larger than its place by [insets] on each side, so it runs out under them. */
+private fun Modifier.outset(insets: WindowInsets): Modifier = layout { measurable, constraints ->
+    val left = insets.getLeft(this, layoutDirection)
+    val top = insets.getTop(this)
+    val right = insets.getRight(this, layoutDirection)
+    val bottom = insets.getBottom(this)
+    val placeable = measurable.measure(
+        Constraints.fixed(constraints.maxWidth + left + right, constraints.maxHeight + top + bottom),
+    )
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-left, -top) }
 }

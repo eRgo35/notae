@@ -38,7 +38,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /**
  * 0.3.0's `SetModal` in its bottom-sheet form: a card on the bottom edge, at most 640 wide, 28 radius on the top corners,
  * 28 padding, over the same scrim. A tap on the scrim calls [onDismiss]. The library's actions sheet passes its own
- * tighter [padding] and no [spacing].
+ * tighter [padding] and no [spacing]; [scrimModifier] goes on the scrim alone ([ModalSurface]).
  */
 @Composable
 fun ActionSheet(
@@ -47,8 +47,19 @@ fun ActionSheet(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(28.dp),
     spacing: Dp = 20.dp,
+    scrimModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
-) = ModalSurface(dialogLabel, onDismiss, bottomSheet = true, cardWidth = 640.dp, modifier = modifier, padding = padding, spacing = spacing, content = content)
+) = ModalSurface(
+    dialogLabel,
+    onDismiss,
+    bottomSheet = true,
+    cardWidth = 640.dp,
+    modifier = modifier,
+    padding = padding,
+    spacing = spacing,
+    scrimModifier = scrimModifier,
+    content = content,
+)
 
 /** 0.3.0's `SheetAction`: a 56 dp row (above the 48 dp target) with a 24 dp icon, 20 spacing and a 16 sp label. */
 @Composable
