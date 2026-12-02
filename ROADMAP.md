@@ -58,7 +58,7 @@ Viewer and composer fixes left from v0.14.0
 
 Planned, with no version yet.
 
-0 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
