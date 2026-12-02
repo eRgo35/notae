@@ -98,7 +98,8 @@ val DIALOG_PADDING = PaddingValues(start = 24.dp, top = 26.dp, end = 24.dp, bott
  *
  * Inside an [AnimatedOverlay] the scrim fades, a dialog grows in from 92% and a sheet or full-screen form rises from the
  * bottom; the back gesture shrinks the card as it goes ([LocalBackProgress]). A sheet that can be dismissed also follows
- * a drag down and closes when let go past [SHEET_DISMISS_FRACTION] of its height or flung.
+ * a drag down and closes when let go past [SHEET_DISMISS_FRACTION] of its height or flung. [scrimModifier] goes on the
+ * scrim alone, before it fills this box (the composer sheet's runs out over the system insets).
  */
 @Composable
 internal fun ModalSurface(
@@ -111,6 +112,7 @@ internal fun ModalSurface(
     spacing: Dp = 20.dp,
     cardHeight: Dp? = null,
     fullScreen: Boolean = false,
+    scrimModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dismissLabel = stringResource(R.string.dismiss)
@@ -126,7 +128,7 @@ internal fun ModalSurface(
         val draggable = bottomSheet && onDismiss != null
         val dragState = rememberDraggableState { delta -> dragged = (dragged + delta).coerceAtLeast(0f) }
         Box(
-            Modifier
+            scrimModifier
                 .fillMaxSize()
                 .then(overlay?.run { Modifier.animateEnterExit(fadeIn(NotaeMotion.medium()), fadeOut(NotaeMotion.short())) } ?: Modifier)
                 .background(Color.Black.copy(alpha = 0.4f))

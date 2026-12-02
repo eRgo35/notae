@@ -8,13 +8,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.c2yz.notae.nav.shellFrame
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.assertAllClickablesLabelled
@@ -36,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w640dp-h360dp-xhdpi")
 class SlimLayoutTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val actions = mutableListOf<Action>()
 
@@ -94,6 +102,33 @@ class SlimLayoutTest {
         compose.onNodeWithText("Bach").performClick()
 
         assertEquals(Action.SelectSection("composer:bach"), actions.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-xhdpi")
+    fun composer_sheet_scrim_covers_the_whole_window_over_the_insets() {
+        WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
+        compose.setContent {
+            NotaeTheme { Box(Modifier.shellFrame()) { LibraryScreen(Fixture.library(), { actions += it }) } }
+        }
+        compose.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                compose.activity.window.decorView,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 48, 0, 48))
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(64, 0, 0, 0))
+                    .build(),
+            )
+        }
+        compose.onNodeWithTag(FILTER_TAG).performClick()
+        compose.waitForIdle()
+
+        // The scrim (its tap closes the sheet) runs under the status bar, the navigation bar and the cutout.
+        val scrim = compose.onNodeWithContentDescription("Close").fetchSemanticsNode()
+        assertEquals(0f, scrim.positionInRoot.x, 0.5f)
+        assertEquals(0f, scrim.positionInRoot.y, 0.5f)
+        assertEquals(915 * 2, scrim.size.width)
+        assertEquals(412 * 2, scrim.size.height)
     }
 
     @Test
