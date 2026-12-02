@@ -39,21 +39,21 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Viewer and composer fixes left from v0.14.0
 
-1 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
+12 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
 
 - [x] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
-- [ ] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
-- [ ] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
+- [x] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
+- [x] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
+- [x] [#84](https://github.com/eRgo35/notae/issues/84) Recent: a score whose PDF changed drops out of Recent
+- [x] [#85](https://github.com/eRgo35/notae/issues/85) Overlays: the scrim of dialogs and sheets leaves the system bar and cutout strips undimmed
+- [x] [#86](https://github.com/eRgo35/notae/issues/86) Viewer on a phone: the top bar squeezes the piece title to one letter
+- [x] [#87](https://github.com/eRgo35/notae/issues/87) Library: the score ⋮ menu, grid titles and short windows on the tablet
+- [x] [#88](https://github.com/eRgo35/notae/issues/88) Forms and sheets: keyboard options, placeholder contrast, press feedback, sheets under the bars
+- [x] [#89](https://github.com/eRgo35/notae/issues/89) Details, Settings and Welcome: missing actions, developer wording, headings
+- [x] [#90](https://github.com/eRgo35/notae/issues/90) Back at the root is always intercepted, so the predictive back-to-home animation never plays
+- [x] [#91](https://github.com/eRgo35/notae/issues/91) Startup scan: no "Finished: No changes" banner after an automatic scan that changed nothing
+- [x] [#92](https://github.com/eRgo35/notae/issues/92) Store writes fsync on the UI thread
 - [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
-- [ ] [#84](https://github.com/eRgo35/notae/issues/84) Recent: a score whose PDF changed drops out of Recent
-- [ ] [#85](https://github.com/eRgo35/notae/issues/85) Overlays: the scrim of dialogs and sheets leaves the system bar and cutout strips undimmed
-- [ ] [#86](https://github.com/eRgo35/notae/issues/86) Viewer on a phone: the top bar squeezes the piece title to one letter
-- [ ] [#87](https://github.com/eRgo35/notae/issues/87) Library: the score ⋮ menu, grid titles and short windows on the tablet
-- [ ] [#88](https://github.com/eRgo35/notae/issues/88) Forms and sheets: keyboard options, placeholder contrast, press feedback, sheets under the bars
-- [ ] [#89](https://github.com/eRgo35/notae/issues/89) Details, Settings and Welcome: missing actions, developer wording, headings
-- [ ] [#90](https://github.com/eRgo35/notae/issues/90) Back at the root is always intercepted, so the predictive back-to-home animation never plays
-- [ ] [#91](https://github.com/eRgo35/notae/issues/91) Startup scan: no "Finished: No changes" banner after an automatic scan that changed nothing
-- [ ] [#92](https://github.com/eRgo35/notae/issues/92) Store writes fsync on the UI thread
 
 ## Later
 
