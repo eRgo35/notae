@@ -231,7 +231,7 @@ class SetsScreenTest {
         val ave = Fixture.rows.first { it.title == "Ave Maria" }
         show(Fixture.library().copy(addToSet = AddToSetSheet(ave.noteKey, ave.title, choices)))
 
-        compose.onNodeWithText("Add to set…").assertIsDisplayed()
+        compose.onNode(hasText("Add to set…") and isHeading).assertIsDisplayed()
         compose.onNodeWithText("Niedziela Palmowa").assertIsOn()
         compose.onNodeWithText("Pusty zestaw").assertIsOff()
         compose.onNodeWithText(Fixture.FRIDAY_NAME).assertIsOff()

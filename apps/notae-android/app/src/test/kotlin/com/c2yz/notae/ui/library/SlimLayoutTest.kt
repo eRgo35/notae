@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
@@ -99,6 +102,7 @@ class SlimLayoutTest {
         show(Fixture.library())
 
         compose.onNodeWithTag(FILTER_TAG).performClick()
+        compose.onNode(hasText("Composers") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
         compose.onNodeWithText("Bach").performClick()
 
         assertEquals(Action.SelectSection("composer:bach"), actions.last())

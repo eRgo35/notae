@@ -44,6 +44,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,7 @@ internal fun AddToSetSheet(sheet: AddToSetSheet, onAction: (Action) -> Unit) {
         val listHeight = minOf(64.dp * sheet.choices.size, maxOf(128.dp, maxHeight - 280.dp))
         ActionSheet(stringResource(R.string.add_to_set_dialog), close, Modifier.closeOnEscape(close)) {
             Column(Modifier.focusRequester(keys).focusable(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.score_add_to_set), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.score_add_to_set), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(sheet.title, color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Column {

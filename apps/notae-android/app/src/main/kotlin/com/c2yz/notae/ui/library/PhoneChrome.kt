@@ -496,7 +496,7 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
                 Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
             }
-            Text(stringResource(R.string.library_composers), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.library_composers), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             LazyColumn(Modifier.heightIn(max = listHeight).selectableGroup()) {
                 item { RadioRow(stringResource(R.string.all_composers), null, snapshot.sectionKey == "all") { onSelect("all") } }
                 items(snapshot.composers, key = { it.key }) { composer ->
