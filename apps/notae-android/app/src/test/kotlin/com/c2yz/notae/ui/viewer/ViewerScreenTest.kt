@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.viewer
 
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -124,6 +125,18 @@ class ViewerScreenTest {
         show(inSet().copy(hasNext = true)) { _, _ -> FakePages(2) }
         repeat(2) {
             compose.onRoot().performKeyInput { pressKey(Key.PageDown) }
+            compose.waitForIdle()
+        }
+
+        assertEquals(listOf<Action>(Action.ViewerNext), actions)
+    }
+
+    @Test
+    fun swiping_past_the_last_page_opens_the_next_piece() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(inSet().copy(hasNext = true)) { _, _ -> FakePages(2) }
+        repeat(2) {
+            compose.onRoot().performTouchInput { swipeLeft() }
             compose.waitForIdle()
         }
 

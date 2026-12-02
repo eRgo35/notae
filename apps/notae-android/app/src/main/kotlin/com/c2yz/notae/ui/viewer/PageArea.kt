@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageSource
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -65,7 +67,7 @@ private val PAGE_GAP = 8.dp
  * and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom])
  * on top of the chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns
  * to it. [overlay] draws over each page, sized to it. A turn past the last page, or before the first, calls [onBeyond]
- * with 1 or -1 instead.
+ * with 1 or -1 instead, and so does a swipe past them when the pages are turned a row at a time.
  */
 @Composable
 fun PageArea(
@@ -140,6 +142,31 @@ private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onD
                 onToggleBars()
                 next?.let(turn)
             }
+        }
+    }
+
+/**
+ * A swipe of one finger across a quarter of the width, mostly sideways, that starts where the pager has nowhere to
+ * go: [ends] gives which way it cannot turn (-1 on the first row, 1 on the last, 0 for both on a single row, null
+ * when it can turn both ways or swipes do not turn), and a swipe that way calls [beyond]. It only watches, after the
+ * pager and the taps, and leaves alone a touch the overlay took (a stroke or an erasing).
+ */
+private fun Modifier.swipeBeyond(key: Any, ends: () -> Int?, beyond: (Int) -> Unit): Modifier =
+    pointerInput(key) {
+        awaitEachGesture {
+            val down = awaitFirstDown(pass = PointerEventPass.Final)
+            val end = ends() ?: return@awaitEachGesture
+            var drag = Offset.Zero
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                if (event.changes.count { it.pressed } > 1) return@awaitEachGesture
+                val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                drag = change.position - down.position
+                if (!change.pressed) break
+            }
+            if (abs(drag.x) < size.width / 4f || abs(drag.x) < 2f * abs(drag.y)) return@awaitEachGesture
+            val by = if (drag.x < 0f) 1 else -1
+            if (end == 0 || end == by) beyond(by)
         }
     }
 
@@ -243,6 +270,17 @@ private fun PagedRows(
         Box(
             Modifier
                 .fillMaxSize()
+                .swipeBeyond(sizes, {
+                    val last = rows.size - 1
+                    val row = pager.settledPage
+                    when {
+                        overflowX || turning != 0 || pager.isScrollInProgress -> null
+                        last <= 0 -> 0
+                        row == 0 -> -1
+                        row == last -> 1
+                        else -> null
+                    }
+                }, onBeyond)
                 .pinchZoom(onPinch)
                 .pageTaps(turn, onToggleBars) { zoom.reset() }
                 .then(

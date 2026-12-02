@@ -1,5 +1,8 @@
 package com.c2yz.notae.ui.viewer
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import com.c2yz.notae.core.ViewerScale
@@ -50,15 +54,16 @@ class PageAreaTest {
 
     private var page by mutableIntStateOf(0)
     private var toggles = 0
+    private val beyond = mutableListOf<Int>()
     private val zoom = PageZoom()
     private val twoPages = ViewLook(scroll = false, twoPages = true, scale = ViewerScale.FitPage)
     private val onePage = ViewLook(scroll = false, twoPages = false, scale = ViewerScale.FitPage)
 
-    private fun show(look: ViewLook = twoPages, source: FakePages = FakePages(5)) {
+    private fun show(look: ViewLook = twoPages, source: FakePages = FakePages(5), overlay: Modifier = Modifier) {
         compose.setContent {
             NotaeTheme {
-                PageArea(source, look, page, { page = it }, { toggles++ }, Modifier.fillMaxSize(), zoom) { index ->
-                    Box(Modifier.fillMaxSize().testTag("p-$index"))
+                PageArea(source, look, page, { page = it }, { toggles++ }, Modifier.fillMaxSize(), zoom, { beyond += it }) { index ->
+                    Box(Modifier.fillMaxSize().testTag("p-$index").then(overlay))
                 }
             }
         }
@@ -221,6 +226,50 @@ class PageAreaTest {
         compose.onRoot().performTouchInput { swipeRight() }
         compose.waitForIdle()
         assertEquals(0, page)
+    }
+
+    @Test
+    fun swipe_past_the_ends_goes_beyond() {
+        show(onePage, FakePages(2))
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals("before the first page", listOf(-1), beyond)
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(1, page)
+        assertEquals("a turn within the score", listOf(-1), beyond)
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals("past the last page", listOf(-1, 1), beyond)
+        assertEquals(1, page)
+    }
+
+    @Test
+    fun swipe_on_a_zoomed_last_page_pans_without_going_beyond() {
+        show(onePage, FakePages(1))
+        pinchOut { it.center }
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(emptyList<Int>(), beyond)
+    }
+
+    @Test
+    fun a_stroke_past_the_last_page_stays() {
+        // The drawing overlay takes the touches of a stroke.
+        val drawing = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown().consume()
+                do {
+                    val event = awaitPointerEvent()
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+        show(onePage, FakePages(1), drawing)
+        // Across the page, which the overlay covers, and across more than a quarter of the area.
+        compose.onRoot().performTouchInput { swipe(center + Offset(width * 0.2f, 0f), center - Offset(width * 0.2f, 0f)) }
+        compose.waitForIdle()
+        assertEquals(emptyList<Int>(), beyond)
     }
 
     @Test
