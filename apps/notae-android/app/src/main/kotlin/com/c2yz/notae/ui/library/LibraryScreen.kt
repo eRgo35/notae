@@ -96,6 +96,8 @@ import com.c2yz.notae.ui.components.SidebarItem
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.detailsKeyAction
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
@@ -140,6 +142,8 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     val c = NotaeTheme.colors
     var menuFor by remember { mutableStateOf<String?>(null) }
     val menuRow = menuFor?.let { id -> snapshot.rows.firstOrNull { it.selectionId == id } }
+    // A tablet drops the score's ⋮ actions down at the ⋮ itself; a phone keeps them in the bottom sheet, within reach.
+    val dropdown = windowWidthClass() != WidthClass.COMPACT
     var setMenuFor by remember { mutableStateOf<String?>(null) }
     val menuSet = setMenuFor?.let { id -> snapshot.setCards.firstOrNull { it.id == id } }
     val inSet = snapshot.sectionKey.startsWith(SET_PREFIX)
@@ -218,6 +222,24 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         val layout = snapshot.layout
         val collapsed = if (portrait) layout.sidebarCollapsedPortrait else layout.sidebarCollapsedLandscape
         val sidebar = expanded && !collapsed
+        val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
+            if (dropdown) {
+                ScoreActionsMenu(
+                    row,
+                    openScoreIcon(snapshot.layout.openScoresIn),
+                    expanded = row.selectionId == menuFor,
+                    onDismiss = { menuFor = null },
+                    onAction = {
+                        menuFor = null
+                        onAction(it)
+                    },
+                    onEditSetNote = {
+                        menuFor = null
+                        setNoteFor = row.itemId
+                    },
+                )
+            }
+        }
         val content: @Composable ColumnScope.() -> Unit = {
             Content(
                 snapshot,
@@ -227,6 +249,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onMore = { menuFor = it.selectionId },
                 onNoteMore = { noteMenuFor = it.itemId },
                 onSetMore = { setMenuFor = it.id },
+                menu = scoreMenu,
             )
         }
         // The window decides the chrome: a phone gets the bottom bar, a short window (a phone on its side) the slim
@@ -311,7 +334,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         // Over the whole window, not inside the side panel's margin.
         if (windowChrome() == Chrome.SIDE_PANEL) ComposerSheetOverlay(composerSheet, snapshot, onAction) { composerSheet = it }
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
-            AnimatedOverlay(menuRow) { row ->
+            AnimatedOverlay(menuRow.takeUnless { dropdown }) { row ->
                 ScoreActionsSheet(
                     row,
                     openScoreIcon(snapshot.layout.openScoresIn),
@@ -551,6 +574,7 @@ private fun ColumnScope.Content(
     onMore: (com.c2yz.notae.core.Row) -> Unit,
     onNoteMore: (SetEntry.Note) -> Unit,
     onSetMore: (SetCard) -> Unit,
+    menu: @Composable (com.c2yz.notae.core.Row) -> Unit,
 ) {
     val area = Modifier.fillMaxSize()
     val open = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
@@ -576,8 +600,8 @@ private fun ColumnScope.Content(
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected)
+            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu)
+            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu)
         }
     }
 }
@@ -620,7 +644,7 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painterResource(if (scanning) R.drawable.ic_scan else R.drawable.ic_folder), null, Modifier.size(56.dp), tint = c.muted)
+            Icon(painterResource(emptyStateIcon(key, scanning)), null, Modifier.size(56.dp), tint = c.muted)
             Text(stringResource(title), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(stringResource(detail), color = c.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
             button?.let { (label, icon, action) ->
@@ -636,6 +660,9 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
         }
     }
 }
+
+/** The empty card's glyph: the scan's while one runs, else the section's own, as beside it in the side panel. */
+internal fun emptyStateIcon(key: String, scanning: Boolean): Int = if (scanning) R.drawable.ic_scan else sectionIcon(key)
 
 /** Ctrl K, which opens search from the library and the details (0.3.0's root shortcut scope). */
 internal fun KeyEvent.isCtrlK(): Boolean = type == KeyEventType.KeyDown && isCtrlPressed && key == Key.K

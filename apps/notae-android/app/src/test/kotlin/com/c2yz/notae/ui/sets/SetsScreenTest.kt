@@ -560,7 +560,7 @@ class SetsScreenTest {
         show(palm)
         // TalkBack reads the chip with the item's name; the item before it says nothing more.
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
-        compose.onNodeWithContentDescription("1. Ave Maria").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1. Ave Maria, Favorite").assertIsDisplayed()
 
         shown = palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST))
         compose.waitForIdle()

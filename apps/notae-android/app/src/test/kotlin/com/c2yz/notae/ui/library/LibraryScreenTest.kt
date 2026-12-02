@@ -16,7 +16,10 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -218,6 +221,23 @@ class LibraryScreenTest {
 
         assertEquals(Action.ToggleFavorite(agnus.noteKey), actions.last())
         compose.onNodeWithText("Add to favorites").assertDoesNotExist()
+    }
+
+    @Test
+    fun tablet_score_menu_drops_down_at_its_button() {
+        show(Fixture.library())
+
+        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+
+        // A menu anchored at the ⋮, not the bottom sheet, with the sheet's actions in the sheet's order.
+        compose.onNode(isPopup()).assertExists()
+        val items = compose.onAllNodes(hasClickAction() and hasAnyAncestor(isPopup())).fetchSemanticsNodes()
+            .map { node -> node.config[SemanticsProperties.Text].joinToString() }
+        assertEquals(listOf("Open score", "Remove from favorites", "Add to set…", "Score details", "Edit details"), items)
+        compose.onNodeWithText("Score details").performClick()
+
+        assertEquals(Action.SelectScore(Fixture.library().rows.first { it.title == "Ave Maria" }.selectionId), actions.last())
+        compose.onNode(isPopup()).assertDoesNotExist()
     }
 
     @Test
@@ -424,13 +444,61 @@ class LibraryScreenTest {
                 if (card) ScoreCard(titleOnly, {}, {}, Modifier.width(200.dp).height(300.dp)) else ScoreRow(titleOnly, {}, {})
             }
         }
-        // The title clears its own semantics, so any text node left is the subtitle.
-        val texts = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
-        texts.assertCountEquals(0)
-        // A grid card keeps the blank line, so its page is as tall as its neighbours'.
+        // The title clears its own semantics, so any text node with text is the subtitle.
+        val texts = { compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes() }
+        val shown = { texts().map { it.config[SemanticsProperties.Text].joinToString() }.filter { it.isNotEmpty() } }
+        assertEquals(emptyList<String>(), shown())
+        // A grid card leaves it out too; its hidden, empty two-line spacer keeps the page as tall as its neighbours'.
         card = true
         compose.waitForIdle()
-        texts.assertCountEquals(1)
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun grid_titles_take_two_lines_at_normal_text() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        val short = Fixture.row(1, "Barka", "Schubert")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long), SetEntry.Piece(short)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("the title wraps: $glyph, $bach", bach.top - glyph.bottom > (bach.bottom - bach.top) / 2)
+    }
+
+    @Test
+    fun a_title_only_grid_card_stays_level_with_its_neighbour() {
+        val titleOnly = Fixture.row(0, "Agnus Dei").copy(setNote = "Kantor")
+        val full = Fixture.row(1, "Barka", "Schubert").copy(setNote = "Kantor")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(titleOnly), SetEntry.Piece(full)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        val glyphs = compose.onAllNodesWithContentDescription("Has a set note", useUnmergedTree = true)
+        assertEquals(glyphs[0].getBoundsInRoot().top.value, glyphs[1].getBoundsInRoot().top.value, 0.5f)
+    }
+
+    @Test
+    fun a_favorite_is_announced() {
+        val favorite = Fixture.row(0, "Ave Maria", "Schubert", favorite = true)
+        var card by mutableStateOf(false)
+        compose.setContent {
+            NotaeTheme { if (card) ScoreCard(favorite, {}, {}, Modifier.width(200.dp).height(300.dp)) else ScoreRow(favorite, {}, {}) }
+        }
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").assertIsDisplayed()
+        card = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").assertIsDisplayed()
+    }
+
+    @Test
+    fun empty_states_show_their_section_icon() {
+        assertEquals(com.c2yz.notae.R.drawable.ic_star, emptyStateIcon("favorites", scanning = false))
+        assertEquals(com.c2yz.notae.R.drawable.ic_schedule, emptyStateIcon("recent", scanning = false))
+        assertEquals(com.c2yz.notae.R.drawable.ic_library, emptyStateIcon("all", scanning = false))
+        assertEquals(com.c2yz.notae.R.drawable.ic_folder, emptyStateIcon("sets", scanning = false))
+        assertEquals(com.c2yz.notae.R.drawable.ic_scan, emptyStateIcon("all", scanning = true))
     }
 
     @Test

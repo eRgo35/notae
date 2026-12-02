@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -126,6 +127,16 @@ class PhoneLayoutTest {
             listOf(Action.Rescan, Action.SetLibraryView(LibraryView.LIST), Action.OpenSettings),
             actions,
         )
+    }
+
+    @Test
+    fun score_menu_stays_a_bottom_sheet_on_a_phone() {
+        show(Fixture.library())
+
+        compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
+
+        compose.onNodeWithText("Open score").assertIsDisplayed()
+        compose.onNode(isPopup()).assertDoesNotExist()
     }
 
     @Test

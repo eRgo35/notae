@@ -3,11 +3,15 @@ package com.c2yz.notae.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.AddPicker
 import com.c2yz.notae.core.AddToSetSheet
 import com.c2yz.notae.core.PickerRow
@@ -70,8 +74,13 @@ class ShortWindowTest {
     private fun scoreTitleIsVisible() {
         compose.setContent { NotaeTheme { LibraryScreen(Fixture.library(), {}) } }
 
-        // The card reads as its title (the title itself is hidden from TalkBack): the whole card, title included, is in view.
-        compose.onNodeWithContentDescription("Agnus Dei").assertInsideWindow(compose)
+        // The card reads as its title (the title itself is hidden from TalkBack): the card, title included, is in view. At
+        // 640 × 360 the cards stay wide enough to read their titles (#87), so only the card's 6 dp bottom inset may fall
+        // below the window.
+        val window = compose.onRoot().getBoundsInRoot()
+        val card = compose.onNodeWithContentDescription("Agnus Dei").getUnclippedBoundsInRoot()
+        assertTrue("$card in $window", card.top >= window.top && card.left >= window.left && card.right <= window.right)
+        assertTrue("$card in $window", card.bottom - 6.dp <= window.bottom)
     }
 
     private fun setNameIsVisible() {
