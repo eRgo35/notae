@@ -309,11 +309,12 @@ class ListDetailSceneTest {
         enterTouchMode()
 
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onNodeWithText("Edit details").assertIsDisplayed()
+        // The sheet's Edit details, beside the details' own.
+        compose.onAllNodesWithText("Edit details").assertCountEquals(2)
         compose.onRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
 
-        compose.onNodeWithText("Edit details").assertDoesNotExist()
+        compose.onAllNodesWithText("Edit details").assertCountEquals(1)
         assertEquals(emptyList<Action>(), actions)
     }
 

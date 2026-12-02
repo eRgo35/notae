@@ -116,12 +116,16 @@ fun WelcomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PillButton(
-                    stringResource(if (recovery != null) R.string.setup_reconnect_folder else R.string.setup_choose_folder),
-                    { onAction(Action.PickLibraryRoot) },
-                    Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                    primary = true,
-                )
+                // The folder hint is the folder button's caption: close under it, before the other buttons.
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillButton(
+                        stringResource(if (recovery != null) R.string.setup_reconnect_folder else R.string.setup_choose_folder),
+                        { onAction(Action.PickLibraryRoot) },
+                        Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                        primary = true,
+                    )
+                    Text(stringResource(R.string.setup_pick_hint), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
                 // A recovering library has its folder to reconnect; a ZIP would replace it.
                 if (recovery == null) {
                     PillButton(
@@ -140,7 +144,6 @@ fun WelcomeScreen(
                     )
                 }
                 importStatus?.let { Text(importStatusText(it), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center) }
-                Text(stringResource(R.string.setup_pick_hint), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
             }
         }
         if (short) {

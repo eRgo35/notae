@@ -172,15 +172,14 @@
     <string name="origin_filename">From filename</string>
     <string name="origin_desktop">From the catalogue</string>
     <string name="origin_manual">Edited</string>
-    <string name="status_ready">Ready</string>
     <string name="status_missing">Missing from library</string>
-    <string name="status_unreadable">Inaccessible</string>
+    <string name="status_unreadable">Notae could not read this file</string>
     <string name="status_invalid_pdf">Invalid PDF</string>
-    <string name="status_discovered">Discovered</string>
-    <string name="status_indexing">Indexing</string>
-    <string name="status_stale">Stale</string>
-    <string name="status_id_conflict">Number conflict</string>
-    <string name="status_import_mismatch">Import mismatch</string>
+    <string name="status_discovered">Not read yet</string>
+    <string name="status_indexing">Reading the PDF…</string>
+    <string name="status_stale">The PDF changed since the last scan. Scan the library to update it.</string>
+    <string name="status_id_conflict">Another PDF has the same number</string>
+    <string name="status_import_mismatch">This PDF no longer matches its imported details. Scan the library to update it.</string>
     <string name="metadata_dialog">Score details dialog</string>
     <string name="metadata_intro">Update the details without renaming your PDF.</string>
     <string name="metadata_composer">Composer or artist</string>
@@ -208,6 +207,7 @@
     <!-- Settings (Task 16): English copied from 0.3.0. -->
     <string name="settings_library_folder">Library folder</string>
     <string name="settings_change">Change</string>
+    <string name="settings_import_zip">Import</string>
     <string name="settings_maintenance">Library maintenance</string>
     <string name="settings_indexed">Indexed scores</string>
     <string name="settings_no_text">PDFs without searchable text</string>
