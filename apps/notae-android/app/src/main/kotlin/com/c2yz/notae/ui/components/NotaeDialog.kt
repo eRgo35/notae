@@ -4,6 +4,8 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.offset
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.positionInWindow
@@ -113,7 +115,8 @@ val DIALOG_PADDING = PaddingValues(start = 24.dp, top = 26.dp, end = 24.dp, bott
  * a drag down and closes when let go past [SHEET_DISMISS_FRACTION] of its height or flung. The shell keeps the screens
  * clear of the system bars and the cutout ([com.c2yz.notae.nav.shellFrame]); the scrim runs out under them to the
  * window's edges, on each side where only they lie between this box and the edge ([scrimReach]), so it never covers a
- * pane beside it.
+ * pane beside it. A sheet's surface runs as far under the bar below it, and a full-screen form's on every side, with as
+ * much padding inside so the content stays clear of the bars.
  */
 @Composable
 internal fun ModalSurface(
@@ -189,9 +192,23 @@ internal fun ModalSurface(
             bottomSheet || floating -> Alignment.BottomCenter
             else -> Alignment.Center
         }
+        // How far the card's surface runs past its place, under the bars.
+        val under = when {
+            fullScreen -> reach
+            bottomSheet -> IntRect(0, 0, 0, reach.bottom)
+            else -> IntRect.Zero
+        }
         Column(
             Modifier
                 .align(alignment)
+                .layout { measurable, constraints ->
+                    val wide = under.left + under.right
+                    val tall = under.top + under.bottom
+                    val placeable = measurable.measure(constraints.offset(wide, tall))
+                    layout((placeable.width - wide).coerceAtLeast(0), (placeable.height - tall).coerceAtLeast(0)) {
+                        placeable.place(-under.left, -under.top)
+                    }
+                }
                 .then(
                     when {
                         fullScreen -> Modifier.fillMaxSize()
@@ -232,6 +249,7 @@ internal fun ModalSurface(
                 .background(NotaeTheme.colors.card)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = dialogLabel }
+                .then(with(density) { Modifier.absolutePadding(under.left.toDp(), under.top.toDp(), under.right.toDp(), under.bottom.toDp()) })
                 .padding(padding),
             verticalArrangement = Arrangement.spacedBy(spacing),
             content = content,

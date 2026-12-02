@@ -27,12 +27,14 @@ data class TokenColors(
     val well: Color,
     /** A page whose thumbnail is not drawn: blank paper in light, a quiet field in dark instead of a bright slab. */
     val pageBlank: Color,
+    /** A field's hint: [muted] is 4.27:1 on the light field, this is 5.0:1; dark's muted already passes. */
+    val placeholder: Color,
 )
 
 /**
  * 0.3.0's `Theme` and `Motion` tokens; `TokensTest` keeps them.
  * [TokenColors.note] and [TokenColors.onNote] are Compose's own (text notes were never built in 0.3.0), as are
- * [TokenColors.well] and [TokenColors.pageBlank] (0.6.1's dark-mode fixes).
+ * [TokenColors.well] and [TokenColors.pageBlank] (0.6.1's dark-mode fixes), and [TokenColors.placeholder] (0.15.0's hint contrast).
  */
 object Tokens {
     val light = TokenColors(
@@ -54,6 +56,7 @@ object Tokens {
         onNote = Color(0xFF6B3A00),
         well = Color(0xFFF3F3F5),
         pageBlank = Color(0xFFFFFFFF),
+        placeholder = Color(0xFF636368),
     )
 
     val dark = TokenColors(
@@ -75,6 +78,7 @@ object Tokens {
         onNote = Color(0xFFFFD9A0),
         well = Color(0xFF222226),
         pageBlank = Color(0xFF26262B),
+        placeholder = Color(0xFFA1A1A8),
     )
 
     /** 0.3.0's `Theme.motion-short` / `motion-medium` with animations enabled. */

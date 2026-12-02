@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -70,5 +74,33 @@ class ScrimInsetsTest {
         assertEquals(0f, scrim.positionInRoot.y, 0.5f)
         assertEquals(64 + (915 * 2 - 64) / 2, scrim.size.width)
         assertEquals(412 * 2, scrim.size.height)
+    }
+
+    private fun card(label: String) = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, label)).fetchSemanticsNode()
+
+    @Test
+    fun a_sheet_runs_under_the_navigation_bar_with_its_content_above_it() {
+        showInShell { ActionSheet("Sheet", onDismiss = {}) { Text("Body") } }
+
+        assertEquals(412f * 2, card("Sheet").boundsInRoot.bottom, 0.5f)
+        // The 48 px bar, then the sheet's own 28 dp (56 px) padding.
+        assertEquals(412f * 2 - 48 - 56, compose.onNodeWithText("Body").fetchSemanticsNode().boundsInRoot.bottom, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun a_full_screen_form_runs_under_the_bars_with_its_content_clear_of_them() {
+        showInShell { ModalSurface("Form", onDismiss = null, bottomSheet = false, cardWidth = 600.dp, fullScreen = true) { Text("Body") } }
+
+        // No scrim band: the surface covers the whole window, the strips under the bars and the cutout too.
+        val form = card("Form").boundsInRoot
+        assertEquals(0f, form.left, 0.5f)
+        assertEquals(0f, form.top, 0.5f)
+        assertEquals(411f * 2, form.right, 0.5f)
+        assertEquals(891f * 2, form.bottom, 0.5f)
+        // The content starts past the cutout and the status bar, then the dialog's 24 and 26 dp padding.
+        val body = compose.onNodeWithText("Body").fetchSemanticsNode().boundsInRoot
+        assertEquals(64f + 48, body.left, 0.5f)
+        assertEquals(48f + 52, body.top, 0.5f)
     }
 }
