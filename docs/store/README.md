@@ -8,6 +8,7 @@ Everything needed to redo the Google Play listing graphics, screenshots and vide
 | `graphics/feature-1024x500.png` | Play feature graphic. |
 | `samples/*.pdf` | Demo library: 12 public-domain hymns, engraved with LilyPond. Use these exact files: `demo-data.json` refers to them by SHA-256. |
 | `samples/src/*.ly` | LilyPond sources. Rebuilding gives different PDF bytes, so re-export `demo-data.json` after a rebuild. |
+| `notae-samples.zip` | The 12 sample PDFs in one ZIP, for **From a link** (<https://raw.githubusercontent.com/eRgo35/notae/main/docs/store/notae-samples.zip>): give it to Play's reviewers if they need scores to try the app. Rebuild with `cd docs/store/samples && TZ=UTC zip -X -D ../notae-samples.zip *.pdf` after the samples change. |
 | `demo-data.json` | Notae **Export sets** file: favorites, the "Christmas Midnight Mass" set and its set note. |
 | `screenshots/phone/` | 1080×2160 phone screenshots (Galaxy S25 FE), status bar blanked. |
 | `screenshots/tablet/` | Tablet screenshots (Galaxy Tab S10 FE+, 1800×2880, light theme via `adb shell cmd uimode night no`), status bar blanked. |
