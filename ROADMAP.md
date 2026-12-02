@@ -38,7 +38,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Viewer and composer fixes left from v0.14.0
 
-1 of 6 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
+1 of 12 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
 
 - [x] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
 - [ ] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
@@ -46,6 +46,11 @@ Viewer and composer fixes left from v0.14.0
 - [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
 - [ ] [#84](https://github.com/eRgo35/notae/issues/84) Recent: a score whose PDF changed drops out of Recent
 - [ ] [#85](https://github.com/eRgo35/notae/issues/85) Overlays: the scrim of dialogs and sheets leaves the system bar and cutout strips undimmed
+- [ ] [#86](https://github.com/eRgo35/notae/issues/86) Viewer on a phone: the top bar squeezes the piece title to one letter
+- [ ] [#87](https://github.com/eRgo35/notae/issues/87) Library: the score ⋮ menu, grid titles and short windows on the tablet
+- [ ] [#88](https://github.com/eRgo35/notae/issues/88) Forms and sheets: keyboard options, placeholder contrast, press feedback, sheets under the bars
+- [ ] [#89](https://github.com/eRgo35/notae/issues/89) Details, Settings and Welcome: missing actions, developer wording, headings
+- [ ] [#90](https://github.com/eRgo35/notae/issues/90) Back at the root is always intercepted, so the predictive back-to-home animation never plays
 
 ## Later
 
