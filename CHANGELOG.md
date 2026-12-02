@@ -9,6 +9,29 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-02
+
+Notae 0.15.0 fixes what a design and accessibility review found and swipes
+from piece to piece in a set. See [`docs/release-notes/v0.15.0.md`](docs/release-notes/v0.15.0.md).
+
+### Changed
+
+- In a set, a swipe past a piece's last page opens the next piece, and past its first page the previous one (#66).
+- On a tablet the score's ⋮ opens a menu at the button; the details have labelled Edit details and Add to set… (#87, #89).
+- On a phone the viewer's page count sits under the title and Show drawings is in the View menu (#86).
+- Grid titles take two lines; a phone on its side gets three columns; empty sections show their own icon (#87).
+- Forms open the right keyboard, hints have more contrast, chips show press feedback, the New set caption is gone (#88).
+- Settings: a labelled Import button for a ZIP, one text size; the file status in details is plain words (#89).
+
+### Fixed
+
+- Dialog and sheet backdrops cover the system bars and the cutout (#67, #85).
+- A score whose PDF changed stays in Recent (#84).
+- No banner after an automatic startup scan that changed nothing (#91).
+- Back on a bare All scores plays the system's back-to-home preview (#90).
+- Store writes no longer run on the main thread (#92).
+- Labels stay whole in Polish and at large text; TalkBack hears favorites, page numbers and headings.
+
 ## [0.14.0] - 2026-12-02
 
 Notae 0.14.0 updates a library from a link by downloading only the scores
@@ -759,7 +782,8 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/eRgo35/notae/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/eRgo35/notae/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/eRgo35/notae/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/eRgo35/notae/compare/v0.12.0...v0.13.0

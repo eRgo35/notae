@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.14.0
+## Released: 0.15.0
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -26,7 +26,8 @@ the tablet's navigation in one place and fixes the search order; 0.12.0
 turns pages on the tap, keeps Search under a chosen result, and fixes large
 text and failure messages. 0.13.0 downloads the library from a link and
 keeps it up to date (ADR 0005); 0.13.1 shows the download's progress, and
-0.14.0 downloads only the scores that changed. See
+0.14.0 downloads only the scores that changed. 0.15.0 swipes from piece to
+piece in a set and fixes what a design and accessibility review found. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1
