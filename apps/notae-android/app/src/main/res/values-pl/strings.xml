@@ -58,6 +58,7 @@
     <string name="setup_error_other">storage error: %1$s</string>
     <!-- Library (Task 13): Polish copied from 0.3.0. -->
     <string name="section_all">Wszystkie utwory</string>
+    <string name="nav_all">Wszystkie</string>
     <string name="section_recent">Ostatnie</string>
     <string name="section_favorites">Ulubione</string>
     <string name="section_sets">Zestawy</string>
@@ -73,6 +74,12 @@
         <item quantity="few">%d pozycje</item>
         <item quantity="many">%d pozycji</item>
         <item quantity="other">%d pozycji</item>
+    </plurals>
+    <plurals name="library_sets">
+        <item quantity="one">%d zestaw</item>
+        <item quantity="few">%d zestawy</item>
+        <item quantity="many">%d zestawów</item>
+        <item quantity="other">%d zestawów</item>
     </plurals>
     <plurals name="library_sets_subtitle">
         <item quantity="one">%d zestaw · ostatnio edytowane najpierw</item>

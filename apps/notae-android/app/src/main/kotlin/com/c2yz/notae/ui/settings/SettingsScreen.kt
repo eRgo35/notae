@@ -324,7 +324,8 @@ private val OPEN_SCORES_IN = listOf(
 private fun SetsCard(settings: SettingsInfo, onAction: (Action) -> Unit, modifier: Modifier) {
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_sets))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Each button keeps its whole label; at large text the second goes under the first.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton(stringResource(R.string.settings_export), { onAction(Action.ExportSets) }, tonal = true)
             PillButton(stringResource(R.string.settings_import), { onAction(Action.ImportRequested) }, tonal = true)
         }

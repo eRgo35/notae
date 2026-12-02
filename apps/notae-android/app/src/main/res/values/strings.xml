@@ -59,6 +59,7 @@
     <!-- Library (Task 13): English copied from 0.3.0. -->
     <string name="brand_name" translatable="false">Notae</string>
     <string name="section_all">All scores</string>
+    <string name="nav_all">All</string>
     <string name="section_recent">Recent</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_sets">Sets</string>
@@ -66,6 +67,10 @@
     <plurals name="library_scores">
         <item quantity="one">%d score</item>
         <item quantity="other">%d scores</item>
+    </plurals>
+    <plurals name="library_sets">
+        <item quantity="one">%d set</item>
+        <item quantity="other">%d sets</item>
     </plurals>
     <plurals name="library_sets_subtitle">
         <item quantity="one">%d set · recently edited first</item>

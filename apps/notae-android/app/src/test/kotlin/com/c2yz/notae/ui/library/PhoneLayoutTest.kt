@@ -107,7 +107,7 @@ class PhoneLayoutTest {
     fun bottom_bar_keeps_all_scores_selected_for_a_composer() {
         show(Fixture.library().copy(sectionKey = "composer:bach"))
 
-        compose.onNode(hasText("All scores") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsSelected()
+        compose.onNode(hasText("All") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsSelected()
     }
 
     @Test

@@ -87,6 +87,7 @@ import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
+import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.ActionSheet
 import com.c2yz.notae.ui.components.IconButton
@@ -539,7 +540,7 @@ private fun BottomNav(snapshot: Snapshot, onAction: (Action) -> Unit) {
         Row(Modifier.fillMaxWidth().height(BOTTOM_BAR - 1.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             snapshot.sections.forEach { section ->
                 NavItem(
-                    sectionTitle(section.title),
+                    navLabel(section.title),
                     painterResource(sectionIcon(section.key)),
                     navSelected(section.key, snapshot.sectionKey),
                     { onAction(Action.SelectSection(section.key)) },
@@ -575,7 +576,8 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->
                 NavItem(
-                    sectionTitle(section.title),
+                    // A slim rail's icon is read as the full title.
+                    if (slim) sectionTitle(section.title) else navLabel(section.title),
                     painterResource(sectionIcon(section.key)),
                     navSelected(section.key, snapshot.sectionKey),
                     { onAction(Action.SelectSection(section.key)) },
@@ -588,6 +590,11 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
         IconButton(stringResource(R.string.screen_settings), painterResource(R.drawable.ic_settings), { onAction(Action.OpenSettings) })
     }
 }
+
+/** A section's label under its icon: All scores is shortened, so the label fits at large text in every language. */
+@Composable
+private fun navLabel(title: SectionTitle): String =
+    if (title == SectionTitle.All) stringResource(R.string.nav_all) else sectionTitle(title)
 
 /** One destination of the bottom bar or the rail; read as its label, selected or not. */
 @Composable

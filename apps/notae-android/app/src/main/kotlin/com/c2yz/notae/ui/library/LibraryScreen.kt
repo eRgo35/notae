@@ -663,7 +663,12 @@ internal fun sectionTitle(title: SectionTitle): String = when (title) {
 @Composable
 internal fun subtitleText(subtitle: Subtitle): String = when (subtitle) {
     is Subtitle.Scores -> pluralStringResource(R.plurals.library_scores, subtitle.count.toCount(), subtitle.count.toLong())
-    is Subtitle.Sets -> pluralStringResource(R.plurals.library_sets_subtitle, subtitle.count.toCount(), subtitle.count.toLong())
+    // The order only says something once there are two sets to order.
+    is Subtitle.Sets -> pluralStringResource(
+        if (subtitle.count < 2u) R.plurals.library_sets else R.plurals.library_sets_subtitle,
+        subtitle.count.toCount(),
+        subtitle.count.toLong(),
+    )
     is Subtitle.Set -> setSubtitle(subtitle)
 }
 
