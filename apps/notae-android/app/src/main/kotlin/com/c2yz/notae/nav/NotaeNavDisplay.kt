@@ -92,6 +92,7 @@ fun NotaeNavDisplay(
     modifier: Modifier = Modifier,
     voiceAvailable: Boolean = false,
     zip: ZipImports = ZipImports.None,
+    systemSendsHome: Boolean = false,
 ) {
     val backStack = backStackFor(snapshot)
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -128,7 +129,8 @@ fun NotaeNavDisplay(
         // Composed right after NavDisplay, in the same composition, so it registers after NavDisplay's own handler and
         // wins while enabled, also after the activity is recreated: a dialog or sheet of the snapshot closes before any
         // screen, without the predictive animation of the screen below, and on a single screen (where NavDisplay handles
-        // nothing) the core still decides whether the activity ends. It stands aside while a screen claims Back for
+        // nothing) it takes Back only when the core has something to close there ([rootBackHandled]), leaving the rest to
+        // the system and its back-to-home preview. It stands aside while a screen claims Back for
         // something of its own, which then closes first whatever the order the handlers registered in.
         NavigationBackHandler(
             state = backState,
@@ -137,7 +139,7 @@ fun NotaeNavDisplay(
             // with 3-button navigation on Android 16 starts a back gesture), so Search would vanish instead of rising out.
             // A result's details over Search go back to it as any screen does.
             isBackEnabled = !claims.any &&
-                (backStack.size == 1 || overlayOpen(snapshot) || snapshot.reordering || backStack.last() == Route.Search),
+                ((backStack.size == 1 && rootBackHandled(snapshot, systemSendsHome)) || overlayOpen(snapshot) || snapshot.reordering || backStack.last() == Route.Search),
             onBackCompleted = onBack,
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.

@@ -2,6 +2,7 @@ package com.c2yz.notae.ui.setup
 
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -16,6 +17,7 @@ import com.c2yz.notae.ui.assertInsideWindow
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,6 +97,17 @@ class WelcomeScreenTest {
 
         // The same import as Settings' "Import sets".
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
+    }
+
+    @Test
+    fun the_folder_hint_sits_under_choose_score_folder() {
+        show(SetupScreen.Unconfigured)
+
+        val choose = compose.onNodeWithText("Choose score folder").getBoundsInRoot()
+        val hint = compose.onNodeWithText("Pick a folder on device storage or an SD card.").getBoundsInRoot()
+        val zip = compose.onNodeWithText("Import scores from a ZIP").getBoundsInRoot()
+        assertTrue("the hint is under its button", hint.top >= choose.bottom)
+        assertTrue("the hint is above the ZIP button, not its caption", hint.bottom <= zip.top)
     }
 
     @Test

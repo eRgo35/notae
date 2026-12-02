@@ -11,6 +11,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -187,6 +192,40 @@ class SettingsScreenTest {
         compose.onNodeWithContentDescription("Back to library").performClick()
 
         assertEquals(listOf(Action.PickLibraryRoot, Action.CloseSettings), actions)
+    }
+
+    @Test
+    fun the_title_and_group_labels_are_headings() {
+        show(settings())
+
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
+        compose.onNode(hasText("Library folder") and isHeading()).assertExists()
+        compose.onNode(hasText("Open scores in") and isHeading()).assertExists()
+    }
+
+    @Test
+    fun a_zip_is_imported_with_a_labelled_button_like_change() {
+        val zip = ZipImports(null, choose = {}, openLink = {}, confirm = {}, dismiss = {})
+        shown = settings()
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, {}, ABOUT, zip = zip) } } }
+
+        compose.onNodeWithText("Import scores from a ZIP").assertIsDisplayed()
+        compose.onNodeWithText("Import").performClick()
+        compose.onNodeWithText("Choose ZIP file").assertExists()
+    }
+
+    @Test
+    fun the_rows_share_one_text_size_and_the_choices_align_with_the_title() {
+        show(settings())
+
+        for (text in listOf("NotaeRef", "Import scores from a ZIP", "Notae")) {
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertEquals(text, 16.sp, layout.first().layoutInput.style.fontSize)
+        }
+        val title = compose.onNodeWithText("Open scores in").getBoundsInRoot()
+        val choice = compose.onNodeWithText("Notae", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(title.left.value, choice.left.value, 0.5f)
     }
 
     @Test

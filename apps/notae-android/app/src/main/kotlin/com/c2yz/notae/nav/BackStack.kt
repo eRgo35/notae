@@ -65,3 +65,11 @@ fun backStackFor(snapshot: Snapshot): List<NavKey> {
     snapshot.viewer?.let { stack += Route.Viewer(it.row.noteKey, it.row.itemId) }
     return stack
 }
+
+/**
+ * Whether Notae takes Back on a screen with nothing above it: when the core has something to close there (a section
+ * other than All scores goes back to it), and always unless [systemSendsHome], since the system would otherwise finish
+ * the activity (R19). Otherwise the system sends the app to the background with its back-to-home preview.
+ */
+fun rootBackHandled(snapshot: Snapshot, systemSendsHome: Boolean): Boolean =
+    !systemSendsHome || (snapshot.screen == Screen.Library && snapshot.sectionKey != "all")

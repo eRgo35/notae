@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,6 +88,7 @@ import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
+import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.ActionSheet
 import com.c2yz.notae.ui.components.IconButton
@@ -447,7 +449,10 @@ internal fun MenuItem(label: String, icon: Painter, onClick: () -> Unit, enabled
     )
 }
 
-/** The composer filter: a pill with the composer shown (or All composers) and a chevron, opening [ComposerSheet]. */
+/**
+ * The composer filter: a pill with the composer shown (or All composers) and a chevron, opening [ComposerSheet]; the
+ * field fill while pressed, as [com.c2yz.notae.ui.components.Chip].
+ */
 @Composable
 internal fun ComposerChip(name: String, onClick: () -> Unit) {
     val c = NotaeTheme.colors
@@ -455,6 +460,8 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(if (pressed) c.field else c.card, NotaeMotion.short(), label = "composer chip fill")
     Box(
         Modifier
             .height(48.dp)
@@ -467,7 +474,7 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) {
             Modifier
                 .height(40.dp)
                 .clip(shape)
-                .background(c.card)
+                .background(fill)
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
                 .padding(start = 18.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -489,7 +496,7 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
                 Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
             }
-            Text(stringResource(R.string.library_composers), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.library_composers), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             LazyColumn(Modifier.heightIn(max = listHeight).selectableGroup()) {
                 item { RadioRow(stringResource(R.string.all_composers), null, snapshot.sectionKey == "all") { onSelect("all") } }
                 items(snapshot.composers, key = { it.key }) { composer ->
@@ -539,7 +546,7 @@ private fun BottomNav(snapshot: Snapshot, onAction: (Action) -> Unit) {
         Row(Modifier.fillMaxWidth().height(BOTTOM_BAR - 1.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             snapshot.sections.forEach { section ->
                 NavItem(
-                    sectionTitle(section.title),
+                    navLabel(section.title),
                     painterResource(sectionIcon(section.key)),
                     navSelected(section.key, snapshot.sectionKey),
                     { onAction(Action.SelectSection(section.key)) },
@@ -575,7 +582,8 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->
                 NavItem(
-                    sectionTitle(section.title),
+                    // A slim rail's icon is read as the full title.
+                    if (slim) sectionTitle(section.title) else navLabel(section.title),
                     painterResource(sectionIcon(section.key)),
                     navSelected(section.key, snapshot.sectionKey),
                     { onAction(Action.SelectSection(section.key)) },
@@ -588,6 +596,11 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
         IconButton(stringResource(R.string.screen_settings), painterResource(R.drawable.ic_settings), { onAction(Action.OpenSettings) })
     }
 }
+
+/** A section's label under its icon: All scores is shortened, so the label fits at large text in every language. */
+@Composable
+private fun navLabel(title: SectionTitle): String =
+    if (title == SectionTitle.All) stringResource(R.string.nav_all) else sectionTitle(title)
 
 /** One destination of the bottom bar or the rail; read as its label, selected or not. */
 @Composable

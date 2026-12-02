@@ -8,6 +8,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -53,6 +55,9 @@ class ImportTest {
     private var shown by mutableStateOf<Snapshot?>(null)
 
     /** The whole shell, as MainActivity draws it. */
+    /** The dialog's Import, beside its Cancel; Settings behind it has an Import button of its own. */
+    private val confirmImport = hasText("Import") and hasAnySibling(hasText("Cancel"))
+
     private fun show(snapshot: Snapshot, dark: Boolean = false) {
         shown = snapshot
         var density = Density(1f)
@@ -71,7 +76,7 @@ class ImportTest {
 
         compose.onNodeWithText("Import 3 sets?").assertIsDisplayed()
         compose.onNodeWithText("These sets will be replaced: Niedziela Palmowa, Pusty zestaw").assertIsDisplayed()
-        compose.onNodeWithText("Import").performClick()
+        compose.onNode(confirmImport).performClick()
 
         assertEquals(listOf<Action>(Action.ImportConfirmed), actions)
     }
@@ -152,7 +157,7 @@ class ImportTest {
         compose.onNodeWithText("117").assertIsDisplayed()
         compose.onNodeWithText("Ojcze nasz").assertIsDisplayed()
         compose.onNodeWithText("Ave verum").assertIsDisplayed()
-        compose.onNodeWithText("Import").assertDoesNotExist()
+        compose.onNode(confirmImport).assertDoesNotExist()
         compose.onNodeWithText("Replace").performClick()
         compose.onNodeWithText("Keep both").performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -163,7 +168,7 @@ class ImportTest {
         compose.waitForIdle()
         compose.onNodeWithText("Replace").assertDoesNotExist()
         compose.onNodeWithText("Keep both").assertDoesNotExist()
-        compose.onNodeWithText("Import").performClick()
+        compose.onNode(confirmImport).performClick()
         assertEquals(listOf<Action>(Action.ImportConfirmed), actions)
     }
 

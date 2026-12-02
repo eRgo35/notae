@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +31,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
@@ -99,7 +103,7 @@ fun MetadataEditor(draft: MetadataDraft, onAction: (Action) -> Unit, modifier: M
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.score_details),
-                                Modifier.weight(1f),
+                                Modifier.weight(1f).semantics { heading() },
                                 color = c.foreground,
                                 fontSize = 24.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -107,8 +111,8 @@ fun MetadataEditor(draft: MetadataDraft, onAction: (Action) -> Unit, modifier: M
                             IconButton(stringResource(R.string.dismiss), painterResource(R.drawable.ic_close), cancel)
                         }
                         Text(stringResource(R.string.metadata_intro), color = c.muted, fontSize = 14.sp)
-                        Field(stringResource(R.string.details_title), title, { title = it }, stringResource(R.string.metadata_title_hint))
-                        Field(stringResource(R.string.metadata_composer), composer, { composer = it }, stringResource(R.string.metadata_composer_hint))
+                        Field(stringResource(R.string.details_title), title, { title = it }, stringResource(R.string.metadata_title_hint), WORDS)
+                        Field(stringResource(R.string.metadata_composer), composer, { composer = it }, stringResource(R.string.metadata_composer_hint), WORDS)
                         Field(stringResource(R.string.metadata_number), number, { number = it }, stringResource(R.string.metadata_number_hint))
                         Field(stringResource(R.string.details_tags), tags, { tags = it }, stringResource(R.string.metadata_tags_hint))
                         draft.error?.let { Text(failureText(it), color = c.error, fontSize = 14.sp) }
@@ -128,9 +132,12 @@ fun MetadataEditor(draft: MetadataDraft, onAction: (Action) -> Unit, modifier: M
 
 /** A field's label, 6 dp above it: 14 sp semi-bold, muted. */
 @Composable
-private fun Field(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String) {
+private fun Field(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String, keyboardOptions: KeyboardOptions = KeyboardOptions.Default) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = NotaeTheme.colors.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        TextField(value, onValueChange, placeholder)
+        TextField(value, onValueChange, placeholder, keyboardOptions = keyboardOptions)
     }
 }
+
+/** A title or a name: each word starts with a capital. */
+private val WORDS = KeyboardOptions(capitalization = KeyboardCapitalization.Words)

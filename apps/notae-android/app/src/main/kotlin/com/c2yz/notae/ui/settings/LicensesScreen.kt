@@ -34,6 +34,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +81,7 @@ fun LicensesScreen(onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp), verticalArrangement = collapsingGaps(12.dp)) {
             Row(Modifier.screenFade(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(stringResource(R.string.licenses_back), painterResource(R.drawable.ic_arrow_back), { onAction(Action.CloseLicenses) })
-                Text(stringResource(R.string.settings_licenses), color = c.foreground, fontSize = screenTitleSize(narrow), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.settings_licenses), Modifier.semantics { heading() }, color = c.foreground, fontSize = screenTitleSize(narrow), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
                 val state = rememberLazyListState()

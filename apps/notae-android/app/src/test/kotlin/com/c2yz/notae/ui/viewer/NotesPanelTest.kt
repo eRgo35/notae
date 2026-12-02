@@ -11,6 +11,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import org.junit.Assert.assertEquals
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Rule
@@ -87,5 +90,27 @@ class NotesPanelTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Close notes").assertDoesNotExist()
         compose.onNodeWithText("Add score note").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_panel_title_is_a_heading_over_its_notes() {
+        show()
+        compose.onNodeWithContentDescription("Notes").performClick()
+        compose.waitForIdle()
+
+        val title = compose.onNode(hasText("Notes") and isHeading()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("Score note", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val offset = with(compose.density) { (label.left - title.left).toDp().value }
+        assertEquals("the note lines up under the title", 0f, offset, 1f)
+    }
+
+    @Test
+    fun the_sheet_title_is_a_heading() {
+        widthDp = 600
+        show()
+        compose.onNodeWithContentDescription("Notes").performClick()
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Notes") and isHeading()).assertIsDisplayed()
     }
 }

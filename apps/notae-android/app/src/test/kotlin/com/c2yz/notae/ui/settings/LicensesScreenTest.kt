@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -67,6 +68,13 @@ class LicensesScreenTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(uniffi)
         compose.onNode(uniffi).assertIsDisplayed()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Apache License 2.0", substring = true))
+    }
+
+    @Test
+    fun the_title_is_a_heading() {
+        show()
+
+        compose.onNode(hasText("Open-source licenses") and isHeading()).assertExists()
     }
 
     @Test

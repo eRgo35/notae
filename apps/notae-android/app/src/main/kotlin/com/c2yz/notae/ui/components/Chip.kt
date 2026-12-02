@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,15 +30,16 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * 0.3.0's `Chip`: a 48 dp target holding a 40 dp pill (20 radius, 18 dp side padding) with a 15 sp medium label;
- * the accent fill when selected, the card fill otherwise.
+ * the accent fill when selected, the card fill otherwise, and the field fill while pressed.
  */
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val ink by animateColorAsState(if (selected) c.onAccent else c.foreground, NotaeMotion.short(), label = "chip ink")
-    val fill by animateColorAsState(if (selected) c.accent else c.card, NotaeMotion.short(), label = "chip fill")
     val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(if (selected) c.accent else if (pressed) c.field else c.card, NotaeMotion.short(), label = "chip fill")
     val focused by source.collectIsFocusedAsState()
     Box(
         modifier

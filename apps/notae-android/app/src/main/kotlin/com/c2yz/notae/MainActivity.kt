@@ -1,6 +1,8 @@
 package com.c2yz.notae
 
+import android.app.ActivityManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -41,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val effects = EffectHandler(this, model)
+        val systemSendsHome = systemSendsHome()
         setContent {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
@@ -58,7 +61,7 @@ class MainActivity : AppCompatActivity() {
             )
             NotaeTheme {
                 Box {
-                    NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip)
+                    NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip, systemSendsHome = systemSendsHome)
                     ZipImportStatus(zip)
                 }
             }
@@ -111,6 +114,18 @@ class MainActivity : AppCompatActivity() {
      */
     private fun back() {
         if (!model.back()) moveTaskToBack(true)
+    }
+
+    /**
+     * Whether the system's own Back sends Notae to the background rather than finishing it: from Android 12, for the
+     * root of a task started from the launcher. A task a shared or opened file started is not one, so there Notae keeps
+     * taking Back ([back]).
+     */
+    private fun systemSendsHome(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !isTaskRoot) return false
+        val base = getSystemService(ActivityManager::class.java)?.appTasks
+            ?.firstOrNull { it.taskInfo?.taskId == taskId }?.taskInfo?.baseIntent ?: return false
+        return base.action == Intent.ACTION_MAIN && base.hasCategory(Intent.CATEGORY_LAUNCHER)
     }
 
     private companion object {

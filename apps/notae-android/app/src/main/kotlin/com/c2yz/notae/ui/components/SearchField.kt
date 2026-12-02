@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,12 +31,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,9 +47,10 @@ import com.c2yz.notae.R
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * 0.3.0's `SearchField`: a 52 dp pill on the field colour with the search glyph, the muted [placeholder] while empty
+ * 0.3.0's `SearchField`: a 52 dp pill on the field colour with the search glyph, the [placeholder] while empty
  * (also its accessible name), a 2 dp accent border while focused, the clear (×) button while there is text, and a
- * "Ctrl K" hint while empty when a hardware keyboard is attached.
+ * "Ctrl K" hint while empty when a hardware keyboard is attached. The results follow the typing, so the soft
+ * keyboard's Search key only puts the keyboard away.
  *
  * [query] is the core's text. The field keeps its own text and cursor and sends every edit to [onQueryChange]. The
  * core echoes each edit in a later snapshot, so an echo of an edit already made (even an older one, when typing
@@ -83,6 +88,7 @@ fun SearchField(
             onQueryChange(next.text)
         }
     }
+    val keyboard = LocalSoftwareKeyboardController.current
     val configuration = LocalConfiguration.current
     val hardwareKeyboard = configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
         configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
@@ -108,11 +114,13 @@ fun SearchField(
             singleLine = true,
             textStyle = TextStyle(color = c.foreground, fontSize = 16.sp),
             cursorBrush = SolidColor(c.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
             interactionSource = source,
             decorationBox = { inner ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                     if (empty) {
-                        Text(placeholder, color = c.muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(placeholder, color = c.placeholder, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }

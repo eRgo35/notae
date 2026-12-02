@@ -1,6 +1,8 @@
 package com.c2yz.notae.ui.sets
 
 import com.c2yz.notae.ui.components.AnimatedOverlay
+import com.c2yz.notae.ui.theme.NotaeMotion
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -36,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,8 +51,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,8 +103,8 @@ internal fun KeyEvent.isEscape(): Boolean = type == KeyEventType.KeyDown && key 
 internal fun Modifier.closeOnEscape(close: () -> Unit): Modifier = onPreviewKeyEvent { event -> event.isEscape().also { if (it) close() } }
 
 /**
- * 0.3.0's `SetDialog`: "New set" (with its intro) or "Edit set"; Name, Date and Notes; the core's field error in red;
- * Cancel and Save set. The fields are this dialog's own state, filled again when the core sends different values.
+ * 0.3.0's `SetDialog`: "New set" or "Edit set"; Name, Date and Notes (their labels say which are optional); the core's
+ * field error in red; Cancel and Save set. The fields are this dialog's own state, filled again when the core sends different values.
  * The date is the locale's, picked with the Material date picker, and goes to the core as ISO. The name takes focus.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,17 +124,21 @@ private fun SetDialogCard(dialog: SetDialog, onAction: (Action) -> Unit) {
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(if (dialog.setId == null) R.string.library_new_set else R.string.set_edit),
-                    color = c.foreground,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (dialog.setId == null) Text(stringResource(R.string.set_dialog_intro), color = c.muted, fontSize = 14.sp)
-            }
+            Text(
+                stringResource(if (dialog.setId == null) R.string.library_new_set else R.string.set_edit),
+                Modifier.semantics { heading() },
+                color = c.foreground,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Field(stringResource(R.string.set_name)) {
-                TextField(name, { name = it }, stringResource(R.string.set_name_hint), Modifier.focusRequester(nameField))
+                TextField(
+                    name,
+                    { name = it },
+                    stringResource(R.string.set_name_hint),
+                    Modifier.focusRequester(nameField),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
             }
             Field(stringResource(R.string.set_date)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +147,13 @@ private fun SetDialogCard(dialog: SetDialog, onAction: (Action) -> Unit) {
                 }
             }
             Field(stringResource(R.string.set_notes_label)) {
-                TextField(notes, { notes = it }, stringResource(R.string.set_notes_hint), multiLine = true)
+                TextField(
+                    notes,
+                    { notes = it },
+                    stringResource(R.string.set_notes_hint),
+                    multiLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
             }
             dialog.error?.let { Text(fieldError(it), color = c.error, fontSize = 14.sp) }
         }
@@ -173,20 +190,25 @@ private fun Field(label: String, content: @Composable () -> Unit) {
     }
 }
 
-/** The date in the locale's format, or the muted "Choose a date" hint, styled as a text field; a tap opens the picker. */
+/**
+ * The date in the locale's format, or the "Choose a date" hint, styled as a text field; a tap opens the picker. It
+ * darkens while pressed, as the field colour is already its rest fill.
+ */
 @Composable
 private fun DateField(iso: String?, onPick: () -> Unit, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(if (pressed) lerp(c.field, c.foreground, PRESSED_TINT) else c.field, NotaeMotion.short(), label = "date field fill")
     val label = stringResource(R.string.set_date)
     Box(
         modifier
             .fillMaxWidth()
             .height(52.dp)
             .clip(shape)
-            .background(c.field)
+            .background(fill)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .semantics { contentDescription = label }
             .clickable(source, null, role = Role.Button, onClick = onPick)
@@ -196,10 +218,13 @@ private fun DateField(iso: String?, onPick: () -> Unit, modifier: Modifier = Mod
         if (iso != null) {
             Text(localDate(iso), color = c.foreground, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
-            Text(stringResource(R.string.set_date_hint), color = c.muted, fontSize = 16.sp, maxLines = 1)
+            Text(stringResource(R.string.set_date_hint), color = c.placeholder, fontSize = 16.sp, maxLines = 1)
         }
     }
 }
+
+/** How far a pressed field-coloured control moves towards the text colour. */
+private const val PRESSED_TINT = 0.08f
 
 /** The set dialog's message for rejected fields (texts.rs `set_field_error`). */
 @Composable
@@ -226,7 +251,13 @@ private fun DeleteSetDialog(confirmation: DeleteSetConfirmation, onAction: (Acti
         modifier = Modifier.closeOnEscape(cancel).focusRequester(keys).focusable(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.set_delete_title, confirmation.name), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.set_delete_title, confirmation.name),
+                Modifier.semantics { heading() },
+                color = c.foreground,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Text(stringResource(R.string.set_delete_body), color = c.muted, fontSize = 15.sp)
         }
         DialogButtons(
@@ -254,7 +285,13 @@ private fun RemoveItemDialog(confirmation: RemoveItemConfirmation, onAction: (Ac
         modifier = Modifier.closeOnEscape(cancel).focusRequester(keys).focusable(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.set_remove_item_title, confirmation.title), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.set_remove_item_title, confirmation.title),
+                Modifier.semantics { heading() },
+                color = c.foreground,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Text(stringResource(R.string.set_remove_item_body), color = c.muted, fontSize = 15.sp)
         }
         DialogButtons(

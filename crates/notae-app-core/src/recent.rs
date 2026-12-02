@@ -1,7 +1,9 @@
-//! The most recently opened scores, stored as content keys in a private text file.
+//! The most recently opened scores, stored as content keys, each with its library path when
+//! known, in a private text file.
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -13,6 +15,8 @@ pub const RECENT_LIMIT: usize = 30;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RecentScores {
     keys: Vec<String>,
+    /// The library path of a key, to follow its PDF when its content changes ([`Self::relink`]).
+    paths: HashMap<String, String>,
 }
 
 pub(crate) fn is_content_key(text: &str) -> bool {
@@ -23,26 +27,39 @@ pub(crate) fn is_content_key(text: &str) -> bool {
 }
 
 impl RecentScores {
-    /// Parses one key per line; invalid lines and repeats are dropped.
+    /// Parses one key per line, optionally followed by a tab and its path; invalid lines and
+    /// repeats are dropped.
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let mut recent = Self::default();
-        for line in text
-            .lines()
-            .map(str::trim)
-            .filter(|line| is_content_key(line))
-        {
-            if !recent.keys.iter().any(|key| key == line) && recent.keys.len() < RECENT_LIMIT {
-                recent.keys.push(line.to_owned());
+        for line in text.lines() {
+            let (key, path) = line
+                .split_once('\t')
+                .map_or((line.trim(), None), |(key, path)| (key.trim(), Some(path)));
+            if !is_content_key(key)
+                || recent.keys.iter().any(|known| known == key)
+                || recent.keys.len() >= RECENT_LIMIT
+            {
+                continue;
+            }
+            recent.keys.push(key.to_owned());
+            if let Some(path) = path.filter(|path| !path.is_empty()) {
+                recent.paths.insert(key.to_owned(), path.to_owned());
             }
         }
         recent
     }
 
-    /// One key per line, newest first.
+    /// One key per line, newest first, with a tab and its path when known.
     #[must_use]
     pub fn to_text(&self) -> String {
-        self.keys.iter().map(|key| format!("{key}\n")).collect()
+        self.keys
+            .iter()
+            .map(|key| match self.paths.get(key) {
+                Some(path) => format!("{key}\t{path}\n"),
+                None => format!("{key}\n"),
+            })
+            .collect()
     }
 
     /// Reads `path`; a missing or unreadable file is an empty list.
@@ -67,7 +84,42 @@ impl RecentScores {
         }
         self.keys.retain(|existing| existing != key);
         self.keys.insert(0, key.to_owned());
-        self.keys.truncate(RECENT_LIMIT);
+        for dropped in self.keys.split_off(self.keys.len().min(RECENT_LIMIT)) {
+            self.paths.remove(&dropped);
+        }
+    }
+
+    /// Moves `key`, found at library `path`, to the front ([`Self::record`]).
+    pub fn record_at(&mut self, key: &str, path: &str) {
+        self.record(key);
+        if self.keys.iter().any(|known| known == key) {
+            self.paths.insert(key.to_owned(), path.to_owned());
+        }
+    }
+
+    /// Points each key that is not in `library` at the entry with its path, as favorites do.
+    /// `library` holds `(key, path)` pairs. A key that ends up listed twice keeps its newer place.
+    /// Returns whether anything changed.
+    pub fn relink(&mut self, library: &[(String, String)]) -> bool {
+        let mut changed = false;
+        for key in &mut self.keys {
+            if library.iter().any(|(known, _)| known == key) {
+                continue;
+            }
+            let Some(path) = self.paths.get(key.as_str()).cloned() else {
+                continue;
+            };
+            if let Some((new, _)) = library.iter().find(|(_, at)| *at == path) {
+                self.paths.remove(key.as_str());
+                self.paths.insert(new.clone(), path);
+                key.clone_from(new);
+                changed = true;
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        let before = self.keys.len();
+        self.keys.retain(|key| seen.insert(key.clone()));
+        changed || self.keys.len() != before
     }
 
     /// Keys, newest first.

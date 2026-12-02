@@ -89,6 +89,18 @@ class BackStackTest {
         )
     }
 
+    @Test
+    fun the_system_takes_back_on_all_scores_with_nothing_open() {
+        val all = Fixture.base.copy(screen = Screen.Library, sectionKey = "all")
+        // A launcher task on Android 12 and later goes to the background by itself, with the back-to-home preview.
+        assertEquals(false, rootBackHandled(all, systemSendsHome = true))
+        // Elsewhere the system would finish the activity, so Notae keeps Back (R19).
+        assertEquals(true, rootBackHandled(all, systemSendsHome = false))
+        // Another section goes back to All scores first.
+        assertEquals(true, rootBackHandled(all.copy(sectionKey = "favorites"), systemSendsHome = true))
+        assertEquals(false, rootBackHandled(Fixture.base.copy(screen = Screen.Setup(SetupScreen.Unconfigured)), systemSendsHome = true))
+    }
+
     private fun selection(id: String) = Selection(
         row = Row(
             selectionId = id,

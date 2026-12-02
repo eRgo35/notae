@@ -58,6 +58,7 @@
     <string name="setup_error_other">storage error: %1$s</string>
     <!-- Library (Task 13): Polish copied from 0.3.0. -->
     <string name="section_all">Wszystkie utwory</string>
+    <string name="nav_all">Wszystkie</string>
     <string name="section_recent">Ostatnie</string>
     <string name="section_favorites">Ulubione</string>
     <string name="section_sets">Zestawy</string>
@@ -73,6 +74,12 @@
         <item quantity="few">%d pozycje</item>
         <item quantity="many">%d pozycji</item>
         <item quantity="other">%d pozycji</item>
+    </plurals>
+    <plurals name="library_sets">
+        <item quantity="one">%d zestaw</item>
+        <item quantity="few">%d zestawy</item>
+        <item quantity="many">%d zestawów</item>
+        <item quantity="other">%d zestawów</item>
     </plurals>
     <plurals name="library_sets_subtitle">
         <item quantity="one">%d zestaw · ostatnio edytowane najpierw</item>
@@ -171,15 +178,14 @@
     <string name="origin_filename">Z nazwy pliku</string>
     <string name="origin_desktop">Z katalogu</string>
     <string name="origin_manual">Edytowano</string>
-    <string name="status_ready">Gotowe</string>
     <string name="status_missing">Brak w bibliotece</string>
-    <string name="status_unreadable">Niedostępne</string>
+    <string name="status_unreadable">Notae nie może odczytać tego pliku</string>
     <string name="status_invalid_pdf">Nieprawidłowy PDF</string>
-    <string name="status_discovered">Wykryto</string>
-    <string name="status_indexing">Indeksowanie</string>
-    <string name="status_stale">Nieaktualne</string>
-    <string name="status_id_conflict">Konflikt numeru</string>
-    <string name="status_import_mismatch">Niezgodność importu</string>
+    <string name="status_discovered">Jeszcze nie odczytano</string>
+    <string name="status_indexing">Odczytywanie pliku PDF…</string>
+    <string name="status_stale">Plik PDF zmienił się od ostatniego skanowania. Przeskanuj bibliotekę, aby go zaktualizować.</string>
+    <string name="status_id_conflict">Inny plik PDF ma ten sam numer</string>
+    <string name="status_import_mismatch">Ten plik PDF nie zgadza się już z zaimportowanymi danymi. Przeskanuj bibliotekę, aby go zaktualizować.</string>
     <string name="metadata_dialog">Okno szczegółów utworu</string>
     <string name="metadata_intro">Zmień szczegóły bez zmiany nazwy pliku PDF.</string>
     <string name="metadata_composer">Kompozytor lub wykonawca</string>
@@ -207,6 +213,7 @@
     <!-- Ustawienia (Task 16): z 0.3.0. -->
     <string name="settings_library_folder">Folder biblioteki</string>
     <string name="settings_change">Zmień</string>
+    <string name="settings_import_zip">Importuj</string>
     <string name="settings_maintenance">Stan biblioteki</string>
     <string name="settings_indexed">Zindeksowane utwory</string>
     <string name="settings_no_text">Pliki PDF bez tekstu do wyszukiwania</string>
@@ -279,7 +286,6 @@
     <string name="set_empty_detail">Tu pojawią się utwory dodane do tego zestawu.</string>
     <string name="set_add_pieces">Dodaj utwory</string>
     <string name="set_dialog">Okno danych zestawu</string>
-    <string name="set_dialog_intro">Wymagana jest tylko nazwa. Utwory dodasz po zapisaniu.</string>
     <string name="set_name">Nazwa</string>
     <string name="set_name_hint">Nazwa zestawu</string>
     <string name="set_date">Data (opcjonalnie)</string>
@@ -329,6 +335,7 @@
     <string name="has_set_note">Ma notatkę w zestawie</string>
     <!-- "Just opened" and import (Task 20): "Ostatnio otwarte" from the favorites plan (Task 10); the rest written for Task 20. -->
     <string name="just_opened">Ostatnio otwarte</string>
+    <string name="score_label_favorite">%1$s, ulubiony</string>
     <string name="score_label_just_opened">%1$s, ostatnio otwarte</string>
     <string name="settings_import">Importuj zestawy</string>
     <string name="settings_imported">Zaimportowano ulubione i zestawy</string>
@@ -357,6 +364,7 @@
     <string name="replace">Zastąp</string>
     <string name="keep_both">Zachowaj oba</string>
     <string name="viewer_back">Wstecz</string>
+    <string name="viewer_page_description">Strona %1$d z %2$d</string>
     <string name="viewer_cannot_open">Nie można otworzyć tych nut: %1$s</string>
     <string name="viewer_previous_piece">Poprzedni utwór</string>
     <string name="viewer_next_piece">Następny utwór</string>

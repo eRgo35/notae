@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,13 +31,23 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * 0.3.0's `TextField`: one line on the field colour, 52 high, 16 radius, 16 dp side padding, 16 sp text, the muted
- * [placeholder] while empty, and a 2 dp accent border while focused. The placeholder is also its accessible name.
+ * 0.3.0's `TextField`: one line on the field colour, 52 high, 16 radius, 16 dp side padding, 16 sp text, the
+ * [placeholder] while empty (in the placeholder colour, AA on the field), and a 2 dp accent border while focused. The
+ * placeholder is also its accessible name. [keyboardOptions] and [keyboardActions] go to the soft keyboard.
  * With [multiLine] it starts 52 high, or [minLines] lines tall, and grows with its text up to [MAX_LINES] lines (twice
  * [minLines] when that is more), then scrolls. Without [multiLine] the field is one line and [minLines] does not apply.
  */
 @Composable
-fun TextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, multiLine: Boolean = false, minLines: Int = 1) {
+fun TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    multiLine: Boolean = false,
+    minLines: Int = 1,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val source = remember { MutableInteractionSource() }
@@ -56,13 +68,15 @@ fun TextField(value: String, onValueChange: (String) -> Unit, placeholder: Strin
         maxLines = if (multiLine) maxOf(MAX_LINES, 2 * lines) else 1,
         textStyle = TextStyle(color = c.foreground, fontSize = 16.sp),
         cursorBrush = SolidColor(c.accent),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         interactionSource = source,
         decorationBox = { inner ->
             // A field several lines tall starts its text, and the placeholder, at the top.
             val alignment = if (lines > 1) Alignment.TopStart else Alignment.CenterStart
             Box(Modifier.padding(horizontal = 16.dp, vertical = if (multiLine) 16.dp else 0.dp), contentAlignment = alignment) {
                 if (value.isEmpty()) {
-                    Text(placeholder, color = c.muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(placeholder, color = c.placeholder, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 inner()
             }

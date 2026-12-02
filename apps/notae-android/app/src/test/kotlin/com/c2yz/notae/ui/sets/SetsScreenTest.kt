@@ -1,6 +1,11 @@
 package com.c2yz.notae.ui.sets
 
+import android.text.InputType
+import android.view.View
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -53,6 +58,7 @@ import com.c2yz.notae.core.testCore
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
+import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
@@ -82,6 +88,7 @@ class SetsScreenTest {
     private val actions = mutableListOf<Action>()
     private var shown by mutableStateOf<Snapshot?>(null)
     private val zone: TimeZone = TimeZone.getDefault()
+    private lateinit var view: View
 
     @After
     fun restoreZone() = TimeZone.setDefault(zone)
@@ -92,6 +99,7 @@ class SetsScreenTest {
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
+            view = LocalView.current
             NotaeTheme {
                 shown?.let {
                     Box {
@@ -119,7 +127,8 @@ class SetsScreenTest {
                 shown = Fixture.sets().copy(setDialog = core.snapshot().setDialog)
             }
 
-            compose.onNodeWithText("Only the name is required. You add pieces after saving.").assertIsDisplayed()
+            // The "(optional)" labels say what is required; no caption repeats it.
+            compose.onNodeWithText("Only the name is required. You add pieces after saving.").assertDoesNotExist()
             compose.onNodeWithText("Save set").performClick()
 
             assertEquals(listOf<Action>(Action.SaveSetDialog("", null, null)), actions)
@@ -139,6 +148,32 @@ class SetsScreenTest {
     }
 
     @Test
+    fun the_set_name_starts_its_words_and_the_description_its_sentences_in_capitals() {
+        show(dialog(SetDialog(null, "", null, null, null)))
+
+        // The name takes the focus as the dialog opens.
+        val name = compose.editorInfo(view).inputType
+        assertEquals(InputType.TYPE_TEXT_FLAG_CAP_WORDS, name and CAPS)
+        compose.onNodeWithContentDescription("Occasion, time, cantor…").performClick()
+        assertEquals(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, compose.editorInfo(view).inputType and CAPS)
+    }
+
+    @Test
+    fun the_set_dialog_titles_are_headings() {
+        show(dialog(SetDialog(null, "", null, null, null)))
+        compose.onNode(hasText("New set") and isHeading).assertExists()
+
+        shown = dialog(SetDialog("palm", "Niedziela Palmowa", null, null, null))
+        compose.onNode(hasText("Edit set") and isHeading).assertExists()
+
+        shown = Fixture.sets().copy(deleteSet = DeleteSetConfirmation("Pusty zestaw"))
+        compose.onNode(hasText("Delete “Pusty zestaw”?") and isHeading).assertExists()
+
+        shown = Fixture.sets().copy(removeItem = RemoveItemConfirmation("item1", "Barka"))
+        compose.onNode(hasText("Remove “Barka”?") and isHeading).assertExists()
+    }
+
+    @Test
     fun invalid_date_error_shows_as_in_0_3_0() {
         show(dialog(SetDialog(null, "Mass", "2026-02-30", null, SetFieldError.INVALID_DATE)))
 
@@ -153,7 +188,6 @@ class SetsScreenTest {
         show(dialog(SetDialog("palm", "Niedziela Palmowa", "2026-03-29", "Msza 10:00, kantor: Anna", null)))
 
         compose.onNodeWithText("Edit set").assertIsDisplayed()
-        compose.onNodeWithText("Only the name is required. You add pieces after saving.").assertDoesNotExist()
         // The sets behind show the same date, so the field is found by its label.
         compose.onNodeWithContentDescription("Date (optional)").assertTextEquals(formatIsoDate("2026-03-29", locale)).performClick()
         // The picker's day cells read "Sunday, March 29, 2026"; the set's own day is the one selected.
@@ -197,7 +231,7 @@ class SetsScreenTest {
         val ave = Fixture.rows.first { it.title == "Ave Maria" }
         show(Fixture.library().copy(addToSet = AddToSetSheet(ave.noteKey, ave.title, choices)))
 
-        compose.onNodeWithText("Add to set…").assertIsDisplayed()
+        compose.onNode(hasText("Add to set…") and isHeading).assertIsDisplayed()
         compose.onNodeWithText("Niedziela Palmowa").assertIsOn()
         compose.onNodeWithText("Pusty zestaw").assertIsOff()
         compose.onNodeWithText(Fixture.FRIDAY_NAME).assertIsOff()
@@ -526,7 +560,7 @@ class SetsScreenTest {
         show(palm)
         // TalkBack reads the chip with the item's name; the item before it says nothing more.
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
-        compose.onNodeWithContentDescription("1. Ave Maria").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1. Ave Maria, Favorite").assertIsDisplayed()
 
         shown = palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST))
         compose.waitForIdle()
@@ -535,6 +569,10 @@ class SetsScreenTest {
 }
 
 /** Polls the core, whose scan runs on its own threads. */
+private const val CAPS = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
+private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
 internal fun NotaeCore.await(done: (Snapshot) -> Boolean): Snapshot {
     val deadline = System.nanoTime() + 30_000_000_000L
     while (true) {

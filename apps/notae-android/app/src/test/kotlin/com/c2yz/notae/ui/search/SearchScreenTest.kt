@@ -2,6 +2,12 @@ package com.c2yz.notae.ui.search
 
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -94,6 +101,27 @@ class SearchScreenTest {
     }
 
     @Test
+    fun the_keyboard_has_a_search_key_that_puts_it_away() {
+        val keyboard = object : SoftwareKeyboardController {
+            var hidden = 0
+            override fun show() = Unit
+            override fun hide() {
+                hidden++
+            }
+        }
+        shown = search("ave")
+        compose.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                NotaeTheme { shown?.let { SearchScreen(it, { action -> actions += action }, voiceAvailable = false) } }
+            }
+        }
+
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Search))
+        field.performImeAction()
+        assertEquals(1, keyboard.hidden)
+    }
+
+    @Test
     fun a_late_echo_keeps_the_typed_text_and_the_cursor() {
         show(search("lyrics", results))
 
@@ -147,9 +175,9 @@ class SearchScreenTest {
 
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
 
-        // While the ⋮ sheet is open, 0.3.0 ignored it.
+        // While the ⋮ menu is open (a window of its own, which has the keys), 0.3.0 ignored it.
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        compose.onNode(isPopup()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
     }
 

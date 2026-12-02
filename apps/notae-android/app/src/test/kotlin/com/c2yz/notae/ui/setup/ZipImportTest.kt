@@ -1,6 +1,16 @@
 package com.c2yz.notae.ui.setup
 
 import android.net.Uri
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +21,7 @@ import androidx.compose.ui.test.performTextInput
 import com.c2yz.notae.platform.LinkException
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
+import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,6 +54,44 @@ class ZipImportTest {
         compose.onNodeWithText("Paste the link to the ZIP").performTextInput("czyz.icu/nutki")
         compose.onNodeWithText("Download").performClick()
         assertEquals(listOf("close", "download https://czyz.icu/nutki true"), calls)
+    }
+
+    @Test
+    fun the_link_field_takes_a_web_address_without_autocorrect_and_go_downloads_it() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            NotaeTheme { ZipImportDialog(imports(), onClose = { calls += "close" }) }
+        }
+        val field = compose.onNode(hasContentDescription("Paste the link to the ZIP") and hasSetTextAction())
+        field.performTextInput("czyz.icu/nutki")
+        val info = compose.editorInfo(view)
+        assertEquals(InputType.TYPE_TEXT_VARIATION_URI, info.inputType and InputType.TYPE_MASK_VARIATION)
+        assertEquals(0, info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        assertEquals(EditorInfo.IME_ACTION_GO, info.imeOptions and EditorInfo.IME_MASK_ACTION)
+        field.performImeAction()
+        assertEquals(listOf("close", "download https://czyz.icu/nutki true"), calls)
+    }
+
+    @Test
+    fun go_on_a_link_that_is_not_one_does_nothing() {
+        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = { calls += "close" }) } }
+        val field = compose.onNode(hasContentDescription("Paste the link to the ZIP") and hasSetTextAction())
+        field.performTextInput("http://c2yz.com/schola.zip")
+        field.performImeAction()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun the_dialog_titles_are_headings() {
+        compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = {}) } }
+        compose.onNodeWithText("Import scores from a ZIP").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test
+    fun the_replace_question_is_a_heading() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.Confirm("Nutki.zip", Uri.parse("content://x/1")))) } }
+        compose.onNodeWithText("Replace your library with the scores in “Nutki.zip”?").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
     @Test

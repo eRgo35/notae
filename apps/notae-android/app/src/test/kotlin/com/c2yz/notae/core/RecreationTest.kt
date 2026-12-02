@@ -66,8 +66,10 @@ class RecreationTest {
         model.dispatch(Action.OpenAddPicker)
         model.dispatch(Action.ToggleAddPickerPiece(library.rows.first().noteKey))
         model.dispatch(Action.CloseAddPicker)
+        model.awaitActions()
         val piece = model.snapshot.value.rows.first().selectionId
         model.dispatch(Action.SelectScore(piece))
+        model.awaitActions()
         val open = model.snapshot.value
         assertEquals(piece, open.selection?.row?.selectionId)
 

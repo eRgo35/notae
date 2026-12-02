@@ -107,3 +107,55 @@ fn selection_is_dropped_when_the_row_disappears() {
     model.set_search_rows(vec![row('b', "Two")]);
     assert!(model.selected_row().is_none());
 }
+
+#[test]
+fn reads_key_only_lines_and_writes_paths() {
+    let text = format!("{}\tOne.pdf\n{}\n", key('a'), key('b'));
+    let recent = RecentScores::from_text(&text);
+    assert_eq!(recent.keys(), [key('a'), key('b')]);
+    assert_eq!(recent.to_text(), text);
+}
+
+#[test]
+fn relink_follows_a_changed_pdf_by_path() {
+    let mut recent = RecentScores::default();
+    recent.record_at(&key('a'), "One.pdf");
+    recent.record_at(&key('c'), "Three.pdf");
+    let library = [
+        (key('b'), "One.pdf".to_owned()),
+        (key('c'), "Three.pdf".to_owned()),
+    ];
+    assert!(recent.relink(&library));
+    assert_eq!(recent.keys(), [key('c'), key('b')]);
+    assert_eq!(
+        recent.to_text(),
+        format!("{}\tThree.pdf\n{}\tOne.pdf\n", key('c'), key('b'))
+    );
+    assert!(!recent.relink(&library));
+}
+
+#[test]
+fn relink_drops_a_repeat_and_keeps_unknown_paths() {
+    let mut recent = RecentScores::default();
+    recent.record_at(&key('d'), "Gone.pdf");
+    recent.record_at(&key('a'), "One.pdf");
+    recent.record_at(&key('b'), "One.pdf");
+    let library = [(key('b'), "One.pdf".to_owned())];
+    assert!(recent.relink(&library));
+    assert_eq!(recent.keys(), [key('b'), key('d')]);
+}
+
+#[test]
+fn ui_model_keeps_a_score_in_recent_when_its_pdf_changes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("recent.txt");
+    let mut model = UiModel::new();
+    model.set_recent_path(path.clone());
+    model.set_search_rows(vec![row('a', "One")]);
+    model.record_opened(&key('a')).expect("record");
+
+    // A rescan finds new bytes at the same path.
+    model.set_search_rows(vec![row('b', "One")]);
+    assert_eq!(model.recent(), [key('b')]);
+    assert_eq!(RecentScores::load(&path).keys(), [key('b')]);
+}

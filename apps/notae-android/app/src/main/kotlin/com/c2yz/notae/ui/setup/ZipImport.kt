@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,7 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
@@ -59,7 +65,10 @@ class ZipImports(
     }
 }
 
-/** "Import scores from a ZIP": a link for Notae to download, and keep up to date if asked, or a ZIP file to choose. */
+/**
+ * "Import scores from a ZIP": a link for Notae to download, and keep up to date if asked, or a ZIP file to choose. The
+ * link field gets a web-address keyboard without autocorrect, whose Go key downloads as the Download button does.
+ */
 @Composable
 fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
     val c = NotaeTheme.colors
@@ -67,10 +76,22 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
     var keepUpdated by remember { mutableStateOf(true) }
     val address = linkAddress(link)
     val title = stringResource(R.string.zip_import)
+    val download = {
+        address?.let {
+            onClose()
+            zip.download(it, keepUpdated)
+        }
+    }
     NotaeDialog(title, onDismiss = onClose) {
-        Text(title, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.zip_from_link), color = c.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        TextField(link, { link = it }, stringResource(R.string.zip_link_hint))
+        TextField(
+            link,
+            { link = it },
+            stringResource(R.string.zip_link_hint),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { download() }),
+        )
         Row(
             Modifier
                 .fillMaxWidth()
@@ -86,12 +107,7 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
         }
         PillButton(
             stringResource(R.string.link_download),
-            {
-                address?.let {
-                    onClose()
-                    zip.download(it, keepUpdated)
-                }
-            },
+            { download() },
             Modifier.fillMaxWidth(),
             tonal = true,
             enabled = address != null,
@@ -142,7 +158,7 @@ fun ZipImportStatus(zip: ZipImports) {
         is ZipImport.Confirm -> {
             val question = stringResource(R.string.zip_replace_question, state.name)
             NotaeDialog(question, onDismiss = zip.dismiss) {
-                Text(question, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(question, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.zip_replace_detail), color = c.muted, fontSize = 15.sp)
                 DialogButtons(stringResource(R.string.set_cancel), zip.dismiss, stringResource(R.string.zip_replace), zip.confirm)
             }

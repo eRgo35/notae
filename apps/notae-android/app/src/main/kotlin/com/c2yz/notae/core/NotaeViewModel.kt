@@ -2,6 +2,7 @@ package com.c2yz.notae.core
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
@@ -35,6 +36,8 @@ import kotlinx.coroutines.withContext
 import com.c2yz.notae.BuildConfig
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -87,10 +90,28 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         snapshot = state.asStateFlow()
     }
 
-    fun dispatch(action: Action) = core.dispatch(action)
+    /**
+     * The user's actions, one at a time in the order they came, off the main thread: an action that changes a store (a
+     * star, a section, a set) writes and syncs its file, which must not hold up a frame. The snapshot follows through
+     * the listener as for any other change.
+     */
+    private val actions = Executors.newSingleThreadExecutor { Thread(it, "notae-actions") }
 
-    /** Closes the innermost thing open; false when nothing is, and the app should go to the background. */
-    fun back(): Boolean = core.back()
+    fun dispatch(action: Action) {
+        if (!actions.isShutdown) actions.execute { core.dispatch(action) }
+    }
+
+    /**
+     * Closes the innermost thing open; false when nothing is, and the app should go to the background. It waits for the
+     * actions sent before it, so it closes what they opened.
+     */
+    fun back(): Boolean = actions.submit<Boolean> { core.back() }.get()
+
+    /** Waits for the actions sent so far, for a test that reads the snapshot right after them. */
+    @VisibleForTesting
+    fun awaitActions() {
+        actions.submit {}.get()
+    }
 
     /** A folder was picked: it becomes the library, and the copy of an imported ZIP, if any, is no longer needed. */
     fun libraryRootPicked(displayName: String, handle: String) {
@@ -318,7 +339,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                 when (update) {
                     is Download.Fetched -> {
                         unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
-                        core.dispatch(Action.Rescan)
+                        dispatch(Action.Rescan)
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
                     }
                     is Download.Patched -> {
@@ -326,7 +347,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                             applyPatch(update, app.filesDir)
                         } finally {
                             // Files moved before a failure are already in the library.
-                            core.dispatch(Action.Rescan)
+                            dispatch(Action.Rescan)
                         }
                         // The library no longer matches one whole ZIP's hash.
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = null, checkedAt = now) }
@@ -353,8 +374,12 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         pendingEffects.close()
+        actions.shutdown()
         // Dropping the core joins its thread, which may be waiting for a platform call.
-        thread(name = "notae-core-close") { core.close() }
+        thread(name = "notae-core-close") {
+            actions.awaitTermination(ACTIONS_DRAIN_SECONDS, TimeUnit.SECONDS)
+            core.close()
+        }
     }
 
     private fun offer(next: Snapshot) {
@@ -377,6 +402,8 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        /** How long a closing view model lets the queued actions finish, so their files are written. */
+        const val ACTIONS_DRAIN_SECONDS = 5L
         const val TAG = "Notae"
 
         /** All a link's server learns about the app: its name and version. */

@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -40,6 +42,7 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Origin
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Row
+import com.c2yz.notae.core.RowStatus
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
@@ -169,11 +172,12 @@ class DetailsScreenTest {
         show(snapshot)
 
         compose.onNodeWithContentDescription("Remove from favorites").performClick()
-        compose.onNodeWithContentDescription("Edit details").performClick()
+        compose.onNodeWithText("Edit details").performClick()
+        compose.onNodeWithText("Add to set…").performClick()
         compose.onNodeWithContentDescription("Back to library").performClick()
 
         assertEquals(
-            listOf(Action.ToggleFavorite(row.noteKey), Action.EditMetadata(row.noteKey), Action.ClearSelection),
+            listOf(Action.ToggleFavorite(row.noteKey), Action.EditMetadata(row.noteKey), Action.AddToSet(row.noteKey), Action.ClearSelection),
             actions,
         )
 
@@ -212,10 +216,12 @@ class DetailsScreenTest {
         show(aveMariaDetails())
         val title = compose.onAllNodesWithText("Ave Maria")[0].getBoundsInRoot()
         val open = compose.onNodeWithText("Open score").getBoundsInRoot()
-        // Stacked: the headline sits under the page, its buttons centred with it (Open score beside the edit icon),
-        // not in a column to the right of the page.
+        val add = compose.onNodeWithText("Add to set…").getBoundsInRoot()
+        // Stacked: the headline sits under the page, its buttons centred with it (Open score, Edit details and Add to
+        // set… in one row), not in a column to the right of the page.
         assertTrue("the title starts at ${title.top}", title.top > 400.dp)
-        assertEquals(400f, (open.left + open.right).value / 2, 48f)
+        assertEquals(open.top.value, add.top.value, 0.5f)
+        assertEquals(400f, (open.left + add.right).value / 2, 48f)
     }
 
     @Test
@@ -240,10 +246,62 @@ class DetailsScreenTest {
 
         compose.onNodeWithText("No. 12").assertIsDisplayed()
         compose.onNodeWithText("Ave Maria.pdf").assertIsDisplayed()
-        compose.onNodeWithText("Ready").assertIsDisplayed()
+        // A ready score says nothing about its state.
+        compose.onNodeWithText("Ready").assertDoesNotExist()
         compose.onAllNodesWithText("Edited").assertCountEquals(2)
         compose.onNodeWithText("—").assertIsDisplayed()
         compose.onNodeWithContentDescription("Score 3 of 20").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w800dp-h1280dp-xhdpi", fontScale = 2f)
+    fun the_tablet_headline_buttons_wrap_whole_in_polish_at_large_text() {
+        show(aveMariaDetails())
+
+        // Open score, Edit details and Add to set… do not fit one line at 2×: they wrap as whole pills.
+        for (text in listOf("Otwórz nuty", "Edytuj szczegóły", "Dodaj do zestawu…")) {
+            val node = compose.onNodeWithText(text, useUnmergedTree = true)
+            node.assertExists()
+            val layout = mutableListOf<TextLayoutResult>()
+            node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            assertFalse("$text is cut short", layout.first().isLineEllipsized(0))
+        }
+    }
+
+    @Test
+    fun the_file_row_says_what_happened_in_plain_words() {
+        val snapshot = aveMariaDetails()
+        val row = snapshot.selection!!.row
+        val said = mapOf(
+            RowStatus.DISCOVERED to "Not read yet",
+            RowStatus.INDEXING to "Reading the PDF…",
+            RowStatus.UNREADABLE to "Notae could not read this file",
+            RowStatus.STALE to "The PDF changed since the last scan. Scan the library to update it.",
+            RowStatus.ID_CONFLICT to "Another PDF has the same number",
+            RowStatus.IMPORT_MISMATCH to "This PDF no longer matches its imported details. Scan the library to update it.",
+        )
+        show(snapshot)
+        for ((status, text) in said) {
+            shown = snapshot.copy(selection = snapshot.selection!!.copy(row = row.copy(status = status)))
+            compose.waitForIdle()
+            compose.onNodeWithText(text).assertExists()
+        }
+        for (word in listOf("Discovered", "Indexing", "Stale", "Inaccessible", "Number conflict", "Import mismatch")) compose.onNodeWithText(word).assertDoesNotExist()
+    }
+
+    @Test
+    fun the_score_title_is_a_heading() {
+        show(aveMariaDetails())
+
+        compose.onNode(hasText("Ave Maria") and isHeading()).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xhdpi")
+    fun the_phone_score_title_is_a_heading() {
+        show(aveMariaDetails())
+
+        compose.onNode(hasText("Ave Maria") and isHeading()).assertExists()
     }
 
     @Test
