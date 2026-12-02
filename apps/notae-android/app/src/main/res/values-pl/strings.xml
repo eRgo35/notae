@@ -171,15 +171,14 @@
     <string name="origin_filename">Z nazwy pliku</string>
     <string name="origin_desktop">Z katalogu</string>
     <string name="origin_manual">Edytowano</string>
-    <string name="status_ready">Gotowe</string>
     <string name="status_missing">Brak w bibliotece</string>
-    <string name="status_unreadable">Niedostępne</string>
+    <string name="status_unreadable">Notae nie może odczytać tego pliku</string>
     <string name="status_invalid_pdf">Nieprawidłowy PDF</string>
-    <string name="status_discovered">Wykryto</string>
-    <string name="status_indexing">Indeksowanie</string>
-    <string name="status_stale">Nieaktualne</string>
-    <string name="status_id_conflict">Konflikt numeru</string>
-    <string name="status_import_mismatch">Niezgodność importu</string>
+    <string name="status_discovered">Jeszcze nie odczytano</string>
+    <string name="status_indexing">Odczytywanie pliku PDF…</string>
+    <string name="status_stale">Plik PDF zmienił się od ostatniego skanowania. Przeskanuj bibliotekę, aby go zaktualizować.</string>
+    <string name="status_id_conflict">Inny plik PDF ma ten sam numer</string>
+    <string name="status_import_mismatch">Ten plik PDF nie zgadza się już z zaimportowanymi danymi. Przeskanuj bibliotekę, aby go zaktualizować.</string>
     <string name="metadata_dialog">Okno szczegółów utworu</string>
     <string name="metadata_intro">Zmień szczegóły bez zmiany nazwy pliku PDF.</string>
     <string name="metadata_composer">Kompozytor lub wykonawca</string>
@@ -207,6 +206,7 @@
     <!-- Ustawienia (Task 16): z 0.3.0. -->
     <string name="settings_library_folder">Folder biblioteki</string>
     <string name="settings_change">Zmień</string>
+    <string name="settings_import_zip">Importuj</string>
     <string name="settings_maintenance">Stan biblioteki</string>
     <string name="settings_indexed">Zindeksowane utwory</string>
     <string name="settings_no_text">Pliki PDF bez tekstu do wyszukiwania</string>

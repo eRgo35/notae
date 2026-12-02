@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -92,7 +93,6 @@ import com.c2yz.notae.ui.library.isCtrlK
 import com.c2yz.notae.ui.sets.closeOnEscape
 import com.c2yz.notae.ui.sets.overlayOpen
 import android.text.format.DateUtils
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.FlowRow
 import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
@@ -139,7 +139,7 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
         Column(Modifier.fillMaxSize().padding(start = 16.dp, top = 16.dp, end = 16.dp), verticalArrangement = collapsingGaps(12.dp)) {
             Row(Modifier.screenFade(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(stringResource(R.string.details_back), painterResource(R.drawable.ic_arrow_back), { onAction(Action.CloseSettings) })
-                Text(stringResource(R.string.screen_settings), color = c.foreground, fontSize = screenTitleSize(narrow), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.screen_settings), Modifier.semantics { heading() }, color = c.foreground, fontSize = screenTitleSize(narrow), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
             Box(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
@@ -177,7 +177,7 @@ private fun SettingsCard(modifier: Modifier, spacing: Int = 8, content: @Composa
 @Composable
 private fun CardTitle(text: String) {
     // One UI names a settings group in the accent colour.
-    Text(text, color = NotaeTheme.colors.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text(text, Modifier.semantics { heading() }, color = NotaeTheme.colors.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -186,14 +186,14 @@ private fun LibraryFolderCard(name: String, onAction: (Action) -> Unit, onZip: (
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_library_folder))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f), color = c.foreground, fontSize = 15.sp)
+            Text(name, Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
             PillButton(stringResource(R.string.settings_change), { onAction(Action.PickLibraryRoot) }, tonal = true)
         }
         zip.link?.let { LinkRows(it, zip) }
+        // Labelled as Change is above it, so the two rows end alike.
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val label = stringResource(R.string.zip_import)
-            Text(label, Modifier.weight(1f), color = c.foreground, fontSize = 15.sp)
-            IconButton(label, painterResource(R.drawable.ic_import), onZip, Modifier.background(c.field, CircleShape))
+            Text(stringResource(R.string.zip_import), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
+            PillButton(stringResource(R.string.settings_import_zip), onZip, tonal = true)
         }
     }
 }
@@ -479,7 +479,8 @@ private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
             .background(animateColorAsState(if (pressed) c.field else c.field.copy(alpha = 0f), NotaeMotion.short(), label = "choice fill").value)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .selectable(selected, source, null, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 4.dp),
+            // No start padding: the label lines up with the card's title and other rows.
+            .padding(end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

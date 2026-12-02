@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -295,7 +297,7 @@ private fun CompactBody(row: ScoreRowData, scroll: ScrollState, preview: Dp, onA
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             row.number?.let { Text(stringResource(R.string.details_number, it), color = c.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-            Text(row.title, color = c.foreground, fontSize = screenTitleSize(narrow = true), fontWeight = FontWeight.SemiBold, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(row.title, Modifier.semantics { heading() }, color = c.foreground, fontSize = screenTitleSize(narrow = true), fontWeight = FontWeight.SemiBold, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             row.composer?.takeIf { it.isNotEmpty() }?.let { Text(it, color = c.muted, fontSize = 17.sp) }
         }
         HalvesOrStacked(8.dp) {
@@ -473,7 +475,7 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
     }
 }
 
-/** 0.3.0's `ScoreHeadline`: "No. N", the title, the composer, then Open score and Edit details. */
+/** 0.3.0's `ScoreHeadline`: "No. N", the title (a heading), the composer, then Open score, Edit details and Add to set…, as on the phone. */
 @Composable
 private fun Headline(row: ScoreRowData, centered: Boolean, onAction: (Action) -> Unit) {
     val c = NotaeTheme.colors
@@ -483,15 +485,27 @@ private fun Headline(row: ScoreRowData, centered: Boolean, onAction: (Action) ->
         row.number?.let {
             Text(stringResource(R.string.details_number, it), width, color = c.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = align)
         }
-        Text(row.title, width, color = c.foreground, fontSize = screenTitleSize(narrow = centered), fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(row.title, width.semantics { heading() }, color = c.foreground, fontSize = screenTitleSize(narrow = centered), fontWeight = FontWeight.SemiBold, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
         row.composer?.takeIf { it.isNotEmpty() }?.let { Text(it, width, color = c.muted, fontSize = 17.sp, textAlign = align) }
-        Row(
+        // The buttons wrap to the next line as whole pills at large text or in a longer language.
+        FlowRow(
             width.padding(top = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, if (centered) Alignment.CenterHorizontally else Alignment.Start),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PillButton(stringResource(R.string.score_open), { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }, primary = true)
-            IconButton(stringResource(R.string.score_edit_details), painterResource(R.drawable.ic_edit), { onAction(Action.EditMetadata(row.noteKey)) })
+            PillButton(
+                stringResource(R.string.score_edit_details),
+                { onAction(Action.EditMetadata(row.noteKey)) },
+                icon = painterResource(R.drawable.ic_edit),
+                tonal = true,
+            )
+            PillButton(
+                stringResource(R.string.score_add_to_set),
+                { onAction(Action.AddToSet(row.noteKey)) },
+                icon = painterResource(R.drawable.ic_folder),
+                tonal = true,
+            )
         }
     }
 }
@@ -604,10 +618,10 @@ private fun originText(origin: Origin): String? = when (origin) {
     Origin.UNSET -> null
 }
 
-/** A row's status (texts.rs `row_status`); text pending shows none. */
+/** A row's status (texts.rs `row_status`) as a plain sentence; a ready score and text pending show none. */
 @Composable
 private fun statusText(status: RowStatus): String? = when (status) {
-    RowStatus.READY -> stringResource(R.string.status_ready)
+    RowStatus.READY -> null
     RowStatus.TEXT_PENDING -> null
     RowStatus.MISSING_FROM_LIBRARY -> stringResource(R.string.status_missing)
     RowStatus.UNREADABLE -> stringResource(R.string.status_unreadable)

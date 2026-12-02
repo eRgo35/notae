@@ -110,7 +110,7 @@ class ShortWindowTest {
         // The headline; the info card further down names the score too.
         compose.onAllNodesWithText("Agnus Dei")[0].assertInsideWindow(compose)
         compose.onNodeWithText("Open score").assertInsideWindow(compose)
-        compose.onNodeWithContentDescription("Edit details").assertInsideWindow(compose)
+        compose.onNodeWithText("Edit details").assertInsideWindow(compose)
     }
 
     @Test
