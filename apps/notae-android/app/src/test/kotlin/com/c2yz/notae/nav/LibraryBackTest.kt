@@ -38,7 +38,7 @@ class LibraryBackTest {
     fun back_closes_the_score_sheet_first() {
         var backs = 0
         compose.setContent {
-            NotaeTheme { NotaeNavDisplay(Fixture.library(), onAction = {}, onBack = { backs++ }) }
+            NotaeTheme { NotaeNavDisplay(Fixture.library(), onAction = {}, onBack = { backs++ }, systemSendsHome = true) }
         }
         compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
         compose.onNodeWithText("Open score").assertExists()
@@ -49,9 +49,10 @@ class LibraryBackTest {
         compose.onNodeWithText("Open score").assertDoesNotExist()
         assertEquals(0, backs)
 
+        // Nothing left open on All scores: the system takes Back, with its back-to-home preview.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        assertEquals(1, backs)
+        assertEquals(0, backs)
     }
 
     private var snapshot by mutableStateOf(Fixture.library())
