@@ -1259,6 +1259,12 @@ impl UiModel {
         if self.sets.relink(&library) {
             self.save_sets();
         }
+        if self.recent.relink(&library)
+            && let Some(path) = &self.recent_path
+            && let Err(error) = self.recent.save(path)
+        {
+            eprintln!("notae: cannot save the recent list: {error}");
+        }
     }
 
     fn save_sets(&self) {
@@ -1415,7 +1421,10 @@ impl UiModel {
     ///
     /// Returns the I/O error when the list cannot be saved; the in-memory list is still updated.
     pub fn record_opened(&mut self, note_key: &str) -> std::io::Result<()> {
-        self.recent.record(note_key);
+        match self.search_rows.iter().find(|row| row.note_key == note_key) {
+            Some(row) => self.recent.record_at(note_key, &row.relative_path),
+            None => self.recent.record(note_key),
+        }
         match &self.recent_path {
             Some(path) => self.recent.save(path),
             None => Ok(()),
