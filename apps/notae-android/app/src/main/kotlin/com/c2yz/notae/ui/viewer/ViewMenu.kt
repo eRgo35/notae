@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
@@ -27,6 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +47,8 @@ private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
  * The viewer's View menu: Layout (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s), width or height, or
  * a percentage). [look] marks the current choice; once pinched, [livePercent] heads the scale group and no scale is
  * marked. A pick dispatches [onPick] with the picked group changed and the other two as [stored], then closes the menu.
+ * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
+ * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  */
 @Composable
 fun ViewMenu(
@@ -51,6 +57,8 @@ fun ViewMenu(
     livePercent: Int?,
     expanded: Boolean,
     onDismiss: () -> Unit,
+    drawingsShown: Boolean?,
+    onToggleDrawings: () -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -88,6 +96,19 @@ fun ViewMenu(
                 val value = ViewerScale.Percent(percent.toUShort())
                 PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
             }
+        }
+        if (drawingsShown != null) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = c.divider)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.drawings_show), fontSize = 16.sp) },
+                onClick = onToggleDrawings,
+                leadingIcon = { Checkbox(checked = drawingsShown, onCheckedChange = null) },
+                colors = MenuDefaults.itemColors(textColor = c.foreground),
+                modifier = Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(drawingsShown)
+                },
+            )
         }
     }
 }

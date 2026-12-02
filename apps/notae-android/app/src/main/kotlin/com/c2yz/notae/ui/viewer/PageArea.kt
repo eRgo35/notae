@@ -47,6 +47,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.c2yz.notae.R
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -283,7 +287,10 @@ private fun PagedRows(
     }
 }
 
-/** Page [index], rendered [renderWidth] wide, with its [overlay], in the [box] its parent's pixels give while laying out. */
+/**
+ * Page [index], rendered [renderWidth] wide, with its [overlay], in the [box] its parent's pixels give while laying out.
+ * A screen reader names it "Page 2 of 8".
+ */
 @Composable
 private fun PageBox(
     source: PageSource,
@@ -292,12 +299,15 @@ private fun PageBox(
     overlay: @Composable (pageIndex: Int) -> Unit,
     box: () -> Rect,
 ) {
+    val description = stringResource(R.string.viewer_page_description, index + 1, source.pageCount)
     Box(
-        Modifier.layout { measurable, constraints ->
-            val at = box()
-            val placeable = measurable.measure(Constraints.fixed(at.width.roundToInt().coerceAtLeast(0), at.height.roundToInt().coerceAtLeast(0)))
-            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(at.left.roundToInt(), at.top.roundToInt()) }
-        },
+        Modifier
+            .layout { measurable, constraints ->
+                val at = box()
+                val placeable = measurable.measure(Constraints.fixed(at.width.roundToInt().coerceAtLeast(0), at.height.roundToInt().coerceAtLeast(0)))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(at.left.roundToInt(), at.top.roundToInt()) }
+            }
+            .semantics { contentDescription = description },
     ) {
         PageImage(source, index, renderWidth.coerceAtLeast(1))
         overlay(index)
