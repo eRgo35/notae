@@ -286,7 +286,6 @@
     <string name="set_empty_detail">Tu pojawią się utwory dodane do tego zestawu.</string>
     <string name="set_add_pieces">Dodaj utwory</string>
     <string name="set_dialog">Okno danych zestawu</string>
-    <string name="set_dialog_intro">Wymagana jest tylko nazwa. Utwory dodasz po zapisaniu.</string>
     <string name="set_name">Nazwa</string>
     <string name="set_name_hint">Nazwa zestawu</string>
     <string name="set_date">Data (opcjonalnie)</string>

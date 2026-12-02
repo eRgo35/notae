@@ -1,6 +1,9 @@
 package com.c2yz.notae.ui.details
 
+import android.text.InputType
+import android.view.View
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +34,7 @@ import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.assertInsideWindow
+import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -52,11 +56,13 @@ class MetadataEditorTest {
 
     private val actions = mutableListOf<Action>()
     private var draft by mutableStateOf(aveMaria)
+    private lateinit var view: View
 
     private fun show() {
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
+            view = LocalView.current
             NotaeTheme { MetadataEditor(draft, { action -> actions += action }) }
         }
         compose.assertAllClickablesLabelled()
@@ -88,6 +94,24 @@ class MetadataEditorTest {
             listOf<Action>(Action.SaveMetadata(aveMaria.noteKey, "12", "Ave Maria D. 839", "Franz Schubert", "Advent, Maryjne")),
             actions,
         )
+    }
+
+    @Test
+    fun the_title_and_the_composer_start_each_word_in_capitals() {
+        show()
+
+        val caps = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        compose.onNodeWithContentDescription("Score title").performClick()
+        assertEquals(InputType.TYPE_TEXT_FLAG_CAP_WORDS, compose.editorInfo(view).inputType and caps)
+        compose.onNodeWithContentDescription("Composer or artist (optional)").performClick()
+        assertEquals(InputType.TYPE_TEXT_FLAG_CAP_WORDS, compose.editorInfo(view).inputType and caps)
+    }
+
+    @Test
+    fun the_title_is_a_heading() {
+        show()
+
+        compose.onNodeWithText("Score details").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
     @Test

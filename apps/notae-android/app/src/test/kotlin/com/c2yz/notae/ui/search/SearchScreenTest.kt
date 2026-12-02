@@ -2,6 +2,12 @@ package com.c2yz.notae.ui.search
 
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -91,6 +97,27 @@ class SearchScreenTest {
 
         assertEquals(listOf<Action>(Action.SearchChanged("l"), Action.SearchChanged("ly")), actions)
         assertEquals("ly", text())
+    }
+
+    @Test
+    fun the_keyboard_has_a_search_key_that_puts_it_away() {
+        val keyboard = object : SoftwareKeyboardController {
+            var hidden = 0
+            override fun show() = Unit
+            override fun hide() {
+                hidden++
+            }
+        }
+        shown = search("ave")
+        compose.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                NotaeTheme { shown?.let { SearchScreen(it, { action -> actions += action }, voiceAvailable = false) } }
+            }
+        }
+
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Search))
+        field.performImeAction()
+        assertEquals(1, keyboard.hidden)
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -448,7 +449,10 @@ internal fun MenuItem(label: String, icon: Painter, onClick: () -> Unit, enabled
     )
 }
 
-/** The composer filter: a pill with the composer shown (or All composers) and a chevron, opening [ComposerSheet]. */
+/**
+ * The composer filter: a pill with the composer shown (or All composers) and a chevron, opening [ComposerSheet]; the
+ * field fill while pressed, as [com.c2yz.notae.ui.components.Chip].
+ */
 @Composable
 internal fun ComposerChip(name: String, onClick: () -> Unit) {
     val c = NotaeTheme.colors
@@ -456,6 +460,8 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(if (pressed) c.field else c.card, NotaeMotion.short(), label = "composer chip fill")
     Box(
         Modifier
             .height(48.dp)
@@ -468,7 +474,7 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) {
             Modifier
                 .height(40.dp)
                 .clip(shape)
-                .background(c.card)
+                .background(fill)
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
                 .padding(start = 18.dp, end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

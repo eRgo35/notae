@@ -1,12 +1,14 @@
 package com.c2yz.notae.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.TweenSpec
 import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.TokenColors
 import com.c2yz.notae.ui.theme.Tokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The [Tokens] keep 0.3.0's `Theme` and `Motion` values, written out here as that theme defined them. */
@@ -30,6 +32,8 @@ class TokensTest {
         // 0.6.1's: the details' info card on a tablet, and a page not drawn yet.
         "well" to Triple({ it.well }, 0xF3F3F5, 0x222226),
         "pageBlank" to Triple({ it.pageBlank }, 0xFFFFFF, 0x26262B),
+        // 0.15.0's: a field's hint, darker than muted in light so it reads at 4.5:1 on the field.
+        "placeholder" to Triple({ it.placeholder }, 0x636368, 0xA1A1A8),
     )
 
     private fun argb(rgb: Long) = (0xFF000000L or rgb).toInt()
@@ -44,6 +48,18 @@ class TokensTest {
         assertEquals(120, Tokens.motionShortMillis)
         assertEquals(220, Tokens.motionMediumMillis)
         assertEquals(24f, Tokens.motionShift.value)
+    }
+
+    @Test
+    fun a_fields_placeholder_meets_aa_on_the_field() {
+        fun contrast(a: Color, b: Color): Float {
+            val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (light + 0.05f) / (dark + 0.05f)
+        }
+        for (scheme in listOf(Tokens.light, Tokens.dark)) {
+            val ratio = contrast(scheme.placeholder, scheme.field)
+            assertTrue("placeholder on field is $ratio:1", ratio >= 4.5f)
+        }
     }
 
     @Test

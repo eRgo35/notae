@@ -282,7 +282,6 @@
     <string name="set_empty_detail">Pieces you add to this set appear here.</string>
     <string name="set_add_pieces">Add pieces</string>
     <string name="set_dialog">Set details dialog</string>
-    <string name="set_dialog_intro">Only the name is required. You add pieces after saving.</string>
     <string name="set_name">Name</string>
     <string name="set_name_hint">Set name</string>
     <string name="set_date">Date (optional)</string>
