@@ -1,5 +1,17 @@
 package com.c2yz.notae.ui.components
 
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -98,8 +110,10 @@ val DIALOG_PADDING = PaddingValues(start = 24.dp, top = 26.dp, end = 24.dp, bott
  *
  * Inside an [AnimatedOverlay] the scrim fades, a dialog grows in from 92% and a sheet or full-screen form rises from the
  * bottom; the back gesture shrinks the card as it goes ([LocalBackProgress]). A sheet that can be dismissed also follows
- * a drag down and closes when let go past [SHEET_DISMISS_FRACTION] of its height or flung. [scrimModifier] goes on the
- * scrim alone, before it fills this box (the composer sheet's runs out over the system insets).
+ * a drag down and closes when let go past [SHEET_DISMISS_FRACTION] of its height or flung. The shell keeps the screens
+ * clear of the system bars and the cutout ([com.c2yz.notae.nav.shellFrame]); the scrim runs out under them to the
+ * window's edges, on each side where only they lie between this box and the edge ([scrimReach]), so it never covers a
+ * pane beside it.
  */
 @Composable
 internal fun ModalSurface(
@@ -112,11 +126,26 @@ internal fun ModalSurface(
     spacing: Dp = 20.dp,
     cardHeight: Dp? = null,
     fullScreen: Boolean = false,
-    scrimModifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dismissLabel = stringResource(R.string.dismiss)
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val window = LocalWindowInfo.current.containerSize
+    val insets = WindowInsets.safeDrawing
+    val layoutDirection = LocalLayoutDirection.current
+    val unit = LocalDensity.current
+    var reach by remember { mutableStateOf(IntRect.Zero) }
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .onPlaced { at ->
+                val bounds = IntRect(at.positionInWindow().round(), at.size)
+                reach = scrimReach(
+                    bounds,
+                    window,
+                    IntRect(insets.getLeft(unit, layoutDirection), insets.getTop(unit), insets.getRight(unit, layoutDirection), insets.getBottom(unit)),
+                )
+            },
+    ) {
         // A phone's dialog floats at the bottom edge, as One UI's do, so its buttons are within reach.
         val floating = !bottomSheet && !fullScreen && cardHeight == null && maxWidth < COMPACT_WIDTH
         val overlay = LocalOverlayScope.current
@@ -128,7 +157,16 @@ internal fun ModalSurface(
         val draggable = bottomSheet && onDismiss != null
         val dragState = rememberDraggableState { delta -> dragged = (dragged + delta).coerceAtLeast(0f) }
         Box(
-            scrimModifier
+            Modifier
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        Constraints.fixed(
+                            constraints.maxWidth + reach.left + reach.right,
+                            constraints.maxHeight + reach.top + reach.bottom,
+                        ),
+                    )
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-reach.left, -reach.top) }
+                }
                 .fillMaxSize()
                 .then(overlay?.run { Modifier.animateEnterExit(fadeIn(NotaeMotion.medium()), fadeOut(NotaeMotion.short())) } ?: Modifier)
                 .background(Color.Black.copy(alpha = 0.4f))
@@ -281,4 +319,18 @@ private fun DialogTextButton(label: String, onClick: () -> Unit, color: Color, m
             maxLines = 1,
         )
     }
+}
+
+/**
+ * How far past [bounds] (in the window's pixels) a scrim reaches on each side: to the window's edge where no more than the
+ * system [insets] lie between, else nothing, so a pane's scrim stops at the pane beside it.
+ */
+internal fun scrimReach(bounds: IntRect, window: IntSize, insets: IntRect): IntRect {
+    fun reach(gap: Int, inset: Int) = if (gap in 1..inset) gap else 0
+    return IntRect(
+        reach(bounds.left, insets.left),
+        reach(bounds.top, insets.top),
+        reach(window.width - bounds.right, insets.right),
+        reach(window.height - bounds.bottom, insets.bottom),
+    )
 }
