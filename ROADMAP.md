@@ -34,22 +34,13 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.14.0
-
-Incremental library updates from the link (#79) and the open viewer and library fixes.
-
-2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/17)).
-
-- [x] [#79](https://github.com/eRgo35/notae/issues/79) Library link: incremental updates instead of downloading the whole ZIP
-- [x] [#81](https://github.com/eRgo35/notae/issues/81) Update a linked library by downloading only the changed scores
-
 ## Next: 0.15.0
 
 Viewer and composer fixes left from v0.14.0
 
-0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
+1 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
 
-- [ ] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
+- [x] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
 - [ ] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
 - [ ] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
 - [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
