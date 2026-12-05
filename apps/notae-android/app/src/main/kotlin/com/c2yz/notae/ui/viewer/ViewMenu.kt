@@ -1,37 +1,66 @@
 package com.c2yz.notae.ui.viewer
 
+import android.graphics.Rect
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
@@ -39,22 +68,31 @@ import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The percentages the View menu offers. */
 private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 
 /**
- * The viewer's View menu: Notation (Chant / Modern; only with [notation] set, a chant score with a valid split), Layout
- * (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and
- * [notation] mark the current choice; once pinched, [livePercent] heads the scale group and no scale is marked. A
- * Notation pick dispatches [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other
- * two as [stored]; either closes the menu.
+ * Material's gap between a menu and the window's top and bottom edges. A menu taller than the room below its anchor,
+ * less this gap, is moved up over the anchor, so the View menu keeps within that room and scrolls instead.
+ */
+private val MENU_EDGE_MARGIN = 48.dp
+
+/**
+ * The viewer's View menu, anchored to its button in this box: Notation (a Chant | Modern toggle; only with [notation]
+ * set, a chant score with a valid split), Layout (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s),
+ * width or height, or a percentage). [look] and [notation] mark the current choice; once pinched, [livePercent] heads
+ * the scale group and no scale is marked. A Notation pick dispatches [onNotation]; any other pick dispatches [onPick]
+ * with the picked group changed and the other two as [stored]; either closes the menu.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
+ * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,
+ * and scrolls inside it with a scrollbar showing.
  */
 @Composable
-fun ViewMenu(
+fun BoxScope.ViewMenu(
     look: ViewLook,
     stored: Triple<ViewerLayout, ViewerPages, ViewerScale>,
     livePercent: Int?,
@@ -73,42 +111,78 @@ fun ViewMenu(
         onPick(l, p, s)
     }
     val shownScale = look.scale.takeIf { livePercent == null }
+    // The room below the button, measured as the menu's popup measures it: against the window's visible frame.
+    val view = LocalView.current
+    val density = LocalDensity.current
+    var room by remember { mutableStateOf(Dp.Unspecified) }
+    Spacer(
+        Modifier.matchParentSize().onGloballyPositioned { anchor ->
+            val frame = Rect().also(view::getWindowVisibleDisplayFrame)
+            val below = frame.height() - (anchor.positionInWindow().y + anchor.size.height)
+            room = with(density) { (below.toDp() - MENU_EDGE_MARGIN - 1.dp).coerceAtLeast(0.dp) }
+        },
+    )
+    val scroll = rememberScrollState()
+    val thumbColor = c.muted
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
+        scrollState = scroll,
         shape = RoundedCornerShape(20.dp),
         containerColor = c.card,
         border = BorderStroke(1.dp, c.divider),
-        modifier = Modifier.widthIn(min = 260.dp),
+        modifier = Modifier
+            .widthIn(min = 260.dp)
+            .heightIn(max = room)
+            // A thin scrollbar on the right edge while the menu has more to show than fits.
+            .drawWithContent {
+                drawContent()
+                val max = scroll.maxValue
+                if (max in 1 until Int.MAX_VALUE) {
+                    val inset = 6.dp.toPx()
+                    val track = size.height - 2 * inset
+                    val thumb = (track * size.height / (size.height + max)).coerceAtLeast(24.dp.toPx())
+                    val width = 4.dp.toPx()
+                    drawRoundRect(
+                        thumbColor.copy(alpha = 0.6f),
+                        topLeft = Offset(size.width - width - 4.dp.toPx(), inset + (track - thumb) * scroll.value / max),
+                        size = Size(width, thumb),
+                        cornerRadius = CornerRadius(width / 2),
+                    )
+                }
+            },
     ) {
         if (notation != null) {
-            val pickNotation = { n: ViewerNotation ->
+            NotationRow(notation) { n ->
                 onDismiss()
                 onNotation(n)
             }
-            GroupTitle(stringResource(R.string.viewer_view_notation))
-            Choice(stringResource(R.string.viewer_view_notation_chant), notation == ViewerNotation.CHANT) { pickNotation(ViewerNotation.CHANT) }
-            Choice(stringResource(R.string.viewer_view_notation_modern), notation == ViewerNotation.MODERN) { pickNotation(ViewerNotation.MODERN) }
         }
         GroupTitle(stringResource(R.string.viewer_view_layout))
-        Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
-        Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+        Column(Modifier.selectableGroup()) {
+            Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
+            Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+        }
         GroupTitle(stringResource(R.string.viewer_view_on_screen))
-        Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
-        Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
+        Column(Modifier.selectableGroup()) {
+            Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
+            Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
+        }
         GroupTitle(livePercent?.let { stringResource(R.string.viewer_view_scale_now, it) } ?: stringResource(R.string.viewer_view_scale))
-        val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
-        Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
-        Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
-        Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
-        FlowRow(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (percent in PERCENTS) {
-                val value = ViewerScale.Percent(percent.toUShort())
-                PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+        Column(Modifier.selectableGroup()) {
+            val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
+            Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
+            Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
+            Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
+            FlowRow(
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (percent in PERCENTS) {
+                    val value = ViewerScale.Percent(percent.toUShort())
+                    PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+                }
             }
         }
         if (drawingsShown != null) {
@@ -128,14 +202,62 @@ fun ViewMenu(
 }
 
 @Composable
-private fun GroupTitle(text: String) {
+private fun GroupTitle(text: String, modifier: Modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
     Text(
         text,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier.semantics { heading() },
         color = NotaeTheme.colors.muted,
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
     )
+}
+
+/** The Notation group on one row: its title, then a Chant | Modern segmented toggle with [notation] filled. */
+@Composable
+private fun NotationRow(notation: ViewerNotation, onPick: (ViewerNotation) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GroupTitle(stringResource(R.string.viewer_view_notation), Modifier.weight(1f))
+        Box(contentAlignment = Alignment.Center) {
+            // The 40 dp track sits in the middle of the segments' 48 dp touch targets.
+            Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
+            Row(Modifier.padding(horizontal = 2.dp).selectableGroup()) {
+                Segment(stringResource(R.string.viewer_view_notation_chant), notation == ViewerNotation.CHANT) { onPick(ViewerNotation.CHANT) }
+                Segment(stringResource(R.string.viewer_view_notation_modern), notation == ViewerNotation.MODERN) { onPick(ViewerNotation.MODERN) }
+            }
+        }
+    }
+}
+
+/** One segment of the Notation toggle: a 36 dp pill in a 48 dp target, filled with the accent when [selected]. */
+@Composable
+private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
+    val c = NotaeTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val fill by animateColorAsState(
+        if (selected) c.accent else if (pressed) c.card else Color.Transparent,
+        NotaeMotion.short(),
+        label = "segment fill",
+    )
+    val ink by animateColorAsState(if (selected) c.onAccent else c.foreground, NotaeMotion.short(), label = "segment ink")
+    Box(
+        Modifier
+            .height(48.dp)
+            .selectable(selected, source, null, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
 }
 
 /** A menu row with a tick when [selected]. */

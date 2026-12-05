@@ -387,12 +387,12 @@
     <string name="viewer_view_one_page">1 strona</string>
     <string name="viewer_view_two_pages">2 strony</string>
     <string name="viewer_view_scale">Skala</string>
-    <string name="viewer_view_scale_now">Skala (%1$d %%)</string>
+    <string name="viewer_view_scale_now">Skala (%1$d\u00a0%%)</string>
     <string name="viewer_view_fit_page">Dopasuj stronę</string>
     <string name="viewer_view_fit_pages">Dopasuj strony</string>
     <string name="viewer_view_fit_width">Dopasuj szerokość</string>
     <string name="viewer_view_fit_height">Dopasuj wysokość</string>
-    <string name="viewer_view_percent">%1$d %%</string>
+    <string name="viewer_view_percent">%1$d\u00a0%%</string>
     <string name="viewer_close_notes">Zamknij notatki</string>
     <string name="viewer_draw">Rysuj</string>
     <string name="draw_pen">Pióro</string>

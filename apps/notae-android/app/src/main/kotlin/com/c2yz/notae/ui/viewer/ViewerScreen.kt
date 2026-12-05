@@ -242,6 +242,10 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val wide = windowWidthClass() == WidthClass.EXPANDED
     val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
     val pageCount = shown?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
+    // With a valid split the bar names the part on screen, before the page count.
+    val notationLabel = range?.let {
+        stringResource(if (notation == ViewerNotation.MODERN) R.string.viewer_view_notation_modern else R.string.viewer_view_notation_chant)
+    }
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -279,18 +283,26 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                     )
                     val setName = viewer.setName
                     val setPlace = setName?.let { name -> place?.let { stringResource(R.string.viewer_set_place, name, it.position.toInt(), it.total.toInt()) } }
-                    // On a phone the page count ends the line under the title, so the title keeps its room; a long set
-                    // name gives way to it.
+                    // On a phone the notation and the page count end the line under the title, so the title keeps its
+                    // room; a long set name gives way to them.
                     Row {
                         setPlace?.let {
                             Text(it, Modifier.weight(1f, fill = false), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (compact) {
-                            pageCount?.let { Text(if (setPlace != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1) }
+                            notationLabel?.let { Text(if (setPlace != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1) }
+                            pageCount?.let {
+                                Text(if (setPlace != null || notationLabel != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1)
+                            }
                         }
                     }
                 }
-                if (!compact) pageCount?.let { Text(it, color = c.muted, fontSize = 15.sp) }
+                if (!compact) {
+                    Row {
+                        notationLabel?.let { Text(it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
+                        pageCount?.let { Text(if (notationLabel != null) " · $it" else it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
+                    }
+                }
                 // The eye shows or hides a set piece's drawings; on a phone it is a row of the View menu instead.
                 val canHideDrawings = setId != null && session == null && viewer.overlay != null
                 Box {
