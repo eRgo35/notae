@@ -2,7 +2,7 @@
 
 The domain terms Notae's code, docs and issues use. Use these words; avoid the synonyms listed.
 
-- **Library**: the one folder of PDFs the user picks (a Storage Access Framework grant on Android), or the PDFs of a ZIP the user imported, unpacked into Notae's private storage (a **ZIP library**, from 0.9.0). Notae never modifies the PDFs in a folder; importing another ZIP replaces a ZIP library's PDFs. _Avoid:_ collection, catalogue (for the folder).
+- **Library**: the one folder of PDFs the user picks (a Storage Access Framework grant on Android), or the PDFs of a ZIP the user imported, unpacked into Notae's private storage (a **ZIP library**, from 0.9.0). On the web app the library lives in the browser's storage. Notae never modifies the PDFs in a folder; importing another ZIP replaces a ZIP library's PDFs. _Avoid:_ collection, catalogue (for the folder).
 - **Score / piece**: one PDF in the library and its one record in the index. The UI says "score"; the favorites and sets code says "piece". _Avoid:_ note, song, file (except for the PDF itself).
 - **Number** and **title**: parsed from a file named `<number> - <title>.pdf`. Other names work and have no number.
 - **Details**: the editable metadata of a score (number, title, composer, tags). Edits live in the index and never rename the PDF.
@@ -23,3 +23,5 @@ The domain terms Notae's code, docs and issues use. Use these words; avoid the s
 - **Drawing**: the user's marks (pen, highlighter, text) on the pages of one occurrence of a score in a set, kept apart from the PDF and drawn over it. _Avoid:_ annotation (for the PDF format's own annotations), edit.
 - **Viewer**: Notae's own screen for reading a score's pages. The alternative, chosen in Settings, is the system's default app. _Avoid:_ preview (the thumbnail and details layout).
 - **Recent**: the scores opened most recently.
+- **Web app**: Notae in a browser, installable as a PWA at `app.notae.c2yz.com`. The same Rust core as Android runs in a Worker; data stays in that browser. _Avoid:_ website, online version.
+- **Driver**: how the core's work gets run: `Threads` (own worker threads, Android) or `Pump` (the host calls `pump()`, each queued command runs to completion; the web app).

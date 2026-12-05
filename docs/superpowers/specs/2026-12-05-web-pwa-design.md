@@ -33,7 +33,7 @@ accounts and no sync. Data moves between devices with the export file and `.nota
 6. **Library downloads carry a secret app key.** files.c2yz.com stops trusting the `Notae/` User-Agent and instead
    requires a key that both the web app and the Android app send with every download request, so bots that find
    the Shlink short links (czyz.icu/nutki, /nutki-nightly) get nothing. CORS on files.c2yz.com allows only
-   `https://app.notae.c2yz.com`.
+   `https://app.notae.c2yz.com` (and `null`, see Hosting).
 
 ## Goals
 
@@ -124,16 +124,27 @@ The core today runs its own worker thread, calls the platform synchronously, wri
 reads `SystemTime::now()` / `Instant::now()`. None of these work on `wasm32-unknown-unknown`. They change for
 both platforms, with Android behaviour unchanged:
 
-1. **No threads in the core.** The `notae-core` loop and the rescan worker become a step/job machine driven from
-   outside: the host calls a `pump`/tick; long operations (rescan, import) run in resumable chunks so cancels and
-   UI actions get through. On Android, Kotlin drives the same machine from its own background thread.
+1. **No threads in the core (built, Phase 1).** `Driver::{Threads, Pump}` chooses how the core runs.
+   `NotaeCore::with_data(files, index_path, driver, platform, listener)` builds a core; under `Pump` the host calls
+   `NotaeCore::pump() -> bool` (plain Rust, not UniFFI) and the index worker is an `OperationController::inline`
+   plus `run_pending`. Each queued command runs to completion, and nothing runs for a library about to be replaced.
+   Android keeps `Threads`. Pump runs each command to completion; chunk the rescan only if Phase 2 measures a long
+   block on an iPhone.
 2. **Platform requests instead of blocking calls.** Work that needs async platform APIs (hash, text layer,
    thumbnail) becomes a request the core emits and the host answers later. Reading library files already copied
-   into OPFS can stay synchronous on the web. `render_thumbnail` returns bytes instead of writing a path.
-3. **One persistence path.** The JSON stores (sets, favorites, recent, score notes, UI preferences, overlays,
-   pending set, link state) and thumbnails move into the same SQLite database, with a one-time migration of the
-   existing JSON files on Android.
-4. **Injected clock.** Wall-clock and monotonic time come from the host (or `web-time`), not `std::time` directly.
+   into OPFS can stay synchronous on the web. Thumbnails on the web are stored later through
+   `ThumbnailCache::store`, because the scan cannot render to a path there.
+3. **One persistence path behind `DataFiles` (built, Phase 1).** The trait
+   (`crates/notae-app-core/src/data_files.rs`) has `FsDataFiles` (Android: the same files, the same `.tmp` + fsync
+   + rename, no migration) and `SqliteDataFiles` (web: table `data_files(name, bytes)`). `StoreFile` wraps one
+   store file, including its `.corrupt` copy. The JSON stores, overlays, thumbnails, `library-root.json` and
+   `pending-set.json` all go through it.
+4. **Injected clock (built, Phase 1).** Every `now()` goes through `web-time` (std on native, the JS clock on
+   wasm32). `clippy.toml` disallows std `SystemTime::now` and `Instant::now`, and each `web_time` call site carries
+   an allow with a reason.
+
+The gate `cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features` runs in CI and
+in `scripts/check.sh fast`; the target is in `rust-toolchain.toml`.
 
 ### Web platform layer
 
@@ -173,20 +184,23 @@ One component tree; each look is a token set plus a few components that swap beh
 ## Hosting and infrastructure
 
 - **`app.notae.c2yz.com`** on bastion: a static nginx container behind Traefik, following the c2yz.com pattern
-  (deploy script, `nginx -t` in a throwaway container, reload, keep previous). Cloudflare record proxied (orange)
-  so the c2yz.com zone's geo rule applies; HTTPS only; long cache for hashed assets, no cache for `index.html`
-  and the service worker. Changes go through the c2yz-infra workflow (plan, approval, changelog).
-- **`notae.c2yz.com`** stays on GitHub Pages; the README and site get an "Open Notae in your browser" link.
+  (deploy script, `nginx -t` in a throwaway container, reload, keep previous). The DNS record is DNS-only (grey,
+  not proxied); the geo filter is applied by the bastion's firewalld. HTTPS only; long cache for hashed assets, no
+  cache for `index.html` and the service worker. The deploy script and nginx config live outside this repo, in
+  `~/work/c2yz.com/notae-app/`. Changes go through the c2yz-infra workflow (plan, approval, changelog).
+- **`notae.c2yz.com`** stays on GitHub Pages; the README and site get an "Open Notae in your browser" link. The
+  README link goes live after Phase 2.
 - **files.c2yz.com** (bastion nginx):
-  - Requires the app key header (name chosen by the builder, e.g. `X-Notae-Key`) on the secret ZIP path; a
+  - Requires the app key header `X-Notae-Key` on the secret ZIP path; a
     request without the right key gets 404, as an unknown client does today.
-  - CORS: `Access-Control-Allow-Origin: https://app.notae.c2yz.com` (exactly), answers the `OPTIONS` preflight
+  - CORS origins: `https://app.notae.c2yz.com` and `null` (browsers send `Origin: null` after the czyz.icu
+    redirect). Answers the `OPTIONS` preflight
     the custom header causes, allows the key header plus `Range`, `If-Range`, `If-None-Match`,
     `If-Modified-Since`, and exposes `ETag`, `Last-Modified`, `Content-Length`, `Content-Range`, `Accept-Ranges`.
   - Keeps the 10 r/min rate limit; preflights must not eat it.
-- **Shlink (czyz.icu):** the redirect responses must carry the same CORS headers (a cross-origin redirect is
-  checked too) and must pass the `OPTIONS` preflight; the builder verifies whether Shlink can, and if not the web
-  app resolves the short link by following the redirect itself or the user types the files.c2yz.com address.
+- **Shlink (czyz.icu):** needs no change; it already sends CORS headers. `X-Notae-Key` is sent only to
+  files.c2yz.com and czyz.icu.
+- **Traefik** stops gzipping `application/zip`, so byte ranges and the ZIP's size stay exact.
 - **The app key** is built into both the web app and the Android app (a build-time value, never committed: a CI
   secret and a local untracked file). It is a **deterrent, not access control**: anyone who opens the web app can
   read it. It stops bots scanning the short links. ADR 0005's "no address built into the app" still holds: the
@@ -210,12 +224,12 @@ One component tree; each look is a token set plus a few components that swap beh
 
 Each phase ends releasable and leaves Android working.
 
-1. **Core for the browser:** no threads, platform requests, one SQLite persistence path with JSON migration,
-   injected clock. Android behaviour unchanged; existing Rust and Kotlin tests green; new wasm tests in CI.
+1. **Core for the browser:** no threads (`Pump` driver), platform requests, one persistence path behind `DataFiles`
+   (no migration on Android), injected clock. Android behaviour unchanged; existing Rust and Kotlin tests green; new wasm tests in CI.
 2. **Web foundation:** `crates/notae-web`, Worker, Svelte app, PWA, generated strings, one-tab guard; library
    from a ZIP file and from a link (with the app key), search, details, viewer. One working look.
 3. **Infrastructure** (can run alongside 2): `app.notae.c2yz.com` on bastion; files.c2yz.com key + CORS +
-   transition; Shlink CORS check; Android sends the key; link from notae.c2yz.com.
+   transition; Shlink CORS (already fine); Android sends the key; link from notae.c2yz.com.
 4. **Full feature set:** sets, favorites, recent, score notes, set notes, drawings, export/import, sharing,
    settings, storage safety.
 5. **Three looks:** iOS, Android (One UI), desktop (Impeccable interview → direction from comps → build); verified
@@ -228,15 +242,13 @@ build in `scripts/check.sh` and GitHub CI.
 
 - Server keeps accepting the `Notae/` User-Agent during a transition, so old Android installs keep updating.
 - The app key is a build-time secret (CI secret + untracked local file), not in git.
-- The JSON stores move into SQLite (one persistence path for both platforms) rather than an abstract file layer.
 - A second tab can take over the database instead of only being refused.
 - The web never reads a live local folder: folders are imported into browser storage.
 - The look is chosen automatically by platform with a manual override in Settings.
 
 ## Left to the builder
 
-- The header name for the app key; how Shlink is handled if it cannot send CORS headers.
 - zip.js vs fflate vs the core's ZIP reader for unpacking, after measuring on an iPhone.
-- The exact job/step API of the core and how Kotlin drives it.
+- Whether to chunk the rescan under `Pump`: only if Phase 2 measures a long block on an iPhone.
 - Virtualising the grid only if `content-visibility` and lazy thumbnails are not enough.
 - Icon set choice (open license, matching each look).
