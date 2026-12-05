@@ -1162,7 +1162,7 @@ impl<'a> RowLookup<'a> {
         }
         self.model
             .thumbnail_cache()
-            .and_then(|cache| cache.locator(key))
+            .and_then(|cache| cache.locator_unchecked(key))
     }
 
     fn row(&self, row: SearchRow) -> Row {

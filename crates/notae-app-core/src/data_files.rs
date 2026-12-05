@@ -15,6 +15,8 @@ pub trait DataFiles: Send + Sync + std::fmt::Debug {
     fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>>;
     /// Replaces `name` atomically: a reader sees the old bytes or the new ones.
     fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()>;
+    /// Whether `name` exists as a file, without reading it.
+    fn exists(&self, name: &str) -> io::Result<bool>;
     /// Missing is not an error.
     fn remove(&self, name: &str) -> io::Result<()>;
     /// Removes `prefix` and everything below it (`prefix` names a directory).
@@ -99,6 +101,10 @@ impl DataFiles for FsDataFiles {
         file.sync_all()?;
         drop(file);
         fs::rename(temporary, path)
+    }
+
+    fn exists(&self, name: &str) -> io::Result<bool> {
+        Ok(self.file(name)?.is_file())
     }
 
     fn remove(&self, name: &str) -> io::Result<()> {
@@ -205,6 +211,19 @@ impl DataFiles for SqliteDataFiles {
                 params![name, bytes],
             )
             .map(drop)
+            .map_err(sql_error)
+    }
+
+    fn exists(&self, name: &str) -> io::Result<bool> {
+        let name = check_name(name)?;
+        self.conn()?
+            .query_row(
+                "SELECT 1 FROM data_files WHERE name = ?1",
+                params![name],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|found| found.is_some())
             .map_err(sql_error)
     }
 

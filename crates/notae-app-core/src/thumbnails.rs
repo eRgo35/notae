@@ -40,19 +40,21 @@ impl ThumbnailCache {
         Self { files }
     }
 
-    fn exists(&self, name: &str) -> bool {
-        match self.files.path(name) {
-            Some(path) => path.is_file(),
-            None => self.files.read(name).is_ok_and(|bytes| bytes.is_some()),
-        }
-    }
-
     /// What the UI loads the thumbnail for `note_key` from (an absolute path on Android), when
     /// it has been rendered.
     #[must_use]
     pub fn locator(&self, note_key: &str) -> Option<String> {
         let name = name_for(note_key)?;
-        self.exists(&name).then(|| self.files.locator(&name))
+        self.files
+            .exists(&name)
+            .is_ok_and(|found| found)
+            .then(|| self.files.locator(&name))
+    }
+
+    /// [`Self::locator`] for a key already known to be rendered (see [`Self::rendered_keys`]),
+    /// without checking the file again.
+    pub(crate) fn locator_unchecked(&self, note_key: &str) -> Option<String> {
+        name_for(note_key).map(|name| self.files.locator(&name))
     }
 
     /// The content keys whose thumbnail has been rendered, read from the directory in one pass,

@@ -53,6 +53,18 @@ fn remove_all_removes_a_directory() {
 }
 
 #[test]
+fn exists_tells_files_from_missing_names() {
+    both(|f| {
+        assert!(!f.exists("a.json").unwrap());
+        f.write("a.json", b"x").unwrap();
+        assert!(f.exists("a.json").unwrap());
+        f.remove("a.json").unwrap();
+        assert!(!f.exists("a.json").unwrap());
+        assert!(f.exists("../x").is_err());
+    });
+}
+
+#[test]
 fn remove_missing_is_ok() {
     both(|f| f.remove("nope.json").unwrap());
 }
