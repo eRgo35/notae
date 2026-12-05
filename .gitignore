@@ -1,5 +1,6 @@
 /target
 /.worktrees/
+/.claude/worktrees/
 /schola/
 /.superpowers/
 # Gradle build of the Compose app; build/ also holds the generated UniFFI bindings and the
