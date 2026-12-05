@@ -39,7 +39,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Viewer notation switch (chant/modern); phone grid and dialog fixes
 
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
+0 of 11 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
 
 - [ ] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
 - [ ] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
@@ -51,6 +51,7 @@ Viewer notation switch (chant/modern); phone grid and dialog fixes
 - [ ] [#104](https://github.com/eRgo35/notae/issues/104) Sets grid on a phone in landscape: four columns cut set names
 - [ ] [#105](https://github.com/eRgo35/notae/issues/105) Sets grid on a phone: the New set button covers the second row's title
 - [ ] [#106](https://github.com/eRgo35/notae/issues/106) Opening a non-ZIP file named .zip from outside the app says the sets file is damaged
+- [ ] [#107](https://github.com/eRgo35/notae/issues/107) Flaky test: restartingwithasavedrootscans hangs 30 s about 1 run in 15
 
 ## Later
 
