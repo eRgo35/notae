@@ -370,6 +370,9 @@
     <string name="viewer_hint_ok">OK</string>
     <string name="viewer_content_changed">This score\'s PDF changed; drawings may not line up.</string>
     <string name="viewer_view">Page layout and size</string>
+    <string name="viewer_view_notation">Notation</string>
+    <string name="viewer_view_notation_chant">Chant</string>
+    <string name="viewer_view_notation_modern">Modern</string>
     <string name="viewer_view_layout">Layout</string>
     <string name="viewer_view_pages">Pages</string>
     <string name="viewer_view_scroll">Scroll</string>

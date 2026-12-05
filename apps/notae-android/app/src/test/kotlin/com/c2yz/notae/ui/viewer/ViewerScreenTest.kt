@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotation
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import androidx.compose.ui.geometry.Offset
@@ -378,5 +380,85 @@ class ViewerScreenTest {
         show(Fixture.viewer())
 
         compose.onNodeWithContentDescription("Strona 1 z 3").assertIsDisplayed()
+    }
+
+    /** A six-page chant score whose modern notation starts on page [modernFrom]. */
+    private fun chant(modernFrom: UInt? = 3u) = Fixture.viewer().copy(modernFromPage = modernFrom)
+
+    private val sixPages: PageSourceFactory = { _, _ -> FakePages(6) }
+
+    @Test
+    fun notationGroupOnlyWithValidSplit() {
+        show(chant(3u), sixPages)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.onNodeWithText("Notation").assertIsDisplayed()
+        compose.onNodeWithText("Chant").assertIsSelected()
+        compose.onNodeWithText("Modern").assertIsNotSelected()
+
+        for (invalid in listOf(null, 7u)) {
+            compose.onNodeWithText("Pages").performClick()
+            shown = chant(invalid)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Page layout and size").performClick()
+            compose.onNodeWithText("Layout").assertIsDisplayed()
+            compose.onNodeWithText("Notation").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun modernShowsOnlyModernPages() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        show(chant(), sixPages)
+
+        compose.onNodeWithText("1 / 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page 1 of 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickingNotationDispatchesAction() {
+        show(chant(), sixPages)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.onNodeWithText("Modern").performClick()
+
+        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
+        compose.onNodeWithText("Modern").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawingsFollowPdfPageInModernPart() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
+        val overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(2u, listOf(stroke), emptyList())))
+        show(Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").copy(modernFromPage = 3u, overlay = overlay), sixPages)
+
+        // Shown page 0 of the modern part is PDF page index 2.
+        compose.onNodeWithText("1 / 4").assertIsDisplayed()
+        compose.onNodeWithTag("drawings-2").assertIsDisplayed()
+
+        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
+        compose.waitForIdle()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        compose.onNodeWithTag("drawings-2").assertDoesNotExist()
+    }
+
+    @Test
+    fun previousPieceOpensAtLastPageOfPart() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        show(inSet().copy(hasPrevious = true, modernFromPage = 3u), sixPages)
+        compose.onRoot().performKeyInput { pressKey(Key.PageUp) }
+        compose.waitForIdle()
+        assertEquals(listOf<Action>(Action.ViewerPrevious), actions)
+
+        shown = inSet().copy(row = Fixture.rows[1].copy(itemId = "item-0"), hasNext = true, modernFromPage = 3u)
+        compose.waitForIdle()
+        compose.onNodeWithText("4 / 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun view_menu_with_notation_screenshot() {
+        show(chant(), sixPages)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("src/test/screenshots/viewer-view-menu-notation.png")
     }
 }
