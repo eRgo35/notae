@@ -18,7 +18,9 @@ use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{self, LibrarySection};
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
-use crate::ui_prefs::{LibraryView, OpenScoresIn, ViewerLayout, ViewerPages, ViewerScale};
+use crate::ui_prefs::{
+    LibraryView, OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+};
 
 /// Everything Kotlin needs to draw the app.
 ///
@@ -669,6 +671,9 @@ pub struct Viewer {
     pub overlay: Option<Overlay>,
     /// The drawings were made on a different version of the PDF.
     pub content_changed: bool,
+    /// The page where the score's modern notation starts, as the sidecar gave it; not checked
+    /// against the page count, which only the app knows.
+    pub modern_from_page: Option<u32>,
 }
 
 /// The saved layout choices.
@@ -690,6 +695,8 @@ pub struct LayoutPrefs {
     pub viewer_pages: ViewerPages,
     /// The viewer's scale.
     pub viewer_scale: ViewerScale,
+    /// The notation the viewer shows of a score that has both.
+    pub viewer_notation: ViewerNotation,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -921,6 +928,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .map(|(row, uri)| {
                 let place = model.viewer_place();
                 let overlay = model.viewer_overlay();
+                let modern_from_page = row.modern_from_page;
                 let row = lookup.row(row);
                 Viewer {
                     uri,
@@ -941,6 +949,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                         .is_some_and(|overlay| overlay.content_key != row.note_key),
                     overlay,
                     row,
+                    modern_from_page,
                 }
             }),
         selection: model.selected_row().map(|row| {
@@ -985,6 +994,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_layout: prefs.viewer_layout,
             viewer_pages: prefs.viewer_pages,
             viewer_scale: prefs.viewer_scale,
+            viewer_notation: prefs.viewer_notation,
         },
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),

@@ -442,12 +442,31 @@ impl IndexStore {
     ///
     /// Fails when the database cannot be read or a stored value is invalid.
     pub fn list_all(&self) -> Result<Vec<IndexedNote>, IndexError> {
+        Ok(self
+            .list_all_with_split()?
+            .into_iter()
+            .map(|(note, _)| note)
+            .collect())
+    }
+
+    /// Like [`IndexStore::list_all`], each record with the page where its modern notation
+    /// starts ([`IndexStore::modern_from_page`]).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or a stored value is invalid.
+    pub fn list_all_with_split(&self) -> Result<Vec<(IndexedNote, Option<u32>)>, IndexError> {
         let mut notes = self
             .conn
-            .prepare(&format!("SELECT {NOTE_COLUMNS} FROM notes"))?
-            .query_map([], note_from_row)?
+            .prepare(
+                "SELECT notes.*, notation_split.modern_from_page AS modern_from_page FROM notes
+                 LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256",
+            )?
+            .query_map([], |row| {
+                Ok((note_from_row(row)?, row.get("modern_from_page")?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
-        notes.sort_by(compare_library_order);
+        notes.sort_by(|(left, _), (right, _)| compare_library_order(left, right));
         Ok(notes)
     }
 

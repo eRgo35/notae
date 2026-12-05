@@ -1619,3 +1619,35 @@ fn notation_split_set_get_clear() {
     assert_eq!(store.modern_from_page(&hash).expect("read"), None);
     assert_eq!(store.modern_from_page(&digest(8)).expect("read"), None);
 }
+
+#[test]
+fn listed_and_found_notes_carry_their_split() {
+    let store = IndexStore::open(":memory:").expect("open in memory");
+    store
+        .upsert_note(&note("Ave.pdf", 1, None, "Ave Maria", None, &[]))
+        .expect("insert ave");
+    store
+        .upsert_note(&note("Credo.pdf", 2, None, "Credo", None, &[]))
+        .expect("insert credo");
+    store
+        .set_modern_from_page(&digest(1), Some(3))
+        .expect("set");
+
+    let listed: Vec<(String, Option<u32>)> = store
+        .list_all_with_split()
+        .expect("list")
+        .into_iter()
+        .map(|(note, page)| (note.title().to_owned(), page))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("Ave Maria".to_owned(), Some(3)),
+            ("Credo".to_owned(), None)
+        ]
+    );
+    let hits = store.search("ave", 10).expect("search");
+    assert_eq!(hits[0].modern_from_page, Some(3));
+    let hits = store.search("credo", 10).expect("search");
+    assert_eq!(hits[0].modern_from_page, None);
+}

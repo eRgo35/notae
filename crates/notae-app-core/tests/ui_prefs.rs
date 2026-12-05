@@ -5,7 +5,7 @@ use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
 use notae_app_core::ui_prefs::{
-    LibraryView, OpenScoresIn, UiPrefs, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, UiPrefs, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
 };
 
 #[test]
@@ -256,6 +256,7 @@ fn row(composer: &str) -> SearchRow {
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     }
 }
 
@@ -374,4 +375,23 @@ fn bad_viewer_values_fall_back_to_auto() {
     assert_eq!(prefs.viewer_scale, ViewerScale::Auto);
     assert_eq!(prefs.viewer_layout, ViewerLayout::Auto);
     assert_eq!(prefs.viewer_pages, ViewerPages::Auto);
+}
+
+#[test]
+fn viewer_notation_round_trip_and_fallback() {
+    let prefs = UiPrefs {
+        viewer_notation: ViewerNotation::Modern,
+        ..UiPrefs::default()
+    };
+    let text = prefs.to_text();
+    assert!(text.contains("viewer_notation=modern"), "{text}");
+    assert_eq!(UiPrefs::from_text(&text), prefs);
+    assert_eq!(
+        UiPrefs::from_text("section=all\n").viewer_notation,
+        ViewerNotation::Chant
+    );
+    assert_eq!(
+        UiPrefs::from_text("viewer_notation=junk\n").viewer_notation,
+        ViewerNotation::Chant
+    );
 }

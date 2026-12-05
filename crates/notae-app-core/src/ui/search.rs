@@ -38,6 +38,8 @@ pub struct SearchRow {
     pub missing: bool,
     /// The set note on this occurrence of the piece; `None` outside a set.
     pub set_note: Option<String>,
+    /// The page where the score's modern notation starts, from the sidecar.
+    pub modern_from_page: Option<u32>,
 }
 
 impl SearchRow {
@@ -67,6 +69,7 @@ impl SearchRow {
             position: None,
             missing: false,
             set_note: None,
+            modern_from_page: None,
         }
     }
 }

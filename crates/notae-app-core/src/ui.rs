@@ -37,7 +37,9 @@ use crate::ui::browse::{
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
-use crate::ui_prefs::{LibraryView, OpenScoresIn, UiPrefs, ViewerLayout, ViewerPages, ViewerScale};
+use crate::ui_prefs::{
+    LibraryView, OpenScoresIn, UiPrefs, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+};
 
 /// What the app may present while a previously selected library is restored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1362,6 +1364,19 @@ impl UiModel {
         prefs.viewer_layout = layout;
         prefs.viewer_pages = pages;
         prefs.viewer_scale = scale;
+        self.save_ui_prefs()
+    }
+
+    /// Chooses the notation the viewer shows of a score that has both, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_viewer_notation(&mut self, notation: ViewerNotation) -> std::io::Result<()> {
+        if self.ui_prefs.viewer_notation == notation {
+            return Ok(());
+        }
+        self.ui_prefs.viewer_notation = notation;
         self.save_ui_prefs()
     }
 

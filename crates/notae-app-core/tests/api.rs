@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fake_platform::{FakePlatform, entry, readable};
+use fake_platform::{FakePlatform, entry, readable, sha256_hex};
 use notae_app_core::SetStore;
 use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
@@ -20,7 +20,10 @@ use notae_app_core::api::{
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::text::{Failure, RowStatus};
-use notae_app_core::ui_prefs::{OpenScoresIn, ViewerLayout, ViewerPages, ViewerScale};
+use notae_app_core::ui_prefs::{
+    OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+};
+use notae_domain::{SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
 
 const ROOT: &str = "content://tree/scores";
 
@@ -2834,4 +2837,88 @@ fn a_blank_add_picker_lists_the_recently_opened_scores_first() {
         .expect("the picker is open");
     let titles: Vec<&str> = picker.rows.iter().map(|row| row.title.as_str()).collect();
     assert_eq!(titles, ["Gloria", "Ave Maria", "Barka"]);
+}
+
+#[test]
+fn set_viewer_notation_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert_eq!(
+        harness.core.snapshot().layout.viewer_notation,
+        ViewerNotation::Chant
+    );
+    harness.core.dispatch(Action::SetViewerNotation {
+        notation: ViewerNotation::Modern,
+    });
+    assert_eq!(
+        harness.core.snapshot().layout.viewer_notation,
+        ViewerNotation::Modern
+    );
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert_eq!(
+        harness.core.snapshot().layout.viewer_notation,
+        ViewerNotation::Modern,
+        "the choice survives a restart"
+    );
+}
+
+/// Serves a sidecar with one entry for `Ave.pdf` (content `Ave`).
+fn serve_ave_sidecar(platform: &FakePlatform, title: &str, modern_from_page: Option<u32>) {
+    let bytes = b"Ave";
+    let entry = SidecarEntry {
+        path: "Ave.pdf".to_owned(),
+        size: u64::try_from(bytes.len()).expect("fixture fits in u64"),
+        sha256: sha256_hex(bytes),
+        number: None,
+        title: Some(title.to_owned()),
+        composer: None,
+        tags: Vec::new(),
+        text: Some("Ave maria gratia plena".to_owned()),
+        modern_from_page,
+    };
+    let file = serde_json::to_vec(&SidecarFile {
+        version: SIDECAR_VERSION,
+        generator: "test".to_owned(),
+        scores: vec![entry],
+    })
+    .expect("sidecar serializes");
+    platform.set_files(std::iter::once((SIDECAR_FILE.to_owned(), file)).collect());
+}
+
+#[test]
+fn sidecar_split_reaches_viewer() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_ave_sidecar(&platform, "Ave Maria", Some(3));
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    assert_eq!(viewer.modern_from_page, Some(3));
+}
+
+#[test]
+fn sidecar_without_split_clears_it() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_ave_sidecar(&platform, "Ave Maria", Some(3));
+    let harness = start(dir.path(), Arc::clone(&platform));
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    assert_eq!(viewer.modern_from_page, Some(3));
+    harness.core.dispatch(Action::CloseViewer);
+    serve_ave_sidecar(&platform, "Ave Maria gratia plena", None);
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    let rescanned = harness.listener.wait_for("the retitled score", |snapshot| {
+        is_finished(snapshot) && titles(snapshot) == ["Ave Maria gratia plena"]
+    });
+    open(&harness, &rescanned.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    assert_eq!(viewer.modern_from_page, None);
 }

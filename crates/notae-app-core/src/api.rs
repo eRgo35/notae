@@ -727,6 +727,9 @@ impl CoreState {
             } => {
                 log_prefs(model.set_viewer_look(layout, pages, scale));
             }
+            Action::SetViewerNotation { notation } => {
+                log_prefs(model.set_viewer_notation(notation));
+            }
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::CloseViewer => {
                 model.close_viewer();

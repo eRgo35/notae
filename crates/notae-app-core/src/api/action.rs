@@ -8,7 +8,9 @@
 
 use crate::api::snapshot::SearchScope;
 use crate::overlays::Overlay;
-use crate::ui_prefs::{LibraryView, OpenScoresIn, ViewerLayout, ViewerPages, ViewerScale};
+use crate::ui_prefs::{
+    LibraryView, OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+};
 
 /// One user action.
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -92,6 +94,11 @@ pub enum Action {
         pages: ViewerPages,
         /// Fit or a percentage.
         scale: ViewerScale,
+    },
+    /// The viewer's switch between a score's chant and modern notation.
+    SetViewerNotation {
+        /// The notation to show.
+        notation: ViewerNotation,
     },
     /// The viewer saw a stylus for the first time.
     StylusSeen,
