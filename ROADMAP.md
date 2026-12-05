@@ -39,10 +39,11 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone fixes: library grid columns, dialogs under the navigation bar
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
+0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
 
 - [ ] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
 - [ ] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
+- [ ] [#99](https://github.com/eRgo35/notae/issues/99) Viewer: switch between chant notation and modern notation
 
 ## Later
 
