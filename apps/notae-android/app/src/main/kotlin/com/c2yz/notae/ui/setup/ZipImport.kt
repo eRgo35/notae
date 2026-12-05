@@ -2,6 +2,9 @@ package com.c2yz.notae.ui.setup
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -82,36 +85,42 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
             zip.download(it, keepUpdated)
         }
     }
-    NotaeDialog(title, onDismiss = onClose) {
-        Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.zip_from_link), color = c.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        TextField(
-            link,
-            { link = it },
-            stringResource(R.string.zip_link_hint),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { download() }),
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .toggleable(keepUpdated, role = Role.Switch, onValueChange = { keepUpdated = it }),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    // With the soft keyboard up in landscape the content scrolls above it, and the buttons stay in view (issue 103).
+    NotaeDialog(title, Modifier.imePadding(), onDismiss = onClose) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.link_keep_updated), color = c.foreground, fontSize = 16.sp)
-                Text(stringResource(R.string.link_keep_updated_hint), color = c.muted, fontSize = 14.sp)
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.zip_from_link), color = c.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            TextField(
+                link,
+                { link = it },
+                stringResource(R.string.zip_link_hint),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { download() }),
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(keepUpdated, role = Role.Switch, onValueChange = { keepUpdated = it }),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.link_keep_updated), color = c.foreground, fontSize = 16.sp)
+                    Text(stringResource(R.string.link_keep_updated_hint), color = c.muted, fontSize = 14.sp)
+                }
+                Switch(keepUpdated, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
             }
-            Switch(keepUpdated, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+            PillButton(
+                stringResource(R.string.link_download),
+                { download() },
+                Modifier.fillMaxWidth(),
+                tonal = true,
+                enabled = address != null,
+            )
         }
-        PillButton(
-            stringResource(R.string.link_download),
-            { download() },
-            Modifier.fillMaxWidth(),
-            tonal = true,
-            enabled = address != null,
-        )
         DialogButtons(
             stringResource(R.string.set_cancel),
             onClose,
