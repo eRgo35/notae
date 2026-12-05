@@ -1327,7 +1327,7 @@ impl UiModel {
     }
 
     /// Loads the UI preferences from, and later saves them to, the file at `path`, and reopens
-    /// the saved section and details ([`Self::set_ui_prefs_file`]).
+    /// the saved section and details (`set_ui_prefs_file`).
     pub fn set_ui_prefs_path(&mut self, path: PathBuf) {
         if let Some(file) = fs_store_file(&path) {
             self.set_ui_prefs_file(file);

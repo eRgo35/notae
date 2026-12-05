@@ -1,5 +1,5 @@
 //! The worker that rescans the library and serializes all index access: on its own thread, or
-//! inline on the caller's thread when it calls [`OperationController::run_pending`].
+//! inline on the caller's thread when it calls `OperationController::run_pending`.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
