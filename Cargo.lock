@@ -502,6 +502,7 @@ dependencies = [
  "notae-domain",
  "notae-index",
  "pollster",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",

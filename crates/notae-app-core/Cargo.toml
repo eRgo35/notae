@@ -25,6 +25,7 @@ bindgen-cli = ["uniffi/cli"]
 [dependencies]
 notae-domain = { path = "../notae-domain", version = "0.16.0" }
 notae-index = { path = "../notae-index", version = "0.16.0" }
+rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = "0.11"
