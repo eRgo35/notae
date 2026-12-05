@@ -164,6 +164,7 @@ fn sidecar_entry(path: &str, bytes: &[u8]) -> SidecarEntry {
         composer: None,
         tags: Vec::new(),
         text: Some(format!("sidecar text of {path}")),
+        modern_from_page: None,
     }
 }
 

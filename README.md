@@ -236,9 +236,13 @@ cargo run -p notae-sidecar -- <library-folder>
 
 The tool needs `pdftoppm` (from poppler). It reads `Indeks.csv` in the folder
 with the columns `ID`, `Tytuł`, `Autor`, `Rodzaj`, `Tagi` (values separated
-by `;`), `Tekst OCR` and `Nazwa pliku`. Only `Nazwa pliku` is required; the
-others are optional, but a non-numeric `ID` is an error. It writes
-`.notae/library.json` and `.notae/thumbnails/`. A missing CSV, a row without a
+by `;`), `Tekst OCR`, `Zapis współczesny od strony` and `Nazwa pliku`. Only
+`Nazwa pliku` is required; the others are optional, but a non-numeric `ID` is
+an error, and so is a `Zapis współczesny od strony` that is not a positive
+integer. `Zapis współczesny od strony` is the page where a PDF's modern
+notation starts (it becomes `modern_from_page` in `library.json`); the
+viewer's View menu then offers Notation: Chant or Modern for that PDF. It
+writes `.notae/library.json` and `.notae/thumbnails/`. A missing CSV, a row without a
 PDF, a duplicate `Nazwa pliku` or a failed thumbnail is an error: the tool
 exits with a non-zero code and writes nothing. A PDF without a row is only a
 warning. `.notae/`, `sources/`, `skany/` (original scans) and `inne/` (other

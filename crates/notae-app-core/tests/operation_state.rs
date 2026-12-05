@@ -203,6 +203,7 @@ fn worker_progress_and_completion_are_reflected_in_ui_state_and_rows() {
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     }];
     model
         .apply_operation_event(OperationEvent::Completed {
@@ -249,6 +250,7 @@ fn ui_status_projects_operation_scan_summary_and_pending_rows() {
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     };
     model
         .apply_operation_event(OperationEvent::SearchRows {
@@ -594,6 +596,7 @@ fn metadata_events_keep_errors_visible_and_close_after_success() {
                 position: None,
                 missing: false,
                 set_note: None,
+                modern_from_page: None,
             }],
         })
         .expect("apply saved row projection");
@@ -1018,6 +1021,7 @@ fn a_count_after_search_closes_keeps_the_selection_until_the_library_rows_return
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();
@@ -1077,6 +1081,7 @@ fn whole_library_rows_from_a_scan_or_an_edit_end_a_failed_search_s_filtering() {
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();
@@ -1156,6 +1161,7 @@ fn scan_progress_after_search_closes_keeps_the_selection_until_the_library_rows_
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();

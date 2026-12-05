@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +57,14 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LayoutPrefs
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.platform.PageSourceFactory
 import com.c2yz.notae.platform.PdfPageSource
+import com.c2yz.notae.platform.notationRange
+import com.c2yz.notae.platform.pdfIndex
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.IconButton
@@ -96,12 +100,14 @@ import kotlinx.coroutines.withContext
  * the page hides or shows the bar, and the screen stays on while the viewer shows. In a set, turning past the last
  * page opens the next piece and turning before the first opens the previous one at its last page; a short cue names
  * the piece and its place, or says the set ends there. [openPages] opens the score's pages; by default with
- * [PdfPageSource].
+ * [PdfPageSource]. A chant score with a valid split shows only the part in the stored notation (Chant or Modern, picked
+ * in the View menu); page numbers on screen count within that part, while drawings stay on their PDF pages.
  */
 @Composable
 fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSourceFactory? = null, layout: LayoutPrefs? = null) {
     val stylusSeen = layout?.stylusSeen ?: false
     val stored = Triple(layout?.viewerLayout ?: ViewerLayout.AUTO, layout?.viewerPages ?: ViewerPages.AUTO, layout?.viewerScale ?: ViewerScale.Auto)
+    val notation = layout?.viewerNotation ?: ViewerNotation.CHANT
     val c = NotaeTheme.colors
     val resolver = LocalContext.current.contentResolver
     val open = openPages ?: { treeUri, path -> PdfPageSource.open(resolver, treeUri, path) }
@@ -122,6 +128,11 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         val opened = source
         onDispose { opened?.close() }
     }
+    // The part of a chant score in the stored notation, or null for the whole score. Only the source above is closed.
+    val modernFromPage = viewer.modernFromPage?.toInt()
+    val range = remember(source, modernFromPage, notation) { source?.let { notationRange(it, modernFromPage, notation) } }
+    val shown: PageSource? = range ?: source
+    val pdfIndex = { index: Int -> range?.pdfIndex(index) ?: index }
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -139,9 +150,9 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowHeightClass(),
     )
     // The first page on screen, kept across a rotation that changes how pages pair.
-    var page by rememberSaveable(piece) { mutableIntStateOf(0) }
+    var page by rememberSaveable(piece, notation, modernFromPage) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
-    val zoom = remember(piece) { PageZoom() }
+    val zoom = remember(piece, notation) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
     var notes by remember(piece) { mutableStateOf(false) }
     // Drawing on a set's piece: the session while drawing mode is on, saved when it ends, on Previous/Next and on leaving.
@@ -152,8 +163,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     var stylusReported by remember { mutableStateOf(stylusSeen) }
     // Turning back from a piece's first page opens the previous piece at its last page.
     var openAtEnd by remember { mutableStateOf(false) }
-    LaunchedEffect(source, piece) {
-        val pages = source ?: return@LaunchedEffect
+    LaunchedEffect(shown, piece) {
+        val pages = shown ?: return@LaunchedEffect
         if (openAtEnd) {
             page = rowsFor(pages.pageCount, look.twoPages).lastOrNull()?.first ?: 0
             openAtEnd = false
@@ -229,8 +240,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     ClaimBack(notes || editing != null || session != null)
     val compact = windowWidthClass() == WidthClass.COMPACT
     val wide = windowWidthClass() == WidthClass.EXPANDED
-    val rows = rowsFor(source?.pageCount ?: 0, look.twoPages)
-    val pageCount = source?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
+    val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
+    val pageCount = shown?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -292,6 +303,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         { viewMenu = false },
                         showDrawings.takeIf { compact && canHideDrawings },
                         { showDrawings = !showDrawings },
+                        notation.takeIf { range != null },
+                        { onAction(Action.SetViewerNotation(it)) },
                     ) { l, p, s ->
                         onAction(Action.SetViewerLook(l, p, s))
                     }
@@ -337,31 +350,34 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         Row(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             error?.let { Text(stringResource(R.string.viewer_cannot_open, it), Modifier.padding(24.dp), color = c.error, fontSize = 15.sp) }
-            source?.takeUnless { openAtEnd }?.let { pages ->
-                PageArea(
-                    pages,
-                    look,
-                    page,
-                    { first -> page = first },
-                    { bars = !bars },
-                    Modifier.fillMaxSize(),
-                    zoom,
-                    turnBeyond,
-                ) { index ->
-                    PageDrawings(
-                        index,
-                        session?.overlay() ?: viewer.overlay,
-                        session,
-                        showDrawings,
-                        stylusSeen || stylusReported,
-                        {
-                            if (!stylusSeen && !stylusReported) {
-                                stylusReported = true
-                                onAction(Action.StylusSeen)
-                            }
-                        },
-                        { textRequest = it },
-                    )
+            // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
+            shown?.takeUnless { openAtEnd }?.let { pages ->
+                key(pages) {
+                    PageArea(
+                        pages,
+                        look,
+                        page,
+                        { first -> page = first },
+                        { bars = !bars },
+                        Modifier.fillMaxSize(),
+                        zoom,
+                        turnBeyond,
+                    ) { index ->
+                        PageDrawings(
+                            pdfIndex(index),
+                            session?.overlay() ?: viewer.overlay,
+                            session,
+                            showDrawings,
+                            stylusSeen || stylusReported,
+                            {
+                                if (!stylusSeen && !stylusReported) {
+                                    stylusReported = true
+                                    onAction(Action.StylusSeen)
+                                }
+                            },
+                            { textRequest = it },
+                        )
+                    }
                 }
             }
             if (viewer.showHint) ViewerHint({ onAction(Action.ViewerHintSeen) }, Modifier.align(Alignment.BottomCenter))
@@ -387,7 +403,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             ConfirmDrawingDialog(stringResource(R.string.draw_clear_question), stringResource(R.string.draw_clear), { clearing = false }) {
                 clearing = false
                 // Every page on screen: one, or the two of a landscape spread.
-                rows.getOrNull(rowOf(page, rows))?.forEach { session?.clearPage(it) }
+                rows.getOrNull(rowOf(page, rows))?.forEach { session?.clearPage(pdfIndex(it)) }
             }
         }
     when (val request = textRequest) {

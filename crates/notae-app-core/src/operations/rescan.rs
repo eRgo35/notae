@@ -613,6 +613,7 @@ fn apply_sidecar_entry(
         Ok((metadata, _)) => metadata,
         Err(error) => return Ok((false, Some(error.to_string()))),
     };
+    local.set_modern_from_page(&fingerprint.sha256(), entry.modern_from_page)?;
     let updated = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
     let text = entry
         .text

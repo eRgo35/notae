@@ -38,6 +38,7 @@ fn row(
         position: None,
         missing: false,
         set_note: None,
+        modern_from_page: None,
     }
 }
 

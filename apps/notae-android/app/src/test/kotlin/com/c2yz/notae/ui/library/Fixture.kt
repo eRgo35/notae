@@ -8,6 +8,7 @@ import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.OpenScoresIn
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.core.Viewer
@@ -88,7 +89,7 @@ object Fixture {
     /** All scores, in the grid, with the side panel open. */
     /** Notae's viewer on [row], opened from set [setId] when one is given. */
     /** The layout choices of a fresh install. */
-    val layout = LayoutPrefs(LibraryView.GRID, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto)
+    val layout = LayoutPrefs(LibraryView.GRID, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerNotation = ViewerNotation.CHANT)
 
     fun viewer(row: Row = rows[0], setId: String? = null): Viewer = Viewer(
         uri = "content://tree/scores",
@@ -101,6 +102,7 @@ object Fixture {
         showHint = false,
         overlay = null,
         contentChanged = false,
+        modernFromPage = null,
     )
 
     fun library(): Snapshot = base.copy(

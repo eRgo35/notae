@@ -168,8 +168,9 @@ pub enum ReindexOutcome {
 
 /// Columns of `notes` read by [`note_from_row`], in a fixed order.
 ///
-/// Every read uses this one list so the row reader and the query clauses stay
-/// in step.
+/// Most reads use this one list so the row reader and the query clauses stay in
+/// step. `list_all_with_split` and `SEARCH_SQL` select `notes.*` instead,
+/// because a bare `sha256` would be ambiguous in their joins.
 const NOTE_COLUMNS: &str = "row_id, path, sha256, byte_len, modified_secs, modified_nanos, \
      note_id, title, composer_or_artist, tags, provenance_id, provenance_title, \
      provenance_composer, provenance_tags, status, ocr_text, ocr_language";
@@ -442,12 +443,31 @@ impl IndexStore {
     ///
     /// Fails when the database cannot be read or a stored value is invalid.
     pub fn list_all(&self) -> Result<Vec<IndexedNote>, IndexError> {
+        Ok(self
+            .list_all_with_split()?
+            .into_iter()
+            .map(|(note, _)| note)
+            .collect())
+    }
+
+    /// Like [`IndexStore::list_all`], each record with the page where its modern notation
+    /// starts ([`IndexStore::modern_from_page`]).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or a stored value is invalid.
+    pub fn list_all_with_split(&self) -> Result<Vec<(IndexedNote, Option<u32>)>, IndexError> {
         let mut notes = self
             .conn
-            .prepare(&format!("SELECT {NOTE_COLUMNS} FROM notes"))?
-            .query_map([], note_from_row)?
+            .prepare(
+                "SELECT notes.*, notation_split.modern_from_page AS modern_from_page FROM notes
+                 LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256",
+            )?
+            .query_map([], |row| {
+                Ok((note_from_row(row)?, row.get("modern_from_page")?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
-        notes.sort_by(compare_library_order);
+        notes.sort_by(|(left, _), (right, _)| compare_library_order(left, right));
         Ok(notes)
     }
 
@@ -532,6 +552,46 @@ impl IndexStore {
              ON CONFLICT(path) DO UPDATE SET entry_sha256 = excluded.entry_sha256",
             params![path.to_string(), digest],
         )?;
+        Ok(())
+    }
+
+    /// Returns the first page of modern notation recorded for a PDF's content.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub fn modern_from_page(&self, sha256: &Sha256Digest) -> Result<Option<u32>, IndexError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT modern_from_page FROM notation_split WHERE sha256 = ?1",
+                [sha256.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Records where modern notation starts for a PDF's content; `None` clears it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_modern_from_page(
+        &self,
+        sha256: &Sha256Digest,
+        page: Option<u32>,
+    ) -> Result<(), IndexError> {
+        match page {
+            Some(page) => self.conn.execute(
+                "INSERT INTO notation_split (sha256, modern_from_page) VALUES (?1, ?2)
+                 ON CONFLICT(sha256) DO UPDATE SET modern_from_page = excluded.modern_from_page",
+                params![sha256.to_string(), page],
+            )?,
+            None => self.conn.execute(
+                "DELETE FROM notation_split WHERE sha256 = ?1",
+                [sha256.to_string()],
+            )?,
+        };
         Ok(())
     }
 }

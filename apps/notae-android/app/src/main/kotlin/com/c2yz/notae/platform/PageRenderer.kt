@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import com.c2yz.notae.core.ViewerNotation
 import java.io.Closeable
 import java.io.FileNotFoundException
 import kotlin.math.max
@@ -33,6 +34,34 @@ interface PageSource : Closeable {
 
     /** Page [index], [widthPx] wide, on white. */
     suspend fun render(index: Int, widthPx: Int): ImageBitmap
+}
+
+/** [pageCount] pages of [source] from page [first] on, numbered from 0; closing the range closes [source]. */
+class PageRange(val source: PageSource, val first: Int, override val pageCount: Int) : PageSource {
+    override fun pageAspect(index: Int): Float = source.pageAspect(index + first)
+
+    override fun pageWidthPoints(index: Int): Float = source.pageWidthPoints(index + first)
+
+    override suspend fun render(index: Int, widthPx: Int): ImageBitmap = source.render(index + first, widthPx)
+
+    override fun close() = source.close()
+}
+
+/** The index in the PDF of page [shown] of this range. */
+fun PageRange.pdfIndex(shown: Int): Int = first + shown
+
+/**
+ * The part of [source] in [notation], when the modern notation starts on the 1-based page [modernFromPage]: the chant
+ * is the pages before it, the modern notation the pages from it. Null when there is no split, or it is not within
+ * pages 2 to the last, so the whole score is shown.
+ */
+fun notationRange(source: PageSource, modernFromPage: Int?, notation: ViewerNotation): PageRange? {
+    if (modernFromPage == null || modernFromPage < 2 || modernFromPage > source.pageCount) return null
+    val split = modernFromPage - 1
+    return when (notation) {
+        ViewerNotation.CHANT -> PageRange(source, 0, split)
+        ViewerNotation.MODERN -> PageRange(source, split, source.pageCount - split)
+    }
 }
 
 /** Opens the PDF at `relativePath` below the library tree `treeUri`; throws what the provider or the PDF throws. */

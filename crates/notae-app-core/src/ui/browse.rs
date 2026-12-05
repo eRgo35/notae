@@ -315,6 +315,7 @@ fn missing_row(piece: &PieceRef, item: &SetItem) -> SearchRow {
         position: None,
         missing: true,
         set_note: None,
+        modern_from_page: None,
     }
 }
 

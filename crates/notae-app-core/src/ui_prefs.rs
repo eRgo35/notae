@@ -127,6 +127,33 @@ impl ViewerPages {
     }
 }
 
+/// Which notation the viewer shows of a score that has both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum ViewerNotation {
+    /// The chant notation, the pages before the split.
+    #[default]
+    Chant,
+    /// The modern notation, from the split onwards.
+    Modern,
+}
+
+impl ViewerNotation {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Chant => "chant",
+            Self::Modern => "modern",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "chant" => Some(Self::Chant),
+            "modern" => Some(Self::Modern),
+            _ => None,
+        }
+    }
+}
+
 /// The smallest and largest stored viewer percentage.
 pub(crate) const VIEWER_PERCENT: std::ops::RangeInclusive<u16> = 25..=400;
 
@@ -208,6 +235,8 @@ pub struct UiPrefs {
     pub viewer_pages: ViewerPages,
     /// The viewer's scale.
     pub viewer_scale: ViewerScale,
+    /// The notation the viewer shows of a score that has both.
+    pub viewer_notation: ViewerNotation,
 }
 
 impl Default for UiPrefs {
@@ -224,6 +253,7 @@ impl Default for UiPrefs {
             viewer_layout: ViewerLayout::Auto,
             viewer_pages: ViewerPages::Auto,
             viewer_scale: ViewerScale::Auto,
+            viewer_notation: ViewerNotation::Chant,
         }
     }
 }
@@ -292,6 +322,11 @@ impl UiPrefs {
                         prefs.viewer_scale = scale;
                     }
                 }
+                "viewer_notation" => {
+                    if let Some(notation) = ViewerNotation::from_key(value) {
+                        prefs.viewer_notation = notation;
+                    }
+                }
                 _ => {}
             }
         }
@@ -302,7 +337,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\n",
+            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_notation={}\n",
             self.library_view.key(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
@@ -314,6 +349,7 @@ impl UiPrefs {
             self.viewer_layout.key(),
             self.viewer_pages.key(),
             self.viewer_scale.key(),
+            self.viewer_notation.key(),
         )
     }
 

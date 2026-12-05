@@ -38,9 +38,12 @@ impl<'a> LibraryViewModel<'a> {
         if self.query.trim().is_empty() {
             return Ok(self
                 .store
-                .list_all()?
+                .list_all_with_split()?
                 .into_iter()
-                .map(SearchRow::from_note)
+                .map(|(note, modern_from_page)| SearchRow {
+                    modern_from_page,
+                    ..SearchRow::from_note(note)
+                })
                 .collect());
         }
         Ok(self
@@ -50,6 +53,7 @@ impl<'a> LibraryViewModel<'a> {
             .map(|hit| {
                 let mut row = SearchRow::from_note(hit.note);
                 row.text_snippet = hit.text_snippet;
+                row.modern_from_page = hit.modern_from_page;
                 row
             })
             .collect())

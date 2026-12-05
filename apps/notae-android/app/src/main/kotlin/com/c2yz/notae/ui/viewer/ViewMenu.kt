@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -44,9 +45,11 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 
 /**
- * The viewer's View menu: Layout (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s), width or height, or
- * a percentage). [look] marks the current choice; once pinched, [livePercent] heads the scale group and no scale is
- * marked. A pick dispatches [onPick] with the picked group changed and the other two as [stored], then closes the menu.
+ * The viewer's View menu: Notation (Chant / Modern; only with [notation] set, a chant score with a valid split), Layout
+ * (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and
+ * [notation] mark the current choice; once pinched, [livePercent] heads the scale group and no scale is marked. A
+ * Notation pick dispatches [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other
+ * two as [stored]; either closes the menu.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  */
@@ -59,6 +62,8 @@ fun ViewMenu(
     onDismiss: () -> Unit,
     drawingsShown: Boolean?,
     onToggleDrawings: () -> Unit,
+    notation: ViewerNotation?,
+    onNotation: (ViewerNotation) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -76,6 +81,15 @@ fun ViewMenu(
         border = BorderStroke(1.dp, c.divider),
         modifier = Modifier.widthIn(min = 260.dp),
     ) {
+        if (notation != null) {
+            val pickNotation = { n: ViewerNotation ->
+                onDismiss()
+                onNotation(n)
+            }
+            GroupTitle(stringResource(R.string.viewer_view_notation))
+            Choice(stringResource(R.string.viewer_view_notation_chant), notation == ViewerNotation.CHANT) { pickNotation(ViewerNotation.CHANT) }
+            Choice(stringResource(R.string.viewer_view_notation_modern), notation == ViewerNotation.MODERN) { pickNotation(ViewerNotation.MODERN) }
+        }
         GroupTitle(stringResource(R.string.viewer_view_layout))
         Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
         Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
