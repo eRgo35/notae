@@ -21,6 +21,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -184,6 +186,26 @@ class PhoneLayoutTest {
         val card = compose.onNodeWithContentDescription(Fixture.FRIDAY_NAME).getBoundsInRoot()
         val button = compose.onNodeWithText("New set").getBoundsInRoot()
         assertTrue("the card ends at ${card.bottom}, the button starts at ${button.top}", card.bottom <= button.top)
+    }
+
+    /** Inside an open set, the last item scrolled to the end rests above the floating Add button. */
+    @Test
+    @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun the_last_grid_item_of_a_set_clears_the_floating_button() = lastItemClearsButton(LibraryView.GRID)
+
+    @Test
+    @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun the_last_list_item_of_a_set_clears_the_floating_button() = lastItemClearsButton(LibraryView.LIST)
+
+    private fun lastItemClearsButton(view: LibraryView) {
+        val snapshot = Fixture.palmSunday().withView(view)
+        show(snapshot)
+        compose.onNode(hasScrollAction()).performScrollToIndex(snapshot.setEntries.size - 1)
+        compose.waitForIdle()
+
+        val last = compose.onAllNodesWithContentDescription("More actions for Alleluja").onLast().getBoundsInRoot()
+        val button = compose.onNodeWithText("Add").getBoundsInRoot()
+        assertTrue("$view: the item ends at ${last.bottom}, the button starts at ${button.top}", last.bottom <= button.top)
     }
 
     @Test
