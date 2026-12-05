@@ -9,9 +9,25 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-05
+
+Notae 0.16.0 switches a chant score between chant and modern notation and
+fixes phone layouts and dialogs. See [`docs/release-notes/v0.16.0.md`](docs/release-notes/v0.16.0.md).
+
 ### Added
 
-- The viewer's View menu switches a score between chant and modern notation when the library's `Indeks.csv` has the `Zapis współczesny od strony` column; rebuild `.notae/` with the new `notae-sidecar` (#99).
+- The viewer's View menu switches a score between chant and modern notation when the library's `Indeks.csv` has the `Zapis współczesny od strony` column; rebuild `.notae/` with the new `notae-sidecar` (#99). The top bar names the notation shown.
+
+### Fixed
+
+- A phone in portrait keeps two readable grid columns, in the library and in Sets (#97).
+- ZIP and link dialogs float above the navigation bar; a dialog's backdrop also dims a 3-button navigation bar (#98, #100).
+- In the dark theme dialogs stand out from the screen behind them (#101).
+- The View menu opens below its button, scrolls visibly, and is easier to use with TalkBack; English percentages read "50%" (#108).
+- The ZIP import's link field stays readable above the keyboard on a phone on its side (#103).
+- Sets on a phone on its side show readable names; the last set and an open set's last item clear the floating button (#104, #105).
+- A file named `.zip` that is not a ZIP says so instead of "sets file is damaged" (#106).
+- Polish one-letter words stay with the next word (#102).
 
 ## [0.15.0] - 2026-12-02
 
