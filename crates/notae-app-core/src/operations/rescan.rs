@@ -44,13 +44,6 @@ enum Worker {
     /// The worker thread, until it is joined on drop.
     Thread(Option<JoinHandle<()>>),
     /// No thread: [`OperationController::run_pending`] runs the queued commands.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the core's pump mode starts using the inline worker"
-        )
-    )]
     Inline {
         commands: Mutex<Receiver<WorkerCommand>>,
         events: Sender<OperationEvent>,
@@ -174,13 +167,6 @@ impl OperationController {
     }
 
     /// A worker with no thread: commands queue until `run_pending` runs them on the caller's thread.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the core's pump mode starts using the inline worker"
-        )
-    )]
     pub(crate) fn inline(
         local: IndexStore,
         catalog: Box<dyn LibraryCatalog + Send>,
@@ -203,13 +189,6 @@ impl OperationController {
 
     /// Runs every queued command to completion, in order; `true` when it ran any.
     /// A no-op returning `false` for a threaded controller.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the core's pump mode starts using the inline worker"
-        )
-    )]
     pub(crate) fn run_pending(&self) -> bool {
         let Worker::Inline {
             commands,

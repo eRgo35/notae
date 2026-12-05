@@ -20,6 +20,9 @@
 //! with the highest [`Snapshot::revision`]. Dropping the last reference stops the core thread
 //! and the worker.
 //!
+//! Under [`Driver::Pump`] (the web) there are no threads: the host calls [`NotaeCore::pump`],
+//! which does the core thread's and the worker's work on the host's thread.
+//!
 //! # Data directory
 //!
 //! `recent.txt`, `ui-prefs.txt`, `favorites.json`, `score-notes.json`, `sets.json`, `index.sqlite`, `thumbnails/`,
@@ -31,9 +34,8 @@ mod action;
 mod effect;
 mod snapshot;
 
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -54,7 +56,7 @@ pub use snapshot::{
 };
 
 use crate::backup::{BackupError, ImportFile};
-use crate::data_files::FsDataFiles;
+use crate::data_files::{DataFiles, FsDataFiles};
 use crate::operations::events::OperationEvent;
 use crate::operations::rescan::OperationController;
 use crate::platform::{PlatformCatalog, PlatformLibrary};
@@ -92,6 +94,15 @@ pub trait CoreListener: Send + Sync {
     fn on_effect(&self, effect: Effect);
 }
 
+/// How the core does its background work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Driver {
+    /// A core thread and a worker thread, as on Android.
+    Threads,
+    /// No threads: the host calls [`NotaeCore::pump`], and all work runs on its thread (the web).
+    Pump,
+}
+
 /// The app's state and logic, owned by the Kotlin view model.
 #[derive(uniffi::Object)]
 pub struct NotaeCore {
@@ -110,59 +121,15 @@ impl NotaeCore {
         listener: Arc<dyn CoreListener>,
     ) -> Arc<Self> {
         let data_dir = PathBuf::from(data_dir);
-        if let Err(error) = fs::create_dir_all(&data_dir) {
-            eprintln!("notae: cannot create {}: {error}", data_dir.display());
-        }
-        let mut model = UiModel::new();
-        match FsDataFiles::new(data_dir.clone()) {
-            Ok(files) => model.set_data_files(Arc::new(files)),
-            Err(error) => eprintln!("notae: cannot use the data directory: {error}"),
-        }
-        let saved_root = load_root(&data_dir.join(ROOT_FILE));
-        let pending_set_path = data_dir.join(PENDING_SET_FILE);
-        if saved_root.is_none() {
-            model.finish_startup_without_library();
-        }
-        let shared = Arc::new(Shared {
-            state: Mutex::new(CoreState {
-                model,
-                operations: None,
-                root: None,
-                open_request: saved_root,
-                revision: 0,
-                set_dialog: None,
-                export: None,
-                opening_pdf: None,
-                pending_import: load_pending_set(&pending_set_path),
-                pending_set_path,
-                import_status: None,
-                result_over_search: false,
-            }),
-            platform,
-            listener,
-            data_dir,
-            stop: AtomicBool::new(false),
-        });
-        let core_thread = thread::Builder::new().name("notae-core".to_owned()).spawn({
-            let shared = Arc::clone(&shared);
-            move || shared.run()
-        });
-        let core_thread = match core_thread {
-            Ok(handle) => Some(handle),
+        let index_path = data_dir.join("index.sqlite").to_string_lossy().into_owned();
+        let files = match FsDataFiles::new(data_dir) {
+            Ok(files) => Some(Arc::new(files) as Arc<dyn DataFiles>),
             Err(error) => {
-                // Without the core thread no library can open; say so on the setup screen.
-                let mut state = shared.lock();
-                state.open_request = None;
-                state
-                    .model
-                    .set_storage(StorageState::Error(StorageError::Other(error.to_string())));
+                eprintln!("notae: cannot use the data directory: {error}");
                 None
             }
         };
-        Arc::new(Self {
-            shared,
-            core_thread,
-        })
+        Self::build(files, index_path, Driver::Threads, platform, listener)
     }
 
     /// Applies a user action, then sends the snapshot and any effects it asks for.
@@ -201,7 +168,7 @@ impl NotaeCore {
     }
 
     /// The folder picker returned a folder, with its permission already taken. The core thread
-    /// checks and opens it, and saves it for the next launch.
+    /// (or the next [`NotaeCore::pump`]) checks and opens it, and saves it for the next launch.
     pub fn library_root_picked(&self, display_name: String, handle: String) {
         self.shared.lock().open_request = Some(LibraryRoot::new(display_name, handle));
         if let Some(core_thread) = &self.core_thread {
@@ -302,6 +269,110 @@ impl NotaeCore {
     }
 }
 
+impl NotaeCore {
+    /// Not exported to Kotlin. Loads the stores in `files` and reopens the saved library folder,
+    /// if any, on the core thread or, under [`Driver::Pump`], on the next [`NotaeCore::pump`].
+    /// `index_path` is handed to `IndexStore::open` (a file path on Android, a name in the OPFS
+    /// pool on the web).
+    pub fn with_data(
+        files: Arc<dyn DataFiles>,
+        index_path: String,
+        driver: Driver,
+        platform: Arc<dyn PlatformLibrary>,
+        listener: Arc<dyn CoreListener>,
+    ) -> Arc<Self> {
+        Self::build(Some(files), index_path, driver, platform, listener)
+    }
+
+    /// Pump driver: opens a requested library, runs the worker's queued commands, applies its
+    /// events and expires an old result, then pushes one snapshot if anything changed.
+    /// Returns `true` when it did any work, so the host can pump again. Never holds the lock
+    /// while calling the listener, so the listener may call back into the core, `pump`
+    /// included. A panic in the worker (a platform call) propagates to the caller.
+    /// Threads driver: returns `false` and does nothing.
+    pub fn pump(&self) -> bool {
+        if self.shared.driver != Driver::Pump {
+            return false;
+        }
+        let ran = self.shared.worker_run_pending();
+        self.shared.tick(None) || ran
+    }
+
+    /// Without `files` (the data directory is unusable) the stores live in memory only.
+    fn build(
+        files: Option<Arc<dyn DataFiles>>,
+        index_path: String,
+        driver: Driver,
+        platform: Arc<dyn PlatformLibrary>,
+        listener: Arc<dyn CoreListener>,
+    ) -> Arc<Self> {
+        let mut model = UiModel::new();
+        let store = |name: &str| {
+            files
+                .as_ref()
+                .map(|files| StoreFile::new(Arc::clone(files), name))
+        };
+        let root_file = store(ROOT_FILE);
+        let pending_set_file = store(PENDING_SET_FILE);
+        if let Some(files) = &files {
+            model.set_data_files(Arc::clone(files));
+        }
+        let saved_root = root_file.as_ref().and_then(load_root);
+        if saved_root.is_none() {
+            model.finish_startup_without_library();
+        }
+        let shared = Arc::new(Shared {
+            state: Mutex::new(CoreState {
+                model,
+                operations: None,
+                root: None,
+                open_request: saved_root,
+                revision: 0,
+                set_dialog: None,
+                export: None,
+                opening_pdf: None,
+                pending_import: pending_set_file.as_ref().and_then(load_pending_set),
+                pending_set_file,
+                import_status: None,
+                result_over_search: false,
+            }),
+            platform,
+            listener,
+            root_file,
+            index_path,
+            driver,
+            stop: AtomicBool::new(false),
+        });
+        let core_thread = match driver {
+            Driver::Threads => spawn_core_thread(&shared),
+            Driver::Pump => None,
+        };
+        Arc::new(Self {
+            shared,
+            core_thread,
+        })
+    }
+}
+
+/// Starts the core thread; without it no library can open, which the setup screen says.
+fn spawn_core_thread(shared: &Arc<Shared>) -> Option<JoinHandle<()>> {
+    let core_thread = thread::Builder::new().name("notae-core".to_owned()).spawn({
+        let shared = Arc::clone(shared);
+        move || shared.run()
+    });
+    match core_thread {
+        Ok(handle) => Some(handle),
+        Err(error) => {
+            let mut state = shared.lock();
+            state.open_request = None;
+            state
+                .model
+                .set_storage(StorageState::Error(StorageError::Other(error.to_string())));
+            None
+        }
+    }
+}
+
 impl Drop for NotaeCore {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
@@ -325,7 +396,10 @@ struct Shared {
     state: Mutex<CoreState>,
     platform: Arc<dyn PlatformLibrary>,
     listener: Arc<dyn CoreListener>,
-    data_dir: PathBuf,
+    /// Remembers the open library folder ([`ROOT_FILE`]); `None` without data files.
+    root_file: Option<StoreFile>,
+    index_path: String,
+    driver: Driver,
     stop: AtomicBool,
 }
 
@@ -334,67 +408,91 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The core thread: opens requested roots, applies worker events and clears an old
-    /// result from the banner, until the core is dropped.
+    /// The core thread: does the core's work until the core is dropped.
     fn run(&self) {
         while !self.stop.load(Ordering::Acquire) {
-            let (open_request, controller) = {
-                let mut state = self.lock();
-                (state.open_request.take(), state.operations.clone())
-            };
-            if let Some(root) = open_request {
-                // Not held across `open_root`, which hands the old worker to the new one.
-                drop(controller);
-                self.open_root(root);
-                continue;
-            }
-            let first = match &controller {
-                Some(controller) => controller.wait_event(POLL),
-                None => {
-                    thread::park_timeout(POLL);
-                    Ok(None)
-                }
-            };
-            let (snapshot, retired) = {
-                let mut state = self.lock();
-                let mut changed = false;
-                let mut retired = None;
-                match (&controller, first) {
-                    (Some(controller), Ok(Some(first))) if state.is_current(controller) => {
-                        changed = true;
-                        retired = state.apply_event(first);
-                        while retired.is_none()
-                            && let Some(event) = controller.try_event()
-                        {
-                            retired = state.apply_event(event);
-                        }
-                    }
-                    // The worker died (a panic in a platform call): retire it, so this loop
-                    // parks instead of spinning on the closed channel, and say so.
-                    (Some(controller), Err(error)) if state.is_current(controller) => {
-                        changed = true;
-                        retired = state.operations.take();
-                        state.apply_event(OperationEvent::Failed {
-                            failure: (&error).into(),
-                        });
-                    }
-                    _ => {}
-                }
-                #[allow(
-                    clippy::disallowed_methods,
-                    reason = "web_time: std on native, JS clock on wasm32"
-                )]
-                let now = Instant::now();
-                changed |= state.model.expire_finished_result(now);
-                (changed.then(|| state.next_snapshot()), retired)
-            };
-            // A retired worker is joined here, outside the lock.
-            drop(retired);
-            drop(controller);
-            if let Some(snapshot) = snapshot {
-                self.listener.on_snapshot(snapshot);
-            }
+            self.tick(Some(POLL));
         }
+    }
+
+    /// Runs the open worker's queued commands, outside the lock; `true` when it ran any. Only
+    /// an inline worker ([`Driver::Pump`]) has any. A worker about to be replaced by a requested
+    /// root runs nothing: its queued work is dropped with it.
+    fn worker_run_pending(&self) -> bool {
+        let controller = {
+            let state = self.lock();
+            if state.open_request.is_some() {
+                return false;
+            }
+            state.operations.clone()
+        };
+        controller.is_some_and(|controller| controller.run_pending())
+    }
+
+    /// Opens a requested root, or applies the worker's events (waiting up to `wait` for the
+    /// first; `None` takes only what is there and never parks) and clears an old result from
+    /// the banner. Pushes a snapshot when anything changed; `true` when it did any work.
+    fn tick(&self, wait: Option<Duration>) -> bool {
+        let (open_request, controller) = {
+            let mut state = self.lock();
+            (state.open_request.take(), state.operations.clone())
+        };
+        if let Some(root) = open_request {
+            // Not held across `open_root`, which hands the old worker to the new one.
+            drop(controller);
+            self.open_root(root);
+            return true;
+        }
+        let first = match (&controller, wait) {
+            (Some(controller), Some(wait)) => controller.wait_event(wait),
+            (Some(controller), None) => Ok(controller.try_event()),
+            (None, Some(wait)) => {
+                thread::park_timeout(wait);
+                Ok(None)
+            }
+            (None, None) => Ok(None),
+        };
+        let (snapshot, retired) = {
+            let mut state = self.lock();
+            let mut changed = false;
+            let mut retired = None;
+            match (&controller, first) {
+                (Some(controller), Ok(Some(first))) if state.is_current(controller) => {
+                    changed = true;
+                    retired = state.apply_event(first);
+                    while retired.is_none()
+                        && let Some(event) = controller.try_event()
+                    {
+                        retired = state.apply_event(event);
+                    }
+                }
+                // The worker died (a panic in a platform call): retire it, so this loop
+                // parks instead of spinning on the closed channel, and say so.
+                (Some(controller), Err(error)) if state.is_current(controller) => {
+                    changed = true;
+                    retired = state.operations.take();
+                    state.apply_event(OperationEvent::Failed {
+                        failure: (&error).into(),
+                    });
+                }
+                _ => {}
+            }
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "web_time: std on native, JS clock on wasm32"
+            )]
+            let now = Instant::now();
+            changed |= state.model.expire_finished_result(now);
+            (changed.then(|| state.next_snapshot()), retired)
+        };
+        // A retired worker is joined here, outside the lock.
+        drop(retired);
+        drop(controller);
+        let changed = snapshot.is_some();
+        if let Some(snapshot) = snapshot {
+            self.listener.on_snapshot(snapshot);
+        }
+        changed
     }
 
     /// Checks `root` with the platform and opens it with a new worker, or shows why it
@@ -414,9 +512,12 @@ impl Shared {
             .check_root(root.handle().to_owned())
             .map_err(StorageError::from)
             .and_then(|()| self.start_worker(&root, &mut old));
-        // Not handed to a new worker: stop it off the core thread.
+        // Not handed to a new worker: stop it off the core thread, or in place without one.
         if let Some(old) = old {
-            retire_in_background(old);
+            match self.driver {
+                Driver::Threads => retire_in_background(old),
+                Driver::Pump => drop(old),
+            }
         }
         let snapshot = {
             let mut state = self.lock();
@@ -433,7 +534,9 @@ impl Shared {
                     }
                     state.operations = Some(Arc::new(controller));
                     state.begin_scan(true);
-                    if let Err(error) = save_root(&self.data_dir.join(ROOT_FILE), &root) {
+                    if let Some(file) = &self.root_file
+                        && let Err(error) = save_root(file, &root)
+                    {
                         eprintln!("notae: cannot save the library folder: {error}");
                     }
                     state.root = Some(root);
@@ -455,13 +558,14 @@ impl Shared {
     }
 
     /// Opens the index and starts the worker over `root`, after the worker in `previous`
-    /// (taken from it once the new worker exists).
+    /// (taken from it once the new worker exists). Under [`Driver::Pump`] the worker is inline
+    /// and `previous` is dropped in place, discarding its queued commands.
     fn start_worker(
         &self,
         root: &LibraryRoot,
         previous: &mut Option<Arc<OperationController>>,
     ) -> Result<(OperationController, Arc<Mutex<LibrarySource>>), StorageError> {
-        let local = IndexStore::open(self.data_dir.join("index.sqlite"))
+        let local = IndexStore::open(&self.index_path)
             .map_err(|error| StorageError::Other(error.to_string()))?;
         let catalog = PlatformCatalog::new(Arc::clone(&self.platform), root.handle().to_owned());
         let source = Arc::new(Mutex::new(LibrarySource::new(
@@ -470,9 +574,16 @@ impl Shared {
         )));
         let worker_catalog = Box::new(SharedLibraryCatalog(Arc::clone(&source)));
         let thumbnails = self.lock().model.thumbnail_cache().cloned();
-        let controller =
-            OperationController::after(local, worker_catalog, thumbnails, previous.take())
-                .map_err(|error| StorageError::Other(error.to_string()))?;
+        let controller = match self.driver {
+            Driver::Threads => {
+                OperationController::after(local, worker_catalog, thumbnails, previous.take())
+                    .map_err(|error| StorageError::Other(error.to_string()))?
+            }
+            Driver::Pump => {
+                drop(previous.take());
+                OperationController::inline(local, worker_catalog, thumbnails)
+            }
+        };
         Ok((controller, source))
     }
 }
@@ -501,8 +612,9 @@ struct CoreState {
     opening_pdf: Option<String>,
     /// A read export or shared set file waiting for the import confirmation.
     pending_import: Option<ImportFile>,
-    /// Where a shared set in `pending_import` is kept ([`PENDING_SET_FILE`]).
-    pending_set_path: PathBuf,
+    /// Where a shared set in `pending_import` is kept ([`PENDING_SET_FILE`]); `None` without
+    /// data files.
+    pending_set_file: Option<StoreFile>,
     /// The outcome of the last import.
     import_status: Option<ImportStatus>,
     /// The details show a chosen search result, over Search; see [`CoreState::result_open`].
@@ -544,7 +656,8 @@ impl CoreState {
     fn hold_import(&mut self, file: ImportFile, text: &str) {
         self.take_pending_import();
         if matches!(file, ImportFile::Set(_))
-            && let Err(error) = write_atomically(&self.pending_set_path, text)
+            && let Some(saved) = &self.pending_set_file
+            && let Err(error) = saved.write_text(text)
         {
             eprintln!("notae: cannot save the received set: {error}");
         }
@@ -555,8 +668,8 @@ impl CoreState {
     fn take_pending_import(&mut self) -> Option<ImportFile> {
         let file = self.pending_import.take();
         if matches!(file, Some(ImportFile::Set(_)))
-            && let Err(error) = fs::remove_file(&self.pending_set_path)
-            && error.kind() != io::ErrorKind::NotFound
+            && let Some(saved) = &self.pending_set_file
+            && let Err(error) = saved.remove()
         {
             eprintln!("notae: cannot remove the received set: {error}");
         }
@@ -1040,8 +1153,8 @@ fn log_prefs(result: io::Result<()>) {
 }
 
 /// The saved library folder; `None` when there is none or the file is unreadable.
-fn load_root(path: &Path) -> Option<LibraryRoot> {
-    let text = fs::read_to_string(path).ok()?;
+fn load_root(file: &StoreFile) -> Option<LibraryRoot> {
+    let text = file.read_text()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
     let field = |name: &str| value.get(name)?.as_str().map(str::to_owned);
     Some(LibraryRoot::from_parts(
@@ -1052,8 +1165,8 @@ fn load_root(path: &Path) -> Option<LibraryRoot> {
 }
 
 /// The shared set saved while it waited for the confirmation, if any.
-fn load_pending_set(path: &Path) -> Option<ImportFile> {
-    let text = fs::read_to_string(path).ok()?;
+fn load_pending_set(file: &StoreFile) -> Option<ImportFile> {
+    let text = file.read_text()?;
     match crate::backup::parse_import(&text) {
         Ok(file @ ImportFile::Set(_)) => Some(file),
         _ => None,
@@ -1061,14 +1174,14 @@ fn load_pending_set(path: &Path) -> Option<ImportFile> {
 }
 
 /// Saves the library folder through a temporary file.
-fn save_root(path: &Path, root: &LibraryRoot) -> io::Result<()> {
+fn save_root(file: &StoreFile, root: &LibraryRoot) -> io::Result<()> {
     let text = serde_json::json!({
         "id": root.id().as_str(),
         "display_name": root.display_name(),
         "handle": root.handle(),
     })
     .to_string();
-    write_atomically(path, &text)
+    file.write_text(&text)
 }
 
 impl From<BackupError> for ImportError {
@@ -1079,9 +1192,4 @@ impl From<BackupError> for ImportError {
             BackupError::Invalid => Self::Invalid,
         }
     }
-}
-
-/// Writes `text` to `path` as a store file is written (a temporary file, then a rename).
-fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
-    StoreFile::fs(path)?.write_text(text)
 }
