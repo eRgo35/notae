@@ -34,6 +34,8 @@ class TokensTest {
         "pageBlank" to Triple({ it.pageBlank }, 0xFFFFFF, 0x26262B),
         // 0.15.0's: a field's hint, darker than muted in light so it reads at 4.5:1 on the field.
         "placeholder" to Triple({ it.placeholder }, 0x636368, 0xA1A1A8),
+        // 0.16.0's: a dialog's card, raised in dark, as One UI does.
+        "dialog" to Triple({ it.dialog }, 0xFFFFFF, 0x2C2C31),
     )
 
     private fun argb(rgb: Long) = (0xFF000000L or rgb).toInt()
