@@ -1154,7 +1154,7 @@ impl<'a> RowLookup<'a> {
         }
     }
 
-    /// The rendered thumbnail's path for the piece with content `key`.
+    /// The rendered thumbnail's locator for the piece with content `key`.
     fn thumbnail_for(&self, key: &str, missing: bool) -> Option<String> {
         if missing || !self.thumbnails.contains(key) {
             // A missing piece has no PDF, so a thumbnail left from its old content is stale.
@@ -1162,8 +1162,7 @@ impl<'a> RowLookup<'a> {
         }
         self.model
             .thumbnail_cache()
-            .and_then(|cache| cache.path_for(key))
-            .map(|path| path.to_string_lossy().into_owned())
+            .and_then(|cache| cache.locator(key))
     }
 
     fn row(&self, row: SearchRow) -> Row {

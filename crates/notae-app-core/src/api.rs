@@ -54,6 +54,7 @@ pub use snapshot::{
 };
 
 use crate::backup::{BackupError, ImportFile};
+use crate::data_files::FsDataFiles;
 use crate::operations::events::OperationEvent;
 use crate::operations::rescan::OperationController;
 use crate::platform::{PlatformCatalog, PlatformLibrary};
@@ -61,8 +62,8 @@ use crate::sets::SetFields;
 use crate::state::{EventError, Transition, UiEvent};
 use crate::storage::{LibraryRoot, LibraryRootId, LibrarySource, SharedLibraryCatalog};
 use crate::storage::{StorageError, StorageState};
+use crate::store_file::StoreFile;
 use crate::text::Failure;
-use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::LibrarySection;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::UiError;
@@ -113,16 +114,9 @@ impl NotaeCore {
             eprintln!("notae: cannot create {}: {error}", data_dir.display());
         }
         let mut model = UiModel::new();
-        model.set_recent_path(data_dir.join("recent.txt"));
-        model.set_favorites_path(data_dir.join("favorites.json"));
-        model.set_score_notes_path(data_dir.join("score-notes.json"));
-        // Before the UI preferences, which reopen a saved set only if it still exists.
-        model.set_sets_path(data_dir.join("sets.json"));
-        model.set_overlays_dir(data_dir.join("overlays"));
-        model.set_ui_prefs_path(data_dir.join("ui-prefs.txt"));
-        match ThumbnailCache::new(data_dir.join("thumbnails")) {
-            Ok(cache) => model.set_thumbnail_cache(cache),
-            Err(error) => eprintln!("notae: no thumbnail directory: {error}"),
+        match FsDataFiles::new(data_dir.clone()) {
+            Ok(files) => model.set_data_files(Arc::new(files)),
+            Err(error) => eprintln!("notae: cannot use the data directory: {error}"),
         }
         let saved_root = load_root(&data_dir.join(ROOT_FILE));
         let pending_set_path = data_dir.join(PENDING_SET_FILE);
@@ -550,7 +544,7 @@ impl CoreState {
     fn hold_import(&mut self, file: ImportFile, text: &str) {
         self.take_pending_import();
         if matches!(file, ImportFile::Set(_))
-            && let Err(error) = crate::favorites::write_atomically(&self.pending_set_path, text)
+            && let Err(error) = write_atomically(&self.pending_set_path, text)
         {
             eprintln!("notae: cannot save the received set: {error}");
         }
@@ -1074,7 +1068,7 @@ fn save_root(path: &Path, root: &LibraryRoot) -> io::Result<()> {
         "handle": root.handle(),
     })
     .to_string();
-    crate::favorites::write_atomically(path, &text)
+    write_atomically(path, &text)
 }
 
 impl From<BackupError> for ImportError {
@@ -1085,4 +1079,9 @@ impl From<BackupError> for ImportError {
             BackupError::Invalid => Self::Invalid,
         }
     }
+}
+
+/// Writes `text` to `path` as a store file is written (a temporary file, then a rename).
+fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+    StoreFile::fs(path)?.write_text(text)
 }

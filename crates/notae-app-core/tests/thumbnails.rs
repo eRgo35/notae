@@ -2,8 +2,10 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use notae_app_core::data_files::{FsDataFiles, SqliteDataFiles};
 use notae_app_core::operations::events::OperationEvent;
 use notae_app_core::operations::rescan::OperationController;
 use notae_app_core::pdf_pages::PdfError;
@@ -16,15 +18,49 @@ const KEY: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 fn cache() -> (tempfile::TempDir, ThumbnailCache) {
     let dir = tempfile::tempdir().expect("temp dir");
-    let cache = ThumbnailCache::new(dir.path().join("thumbnails")).expect("cache");
-    (dir, cache)
+    let files = FsDataFiles::new(dir.path().to_path_buf()).expect("data files");
+    (dir, ThumbnailCache::new(Arc::new(files)))
 }
 
 #[test]
-fn only_content_keys_get_a_path() {
+fn only_content_keys_have_a_thumbnail() {
     let (_dir, cache) = cache();
-    assert!(cache.path_for(KEY).is_some());
-    assert!(cache.path_for("../escape").is_none());
+    cache.store(KEY, b"png").expect("stored");
+    assert!(cache.locator(KEY).is_some());
+    assert!(cache.store("../escape", b"png").is_err());
+    assert!(cache.locator("../escape").is_none());
+    assert_eq!(cache.ensure("../escape", |_| Ok(true)), Ok(None));
+}
+
+#[test]
+fn without_a_file_path_ensure_does_not_render_and_store_fills_in() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let database = dir.path().join("data.sqlite");
+    let files = SqliteDataFiles::open(database.to_str().expect("utf-8")).expect("open");
+    let cache = ThumbnailCache::new(Arc::new(files));
+    assert_eq!(cache.ensure(KEY, |_| panic!("must not render")), Ok(None));
+    assert_eq!(cache.locator(KEY), None);
+    cache.store(KEY, b"png").expect("stored");
+    assert_eq!(cache.locator(KEY), Some(format!("thumbnails/{KEY}.png")));
+    assert!(cache.rendered_keys().contains(KEY));
+}
+
+#[test]
+fn on_files_ensure_renders_to_a_path_as_before() {
+    let (dir, cache) = cache();
+    let locator = cache
+        .ensure(KEY, |out: &Path| {
+            std::fs::write(out, b"png").unwrap();
+            Ok(true)
+        })
+        .expect("render")
+        .expect("a locator");
+    assert!(Path::new(&locator).is_absolute());
+    assert!(locator.ends_with(&format!("{KEY}.png")));
+    assert_eq!(
+        Path::new(&locator),
+        dir.path().join("thumbnails").join(format!("{KEY}.png"))
+    );
 }
 
 #[test]
@@ -36,7 +72,11 @@ fn ensure_renders_once_and_reuses_the_file() {
             Ok(true)
         })
         .expect("render");
-    assert!(first.as_deref().is_some_and(Path::is_file));
+    assert!(
+        first
+            .as_deref()
+            .is_some_and(|path| Path::new(path).is_file())
+    );
     let second = cache
         .ensure(KEY, |_out: &Path| panic!("must not render twice"))
         .expect("reuse");
@@ -45,15 +85,15 @@ fn ensure_renders_once_and_reuses_the_file() {
 
 #[test]
 fn failed_render_leaves_no_partial_file() {
-    let (_dir, cache) = cache();
+    let (dir, cache) = cache();
     let result = cache.ensure(KEY, |out: &Path| {
         std::fs::write(out, b"half").unwrap();
         Err(PdfError::Platform("boom".to_owned()))
     });
     assert!(result.is_err());
-    assert!(cache.existing(KEY).is_none());
+    assert!(cache.locator(KEY).is_none());
     assert_eq!(
-        std::fs::read_dir(cache.path_for(KEY).unwrap().parent().unwrap())
+        std::fs::read_dir(dir.path().join("thumbnails"))
             .unwrap()
             .count(),
         0
@@ -69,7 +109,7 @@ fn declined_render_is_not_cached() {
             .expect("declined"),
         None
     );
-    assert!(cache.existing(KEY).is_none());
+    assert!(cache.locator(KEY).is_none());
 }
 
 #[test]
@@ -86,16 +126,17 @@ fn prune_removes_thumbnails_of_deleted_scores() {
     }
     let keep: HashSet<String> = [KEY.to_owned()].into();
     assert_eq!(cache.prune(&keep).expect("prune"), 1);
-    assert!(cache.existing(KEY).is_some());
-    assert!(cache.existing(&other).is_none());
+    assert!(cache.locator(KEY).is_some());
+    assert!(cache.locator(&other).is_none());
 }
 
 #[test]
 fn rendered_keys_lists_finished_thumbnails_only() {
-    let (_dir, cache) = cache();
-    let path = cache.path_for(KEY).expect("content key");
-    let dir = path.parent().expect("cache directory");
-    std::fs::write(&path, b"png").unwrap();
+    let (root, cache) = cache();
+    cache.store(KEY, b"png").expect("stored");
+    let dir = root.path().join("thumbnails");
+    let path = dir.join(format!("{KEY}.png"));
+    assert!(path.is_file());
     std::fs::write(dir.join(format!("{}.png.part", "b".repeat(64))), b"half").unwrap();
     std::fs::write(dir.join("notes.png"), b"png").unwrap();
     std::fs::create_dir(dir.join(format!("{}.png", "c".repeat(64)))).unwrap();
@@ -147,5 +188,5 @@ fn rescan_writes_a_thumbnail_for_each_indexed_score() {
             _ => {}
         }
     }
-    assert!(cache.existing(&digest.to_string()).is_some());
+    assert!(cache.locator(&digest.to_string()).is_some());
 }

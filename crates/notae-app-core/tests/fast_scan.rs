@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use fake_platform::{FakePlatform, Listed, readable, sha256_hex};
+use notae_app_core::data_files::FsDataFiles;
 use notae_app_core::operations::events::{OperationEvent, RescanSummary};
 use notae_app_core::operations::rescan::OperationController;
 use notae_app_core::platform::{PlatformCatalog, PlatformError};
@@ -128,7 +129,10 @@ fn start(platform: &Arc<FakePlatform>, database: &Path, thumbnails: &Path) -> Op
             Arc::clone(platform) as _,
             HANDLE.to_owned(),
         )),
-        ThumbnailCache::new(thumbnails.to_path_buf()).expect("thumbnail cache"),
+        ThumbnailCache::new(Arc::new(
+            FsDataFiles::new(thumbnails.parent().expect("data directory").to_path_buf())
+                .expect("data files"),
+        )),
     )
     .expect("start worker")
 }

@@ -1,16 +1,15 @@
 //! Drawings on a set's pieces. Each set item has at most one overlay, stored as
-//! `<dir>/<set id>/<item id>.json`; the library PDF is never written. Coordinates and widths
+//! `overlays/<set id>/<item id>.json`; the library PDF is never written. Coordinates and widths
 //! are fractions (0–1) of the page's width and height, so they survive rotation and zoom.
 
 #![forbid(unsafe_code)]
 
-use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::favorites::write_atomically;
+use crate::data_files::DataFiles;
 
 const SCHEMA_VERSION: u64 = 1;
 
@@ -87,11 +86,13 @@ struct OverlayFile {
     overlay: Overlay,
 }
 
-/// The overlay files under one folder.
+/// The overlay files in the app's data.
 #[derive(Debug, Clone)]
 pub struct OverlayStore {
-    dir: PathBuf,
+    files: Arc<dyn DataFiles>,
 }
+
+const DIR: &str = "overlays";
 
 /// Set and item ids are generated hex strings; anything else (from an imported file) could
 /// name a path outside the folder.
@@ -103,29 +104,28 @@ fn safe_id(id: &str) -> bool {
 }
 
 impl OverlayStore {
-    /// A store keeping its files under `dir`, created on the first save.
+    /// A store keeping its files under `overlays/` in `files`.
     #[must_use]
-    pub const fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    pub fn new(files: Arc<dyn DataFiles>) -> Self {
+        Self { files }
     }
 
-    fn set_dir(&self, set_id: &str) -> Option<PathBuf> {
-        safe_id(set_id).then(|| self.dir.join(set_id))
+    fn set_dir(set_id: &str) -> Option<String> {
+        safe_id(set_id).then(|| format!("{DIR}/{set_id}"))
     }
 
-    fn file(&self, set_id: &str, item_id: &str) -> Option<PathBuf> {
+    fn file(set_id: &str, item_id: &str) -> Option<String> {
         if !safe_id(item_id) {
             return None;
         }
-        self.set_dir(set_id)
-            .map(|dir| dir.join(format!("{item_id}.json")))
+        Self::set_dir(set_id).map(|dir| format!("{dir}/{item_id}.json"))
     }
 
     /// The item's drawings; `None` when it has none or its file is unreadable.
     #[must_use]
     pub fn get(&self, set_id: &str, item_id: &str) -> Option<Overlay> {
-        let text = fs::read_to_string(self.file(set_id, item_id)?).ok()?;
-        let file: OverlayFile = serde_json::from_str(&text).ok()?;
+        let bytes = self.files.read(&Self::file(set_id, item_id)?).ok()??;
+        let file: OverlayFile = serde_json::from_slice(&bytes).ok()?;
         Some(file.overlay)
     }
 
@@ -141,65 +141,53 @@ impl OverlayStore {
     ///
     /// An invalid id, or the I/O error from writing the file.
     pub fn put(&self, set_id: &str, item_id: &str, overlay: &Overlay) -> io::Result<()> {
-        let path = self
-            .file(set_id, item_id)
+        let name = Self::file(set_id, item_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid overlay id"))?;
         if overlay.is_empty() {
-            return match fs::remove_file(&path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+            return self.files.remove(&name);
         }
         let file = OverlayFile {
             schema_version: SCHEMA_VERSION,
             overlay: overlay.clone(),
         };
         let text = serde_json::to_string(&file).map_err(io::Error::other)?;
-        write_atomically(&path, &text)
+        self.files.write(&name, text.as_bytes())
     }
 
     /// Deletes the item's drawings, if any.
     pub fn remove_item(&self, set_id: &str, item_id: &str) {
-        if let Some(path) = self.file(set_id, item_id) {
-            let _ = fs::remove_file(path);
+        if let Some(name) = Self::file(set_id, item_id) {
+            let _ = self.files.remove(&name);
         }
     }
 
     /// Deletes every drawing in the set.
     pub fn remove_set(&self, set_id: &str) {
-        if let Some(dir) = self.set_dir(set_id) {
-            let _ = fs::remove_dir_all(dir);
+        if let Some(dir) = Self::set_dir(set_id) {
+            let _ = self.files.remove_all(&dir);
         }
     }
 
     /// Whether any item of the set has a drawings file; cheaper than [`Self::all_for`].
     #[must_use]
     pub fn has_any(&self, set_id: &str) -> bool {
-        self.set_dir(set_id)
-            .and_then(|dir| fs::read_dir(dir).ok())
-            .is_some_and(|mut entries| {
-                entries.any(|entry| {
-                    entry.is_ok_and(|entry| entry.file_name().to_string_lossy().ends_with(".json"))
-                })
-            })
+        Self::set_dir(set_id)
+            .and_then(|dir| self.files.list(&dir).ok())
+            .is_some_and(|names| names.iter().any(|name| name.ends_with(".json")))
     }
 
     /// Every item of the set with drawings, as `(item id, overlay)`, sorted by item id.
     #[must_use]
     pub fn all_for(&self, set_id: &str) -> Vec<(String, Overlay)> {
-        let Some(entries) = self.set_dir(set_id).and_then(|dir| fs::read_dir(dir).ok()) else {
+        let Some(names) = Self::set_dir(set_id).and_then(|dir| self.files.list(&dir).ok()) else {
             return Vec::new();
         };
-        let mut all: Vec<(String, Overlay)> = entries
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let name = entry.file_name().into_string().ok()?;
-                let item_id = name.strip_suffix(".json")?.to_owned();
-                let overlay = self.get(set_id, &item_id)?;
-                Some((item_id, overlay))
+        let mut all: Vec<(String, Overlay)> = names
+            .iter()
+            .filter_map(|name| {
+                let item_id = name.strip_suffix(".json")?;
+                let overlay = self.get(set_id, item_id)?;
+                Some((item_id.to_owned(), overlay))
             })
             .collect();
         all.sort_by(|a, b| a.0.cmp(&b.0));

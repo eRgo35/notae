@@ -1,6 +1,5 @@
 //! The worker thread that rescans the library and serializes all index access.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -484,10 +483,12 @@ fn run_rescan(
                 // An unchanged file renders only when its cached thumbnail went missing.
                 if let (Some(cache), Some(fingerprint)) = (thumbnails, file.fingerprint()) {
                     let key = fingerprint.sha256().to_string();
-                    let rendered = cache.ensure(&key, |out| match entry {
-                        Some(_) => copy_sidecar_thumbnail(catalog, file, &key, out),
-                        None => catalog.render_thumbnail(file.path(), out),
-                    });
+                    let rendered = match entry {
+                        Some(_) => copy_sidecar_thumbnail(catalog, cache, file, &key),
+                        None => {
+                            cache.ensure(&key, |out| catalog.render_thumbnail(file.path(), out))
+                        }
+                    };
                     if let Err(error) = rendered {
                         eprintln!("notae: no thumbnail for {path}: {error}");
                     }
@@ -640,21 +641,26 @@ fn finished(local: &IndexStore, file: &PdfFile) -> Result<bool, UiError> {
         .is_some_and(|note| matches!(note.status(), IndexStatus::Ready | IndexStatus::OcrPending)))
 }
 
-/// Copies the sidecar's thumbnail for `key` to `out`, rendering the PDF when the sidecar has none.
+/// Stores the sidecar's thumbnail for `key` in `cache` unless it has one, rendering the PDF
+/// when the sidecar has none.
 fn copy_sidecar_thumbnail(
     catalog: &dyn LibraryCatalog,
+    cache: &ThumbnailCache,
     file: &PdfFile,
     key: &str,
-    out: &Path,
-) -> Result<bool, PdfError> {
+) -> Result<Option<String>, PdfError> {
+    if let Some(locator) = cache.locator(key) {
+        return Ok(Some(locator));
+    }
     let served = catalog
         .read_file(&format!("{SIDECAR_THUMBNAILS}/{key}.png"))
         .map_err(|error| PdfError::Platform(error.to_string()))?;
     match served {
-        Some(bytes) => std::fs::write(out, bytes)
-            .map(|()| true)
-            .map_err(|error| PdfError::Platform(format!("cannot write thumbnail: {error}"))),
-        None => catalog.render_thumbnail(file.path(), out),
+        Some(bytes) => {
+            cache.store(key, &bytes)?;
+            Ok(cache.locator(key))
+        }
+        None => cache.ensure(key, |out| catalog.render_thumbnail(file.path(), out)),
     }
 }
 

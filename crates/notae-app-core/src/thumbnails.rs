@@ -5,17 +5,21 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::Arc;
 
+use crate::data_files::DataFiles;
 use crate::pdf_pages::PdfError;
 
 /// Width in pixels thumbnails are rendered at.
 pub const THUMBNAIL_WIDTH_PX: i32 = 400;
 
-/// Directory of `<sha256>.png` files under the app's private storage.
+const DIR: &str = "thumbnails";
+
+/// The `thumbnails/<sha256>.png` files in the app's data.
 #[derive(Debug, Clone)]
 pub struct ThumbnailCache {
-    dir: PathBuf,
+    files: Arc<dyn DataFiles>,
 }
 
 fn is_content_key(text: &str) -> bool {
@@ -25,53 +29,68 @@ fn is_content_key(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn name_for(note_key: &str) -> Option<String> {
+    is_content_key(note_key).then(|| format!("{DIR}/{note_key}.png"))
+}
+
 impl ThumbnailCache {
-    /// Creates the directory if needed.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error from creating the directory.
-    pub fn new(dir: PathBuf) -> io::Result<Self> {
-        fs::create_dir_all(&dir)?;
-        Ok(Self { dir })
+    /// A cache keeping its files under `thumbnails/` in `files`.
+    #[must_use]
+    pub fn new(files: Arc<dyn DataFiles>) -> Self {
+        Self { files }
     }
 
-    /// Where the thumbnail for `note_key` lives; `None` for anything but a content key.
-    #[must_use]
-    pub fn path_for(&self, note_key: &str) -> Option<PathBuf> {
-        is_content_key(note_key).then(|| self.dir.join(format!("{note_key}.png")))
+    fn exists(&self, name: &str) -> bool {
+        match self.files.path(name) {
+            Some(path) => path.is_file(),
+            None => self.files.read(name).is_ok_and(|bytes| bytes.is_some()),
+        }
     }
 
-    /// The thumbnail file, when it has been rendered.
+    /// What the UI loads the thumbnail for `note_key` from (an absolute path on Android), when
+    /// it has been rendered.
     #[must_use]
-    pub fn existing(&self, note_key: &str) -> Option<PathBuf> {
-        self.path_for(note_key).filter(|path| path.is_file())
+    pub fn locator(&self, note_key: &str) -> Option<String> {
+        let name = name_for(note_key)?;
+        self.exists(&name).then(|| self.files.locator(&name))
     }
 
     /// The content keys whose thumbnail has been rendered, read from the directory in one pass,
     /// so a snapshot of many rows does not check each file. Empty when the directory cannot be
-    /// read, as [`Self::existing`] finds nothing then.
+    /// read, as [`Self::locator`] finds nothing then.
     #[must_use]
     pub fn rendered_keys(&self) -> HashSet<String> {
-        let Ok(entries) = fs::read_dir(&self.dir) else {
+        let Ok(names) = self.files.list(DIR) else {
             return HashSet::new();
         };
-        entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-            .filter_map(|entry| {
-                let name = entry.file_name().into_string().ok()?;
+        names
+            .iter()
+            .filter_map(|name| {
                 let key = name.strip_suffix(".png")?;
                 is_content_key(key).then(|| key.to_owned())
             })
             .collect()
     }
 
-    /// Returns the cached thumbnail, rendering it with `render` when missing.
+    /// Keeps `png` as the thumbnail for `note_key`.
+    ///
+    /// # Errors
+    ///
+    /// A platform error for anything but a content key, or when the bytes cannot be written.
+    pub fn store(&self, note_key: &str, png: &[u8]) -> Result<(), PdfError> {
+        let name = name_for(note_key)
+            .ok_or_else(|| PdfError::Platform(format!("not a content key: {note_key}")))?;
+        self.files
+            .write(&name, png)
+            .map_err(|error| PdfError::Platform(format!("cannot store thumbnail: {error}")))
+    }
+
+    /// Returns the cached thumbnail's locator, rendering it with `render` when missing.
     ///
     /// `render` writes a PNG to the path it is given and returns `Ok(true)`, or
     /// `Ok(false)` when the document has nothing to show. Anything but `Ok(true)`
-    /// removes the partial file.
+    /// removes the partial file. When the data has no file paths (the web), `render` is not
+    /// called and the result is `Ok(None)`; the thumbnail is stored later.
     ///
     /// # Errors
     ///
@@ -80,12 +99,19 @@ impl ThumbnailCache {
         &self,
         note_key: &str,
         render: impl FnOnce(&Path) -> Result<bool, PdfError>,
-    ) -> Result<Option<PathBuf>, PdfError> {
-        let Some(path) = self.path_for(note_key) else {
+    ) -> Result<Option<String>, PdfError> {
+        let Some(name) = name_for(note_key) else {
             return Ok(None);
         };
-        if path.is_file() {
-            return Ok(Some(path));
+        if let Some(locator) = self.locator(note_key) {
+            return Ok(Some(locator));
+        }
+        let Some(path) = self.files.path(&name) else {
+            return Ok(None);
+        };
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|error| PdfError::Platform(format!("cannot store thumbnail: {error}")))?;
         }
         let partial = path.with_extension("png.part");
         let outcome = render(&partial);
@@ -103,14 +129,14 @@ impl ThumbnailCache {
             let _ = fs::remove_file(&partial);
             PdfError::Platform(format!("cannot store thumbnail: {error}"))
         })?;
-        Ok(Some(path))
+        Ok(Some(self.files.locator(&name)))
     }
 
     /// Removes an undecodable thumbnail (for example one truncated by an unclean shutdown) so
     /// the next rescan renders it again.
     pub fn discard(&self, note_key: &str) {
-        if let Some(path) = self.path_for(note_key) {
-            let _ = fs::remove_file(path);
+        if let Some(name) = name_for(note_key) {
+            let _ = self.files.remove(&name);
         }
     }
 
@@ -118,20 +144,15 @@ impl ThumbnailCache {
     ///
     /// # Errors
     ///
-    /// Returns the error from reading the directory.
+    /// Returns the error from listing or removing files.
     pub fn prune(&self, keep: &HashSet<String>) -> io::Result<usize> {
         let mut removed = 0;
-        for entry in fs::read_dir(&self.dir)? {
-            let path = entry?.path();
-            let name = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default();
+        for name in self.files.list(DIR)? {
             let stale = match name.strip_suffix(".png") {
                 Some(key) => !keep.contains(key),
                 None => name.ends_with(".png.part"),
             };
-            if stale && fs::remove_file(&path).is_ok() {
+            if stale && self.files.remove(&format!("{DIR}/{name}")).is_ok() {
                 removed += 1;
             }
         }

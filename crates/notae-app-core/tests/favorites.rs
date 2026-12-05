@@ -1,6 +1,8 @@
 //! Favorite scores: loading, saving and repairing the favorites file.
 
+use notae_app_core::data_files::{DataFiles, SqliteDataFiles};
 use notae_app_core::favorites::{Favorites, PieceRef};
+use notae_app_core::store_file::StoreFile;
 
 fn key(c: char) -> String {
     c.to_string().repeat(64)
@@ -85,15 +87,20 @@ fn save_writes_through_tmp_and_leaves_no_tmp() {
     let path = dir.path().join("favorites.json");
     let mut favorites = Favorites::default();
     favorites.toggle(piece('a', "a.pdf"));
-    favorites.save(&path).unwrap();
-    assert_eq!(Favorites::load(&path), favorites);
+    favorites
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .unwrap();
+    assert_eq!(
+        Favorites::load(&StoreFile::fs(&path).expect("store file")),
+        favorites
+    );
     let names: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(names, ["favorites.json"]);
     assert!(
-        Favorites::load(&dir.path().join("missing.json"))
+        Favorites::load(&StoreFile::fs(&dir.path().join("missing.json")).expect("store file"))
             .items()
             .is_empty()
     );
@@ -166,4 +173,22 @@ fn relink_dedupes_keys() {
         [piece('c', "c.pdf"), piece('e', "y.pdf")]
     );
     assert!(!favorites.relink(&library));
+}
+
+#[test]
+fn a_damaged_store_in_sqlite_is_kept_as_corrupt_before_it_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("data.sqlite");
+    let files: std::sync::Arc<dyn DataFiles> =
+        std::sync::Arc::new(SqliteDataFiles::open(database.to_str().unwrap()).unwrap());
+    files.write("favorites.json", b"{not json").unwrap();
+    let mut favorites = Favorites::default();
+    favorites.toggle(piece('a', "a.pdf"));
+    let file = StoreFile::new(files.clone(), "favorites.json");
+    favorites.save(&file).unwrap();
+    assert_eq!(
+        files.read("favorites.json.corrupt").unwrap().as_deref(),
+        Some(b"{not json".as_slice())
+    );
+    assert_eq!(Favorites::load(&file), favorites);
 }

@@ -1,14 +1,18 @@
 //! The sets and favorites export file: building, parsing, planning and applying an import.
 
+use std::sync::Arc;
+
 use notae_app_core::backup::ItemOverlay;
 use notae_app_core::backup::{
     Backup, BackupError, ImportFile, ImportPlan, apply_import, export_json, parse_import,
     plan_import, suggested_file_name,
 };
+use notae_app_core::data_files::FsDataFiles;
 use notae_app_core::favorites::{Favorites, PieceRef};
 use notae_app_core::overlays::{Overlay, PageOverlay, Stroke, Tool};
 use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::sets::{SetFields, SetStore};
+use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 
 /// Parses `text` as a backup; any other kind of import file is a failure.
@@ -229,7 +233,9 @@ fn ui_model_exports_both_stores_with_the_suggested_name() {
     let path = dir.join("sets.json");
     let mut store = SetStore::default();
     store.create(fields("Zaduszki"), 100);
-    store.save(&path).expect("saved");
+    store
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .expect("saved");
     let mut model = UiModel::new();
     model.set_sets_path(path);
 
@@ -305,8 +311,9 @@ fn drawing(content_key: &str, x: f32) -> Overlay {
 /// each drawn on; returns the model, the set id and the item ids.
 fn model_with_drawings(dir: &std::path::Path) -> (UiModel, String, Vec<String>) {
     let mut model = UiModel::new();
-    model.set_sets_path(dir.join("sets.json"));
-    model.set_overlays_dir(dir.join("overlays"));
+    model.set_data_files(Arc::new(
+        FsDataFiles::new(dir.to_path_buf()).expect("data files"),
+    ));
     let mut sets = SetStore::default();
     let id = sets.create(fields("Zaduszki"), 100);
     let items: Vec<String> = ['a', 'b']
@@ -316,7 +323,8 @@ fn model_with_drawings(dir: &std::path::Path) -> (UiModel, String, Vec<String>) 
                 .expect("set exists")
         })
         .collect();
-    sets.save(&dir.join("sets.json")).expect("saved");
+    sets.save(&StoreFile::fs(&dir.join("sets.json")).expect("store file"))
+        .expect("saved");
     model.set_sets_path(dir.join("sets.json"));
     for (item, x) in items.iter().zip([0.1, 0.2]) {
         model.save_overlay(&id, item, &drawing(&key('a'), x));
@@ -430,8 +438,9 @@ fn a_new_set_takes_the_files_drawings() {
         ],
     );
     let mut model = UiModel::new();
-    model.set_sets_path(dir.path().join("sets.json"));
-    model.set_overlays_dir(dir.path().join("overlays"));
+    model.set_data_files(Arc::new(
+        FsDataFiles::new(dir.path().to_path_buf()).expect("data files"),
+    ));
     model.import_backup(parse_backup(&text).expect("parses"));
     let overlays = model.overlays().expect("store");
     assert_eq!(overlays.get(&id, &item), Some(drawing(&key('c'), 0.5)));
