@@ -10,6 +10,7 @@ The domain terms Notae's code, docs and issues use. Use these words; avoid the s
 - **Scan**: walking the library to build or refresh the index. Starts when a folder is picked and when the app starts with a library open, or when the user taps Rescan; never in the background. _Avoid:_ sync.
 - **Index**: the SQLite database (with FTS5 search) built from a library. On Android it is private to the app.
 - **Sidecar**: the `.notae/` folder the `notae-sidecar` PC tool writes into the library (`library.json`, `thumbnails/`). Notae reads it from 0.8.0 and never writes it. The 0.3.0 sidecar (`index.sqlite`, `manifest.json`) is ignored.
+- **Modern notation split**: the optional `modern_from_page` of a score in the sidecar (from the `Zapis współczesny od strony` column of `Indeks.csv`). A PDF with `2 ≤ modern_from_page ≤ page count` has chant on the pages before it and modern notation from it on; the viewer's Notation setting (Chant / Modern, remembered) shows one part.
 - **Text layer**: text embedded in a PDF, read on-device on Android 15 and later.
 - **Lyrics**: the searchable page text of a score, from its text layer or from OCR. The code calls it page text (`SearchScope::Text`). _Avoid:_ content.
 - **Scope**: which fields a search looks at: All, Titles, Composers, Lyrics or Tags (`SearchScope`).

@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- The viewer's View menu switches a score between chant and modern notation when the library's `Indeks.csv` has the `Zapis współczesny od strony` column; rebuild `.notae/` with the new `notae-sidecar` (#99).
+
 ## [0.15.0] - 2026-12-02
 
 Notae 0.15.0 fixes what a design and accessibility review found and swipes
