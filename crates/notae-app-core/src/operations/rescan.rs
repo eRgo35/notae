@@ -1,4 +1,5 @@
-//! The worker thread that rescans the library and serializes all index access.
+//! The worker that rescans the library and serializes all index access: on its own thread, or
+//! inline on the caller's thread when it calls [`OperationController::run_pending`].
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -36,7 +37,51 @@ pub struct OperationController {
     events: Mutex<Receiver<OperationEvent>>,
     busy: Arc<AtomicBool>,
     cancellation: Arc<AtomicU8>,
-    worker: Option<JoinHandle<()>>,
+    worker: Worker,
+}
+
+enum Worker {
+    /// The worker thread, until it is joined on drop.
+    Thread(Option<JoinHandle<()>>),
+    /// No thread: [`OperationController::run_pending`] runs the queued commands.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the core's pump mode starts using the inline worker"
+        )
+    )]
+    Inline {
+        commands: Mutex<Receiver<WorkerCommand>>,
+        events: Sender<OperationEvent>,
+        /// `None` once a `Shutdown` has been handled.
+        state: Mutex<Option<WorkerState>>,
+    },
+}
+
+/// What the worker owns between commands.
+struct WorkerState {
+    local: IndexStore,
+    catalog: Box<dyn LibraryCatalog + Send>,
+    query: String,
+    scope: SearchScope,
+    thumbnails: Option<ThumbnailCache>,
+}
+
+impl WorkerState {
+    fn new(
+        local: IndexStore,
+        catalog: Box<dyn LibraryCatalog + Send>,
+        thumbnails: Option<ThumbnailCache>,
+    ) -> Self {
+        Self {
+            local,
+            catalog,
+            query: String::new(),
+            scope: SearchScope::default(),
+            thumbnails,
+        }
+    }
 }
 
 enum WorkerCommand {
@@ -124,8 +169,69 @@ impl OperationController {
             events: Mutex::new(event_rx),
             busy,
             cancellation,
-            worker: Some(worker),
+            worker: Worker::Thread(Some(worker)),
         })
+    }
+
+    /// A worker with no thread: commands queue until `run_pending` runs them on the caller's thread.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the core's pump mode starts using the inline worker"
+        )
+    )]
+    pub(crate) fn inline(
+        local: IndexStore,
+        catalog: Box<dyn LibraryCatalog + Send>,
+        thumbnails: Option<ThumbnailCache>,
+    ) -> Self {
+        let (command_tx, command_rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
+        Self {
+            commands: command_tx,
+            events: Mutex::new(event_rx),
+            busy: Arc::new(AtomicBool::new(false)),
+            cancellation: Arc::new(AtomicU8::new(CANCEL_CLOSED)),
+            worker: Worker::Inline {
+                commands: Mutex::new(command_rx),
+                events: event_tx,
+                state: Mutex::new(Some(WorkerState::new(local, catalog, thumbnails))),
+            },
+        }
+    }
+
+    /// Runs every queued command to completion, in order; `true` when it ran any.
+    /// A no-op returning `false` for a threaded controller.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the core's pump mode starts using the inline worker"
+        )
+    )]
+    pub(crate) fn run_pending(&self) -> bool {
+        let Worker::Inline {
+            commands,
+            events,
+            state,
+        } = &self.worker
+        else {
+            return false;
+        };
+        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ran = false;
+        while let Some(current) = state.as_mut() {
+            let Ok(command) = commands.try_recv() else {
+                break;
+            };
+            ran = true;
+            if !handle(current, command, events, &self.busy, &self.cancellation) {
+                *state = None;
+            }
+        }
+        ran
     }
 
     /// Requests a manual rescan. A second active operation is rejected.
@@ -234,14 +340,16 @@ impl OperationController {
 impl Drop for OperationController {
     fn drop(&mut self) {
         let _ = self.commands.send(WorkerCommand::Shutdown);
-        if let Some(worker) = self.worker.take() {
+        if let Worker::Thread(worker) = &mut self.worker
+            && let Some(worker) = worker.take()
+        {
             let _ = worker.join();
         }
     }
 }
 
 fn run_worker(
-    mut local: IndexStore,
+    local: IndexStore,
     catalog: Box<dyn LibraryCatalog + Send>,
     commands: Receiver<WorkerCommand>,
     events: Sender<OperationEvent>,
@@ -249,85 +357,101 @@ fn run_worker(
     cancellation: Arc<AtomicU8>,
     thumbnails: Option<ThumbnailCache>,
 ) {
-    let mut query = String::new();
-    let mut scope = SearchScope::default();
+    let mut state = WorkerState::new(local, catalog, thumbnails);
     while let Ok(command) = commands.recv() {
-        match command {
-            WorkerCommand::Rescan => run_rescan(
-                &mut local,
-                catalog.as_ref(),
-                &events,
-                &busy,
-                &cancellation,
-                &query,
-                scope,
-                thumbnails.as_ref(),
-            ),
-            WorkerCommand::Search(next_query, next_scope) => {
-                query = next_query;
-                scope = next_scope;
-                match project_rows(&local, &query, scope) {
-                    Ok(rows) => {
-                        let query = query.clone();
-                        send(&events, OperationEvent::SearchRows { query, rows });
-                        send_indexed_count(&local, &events);
-                    }
-                    Err(error) => send(
-                        &events,
-                        OperationEvent::Failed {
-                            failure: (&error).into(),
-                        },
-                    ),
-                }
-            }
-            WorkerCommand::PickerSearch(query) => {
-                match project_rows(&local, &query, SearchScope::Everything) {
-                    Ok(rows) => send(&events, OperationEvent::PickerRows { query, rows }),
-                    Err(error) => send(
-                        &events,
-                        OperationEvent::Failed {
-                            failure: (&error).into(),
-                        },
-                    ),
-                }
-            }
-            WorkerCommand::LoadMetadata(note_key) => {
-                match MetadataEditor::new(&local).load(&note_key) {
-                    Ok(metadata) => send(&events, OperationEvent::MetadataLoaded(metadata)),
-                    Err(error) => send(
-                        &events,
-                        OperationEvent::MetadataFailed {
-                            failure: (&error).into(),
-                        },
-                    ),
-                }
-            }
-            WorkerCommand::SaveMetadata(metadata) => {
-                match MetadataEditor::new(&local).save(metadata) {
-                    Ok(()) => match project_rows(&local, &query, scope) {
-                        Ok(rows) => {
-                            let query = query.clone();
-                            send(&events, OperationEvent::MetadataSaved { query, rows });
-                            send_indexed_count(&local, &events);
-                        }
-                        Err(error) => send(
-                            &events,
-                            OperationEvent::MetadataFailed {
-                                failure: (&error).into(),
-                            },
-                        ),
-                    },
-                    Err(error) => send(
-                        &events,
-                        OperationEvent::MetadataFailed {
-                            failure: (&error).into(),
-                        },
-                    ),
-                }
-            }
-            WorkerCommand::Shutdown => break,
+        if !handle(&mut state, command, &events, &busy, &cancellation) {
+            break;
         }
     }
+}
+
+/// Runs one command against the worker's state; `false` on `Shutdown`.
+fn handle(
+    state: &mut WorkerState,
+    command: WorkerCommand,
+    events: &Sender<OperationEvent>,
+    busy: &AtomicBool,
+    cancellation: &AtomicU8,
+) -> bool {
+    let WorkerState {
+        local,
+        catalog,
+        query,
+        scope,
+        thumbnails,
+    } = state;
+    match command {
+        WorkerCommand::Rescan => run_rescan(
+            local,
+            catalog.as_ref(),
+            events,
+            busy,
+            cancellation,
+            query,
+            *scope,
+            thumbnails.as_ref(),
+        ),
+        WorkerCommand::Search(next_query, next_scope) => {
+            *query = next_query;
+            *scope = next_scope;
+            match project_rows(local, query, *scope) {
+                Ok(rows) => {
+                    let query = query.clone();
+                    send(events, OperationEvent::SearchRows { query, rows });
+                    send_indexed_count(local, events);
+                }
+                Err(error) => send(
+                    events,
+                    OperationEvent::Failed {
+                        failure: (&error).into(),
+                    },
+                ),
+            }
+        }
+        WorkerCommand::PickerSearch(query) => {
+            match project_rows(local, &query, SearchScope::Everything) {
+                Ok(rows) => send(events, OperationEvent::PickerRows { query, rows }),
+                Err(error) => send(
+                    events,
+                    OperationEvent::Failed {
+                        failure: (&error).into(),
+                    },
+                ),
+            }
+        }
+        WorkerCommand::LoadMetadata(note_key) => match MetadataEditor::new(local).load(&note_key) {
+            Ok(metadata) => send(events, OperationEvent::MetadataLoaded(metadata)),
+            Err(error) => send(
+                events,
+                OperationEvent::MetadataFailed {
+                    failure: (&error).into(),
+                },
+            ),
+        },
+        WorkerCommand::SaveMetadata(metadata) => match MetadataEditor::new(local).save(metadata) {
+            Ok(()) => match project_rows(local, query, *scope) {
+                Ok(rows) => {
+                    let query = query.clone();
+                    send(events, OperationEvent::MetadataSaved { query, rows });
+                    send_indexed_count(local, events);
+                }
+                Err(error) => send(
+                    events,
+                    OperationEvent::MetadataFailed {
+                        failure: (&error).into(),
+                    },
+                ),
+            },
+            Err(error) => send(
+                events,
+                OperationEvent::MetadataFailed {
+                    failure: (&error).into(),
+                },
+            ),
+        },
+        WorkerCommand::Shutdown => return false,
+    }
+    true
 }
 
 #[allow(
@@ -732,4 +856,106 @@ fn send_indexed_count(local: &IndexStore, events: &Sender<OperationEvent>) {
 
 fn send(events: &Sender<OperationEvent>, event: OperationEvent) {
     let _ = events.send(event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::thread::ThreadId;
+
+    use notae_domain::{PdfFingerprint, RelativePdfPath, Sha256Digest};
+    use notae_index::PdfCatalog;
+    use sha2::{Digest, Sha256};
+
+    /// Two readable PDFs; records the thread of every listing.
+    struct ThreadCatalog {
+        threads: Arc<Mutex<Vec<ThreadId>>>,
+    }
+
+    impl PdfCatalog for ThreadCatalog {
+        fn enumerate(&self) -> Result<Vec<PdfFile>, CatalogError> {
+            self.threads.lock().unwrap().push(thread::current().id());
+            Ok(["a.pdf", "b.pdf"]
+                .into_iter()
+                .map(|path| {
+                    PdfFile::new(
+                        RelativePdfPath::new(path).unwrap(),
+                        PdfFingerprint::new(
+                            Sha256Digest::from_bytes(Sha256::digest(path.as_bytes()).into()),
+                            5,
+                            None,
+                        ),
+                        path.to_owned(),
+                    )
+                })
+                .collect())
+        }
+    }
+
+    impl LibraryCatalog for ThreadCatalog {}
+
+    fn inline_controller() -> (OperationController, Arc<Mutex<Vec<ThreadId>>>) {
+        let threads = Arc::new(Mutex::new(Vec::new()));
+        let catalog = ThreadCatalog {
+            threads: Arc::clone(&threads),
+        };
+        let controller = OperationController::inline(
+            IndexStore::open(":memory:").unwrap(),
+            Box::new(catalog),
+            None,
+        );
+        (controller, threads)
+    }
+
+    fn drain(controller: &OperationController) -> Vec<OperationEvent> {
+        std::iter::from_fn(|| controller.try_event()).collect()
+    }
+
+    #[test]
+    fn an_inline_worker_does_nothing_until_run_pending() {
+        let (controller, _) = inline_controller();
+        controller.start_rescan().unwrap();
+        assert!(controller.try_event().is_none());
+
+        assert!(controller.run_pending());
+        let events = drain(&controller);
+        assert!(matches!(events.first(), Some(OperationEvent::Started)));
+        assert!(
+            matches!(events.last(), Some(OperationEvent::Completed { rows, .. }) if rows.len() == 2),
+            "{events:?}"
+        );
+        assert!(!controller.run_pending());
+    }
+
+    #[test]
+    fn an_inline_worker_runs_on_the_calling_thread() {
+        let (controller, threads) = inline_controller();
+        controller.start_rescan().unwrap();
+        controller.run_pending();
+
+        let threads = threads.lock().unwrap().clone();
+        assert!(!threads.is_empty());
+        assert!(threads.iter().all(|id| *id == thread::current().id()));
+    }
+
+    #[test]
+    fn a_cancel_before_run_pending_cancels_the_queued_rescan() {
+        let (controller, _) = inline_controller();
+        controller.start_rescan().unwrap();
+        controller.cancel().unwrap();
+        controller.run_pending();
+
+        let events = drain(&controller);
+        assert!(
+            matches!(events.last(), Some(OperationEvent::Canceled)),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn the_controller_stays_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<OperationController>();
+    }
 }
