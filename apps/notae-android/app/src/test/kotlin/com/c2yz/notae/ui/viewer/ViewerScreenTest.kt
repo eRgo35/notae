@@ -377,6 +377,6 @@ class ViewerScreenTest {
         layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
         show(Fixture.viewer())
 
-        compose.onNodeWithContentDescription("Strona 1 z 3").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Strona 1 z\u00a03").assertIsDisplayed()
     }
 }
