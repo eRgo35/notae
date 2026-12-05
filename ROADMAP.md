@@ -35,15 +35,19 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.15.1
+## Next: 0.16.0
 
-Phone fixes: library grid columns, dialogs under the navigation bar
+Viewer notation switch (chant/modern); phone grid and dialog fixes
 
-0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
+0 of 9 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
 
 - [ ] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
 - [ ] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
 - [ ] [#99](https://github.com/eRgo35/notae/issues/99) Viewer: switch between chant notation and modern notation
+- [ ] [#100](https://github.com/eRgo35/notae/issues/100) Dialogs on a phone with 3-button navigation: the navigation bar stays light under the dim scrim
+- [ ] [#101](https://github.com/eRgo35/notae/issues/101) Dark theme: dialog card barely stands out from the dimmed screen
+- [ ] [#102](https://github.com/eRgo35/notae/issues/102) Polish: a lone "w" at the end of a line in the ZIP replace dialog
+- [ ] [#103](https://github.com/eRgo35/notae/issues/103) Import sheet on a phone in landscape: the link field hides behind the keyboard
 
 ## Later
 
