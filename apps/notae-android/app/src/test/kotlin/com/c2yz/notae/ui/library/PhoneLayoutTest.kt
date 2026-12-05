@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
@@ -271,6 +272,28 @@ class PhoneLayoutTest {
 
     private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
     private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false)))
+
+    /** Columns of the grid: the distinct places of the shown cards' ⋮ (cards out of view have empty bounds). */
+    private fun gridColumnCount(): Int = compose.onAllNodes(hasContentDescription("More actions for", substring = true))
+        .fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width > 0f }.map { it.left }.distinct().size
+
+    /** A phone at a small screen zoom (#97): two readable columns with the banner above the grid, and without it. */
+    @Test
+    @Config(qualifiers = "w500dp-h1080dp-xxhdpi")
+    fun small_zoom_phone_keeps_two_columns_with_the_banner() {
+        show(Fixture.library().withView(LibraryView.GRID).copy(banner = noChanges))
+        assertEquals(2, gridColumnCount())
+        shown = Fixture.library().withView(LibraryView.GRID)
+        compose.waitForIdle()
+        assertEquals(2, gridColumnCount())
+    }
+
+    @Test
+    @Config(qualifiers = "w508dp-h1130dp-xxhdpi")
+    fun w508_phone_keeps_two_columns_with_the_banner() {
+        show(Fixture.library().withView(LibraryView.GRID).copy(banner = noChanges))
+        assertEquals(2, gridColumnCount())
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")

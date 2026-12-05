@@ -69,7 +69,9 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Row as ScoreRowData
 import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
@@ -99,11 +101,13 @@ private val THREE_COLUMN_CELL = 140.dp
  * A grid's columns: as many cells of at least [minCell] as fit [inner] width, [gap] apart; then, while a card
  * ([aspect] times as tall as wide plus [extra] for its text) would be taller than [visibleHeight], one more column,
  * until it fits or the cells would be narrower than [MIN_SHORT_CELL]. So a short window shows at least one whole row. A grid that
- * fits three cells of [THREE_COLUMN_CELL] shows at least three (a foldable or a small tablet; phones keep two).
+ * fits three cells of [THREE_COLUMN_CELL] shows at least three (a foldable or a small tablet). A [phone] in portrait (the
+ * bottom bar) keeps two at most, at any screen zoom or height: neither rule applies, as three would cut its titles.
  */
-internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, aspect: Float, extra: Dp): Int {
+internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, aspect: Float, extra: Dp, phone: Boolean = false): Int {
     fun cell(columns: Int) = (inner - gap * (columns - 1)) / columns
     var columns = floor((inner + gap) / (minCell + gap)).toInt().coerceAtLeast(1)
+    if (phone) return columns.coerceAtMost(2)
     if (columns < 3 && cell(3) >= THREE_COLUMN_CELL) columns = 3
     while (cell(columns) * aspect + extra > visibleHeight && cell(columns + 1) >= MIN_SHORT_CELL) columns++
     return columns
@@ -124,6 +128,7 @@ internal fun ScoreGrid(
     selectedId: String? = null,
     menu: @Composable (ScoreRowData) -> Unit = {},
 ) {
+    val phone = windowChrome() == Chrome.BOTTOM_BAR
     NotaeCard(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // On a phone the cards shrink to 140 dp with tighter gaps, so two columns fit.
@@ -131,7 +136,7 @@ internal fun ScoreGrid(
             val inset = if (narrow) 12.dp else 20.dp
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
-            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, 1.3f, 64.dp)
+            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, 1.3f, 64.dp, phone)
             val state = rememberLazyGridState()
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.

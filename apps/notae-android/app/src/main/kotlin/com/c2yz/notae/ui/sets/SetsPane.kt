@@ -71,11 +71,13 @@ import com.c2yz.notae.core.SetCard
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.SheetAction
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.toCount
+import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.library.GridScrollbar
 import com.c2yz.notae.ui.library.ListScrollbar
@@ -98,12 +100,13 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
         } else {
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
             // 0.85 times as tall as wide plus 88 dp for the text.
+            val phone = windowChrome() == Chrome.BOTTOM_BAR
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val narrow = maxWidth < NARROW_GRID
                 val inset = if (narrow) 12.dp else 20.dp
                 val gap = if (narrow) 12.dp else 16.dp
                 val inner = maxWidth - inset * 2
-                val columns = gridColumns(inner, gap, if (narrow) 140.dp else 200.dp, maxHeight - inset - 20.dp, 0.85f, 88.dp)
+                val columns = gridColumns(inner, gap, if (narrow) 140.dp else 200.dp, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone)
                 val state = rememberLazyGridState()
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {
