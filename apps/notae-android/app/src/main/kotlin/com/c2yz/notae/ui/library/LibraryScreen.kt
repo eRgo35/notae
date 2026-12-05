@@ -582,6 +582,8 @@ private fun ColumnScope.Content(
     val selected = snapshot.selection?.row?.selectionId
     val list = snapshot.layout.libraryView == LibraryView.LIST
     val sets = snapshot.sectionKey == "sets"
+    // A phone's floating Add button covers the foot of an open set's items: they scroll up clear of it.
+    val fabRoom = windowChrome() == Chrome.BOTTOM_BAR && snapshot.sectionKey.startsWith(SET_PREFIX)
     val mode = when {
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
@@ -600,8 +602,8 @@ private fun ColumnScope.Content(
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu)
+            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom)
+            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom)
         }
     }
 }

@@ -127,6 +127,7 @@ internal fun ScoreGrid(
     modifier: Modifier = Modifier,
     selectedId: String? = null,
     menu: @Composable (ScoreRowData) -> Unit = {},
+    fabRoom: Boolean = false,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     NotaeCard(modifier.fillMaxSize()) {
@@ -145,7 +146,7 @@ internal fun ScoreGrid(
                     GridCells.Fixed(columns),
                     Modifier.testTag(GRID_TAG).fillMaxSize().padding(horizontal = inset),
                     state = state,
-                    contentPadding = PaddingValues(top = inset, bottom = 20.dp),
+                    contentPadding = PaddingValues(top = inset, bottom = if (fabRoom) FAB_CLEARANCE else 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
@@ -190,10 +191,11 @@ internal fun ScoreList(
     modifier: Modifier = Modifier,
     selectedId: String? = null,
     menu: @Composable (ScoreRowData) -> Unit = {},
+    fabRoom: Boolean = false,
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         val state = rememberLazyListState()
-        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state) {
+        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
             items(entries, key = { it.key() }) { entry ->
                 Box(Modifier.animateItem()) {
                     when (entry) {
