@@ -5,6 +5,7 @@
 //! database and checks that migration, search, and provenance reading all
 //! still work.
 #![allow(clippy::expect_used)]
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 use std::path::PathBuf;
 

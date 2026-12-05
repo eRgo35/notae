@@ -171,7 +171,7 @@ pub struct UiModel {
     selected: Option<String>,
     thumbnails: Option<ThumbnailCache>,
     startup_presentation: StartupPresentation,
-    result_shown_at: Option<std::time::Instant>,
+    result_shown_at: Option<web_time::Instant>,
 }
 
 /// How long a successful operation result stays in the banner before it clears itself.
@@ -1674,7 +1674,7 @@ impl UiModel {
     /// `now` is sampled by the caller; the first call that sees a result starts its clock.
     /// Failures are never cleared here. Returns whether the banner
     /// changed.
-    pub fn expire_finished_result(&mut self, now: std::time::Instant) -> bool {
+    pub fn expire_finished_result(&mut self, now: web_time::Instant) -> bool {
         if !matches!(
             self.controller.state().operation(),
             OperationState::Completed { .. }
@@ -1779,9 +1779,13 @@ fn log_prefs_error(result: std::io::Result<()>) {
 
 /// The current time in Unix seconds; 0 if the clock is before 1970.
 #[must_use]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "web_time: std on native, JS clock on wasm32"
+)]
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 

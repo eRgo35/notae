@@ -1,5 +1,6 @@
 //! The UniFFI API: `NotaeCore` driven the way the Kotlin app drives it, with a scripted
 //! platform and a listener that records what Kotlin would receive.
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 #[path = "support/fake_platform.rs"]
 mod fake_platform;

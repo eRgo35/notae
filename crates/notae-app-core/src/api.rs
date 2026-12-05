@@ -37,7 +37,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use notae_index::IndexStore;
 
@@ -385,7 +386,12 @@ impl Shared {
                     }
                     _ => {}
                 }
-                changed |= state.model.expire_finished_result(Instant::now());
+                #[allow(
+                    clippy::disallowed_methods,
+                    reason = "web_time: std on native, JS clock on wasm32"
+                )]
+                let now = Instant::now();
+                changed |= state.model.expire_finished_result(now);
                 (changed.then(|| state.next_snapshot()), retired)
             };
             // A retired worker is joined here, outside the lock.

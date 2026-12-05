@@ -173,8 +173,18 @@ impl EpochTimestamp {
     /// same ones a [`SystemTime`] can describe, so this matches the
     /// behaviour of [`from_system_time`](Self::from_system_time).
     #[must_use]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "web_time: std on native, JS clock on wasm32"
+    )]
     pub fn now() -> Option<Self> {
-        Self::from_system_time(SystemTime::now())
+        let since_epoch = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
+            .ok()?;
+        Self::new(
+            i64::try_from(since_epoch.as_secs()).ok()?,
+            since_epoch.subsec_nanos(),
+        )
     }
 
     /// Returns the seconds since the epoch; negative before 1970.

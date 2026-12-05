@@ -1,4 +1,5 @@
 //! The fast scan: unchanged files are not read again, and the PC sidecar stands in for reading.
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 #[path = "support/fake_platform.rs"]
 mod fake_platform;

@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -194,6 +194,10 @@ fn is_real_date(date: &str) -> bool {
 #[must_use]
 pub fn new_id(seed: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "web_time: std on native, JS clock on wasm32"
+    )]
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
