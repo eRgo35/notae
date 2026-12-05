@@ -1,6 +1,15 @@
 package com.c2yz.notae.ui.viewer
 
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasParent
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -245,7 +254,7 @@ class ViewerScreenTest {
         compose.onNodeWithText("2 pages").assertIsSelected()
         compose.onNodeWithText("Fit pages").assertIsSelected()
         compose.onNodeWithText("Fit width").assertIsNotSelected()
-        compose.onNodeWithText("100 %").assertIsNotSelected()
+        compose.onNodeWithText("100%").assertIsNotSelected()
     }
 
     @Test
@@ -253,7 +262,7 @@ class ViewerScreenTest {
         layout = Fixture.layout.copy(viewerScale = ViewerScale.Percent(150u))
         show(Fixture.viewer())
         compose.onNodeWithContentDescription("Page layout and size").performClick()
-        compose.onNodeWithText("150 %").assertIsSelected()
+        compose.onNodeWithText("150%").assertIsSelected()
         compose.onNodeWithText("Scroll").performClick()
         assertEquals(
             listOf<Action>(Action.SetViewerLook(ViewerLayout.SCROLL, ViewerPages.AUTO, ViewerScale.Percent(150u))),
@@ -346,7 +355,8 @@ class ViewerScreenTest {
         show(fullBar())
         compose.onNodeWithTag("drawings-0").assertExists()
         compose.onNodeWithContentDescription("Page layout and size").performClick()
-        compose.onNodeWithText("Show drawings").assertIsOn().performClick()
+        // The phone's menu scrolls inside the room below its button; the row ends it.
+        compose.onNodeWithText("Show drawings").performScrollTo().assertIsOn().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()
 
@@ -392,8 +402,8 @@ class ViewerScreenTest {
         show(chant(3u), sixPages)
         compose.onNodeWithContentDescription("Page layout and size").performClick()
         compose.onNodeWithText("Notation").assertIsDisplayed()
-        compose.onNodeWithText("Chant").assertIsSelected()
-        compose.onNodeWithText("Modern").assertIsNotSelected()
+        segment("Chant").assertIsSelected()
+        segment("Modern").assertIsNotSelected()
 
         for (invalid in listOf(null, 7u)) {
             compose.onNodeWithText("Pages").performClick()
@@ -410,7 +420,7 @@ class ViewerScreenTest {
         layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
         show(chant(), sixPages)
 
-        compose.onNodeWithText("1 / 4").assertIsDisplayed()
+        compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Page 1 of 4").assertIsDisplayed()
     }
 
@@ -418,10 +428,12 @@ class ViewerScreenTest {
     fun pickingNotationDispatchesAction() {
         show(chant(), sixPages)
         compose.onNodeWithContentDescription("Page layout and size").performClick()
-        compose.onNodeWithText("Modern").performClick()
+        compose.onNodeWithText("Notation").assert(isHeading)
+        segment("Chant").assert(hasRole(Role.Tab)).assert(hasParent(isSelectableGroup))
+        segment("Modern").assert(hasRole(Role.Tab)).performClick()
 
         assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
-        compose.onNodeWithText("Modern").assertDoesNotExist()
+        segment("Modern").assertDoesNotExist()
     }
 
     @Test
@@ -432,12 +444,12 @@ class ViewerScreenTest {
         show(Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").copy(modernFromPage = 3u, overlay = overlay), sixPages)
 
         // Shown page 0 of the modern part is PDF page index 2.
-        compose.onNodeWithText("1 / 4").assertIsDisplayed()
+        compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("drawings-2").assertIsDisplayed()
 
         layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
         compose.waitForIdle()
-        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("drawings-2").assertDoesNotExist()
     }
 
@@ -451,7 +463,96 @@ class ViewerScreenTest {
 
         shown = inSet().copy(row = Fixture.rows[1].copy(itemId = "item-0"), hasNext = true, modernFromPage = 3u)
         compose.waitForIdle()
-        compose.onNodeWithText("4 / 4").assertIsDisplayed()
+        compose.onNodeWithText("4 / 4", substring = true).assertIsDisplayed()
+    }
+
+    /** A Notation segment of the View menu (the top bar's notation label is not selectable). */
+    private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
+
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+    private val isSelectableGroup = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+    private fun hasRole(role: Role) = SemanticsMatcher.expectValue(SemanticsProperties.Role, role)
+
+    /** Opens the View menu and checks that it starts at or below its button, so it never covers the top bar. */
+    private fun assertMenuOpensBelowItsButton() {
+        show(chant(), sixPages)
+        val button = compose.onNodeWithContentDescription("Page layout and size")
+        button.performClick()
+        compose.waitForIdle()
+        val anchor = button.fetchSemanticsNode()
+        val anchorBottom = anchor.positionOnScreen.y + anchor.size.height
+        val menuTop = compose.onNode(isPopup()).fetchSemanticsNode().positionOnScreen.y
+        assertTrue("the menu starts at $menuTop, above its button's bottom $anchorBottom", menuTop >= anchorBottom - 1f)
+        // Every group can still be reached, by scrolling inside the menu.
+        compose.onNodeWithText("200%").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun on_a_tablet_in_landscape_the_view_menu_opens_below_its_button() = assertMenuOpensBelowItsButton()
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun on_a_phone_in_portrait_the_view_menu_opens_below_its_button() = assertMenuOpensBelowItsButton()
+
+    @Test
+    fun the_top_bar_names_the_notation_only_with_a_valid_split() {
+        show(chant(3u), sixPages)
+        compose.onNodeWithText("Chant").assertIsDisplayed()
+
+        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        compose.onNodeWithText("Modern").assertIsDisplayed()
+        compose.onNodeWithText("Chant").assertDoesNotExist()
+
+        for (invalid in listOf(null, 7u)) {
+            shown = chant(invalid)
+            compose.waitForIdle()
+            compose.onNodeWithText("Modern").assertDoesNotExist()
+            compose.onNodeWithText("Chant").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
+    fun on_a_phone_the_notation_sits_under_the_title_in_polish() {
+        layout = Fixture.layout.copy(viewerNotation = ViewerNotation.MODERN)
+        show(fullBar().copy(modernFromPage = 3u), sixPages)
+
+        val title = compose.onNodeWithText(longTitle).fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("Współczesny", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("the notation is under the title", label.top >= title.bottom)
+        val width = with(compose.density) { compose.onNodeWithText(longTitle).fetchSemanticsNode().size.width.toDp() }
+        assertTrue("the title is $width wide", width >= 100.dp)
+    }
+
+    @Test
+    fun view_menu_groups_are_headings_over_selectable_groups() {
+        show(chant(), sixPages)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+
+        for (title in listOf("Layout", "On screen", "Scale")) compose.onNodeWithText(title).assert(isHeading)
+        for (choice in listOf("Pages", "Scroll", "1 page", "2 pages", "Fit pages", "Fit width", "Fit height", "50%")) {
+            compose.onNodeWithText(choice).assert(hasRole(Role.RadioButton)).assert(hasParent(isSelectableGroup))
+        }
+    }
+
+    @Test
+    fun scale_percentages_read_the_english_way() {
+        show(Fixture.viewer())
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+
+        compose.onNodeWithText("50%").assertExists()
+        compose.onNodeWithText("200%").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun scale_percentages_read_the_polish_way() {
+        show(Fixture.viewer())
+        compose.onNodeWithContentDescription("Układ i\u00a0rozmiar stron").performClick()
+
+        compose.onNodeWithText("50\u00a0%").assertExists()
+        compose.onNodeWithText("200\u00a0%").assertExists()
     }
 
     @Test
