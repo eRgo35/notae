@@ -253,17 +253,24 @@ fn restarting_with_a_saved_root_scans() {
     first
         .core
         .library_root_picked("Scores".to_owned(), ROOT.to_owned());
-    first.listener.wait_for("the library", is_library);
+    // The first scan is indexed before the restart, so the index never depends on how far a
+    // scan cancelled by the drop got (issue #107).
+    first.listener.wait_for("the first scan", is_finished);
     drop(first);
 
-    let restarted = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    // A startup scan that changes nothing leaves no banner, so the folder gains a score: the
+    // restart's scan has something to report, and only a scan can find it.
+    let restarted = start(
+        dir.path(),
+        library_platform(&["Ave Maria", "Barka", "Cantate"]),
+    );
     let scanned = restarted
         .listener
         .wait_for("the finished scan", |snapshot| {
-            is_library(snapshot) && is_finished(snapshot) && !snapshot.rows.is_empty()
+            is_library(snapshot) && is_finished(snapshot)
         });
 
-    assert_eq!(scanned.rows.len(), 2);
+    assert_eq!(titles(&scanned), vec!["Ave Maria", "Barka", "Cantate"]);
     assert!(
         restarted
             .platform
