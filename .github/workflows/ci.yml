@@ -39,7 +39,9 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
-        run: rustup show active-toolchain
+        run: |
+          rustup show active-toolchain
+          rustup target add wasm32-unknown-unknown
       # Registry and git sources only: caching target/ fills the runner disk.
       # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6

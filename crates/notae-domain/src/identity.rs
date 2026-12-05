@@ -168,10 +168,8 @@ impl EpochTimestamp {
 
     /// Captures the current wall-clock time as a portable timestamp.
     ///
-    /// Returns `None` only when the platform reports a time outside the
-    /// representable range — the instants the domain can describe are the
-    /// same ones a [`SystemTime`] can describe, so this matches the
-    /// behaviour of [`from_system_time`](Self::from_system_time).
+    /// Returns `None` when the clock reads a time before 1970 or outside the
+    /// representable range.
     #[must_use]
     #[allow(
         clippy::disallowed_methods,

@@ -289,6 +289,12 @@ impl NotaeCore {
     /// Returns `true` when it did any work, so the host can pump again. Never holds the lock
     /// while calling the listener, so the listener may call back into the core, `pump`
     /// included. A panic in the worker (a platform call) propagates to the caller.
+    ///
+    /// Host contract: pump after every call that changes state, and on a timer (the finished
+    /// result banner expires in a tick). A platform call must not re-enter `pump`: the run
+    /// holds the worker-state lock, and a re-entrant lock panics on wasm. Commands still queued
+    /// for a library being replaced are dropped, so pump after each dispatch to avoid losing
+    /// one (a metadata save, for example).
     /// Threads driver: returns `false` and does nothing.
     pub fn pump(&self) -> bool {
         if self.shared.driver != Driver::Pump {
@@ -565,6 +571,10 @@ impl Shared {
         root: &LibraryRoot,
         previous: &mut Option<Arc<OperationController>>,
     ) -> Result<(OperationController, Arc<Mutex<LibrarySource>>), StorageError> {
+        if self.driver == Driver::Pump {
+            // Close the old worker's index first: never two connections to one index file.
+            drop(previous.take());
+        }
         let local = IndexStore::open(&self.index_path)
             .map_err(|error| StorageError::Other(error.to_string()))?;
         let catalog = PlatformCatalog::new(Arc::clone(&self.platform), root.handle().to_owned());
@@ -579,10 +589,7 @@ impl Shared {
                 OperationController::after(local, worker_catalog, thumbnails, previous.take())
                     .map_err(|error| StorageError::Other(error.to_string()))?
             }
-            Driver::Pump => {
-                drop(previous.take());
-                OperationController::inline(local, worker_catalog, thumbnails)
-            }
+            Driver::Pump => OperationController::inline(local, worker_catalog, thumbnails),
         };
         Ok((controller, source))
     }

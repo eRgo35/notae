@@ -131,6 +131,16 @@ fn prune_removes_thumbnails_of_deleted_scores() {
 }
 
 #[test]
+fn prune_removes_leftover_tmp_files() {
+    let (dir, cache) = cache();
+    std::fs::create_dir_all(dir.path().join("thumbnails")).unwrap();
+    let stray = dir.path().join("thumbnails").join(format!("{KEY}.tmp"));
+    std::fs::write(&stray, b"half").unwrap();
+    cache.prune(&HashSet::new()).expect("prune");
+    assert!(!stray.exists());
+}
+
+#[test]
 fn rendered_keys_lists_finished_thumbnails_only() {
     let (root, cache) = cache();
     cache.store(KEY, b"png").expect("stored");

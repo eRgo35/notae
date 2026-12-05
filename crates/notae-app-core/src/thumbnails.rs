@@ -142,7 +142,7 @@ impl ThumbnailCache {
         }
     }
 
-    /// Deletes thumbnails whose key is not in `keep`, and stray partial files.
+    /// Deletes thumbnails whose key is not in `keep`, and stray partial (`.png.part`, `.tmp`) files.
     ///
     /// # Errors
     ///
@@ -152,7 +152,7 @@ impl ThumbnailCache {
         for name in self.files.list(DIR)? {
             let stale = match name.strip_suffix(".png") {
                 Some(key) => !keep.contains(key),
-                None => name.ends_with(".png.part"),
+                None => name.ends_with(".png.part") || name.ends_with(".tmp"),
             };
             if stale && self.files.remove(&format!("{DIR}/{name}")).is_ok() {
                 removed += 1;

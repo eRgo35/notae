@@ -79,10 +79,10 @@ impl StoreFile {
     /// Returns the error from keeping the old file or writing the new one.
     pub fn replace_text(&self, text: &str, parses: impl FnOnce(&str) -> bool) -> io::Result<()> {
         if let Ok(Some(old)) = self.files.read(&self.name)
-            && !String::from_utf8(old.clone()).is_ok_and(|old| parses(&old))
+            && !std::str::from_utf8(&old).is_ok_and(parses)
         {
             let aside = format!("{}.corrupt", self.name);
-            if !matches!(self.files.read(&aside), Ok(Some(_))) {
+            if !matches!(self.files.exists(&aside), Ok(true)) {
                 self.files.write(&aside, &old)?;
             }
         }
