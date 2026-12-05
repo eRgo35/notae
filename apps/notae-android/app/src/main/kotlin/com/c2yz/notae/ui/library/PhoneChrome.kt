@@ -104,6 +104,9 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /** The bottom navigation bar's height, which the floating button keeps clear of. */
 private val BOTTOM_BAR = 72.dp
 
+/** The floating button's 52 dp and its 16 dp margin: the foot a list under it leaves free. */
+internal val FAB_CLEARANCE = 68.dp
+
 private const val COMPOSER_PREFIX = "composer:"
 
 /** The slim rail of a short window. */
