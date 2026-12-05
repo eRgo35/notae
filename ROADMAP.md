@@ -35,6 +35,15 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
+## Next: 0.15.1
+
+Phone fixes: library grid columns, dialogs under the navigation bar
+
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
+
+- [ ] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
+- [ ] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
+
 ## Later
 
 Planned, with no version yet.
@@ -51,6 +60,7 @@ Planned, with no version yet.
 - [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
 - [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
 - [ ] [#95](https://github.com/eRgo35/notae/issues/95) Check the 0.15.0 form changes on a device: keyboard keys, press feedback, sheets under the bars
+- [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
 
 <!-- roadmap:end -->
 
