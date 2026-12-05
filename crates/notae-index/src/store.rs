@@ -168,8 +168,9 @@ pub enum ReindexOutcome {
 
 /// Columns of `notes` read by [`note_from_row`], in a fixed order.
 ///
-/// Every read uses this one list so the row reader and the query clauses stay
-/// in step.
+/// Most reads use this one list so the row reader and the query clauses stay in
+/// step. `list_all_with_split` and `SEARCH_SQL` select `notes.*` instead,
+/// because a bare `sha256` would be ambiguous in their joins.
 const NOTE_COLUMNS: &str = "row_id, path, sha256, byte_len, modified_secs, modified_nanos, \
      note_id, title, composer_or_artist, tags, provenance_id, provenance_title, \
      provenance_composer, provenance_tags, status, ocr_text, ocr_language";

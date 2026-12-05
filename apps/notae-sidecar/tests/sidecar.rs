@@ -339,4 +339,15 @@ fn csv_bad_split_is_an_error() {
     fs::write(dir.path().join("Indeks.csv"), csv.replace(",3\n", ",abc\n")).expect("csv");
     let err = read_index(&dir.path().join("Indeks.csv")).expect_err("bad split");
     assert!(err.to_string().contains("Indeks.csv"), "{err}");
+    assert!(
+        err.to_string().contains("Zapis współczesny od strony"),
+        "{err}"
+    );
+
+    fs::write(dir.path().join("Indeks.csv"), csv.replace(",3\n", ",0\n")).expect("csv");
+    let err = read_index(&dir.path().join("Indeks.csv")).expect_err("zero split");
+    assert!(
+        err.to_string().contains("Zapis współczesny od strony"),
+        "{err}"
+    );
 }

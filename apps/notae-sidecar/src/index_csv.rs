@@ -30,7 +30,7 @@ pub struct CsvRow {
 ///
 /// # Errors
 /// Returns an error when the file cannot be read, is not valid CSV, lacks the
-/// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number.
+/// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number (the page must be at least 1).
 pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
     let ctx = || format!("reading {}", path.display());
     let bytes = std::fs::read(path).map_err(|e| ToolError::new(&ctx(), e))?;
@@ -63,7 +63,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
             None => None,
         };
         let modern_from_page = match trimmed(modern_col) {
-            Some(v) => Some(v.parse::<u32>().map_err(|_| {
+            Some(v) => Some(v.parse::<u32>().ok().filter(|&n| n > 0).ok_or_else(|| {
                 ToolError::new(
                     &ctx(),
                     format!("bad `Zapis współczesny od strony` `{v}` for {file}"),

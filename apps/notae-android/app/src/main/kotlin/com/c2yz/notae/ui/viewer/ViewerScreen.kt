@@ -150,7 +150,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowHeightClass(),
     )
     // The first page on screen, kept across a rotation that changes how pages pair.
-    var page by rememberSaveable(piece, notation) { mutableIntStateOf(0) }
+    var page by rememberSaveable(piece, notation, modernFromPage) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
     val zoom = remember(piece, notation) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
