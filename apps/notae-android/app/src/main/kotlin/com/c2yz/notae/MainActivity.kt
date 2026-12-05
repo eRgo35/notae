@@ -10,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -24,7 +23,6 @@ import com.c2yz.notae.platform.isZip
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
 import com.c2yz.notae.ui.settings.importStatusText
-import com.c2yz.notae.ui.setup.ZipImportStatus
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlinx.coroutines.Dispatchers
@@ -60,10 +58,7 @@ class MainActivity : AppCompatActivity() {
                 stopUpdating = model::stopUpdating,
             )
             NotaeTheme {
-                Box {
-                    NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip, systemSendsHome = systemSendsHome)
-                    ZipImportStatus(zip)
-                }
+                NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip, systemSendsHome = systemSendsHome)
             }
         }
         // A recreated activity was handed the same intent again: its file was already read.
