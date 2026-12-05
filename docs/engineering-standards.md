@@ -17,6 +17,7 @@ scripts/check.sh full   # all nine, including the Gradle gates of the Android ap
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check
