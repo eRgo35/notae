@@ -1,6 +1,7 @@
 //! The UI preferences file and the choices the UI model restores from it.
 
 use notae_app_core::sets::{SetFields, SetStore};
+use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
@@ -78,8 +79,13 @@ fn save_then_load_keeps_list_mode_and_both_orientation_choices() {
         sidebar_collapsed_landscape: true,
         ..UiPrefs::default()
     };
-    prefs.save(&path).expect("preferences are saved");
-    assert_eq!(UiPrefs::load(&path), prefs);
+    prefs
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .expect("preferences are saved");
+    assert_eq!(
+        UiPrefs::load(&StoreFile::fs(&path).expect("store file")),
+        prefs
+    );
     assert!(
         !path.with_extension("tmp").exists(),
         "the temporary file is renamed away"
@@ -91,7 +97,7 @@ fn save_then_load_keeps_list_mode_and_both_orientation_choices() {
 fn missing_or_unreadable_files_load_defaults() {
     let dir = tempfile_dir("missing");
     assert_eq!(
-        UiPrefs::load(&dir.join("absent.txt")),
+        UiPrefs::load(&StoreFile::fs(&dir.join("absent.txt")).expect("store file")),
         UiPrefs {
             viewer_hint_shown: true,
             ..UiPrefs::default()
@@ -99,7 +105,10 @@ fn missing_or_unreadable_files_load_defaults() {
         "a new install never sees the viewer hint"
     );
     // A directory in place of the file is unreadable.
-    assert_eq!(UiPrefs::load(&dir), UiPrefs::default());
+    assert_eq!(
+        UiPrefs::load(&StoreFile::fs(&dir).expect("store file")),
+        UiPrefs::default()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -108,19 +117,28 @@ fn corrupt_bytes_load_defaults() {
     let dir = tempfile_dir("corrupt");
     let path = dir.join("ui-prefs.txt");
     std::fs::write(&path, [0xff, 0xfe, 0x00, 0x9f]).expect("fixture written");
-    assert_eq!(UiPrefs::load(&path), UiPrefs::default());
+    assert_eq!(
+        UiPrefs::load(&StoreFile::fs(&path).expect("store file")),
+        UiPrefs::default()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn save_failure_is_reported_and_leaves_the_value_with_the_caller() {
     let dir = tempfile_dir("failure");
-    let missing_parent = dir.join("no-such-dir").join("ui-prefs.txt");
+    // A directory where the file belongs cannot be replaced.
+    let blocked = dir.join("ui-prefs.txt");
+    std::fs::create_dir(&blocked).expect("blocking directory");
     let prefs = UiPrefs {
         library_view: LibraryView::List,
         ..UiPrefs::default()
     };
-    assert!(prefs.save(&missing_parent).is_err());
+    assert!(
+        prefs
+            .save(&StoreFile::fs(&blocked).expect("store file"))
+            .is_err()
+    );
     assert_eq!(prefs.library_view, LibraryView::List);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -180,7 +198,9 @@ fn unchanged_choices_do_not_rewrite_the_file() {
 fn model_keeps_the_choice_when_saving_fails() {
     let dir = tempfile_dir("model-failure");
     let mut model = UiModel::new();
-    model.set_ui_prefs_path(dir.join("no-such-dir").join("ui-prefs.txt"));
+    // A directory where the file belongs cannot be replaced.
+    std::fs::create_dir(dir.join("ui-prefs.txt")).expect("blocking directory");
+    model.set_ui_prefs_path(dir.join("ui-prefs.txt"));
     assert!(model.set_library_view(LibraryView::List).is_err());
     assert_eq!(model.ui_prefs().library_view, LibraryView::List);
     assert!(model.set_sidebar_collapsed(true, false).is_err());
@@ -221,7 +241,9 @@ fn missing_set_falls_back_to_sets() {
         },
         10,
     );
-    store.save(&sets_path).expect("sets are saved");
+    store
+        .save(&StoreFile::fs(&sets_path).expect("store file"))
+        .expect("sets are saved");
 
     // The open set still exists: Notae comes back to it.
     std::fs::write(&prefs_path, format!("section=set:{kept}\n")).expect("prefs are written");
@@ -300,12 +322,14 @@ fn selection_round_trips_and_clears_with_the_section() {
     model.set_ui_prefs_path(path.clone());
     model.select_note(Some("5ec59ebd6fcc5c77".to_owned()));
     assert_eq!(
-        UiPrefs::load(&path).selection.as_deref(),
+        UiPrefs::load(&StoreFile::fs(&path).expect("store file"))
+            .selection
+            .as_deref(),
         Some("5ec59ebd6fcc5c77")
     );
     model.select_section(LibrarySection::Sets).expect("saved");
     assert_eq!(
-        UiPrefs::load(&path).selection,
+        UiPrefs::load(&StoreFile::fs(&path).expect("store file")).selection,
         None,
         "a new section closes the details"
     );
@@ -332,9 +356,15 @@ fn prefs_round_trip_viewer_fields() {
 #[test]
 fn hint_is_due_after_an_update_not_on_a_new_install() {
     let dir = tempfile::tempdir().expect("temp dir");
-    assert!(UiPrefs::load(&dir.path().join("missing")).viewer_hint_shown);
+    assert!(
+        UiPrefs::load(&StoreFile::fs(&dir.path().join("missing")).expect("store file"))
+            .viewer_hint_shown
+    );
     std::fs::write(dir.path().join("old"), "section=all\n").expect("write");
-    assert!(!UiPrefs::load(&dir.path().join("old")).viewer_hint_shown);
+    assert!(
+        !UiPrefs::load(&StoreFile::fs(&dir.path().join("old")).expect("store file"))
+            .viewer_hint_shown
+    );
 }
 
 #[test]

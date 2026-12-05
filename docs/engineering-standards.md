@@ -7,8 +7,8 @@ Use Rust 1.98.1 from `rust-toolchain.toml`, including `rustfmt` and `clippy`. Th
 `scripts/check.sh` runs the gates from any directory and stops at the first failure:
 
 ```sh
-scripts/check.sh        # fast: the first four gates below
-scripts/check.sh full   # all nine, including the Gradle gates of the Android app
+scripts/check.sh        # fast: the first five gates below
+scripts/check.sh full   # all ten, including the Gradle gates of the Android app
 ```
 
 `full` first checks that `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
@@ -17,6 +17,7 @@ scripts/check.sh full   # all nine, including the Gradle gates of the Android ap
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check

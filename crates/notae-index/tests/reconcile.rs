@@ -5,6 +5,7 @@
 //! read-only preview the Android UI shows — and then what the applied report
 //! says.
 #![allow(clippy::expect_used)]
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -128,7 +128,9 @@ impl LibraryRoot {
             id: next_root_id(),
             display_name: display_name.into(),
             handle: handle.into(),
-            last_verified: SystemTime::now(),
+            // `web_time` keeps the clock read from panicking on wasm32; the field
+            // stays a `std` `SystemTime`, so rebuild it from the elapsed time.
+            last_verified: UNIX_EPOCH + unix_elapsed(),
         }
     }
 
@@ -184,10 +186,19 @@ impl LibraryRoot {
     }
 }
 
+/// Time since the Unix epoch, zero if the clock is before 1970.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "web_time: std on native, JS clock on wasm32"
+)]
+fn unix_elapsed() -> std::time::Duration {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
 fn next_root_id() -> LibraryRootId {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_nanos());
+    let nanos = unix_elapsed().as_nanos();
     let counter = ROOT_ID_COUNTER.fetch_add(1, Ordering::Relaxed);
     LibraryRootId(format!("root-{nanos}-{counter}"))
 }

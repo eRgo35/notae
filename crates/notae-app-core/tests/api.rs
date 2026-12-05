@@ -1,5 +1,6 @@
 //! The UniFFI API: `NotaeCore` driven the way the Kotlin app drives it, with a scripted
 //! platform and a listener that records what Kotlin would receive.
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 #[path = "support/fake_platform.rs"]
 mod fake_platform;
@@ -19,6 +20,7 @@ use notae_app_core::api::{
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
+use notae_app_core::store_file::StoreFile;
 use notae_app_core::text::{Failure, RowStatus};
 use notae_app_core::ui_prefs::{
     OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
@@ -1673,7 +1675,10 @@ fn score_note_survives_rescan_and_rename() {
         text: "  slow start ".to_owned(),
     });
     let file = dir.path().join("score-notes.json");
-    assert_eq!(ScoreNotes::load(&file).get(&key), Some("slow start"));
+    assert_eq!(
+        ScoreNotes::load(&StoreFile::fs(&file).expect("store file")).get(&key),
+        Some("slow start")
+    );
 
     harness.core.dispatch(Action::AcknowledgeOperation);
     platform.set_entries(Ok(vec![readable("Renamed.pdf", b"Ave Maria")]));
@@ -1681,7 +1686,7 @@ fn score_note_survives_rescan_and_rename() {
     let rescanned = harness.listener.wait_for("the second scan", is_finished);
     assert_eq!(rescanned.rows[0].relative_path, "Renamed.pdf");
 
-    let notes = ScoreNotes::load(&file);
+    let notes = ScoreNotes::load(&StoreFile::fs(&file).expect("store file"));
     assert_eq!(notes.get(&key), Some("slow start"));
 }
 
@@ -1699,7 +1704,7 @@ fn opening_item_marks_just_opened_without_bumping_modified() {
     harness.core.dispatch(Action::CloseAddPicker);
     assert_eq!(harness.core.snapshot().rows.len(), 2);
     let sets_file = dir.path().join("sets.json");
-    let before = SetStore::load(&sets_file).sets()[0].clone();
+    let before = SetStore::load(&StoreFile::fs(&sets_file).expect("store file")).sets()[0].clone();
     assert!(
         harness
             .core
@@ -1729,7 +1734,7 @@ fn opening_item_marks_just_opened_without_bumping_modified() {
         panic!("the second entry is the piece: {:?}", opened.set_entries);
     };
     assert!(row.just_opened);
-    let after = SetStore::load(&sets_file).sets()[0].clone();
+    let after = SetStore::load(&StoreFile::fs(&sets_file).expect("store file")).sets()[0].clone();
     assert_eq!(
         after.last_opened_item, second.item_id,
         "saved for the next launch"
@@ -1881,7 +1886,7 @@ fn import_confirmed_replaces_named_sets_and_merges_favorites() {
         imported.sections[2].count, 1,
         "the star made after the export stays"
     );
-    let saved = SetStore::load(&dir.path().join("sets.json"));
+    let saved = SetStore::load(&StoreFile::fs(&dir.path().join("sets.json")).expect("store file"));
     assert_eq!(saved.sets()[0].name, "Mass");
 }
 
@@ -2123,7 +2128,7 @@ fn shared_set_replace_and_keep_both() {
     );
     assert_eq!(replaced.set_cards.len(), 1);
     assert_eq!(replaced.set_cards[0].name, "Choir Mass");
-    let saved = SetStore::load(&dir.path().join("sets.json"));
+    let saved = SetStore::load(&StoreFile::fs(&dir.path().join("sets.json")).expect("store file"));
     let set = saved.get(&set_id).expect("the replaced set is saved");
     let notae_app_core::sets::ItemKind::Piece(first) = &set.items[0].kind else {
         panic!("a piece");
@@ -2157,7 +2162,7 @@ fn shared_set_replace_and_keep_both() {
         .collect();
     names.sort_unstable();
     assert_eq!(names, vec!["Choir Mass", "Choir Mass (2)"]);
-    let saved = SetStore::load(&dir.path().join("sets.json"));
+    let saved = SetStore::load(&StoreFile::fs(&dir.path().join("sets.json")).expect("store file"));
     assert_eq!(saved.sets().len(), 2);
     assert_ne!(saved.sets()[0].id, saved.sets()[1].id);
     assert!(saved.sets().iter().all(|set| set.modified >= before_import));
@@ -2200,7 +2205,7 @@ fn shared_set_received_during_a_search_matches_the_whole_library() {
     assert_eq!(screen, Screen::Library, "the file closes Search");
 
     harness.core.dispatch(Action::ImportConfirmed);
-    let saved = SetStore::load(&dir.path().join("sets.json"));
+    let saved = SetStore::load(&StoreFile::fs(&dir.path().join("sets.json")).expect("store file"));
     let set = saved.get("s1").expect("the imported set is saved");
     let notae_app_core::sets::ItemKind::Piece(piece) = &set.items[0].kind else {
         panic!("a piece");

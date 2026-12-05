@@ -39,7 +39,9 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
-        run: rustup show active-toolchain
+        run: |
+          rustup show active-toolchain
+          rustup target add wasm32-unknown-unknown
       # Registry and git sources only: caching target/ fills the runner disk.
       # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
       - uses: actions/cache@v6
@@ -61,6 +63,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
       - name: Enforce production panic policy
         run: cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
+      - name: Check the core for wasm32
+        run: cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
       - name: Build docs
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
       - name: Check dependencies

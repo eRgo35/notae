@@ -4,9 +4,9 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashMap;
-use std::fs;
 use std::io;
-use std::path::Path;
+
+use crate::store_file::StoreFile;
 
 /// How many scores the Recent section remembers.
 pub const RECENT_LIMIT: usize = 30;
@@ -62,10 +62,11 @@ impl RecentScores {
             .collect()
     }
 
-    /// Reads `path`; a missing or unreadable file is an empty list.
+    /// Reads `file`; a missing or unreadable file is an empty list.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path).map_or_else(|_| Self::default(), |text| Self::from_text(&text))
+    pub fn load(file: &StoreFile) -> Self {
+        file.read_text()
+            .map_or_else(Self::default, |text| Self::from_text(&text))
     }
 
     /// Writes through a temporary file so a crash never leaves half a list.
@@ -73,8 +74,8 @@ impl RecentScores {
     /// # Errors
     ///
     /// Returns the I/O error from writing or renaming the file.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        crate::favorites::write_atomically(path, &self.to_text())
+    pub fn save(&self, file: &StoreFile) -> io::Result<()> {
+        file.write_text(&self.to_text())
     }
 
     /// Moves `key` to the front. Keys that are not content keys are ignored.

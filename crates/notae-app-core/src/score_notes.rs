@@ -3,14 +3,13 @@
 
 #![forbid(unsafe_code)]
 
-use std::fs;
 use std::io;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::favorites::{PieceRef, replace_store_file};
+use crate::favorites::PieceRef;
 use crate::recent::is_content_key;
+use crate::store_file::StoreFile;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -74,8 +73,9 @@ impl ScoreNotes {
 
     /// Reads `path`; a missing or unreadable file is an empty list.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path).map_or_else(|_| Self::default(), |text| Self::from_json(&text))
+    pub fn load(file: &StoreFile) -> Self {
+        file.read_text()
+            .map_or_else(Self::default, |text| Self::from_json(&text))
     }
 
     /// Writes through a temporary file so a crash never leaves half a list.
@@ -83,8 +83,8 @@ impl ScoreNotes {
     /// # Errors
     ///
     /// Returns the I/O error from writing or renaming the file.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        replace_store_file(path, &self.to_json(), |text| Self::parse(text).is_some())
+    pub fn save(&self, file: &StoreFile) -> io::Result<()> {
+        file.replace_text(&self.to_json(), |text| Self::parse(text).is_some())
     }
 
     /// The note text of the score with this content key.

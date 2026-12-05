@@ -3,6 +3,7 @@
 use notae_app_core::favorites::PieceRef;
 use notae_app_core::operations::events::{OperationEvent, RescanSummary};
 use notae_app_core::sets::{ItemKind, SetFieldError, SetFields, SetStore, new_id};
+use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 use notae_app_core::ui::search::SearchRow;
 
@@ -352,18 +353,29 @@ fn repeated_set_ids_keep_the_first_on_load() {
 fn load_and_save_use_the_file_without_writing_on_load() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sets.json");
-    assert_eq!(SetStore::load(&path), SetStore::default());
+    assert_eq!(
+        SetStore::load(&StoreFile::fs(&path).expect("store file")),
+        SetStore::default()
+    );
     assert!(!path.exists());
     std::fs::write(&path, r#"{"schema_version":9,"sets":[]}"#).unwrap();
-    assert_eq!(SetStore::load(&path), SetStore::default());
+    assert_eq!(
+        SetStore::load(&StoreFile::fs(&path).expect("store file")),
+        SetStore::default()
+    );
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         r#"{"schema_version":9,"sets":[]}"#
     );
     let mut store = SetStore::default();
     store.create(fields("Mass"), 1);
-    store.save(&path).unwrap();
-    assert_eq!(SetStore::load(&path), store);
+    store
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .unwrap();
+    assert_eq!(
+        SetStore::load(&StoreFile::fs(&path).expect("store file")),
+        store
+    );
 }
 
 #[test]
@@ -435,8 +447,10 @@ fn relink_does_not_change_modified() {
 fn rescan_with_new_key_at_same_path_rewrites_both_files() {
     let row = kyrie_row;
     let saved_keys = |favorites_path: &std::path::Path, sets_path: &std::path::Path, id: &str| {
-        let favorites = notae_app_core::favorites::Favorites::load(favorites_path);
-        let saved = SetStore::load(sets_path);
+        let favorites = notae_app_core::favorites::Favorites::load(
+            &StoreFile::fs(favorites_path).expect("store file"),
+        );
+        let saved = SetStore::load(&StoreFile::fs(sets_path).expect("store file"));
         let set = saved.get(id).unwrap();
         let ItemKind::Piece(piece) = &set.items[0].kind else {
             panic!("a piece")
@@ -461,7 +475,7 @@ fn rescan_with_new_key_at_same_path_rewrites_both_files() {
         .unwrap();
     model.toggle_favorite(&"a".repeat(64)).unwrap();
     let id = model.create_set(fields("Mass")).unwrap();
-    let mut store = SetStore::load(&sets_path);
+    let mut store = SetStore::load(&StoreFile::fs(&sets_path).expect("store file"));
     store.add_piece(
         &id,
         PieceRef {
@@ -470,7 +484,9 @@ fn rescan_with_new_key_at_same_path_rewrites_both_files() {
         },
         1,
     );
-    store.save(&sets_path).unwrap();
+    store
+        .save(&StoreFile::fs(&sets_path).expect("store file"))
+        .unwrap();
     model.set_sets_path(sets_path.clone());
 
     // A rescan replaces the PDF: the worker delivers the new key at the same path.
@@ -526,7 +542,9 @@ fn future_version_sets_survive_favorite_changes_and_relink() {
         .apply_operation_event(completed(vec![kyrie_row('b')]))
         .unwrap();
 
-    let favorites = notae_app_core::favorites::Favorites::load(&favorites_path);
+    let favorites = notae_app_core::favorites::Favorites::load(
+        &StoreFile::fs(&favorites_path).expect("store file"),
+    );
     assert_eq!(favorites.items()[0].key, "b".repeat(64));
     assert_eq!(std::fs::read_to_string(&sets_path).unwrap(), future_sets);
 }
@@ -558,7 +576,7 @@ fn future_version_favorites_survive_set_changes_and_relink() {
         .apply_operation_event(completed(vec![kyrie_row('b')]))
         .unwrap();
 
-    let saved = SetStore::load(&sets_path);
+    let saved = SetStore::load(&StoreFile::fs(&sets_path).expect("store file"));
     let ItemKind::Piece(piece) = &saved.get(&id).unwrap().items[0].kind else {
         panic!("a piece")
     };
@@ -652,13 +670,20 @@ fn save_set_note_edits_the_open_set() {
     let mut model = UiModel::new();
     model.set_sets_path(path.clone());
     let set = model.create_set(fields("Mass")).unwrap();
-    let mut store = SetStore::load(&path);
+    let mut store = SetStore::load(&StoreFile::fs(&path).expect("store file"));
     let item = store.add_piece(&set, piece('a'), 1).unwrap();
-    store.save(&path).unwrap();
+    store
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .unwrap();
     model.set_sets_path(path.clone());
     model.save_set_note(&item, " Slower ");
     assert_eq!(
-        set_note(&SetStore::load(&path), &set, &item).as_deref(),
+        set_note(
+            &SetStore::load(&StoreFile::fs(&path).expect("store file")),
+            &set,
+            &item
+        )
+        .as_deref(),
         Some("Slower")
     );
 }
@@ -669,15 +694,25 @@ fn a_save_keeps_a_file_that_did_not_load_beside_the_new_one() {
     let path = dir.path().join("sets.json");
     let aside = dir.path().join("sets.json.corrupt");
     std::fs::write(&path, "not json {").unwrap();
-    let mut store = SetStore::load(&path);
+    let mut store = SetStore::load(&StoreFile::fs(&path).expect("store file"));
     assert_eq!(store, SetStore::default());
     store.create(fields("Mass"), 1);
-    store.save(&path).unwrap();
+    store
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .unwrap();
     assert_eq!(std::fs::read_to_string(&aside).unwrap(), "not json {");
-    assert_eq!(SetStore::load(&path), store);
+    assert_eq!(
+        SetStore::load(&StoreFile::fs(&path).expect("store file")),
+        store
+    );
     // A good file is replaced as before, and the kept one stays.
     store.create(fields("Vespers"), 2);
-    store.save(&path).unwrap();
+    store
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .unwrap();
     assert_eq!(std::fs::read_to_string(&aside).unwrap(), "not json {");
-    assert_eq!(SetStore::load(&path), store);
+    assert_eq!(
+        SetStore::load(&StoreFile::fs(&path).expect("store file")),
+        store
+    );
 }

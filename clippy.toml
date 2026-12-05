@@ -1,0 +1,6 @@
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "panics on wasm32; use web_time::SystemTime::now" },
+  { path = "std::time::Instant::now", reason = "panics on wasm32; use web_time::Instant::now" },
+  { path = "std::time::SystemTime::elapsed", reason = "panics on wasm32; use web_time and add an allow with a reason" },
+  { path = "std::time::Instant::elapsed", reason = "panics on wasm32; use web_time and add an allow with a reason" },
+]

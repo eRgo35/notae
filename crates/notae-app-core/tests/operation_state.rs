@@ -1,4 +1,5 @@
 //! The rescan worker, its events and the operation banner they drive.
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 use notae_app_core::operations::events::OperationEvent;
 use notae_app_core::operations::rescan::OperationController;

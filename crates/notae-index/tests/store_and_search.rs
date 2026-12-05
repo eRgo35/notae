@@ -1,5 +1,6 @@
 //! Integration tests for the SQLite schema, record CRUD, and FTS5 search.
 #![allow(clippy::expect_used)] // Test fixtures and assertions may panic on setup failure.
+#![allow(clippy::disallowed_methods, reason = "tests read the native clock")]
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

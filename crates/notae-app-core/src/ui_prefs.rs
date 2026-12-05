@@ -7,9 +7,9 @@
 
 #![forbid(unsafe_code)]
 
-use std::fs;
 use std::io;
-use std::path::Path;
+
+use crate::store_file::StoreFile;
 
 /// How the library lists scores. Applies to every section.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
@@ -353,13 +353,13 @@ impl UiPrefs {
         )
     }
 
-    /// Reads `path`; a missing or unreadable file yields the defaults. A missing file is a new
+    /// Reads `file`; a missing or unreadable file yields the defaults. A missing file is a new
     /// install, which has nothing to be told about, so its viewer hint counts as shown.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        match fs::read_to_string(path) {
-            Ok(text) => Self::from_text(&text),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Self {
+    pub fn load(file: &StoreFile) -> Self {
+        match file.try_read_text() {
+            Ok(Some(text)) => Self::from_text(&text),
+            Ok(None) => Self {
                 viewer_hint_shown: true,
                 ..Self::default()
             },
@@ -373,8 +373,8 @@ impl UiPrefs {
     ///
     /// Returns the I/O error from writing or renaming the file. The caller
     /// keeps its in-memory preferences either way.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        crate::favorites::write_atomically(path, &self.to_text())
+    pub fn save(&self, file: &StoreFile) -> io::Result<()> {
+        file.write_text(&self.to_text())
     }
 }
 

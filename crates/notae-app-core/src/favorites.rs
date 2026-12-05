@@ -3,13 +3,12 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
-use std::fs;
 use std::io;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::recent::is_content_key;
+use crate::store_file::StoreFile;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -73,10 +72,11 @@ impl Favorites {
         serde_json::to_string(&file).unwrap_or_default()
     }
 
-    /// Reads `path`; a missing or unreadable file is an empty list.
+    /// Reads `file`; a missing or unreadable file is an empty list.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path).map_or_else(|_| Self::default(), |text| Self::from_json(&text))
+    pub fn load(file: &StoreFile) -> Self {
+        file.read_text()
+            .map_or_else(Self::default, |text| Self::from_json(&text))
     }
 
     /// Writes through a temporary file so a crash never leaves half a list.
@@ -84,8 +84,8 @@ impl Favorites {
     /// # Errors
     ///
     /// Returns the I/O error from writing or renaming the file.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        replace_store_file(path, &self.to_json(), |text| Self::parse(text).is_some())
+    pub fn save(&self, file: &StoreFile) -> io::Result<()> {
+        file.replace_text(&self.to_json(), |text| Self::parse(text).is_some())
     }
 
     /// Adds `piece` at the front, or removes it if already present. Returns the new state.
@@ -149,37 +149,4 @@ impl PieceRef {
             None => false,
         }
     }
-}
-
-/// Writes a store file as [`write_atomically`] does. A file already there that
-/// `parses` rejects (damaged, or from a newer Notae) is first kept as
-/// `<name>.corrupt`, unless one is kept already, so a change never destroys
-/// what may still be recovered.
-pub(crate) fn replace_store_file(
-    path: &Path,
-    text: &str,
-    parses: impl FnOnce(&str) -> bool,
-) -> io::Result<()> {
-    if let Ok(old) = fs::read(path)
-        && !String::from_utf8(old).is_ok_and(|old| parses(&old))
-    {
-        let mut aside = path.as_os_str().to_owned();
-        aside.push(".corrupt");
-        if !Path::new(&aside).exists() {
-            fs::rename(path, aside)?;
-        }
-    }
-    write_atomically(path, text)
-}
-
-/// Writes `text` to `path` through a sibling `.tmp` file and a rename. The
-/// temporary file reaches the disk before the rename, so a power cut leaves
-/// the old file or the new one, never an empty one.
-pub(crate) fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
-    let temporary = path.with_extension("tmp");
-    let mut file = fs::File::create(&temporary)?;
-    io::Write::write_all(&mut file, text.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(temporary, path)
 }

@@ -16,6 +16,7 @@ uniffi::setup_scaffolding!();
 
 pub mod api;
 pub mod backup;
+pub mod data_files;
 pub mod favorites;
 pub mod operations;
 pub mod overlays;
@@ -29,6 +30,7 @@ pub mod share;
 pub mod sidecar;
 pub mod state;
 pub mod storage;
+pub mod store_file;
 pub mod text;
 pub mod thumbnails;
 pub mod ui;

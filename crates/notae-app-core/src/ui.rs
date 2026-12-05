@@ -15,9 +15,10 @@ pub mod search;
 pub mod viewer;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
 use crate::overlays::{Overlay, OverlayStore};
@@ -29,6 +30,7 @@ use crate::state::{
     AppController, AppState, EventError, OperationState, RescanPhase, Transition, UiEvent,
 };
 use crate::storage::{LibraryRoot, StorageError, StorageState};
+use crate::store_file::StoreFile;
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
@@ -148,13 +150,13 @@ pub struct UiModel {
     pending_remove_item: Option<(String, String)>,
     section: LibrarySection,
     recent: RecentScores,
-    recent_path: Option<PathBuf>,
+    recent_file: Option<StoreFile>,
     favorites: Favorites,
-    favorites_path: Option<PathBuf>,
+    favorites_file: Option<StoreFile>,
     score_notes: ScoreNotes,
-    score_notes_path: Option<PathBuf>,
+    score_notes_file: Option<StoreFile>,
     sets: SetStore,
-    sets_path: Option<PathBuf>,
+    sets_file: Option<StoreFile>,
     /// The set whose deletion waits for the user's confirmation.
     pending_delete_set: Option<String>,
     /// The "Add to set…" checklist, while it is open.
@@ -166,12 +168,12 @@ pub struct UiModel {
     /// Reorder mode is on in the open set.
     reordering: bool,
     ui_prefs: UiPrefs,
-    ui_prefs_path: Option<PathBuf>,
+    ui_prefs_file: Option<StoreFile>,
     /// The previewed row's selection id ([`row_id`]).
     selected: Option<String>,
     thumbnails: Option<ThumbnailCache>,
     startup_presentation: StartupPresentation,
-    result_shown_at: Option<std::time::Instant>,
+    result_shown_at: Option<web_time::Instant>,
 }
 
 /// How long a successful operation result stays in the banner before it clears itself.
@@ -201,20 +203,20 @@ impl UiModel {
             pending_remove_item: None,
             section: LibrarySection::All,
             recent: RecentScores::default(),
-            recent_path: None,
+            recent_file: None,
             favorites: Favorites::default(),
-            favorites_path: None,
+            favorites_file: None,
             score_notes: ScoreNotes::default(),
-            score_notes_path: None,
+            score_notes_file: None,
             sets: SetStore::empty(),
-            sets_path: None,
+            sets_file: None,
             pending_delete_set: None,
             add_to_set: None,
             new_set_piece: None,
             add_picker: None,
             reordering: false,
             ui_prefs: UiPrefs::default(),
-            ui_prefs_path: None,
+            ui_prefs_file: None,
             selected: None,
             thumbnails: None,
             startup_presentation: StartupPresentation::Restoring,
@@ -361,16 +363,43 @@ impl UiModel {
         self.relink_saved_pieces();
     }
 
-    /// Loads the recent list from, and later saves it to, `path`.
-    pub fn set_recent_path(&mut self, path: PathBuf) {
-        self.recent = RecentScores::load(&path);
-        self.recent_path = Some(path);
+    /// Keeps every store, the drawings and the thumbnails in `files`, under their standard
+    /// names (`recent.txt`, `favorites.json`, `score-notes.json`, `sets.json`, `ui-prefs.txt`,
+    /// `overlays/`, `thumbnails/`), and loads the stores.
+    pub fn set_data_files(&mut self, files: Arc<dyn DataFiles>) {
+        let file = |name: &str| StoreFile::new(Arc::clone(&files), name);
+        self.set_recent_file(file("recent.txt"));
+        self.set_favorites_file(file("favorites.json"));
+        self.set_score_notes_file(file("score-notes.json"));
+        // Before the UI preferences, which reopen a saved set only if it still exists.
+        self.set_sets_file(file("sets.json"));
+        self.overlays = Some(OverlayStore::new(Arc::clone(&files)));
+        self.set_ui_prefs_file(file("ui-prefs.txt"));
+        self.thumbnails = Some(ThumbnailCache::new(files));
     }
 
-    /// Loads the favorites from, and later saves them to, `path`.
+    fn set_recent_file(&mut self, file: StoreFile) {
+        self.recent = RecentScores::load(&file);
+        self.recent_file = Some(file);
+    }
+
+    fn set_favorites_file(&mut self, file: StoreFile) {
+        self.favorites = Favorites::load(&file);
+        self.favorites_file = Some(file);
+    }
+
+    /// Loads the recent list from, and later saves it to, the file at `path`.
+    pub fn set_recent_path(&mut self, path: PathBuf) {
+        if let Some(file) = fs_store_file(&path) {
+            self.set_recent_file(file);
+        }
+    }
+
+    /// Loads the favorites from, and later saves them to, the file at `path`.
     pub fn set_favorites_path(&mut self, path: PathBuf) {
-        self.favorites = Favorites::load(&path);
-        self.favorites_path = Some(path);
+        if let Some(file) = fs_store_file(&path) {
+            self.set_favorites_file(file);
+        }
     }
 
     /// Stars or unstars the score with `note_key`; returns whether it is now a favorite.
@@ -392,16 +421,22 @@ impl UiModel {
             key: note_key.to_owned(),
             path,
         });
-        if let Some(path) = &self.favorites_path {
-            self.favorites.save(path)?;
+        if let Some(file) = &self.favorites_file {
+            self.favorites.save(file)?;
         }
         Ok(now)
     }
 
-    /// Loads the score notes from, and later saves them to, `path`.
+    fn set_score_notes_file(&mut self, file: StoreFile) {
+        self.score_notes = ScoreNotes::load(&file);
+        self.score_notes_file = Some(file);
+    }
+
+    /// Loads the score notes from, and later saves them to, the file at `path`.
     pub fn set_score_notes_path(&mut self, path: PathBuf) {
-        self.score_notes = ScoreNotes::load(&path);
-        self.score_notes_path = Some(path);
+        if let Some(file) = fs_store_file(&path) {
+            self.set_score_notes_file(file);
+        }
     }
 
     /// The score note of the score with `key`.
@@ -437,8 +472,8 @@ impl UiModel {
     }
 
     fn save_score_notes(&self) {
-        if let Some(path) = &self.score_notes_path
-            && let Err(error) = self.score_notes.save(path)
+        if let Some(file) = &self.score_notes_file
+            && let Err(error) = self.score_notes.save(file)
         {
             eprintln!("notae: cannot save score notes: {error}");
         }
@@ -454,11 +489,6 @@ impl UiModel {
     #[must_use]
     pub fn favorites(&self) -> &[PieceRef] {
         self.favorites.items()
-    }
-
-    /// Keeps drawings on set pieces under `dir`.
-    pub fn set_overlays_dir(&mut self, dir: PathBuf) {
-        self.overlays = Some(OverlayStore::new(dir));
     }
 
     /// The drawings on set pieces.
@@ -502,11 +532,17 @@ impl UiModel {
         removed
     }
 
-    /// Loads the singing sets from, and later saves them to, `path`. Call before
+    fn set_sets_file(&mut self, file: StoreFile) {
+        self.sets = SetStore::load(&file);
+        self.sets_file = Some(file);
+    }
+
+    /// Loads the singing sets from, and later saves them to, the file at `path`. Call before
     /// [`UiModel::set_ui_prefs_path`], which checks a saved open set against them.
     pub fn set_sets_path(&mut self, path: PathBuf) {
-        self.sets = SetStore::load(&path);
-        self.sets_path = Some(path);
+        if let Some(file) = fs_store_file(&path) {
+            self.set_sets_file(file);
+        }
     }
 
     /// The singing sets.
@@ -548,8 +584,8 @@ impl UiModel {
             &mut self.score_notes,
             backup,
         );
-        if let Some(path) = &self.favorites_path
-            && let Err(error) = self.favorites.save(path)
+        if let Some(file) = &self.favorites_file
+            && let Err(error) = self.favorites.save(file)
         {
             eprintln!("notae: cannot save favorites: {error}");
         }
@@ -1253,8 +1289,8 @@ impl UiModel {
             .map(|row| (row.note_key.clone(), row.relative_path.clone()))
             .collect();
         if self.favorites.relink(&library)
-            && let Some(path) = &self.favorites_path
-            && let Err(error) = self.favorites.save(path)
+            && let Some(file) = &self.favorites_file
+            && let Err(error) = self.favorites.save(file)
         {
             eprintln!("notae: cannot save favorites: {error}");
         }
@@ -1265,16 +1301,16 @@ impl UiModel {
             self.save_sets();
         }
         if self.recent.relink(&library)
-            && let Some(path) = &self.recent_path
-            && let Err(error) = self.recent.save(path)
+            && let Some(file) = &self.recent_file
+            && let Err(error) = self.recent.save(file)
         {
             eprintln!("notae: cannot save the recent list: {error}");
         }
     }
 
     fn save_sets(&self) {
-        if let Some(path) = &self.sets_path
-            && let Err(error) = self.sets.save(path)
+        if let Some(file) = &self.sets_file
+            && let Err(error) = self.sets.save(file)
         {
             eprintln!("notae: cannot save sets: {error}");
         }
@@ -1290,12 +1326,20 @@ impl UiModel {
         }
     }
 
-    /// Loads the UI preferences from, and later saves them to, `path`, and reopens the saved
+    /// Loads the UI preferences from, and later saves them to, the file at `path`, and reopens
+    /// the saved section and details (`set_ui_prefs_file`).
+    pub fn set_ui_prefs_path(&mut self, path: PathBuf) {
+        if let Some(file) = fs_store_file(&path) {
+            self.set_ui_prefs_file(file);
+        }
+    }
+
+    /// Loads the UI preferences from, and later saves them to, `file`, and reopens the saved
     /// section and details. A saved set that no longer exists opens the list of sets; the saved
     /// details wait for the library's rows, which close them if their score is gone.
-    pub fn set_ui_prefs_path(&mut self, path: PathBuf) {
-        self.ui_prefs = UiPrefs::load(&path);
-        self.ui_prefs_path = Some(path);
+    fn set_ui_prefs_file(&mut self, file: StoreFile) {
+        self.ui_prefs = UiPrefs::load(&file);
+        self.ui_prefs_file = Some(file);
         self.section = match LibrarySection::from_key(&self.ui_prefs.section) {
             LibrarySection::Set(id) if self.sets.get(&id).is_none() => LibrarySection::Sets,
             section => section,
@@ -1416,8 +1460,8 @@ impl UiModel {
     }
 
     fn save_ui_prefs(&self) -> std::io::Result<()> {
-        match &self.ui_prefs_path {
-            Some(path) => self.ui_prefs.save(path),
+        match &self.ui_prefs_file {
+            Some(file) => self.ui_prefs.save(file),
             None => Ok(()),
         }
     }
@@ -1443,8 +1487,8 @@ impl UiModel {
             Some(row) => self.recent.record_at(note_key, &row.relative_path),
             None => self.recent.record(note_key),
         }
-        match &self.recent_path {
-            Some(path) => self.recent.save(path),
+        match &self.recent_file {
+            Some(file) => self.recent.save(file),
             None => Ok(()),
         }
     }
@@ -1674,7 +1718,7 @@ impl UiModel {
     /// `now` is sampled by the caller; the first call that sees a result starts its clock.
     /// Failures are never cleared here. Returns whether the banner
     /// changed.
-    pub fn expire_finished_result(&mut self, now: std::time::Instant) -> bool {
+    pub fn expire_finished_result(&mut self, now: web_time::Instant) -> bool {
         if !matches!(
             self.controller.state().operation(),
             OperationState::Completed { .. }
@@ -1771,6 +1815,17 @@ struct AddPicker {
     rows: Option<Vec<SearchRow>>,
 }
 
+/// The store file at `path`, or `None` (reported) when its directory cannot be used.
+fn fs_store_file(path: &Path) -> Option<StoreFile> {
+    match StoreFile::fs(path) {
+        Ok(file) => Some(file),
+        Err(error) => {
+            eprintln!("notae: cannot use {}: {error}", path.display());
+            None
+        }
+    }
+}
+
 fn log_prefs_error(result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("notae: cannot save UI preferences: {error}");
@@ -1779,9 +1834,13 @@ fn log_prefs_error(result: std::io::Result<()>) {
 
 /// The current time in Unix seconds; 0 if the clock is before 1970.
 #[must_use]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "web_time: std on native, JS clock on wasm32"
+)]
 pub fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 

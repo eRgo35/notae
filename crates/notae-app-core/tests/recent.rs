@@ -1,6 +1,7 @@
 //! The recently opened scores and the Recent section.
 
 use notae_app_core::recent::{RECENT_LIMIT, RecentScores};
+use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
@@ -64,12 +65,21 @@ fn from_text_keeps_only_valid_unique_keys() {
 fn save_then_load_round_trips_and_missing_file_is_empty() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("recent.txt");
-    assert!(RecentScores::load(&path).keys().is_empty());
+    assert!(
+        RecentScores::load(&StoreFile::fs(&path).expect("store file"))
+            .keys()
+            .is_empty()
+    );
 
     let mut recent = RecentScores::default();
     recent.record(&key('c'));
-    recent.save(&path).expect("save recent");
-    assert_eq!(RecentScores::load(&path).keys(), [key('c')]);
+    recent
+        .save(&StoreFile::fs(&path).expect("store file"))
+        .expect("save recent");
+    assert_eq!(
+        RecentScores::load(&StoreFile::fs(&path).expect("store file")).keys(),
+        [key('c')]
+    );
     assert!(!path.with_extension("tmp").exists());
 }
 
@@ -91,7 +101,9 @@ fn ui_model_records_opened_scores_and_filters_recent_section() {
         .collect();
     assert_eq!(titles, ["Two"]);
 
-    let reloaded = notae_app_core::recent::RecentScores::load(&dir.path().join("recent.txt"));
+    let reloaded = notae_app_core::recent::RecentScores::load(
+        &StoreFile::fs(&dir.path().join("recent.txt")).expect("store file"),
+    );
     assert_eq!(reloaded.keys(), [key('b')]);
 }
 
@@ -158,5 +170,8 @@ fn ui_model_keeps_a_score_in_recent_when_its_pdf_changes() {
     // A rescan finds new bytes at the same path.
     model.set_search_rows(vec![row('b', "One")]);
     assert_eq!(model.recent(), [key('b')]);
-    assert_eq!(RecentScores::load(&path).keys(), [key('b')]);
+    assert_eq!(
+        RecentScores::load(&StoreFile::fs(&path).expect("store file")).keys(),
+        [key('b')]
+    );
 }

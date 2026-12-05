@@ -4,18 +4,17 @@
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
-use std::fs;
 use std::io;
-use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-use crate::favorites::{PieceRef, replace_store_file};
+use crate::favorites::PieceRef;
 use crate::recent::is_content_key;
+use crate::store_file::StoreFile;
 
 const SCHEMA_VERSION: u32 = 2;
 /// The oldest sets file that still loads; version 1 lacks only the set notes.
@@ -194,6 +193,10 @@ fn is_real_date(date: &str) -> bool {
 #[must_use]
 pub fn new_id(seed: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "web_time: std on native, JS clock on wasm32"
+    )]
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
@@ -265,8 +268,9 @@ impl SetStore {
 
     /// Reads `path`; a missing or unreadable file is an empty store. Never writes.
     #[must_use]
-    pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path).map_or_else(|_| Self::default(), |text| Self::from_json(&text))
+    pub fn load(file: &StoreFile) -> Self {
+        file.read_text()
+            .map_or_else(Self::default, |text| Self::from_json(&text))
     }
 
     /// Writes through a temporary file so a crash never leaves half a file.
@@ -274,8 +278,8 @@ impl SetStore {
     /// # Errors
     ///
     /// Returns the I/O error from writing or renaming the file.
-    pub fn save(&self, path: &Path) -> io::Result<()> {
-        replace_store_file(path, &self.to_json(), |text| Self::parse(text).is_some())
+    pub fn save(&self, file: &StoreFile) -> io::Result<()> {
+        file.replace_text(&self.to_json(), |text| Self::parse(text).is_some())
     }
 
     /// Sets, most recently modified first; ties by name.
