@@ -84,7 +84,7 @@ import com.c2yz.notae.R
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * A One UI dialog: a card over a 40% black scrim, at most 560 wide, 26 radius and 20 spacing, ending in
+ * A One UI dialog: a card over a black scrim (40%, 60% in dark), at most 560 wide, 26 radius and 20 spacing, ending in
  * [DialogButtons]. On a phone ([COMPACT_WIDTH]) it floats 12 dp above the bottom edge, within reach of the thumb; on a
  * wider window it is centred with 16 dp side margins. The scrim swallows input; it dismisses only if [onDismiss] is given.
  */
@@ -172,7 +172,7 @@ internal fun ModalSurface(
                 }
                 .fillMaxSize()
                 .then(overlay?.run { Modifier.animateEnterExit(fadeIn(NotaeMotion.medium()), fadeOut(NotaeMotion.short())) } ?: Modifier)
-                .background(Color.Black.copy(alpha = 0.4f))
+                .background(NotaeTheme.colors.scrim)
                 .then(
                     if (onDismiss != null) {
                         Modifier
@@ -246,7 +246,7 @@ internal fun ModalSurface(
                     },
                 )
                 .clip(shape)
-                .background(NotaeTheme.colors.card)
+                .background(NotaeTheme.colors.dialog)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = dialogLabel }
                 .then(with(density) { Modifier.absolutePadding(under.left.toDp(), under.top.toDp(), under.right.toDp(), under.bottom.toDp()) })

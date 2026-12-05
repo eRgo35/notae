@@ -29,6 +29,10 @@ data class TokenColors(
     val pageBlank: Color,
     /** A field's hint: [muted] is 4.27:1 on the light field, this is 5.0:1; dark's muted already passes. */
     val placeholder: Color,
+    /** The card of a dialog or sheet: lighter than [card] in dark, as One UI raises a surface, so it stands out from the cards behind. */
+    val dialog: Color,
+    /** The veil behind a dialog or sheet; stronger in dark, where 40% black on near-black barely shows. */
+    val scrim: Color,
 )
 
 /**
@@ -57,6 +61,8 @@ object Tokens {
         well = Color(0xFFF3F3F5),
         pageBlank = Color(0xFFFFFFFF),
         placeholder = Color(0xFF636368),
+        dialog = Color(0xFFFFFFFF),
+        scrim = Color(0x66000000),
     )
 
     val dark = TokenColors(
@@ -79,6 +85,8 @@ object Tokens {
         well = Color(0xFF222226),
         pageBlank = Color(0xFF26262B),
         placeholder = Color(0xFFA1A1A8),
+        dialog = Color(0xFF2C2C31),
+        scrim = Color(0x99000000),
     )
 
     /** 0.3.0's `Theme.motion-short` / `motion-medium` with animations enabled. */
