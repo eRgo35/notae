@@ -3,6 +3,8 @@ package com.c2yz.notae.ui.library
 import kotlin.math.abs
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.getBoundsInRoot
@@ -169,6 +171,19 @@ class PhoneLayoutTest {
             listOf(Action.NewSet, Action.OpenAddPicker, Action.ReorderStarted, Action.ShareSet("palm", true, false), Action.SelectSection("sets")),
             actions,
         )
+    }
+
+    /** On a short phone the last set's card, scrolled to the end, rests above the floating button, not under it. */
+    @Test
+    @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun the_last_set_clears_the_floating_button() {
+        show(Fixture.sets())
+        compose.onNode(hasScrollAction()).performScrollToIndex(2)
+        compose.waitForIdle()
+
+        val card = compose.onNodeWithContentDescription(Fixture.FRIDAY_NAME).getBoundsInRoot()
+        val button = compose.onNodeWithText("New set").getBoundsInRoot()
+        assertTrue("the card ends at ${card.bottom}, the button starts at ${button.top}", card.bottom <= button.top)
     }
 
     @Test

@@ -80,6 +80,7 @@ import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.library.GridScrollbar
+import com.c2yz.notae.ui.library.FAB_CLEARANCE
 import com.c2yz.notae.ui.library.ListScrollbar
 import com.c2yz.notae.ui.library.cellHeight
 import com.c2yz.notae.ui.library.MenuItem
@@ -101,12 +102,16 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
             // 0.85 times as tall as wide plus 88 dp for the text.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
+            // A phone's floating New set button covers the grid's foot: the last row scrolls up clear of it.
+            val bottom = if (phone) FAB_CLEARANCE else 20.dp
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val narrow = maxWidth < NARROW_GRID
                 val inset = if (narrow) 12.dp else 20.dp
                 val gap = if (narrow) 12.dp else 16.dp
                 val inner = maxWidth - inset * 2
-                val columns = gridColumns(inner, gap, if (narrow) 140.dp else 200.dp, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone)
+                // A short window scrolls rather than narrowing the cards below their minimum: a set name needs the width.
+                val minCell = if (narrow) 140.dp else 200.dp
+                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone, minShortCell = minCell)
                 val state = rememberLazyGridState()
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {
@@ -114,7 +119,7 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                         GridCells.Fixed(columns),
                         Modifier.fillMaxSize().padding(horizontal = inset),
                         state = state,
-                        contentPadding = PaddingValues(top = inset, bottom = 20.dp),
+                        contentPadding = PaddingValues(top = inset, bottom = bottom),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
