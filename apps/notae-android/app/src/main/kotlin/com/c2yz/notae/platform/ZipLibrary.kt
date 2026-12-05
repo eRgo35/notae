@@ -125,6 +125,9 @@ private fun unpackInto(open: () -> InputStream, dir: File, charset: Charset, usa
 fun isZipHead(head: ByteArray): Boolean =
     head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte()
 
+/** A file named `.zip` or starting as a ZIP does is a ZIP of scores, so a damaged one fails as "not a ZIP", not as a sets file. */
+fun routesToZipImport(name: String, head: ByteArray): Boolean = name.endsWith(".zip", ignoreCase = true) || isZipHead(head)
+
 private fun InputStream.readNBytesCompat(into: ByteArray): Int {
     var total = 0
     while (total < into.size) {
@@ -177,12 +180,13 @@ fun displayName(resolver: ContentResolver, uri: Uri): String {
     return shown?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "ZIP"
 }
 
-/** Whether the file at [uri] starts as a ZIP does. Blocking: call it on `Dispatchers.IO`. */
-fun isZip(resolver: ContentResolver, uri: Uri): Boolean = try {
+/** Whether the file at [uri], called [name], is a ZIP of scores ([routesToZipImport]). Blocking: call it on `Dispatchers.IO`. */
+fun isZip(resolver: ContentResolver, uri: Uri, name: String): Boolean = try {
     resolver.openInputStream(uri)?.use { input ->
         val head = ByteArray(4)
-        input.readNBytesCompat(head) == 4 && isZipHead(head)
-    } ?: false
+        val read = input.readNBytesCompat(head)
+        routesToZipImport(name, head.copyOf(read))
+    } ?: routesToZipImport(name, ByteArray(0))
 } catch (_: Exception) {
-    false
+    routesToZipImport(name, ByteArray(0))
 }

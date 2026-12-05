@@ -155,4 +155,14 @@ class ZipLibraryTest {
     private companion object {
         const val ENTRY_TIME = 1_700_000_000_000L
     }
+
+    @Test
+    fun a_file_named_zip_is_routed_to_the_zip_import_even_when_it_is_not_one() {
+        val notZip = "{\"a\":1}".toByteArray()
+
+        assertTrue(routesToZipImport("Scores.zip", notZip))
+        assertTrue(routesToZipImport("SCORES.ZIP", notZip))
+        assertTrue(routesToZipImport("blob", byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)))
+        assertFalse(routesToZipImport("Mass.notae-set", notZip))
+    }
 }

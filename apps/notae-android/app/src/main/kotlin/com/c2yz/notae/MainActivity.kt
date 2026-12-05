@@ -91,8 +91,8 @@ class MainActivity : AppCompatActivity() {
         val uri = importUri(intent) ?: return
         lifecycleScope.launch(Dispatchers.IO) {
             // A ZIP of scores becomes the library; anything else is a shared set or a backup.
-            if (isZip(contentResolver, uri)) {
-                val name = displayName(contentResolver, uri)
+            val name = displayName(contentResolver, uri)
+            if (isZip(contentResolver, uri, name)) {
                 withContext(Dispatchers.Main) { model.zipReceived(name, uri) }
                 return@launch
             }
