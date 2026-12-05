@@ -85,10 +85,12 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
             zip.download(it, keepUpdated)
         }
     }
-    // With the soft keyboard up in landscape the content scrolls above it, and the buttons stay in view (issue 103).
+    // The card ends at the keyboard (the window is edge to edge, so nothing else resizes it). A phone in landscape then
+    // leaves it about 120 dp, less than the content and the buttons need, so the buttons scroll with the content: pinned
+    // below it they would leave the link field an 11 dp strip (issue 103). When everything fits they sit where they did.
     NotaeDialog(title, Modifier.imePadding(), onDismiss = onClose) {
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            Modifier.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -120,16 +122,16 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
                 tonal = true,
                 enabled = address != null,
             )
+            DialogButtons(
+                stringResource(R.string.set_cancel),
+                onClose,
+                stringResource(R.string.zip_choose),
+                {
+                    onClose()
+                    zip.choose()
+                },
+            )
         }
-        DialogButtons(
-            stringResource(R.string.set_cancel),
-            onClose,
-            stringResource(R.string.zip_choose),
-            {
-                onClose()
-                zip.choose()
-            },
-        )
     }
 }
 
