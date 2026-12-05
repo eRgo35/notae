@@ -39,6 +39,33 @@ class GridColumnsTest {
     @Test
     fun phone_grid_keeps_two_columns() = assertEquals(2, gridColumns(330.dp, 16.dp, 140.dp, 500.dp, 1.3f, 64.dp))
 
+    /** A phone at a small screen zoom (a 500 dp window, a 452 dp narrow grid) keeps two columns, not three of 142 dp. */
+    @Test
+    fun phone_in_portrait_never_gets_a_third_column() =
+        assertEquals(2, gridColumns(452.dp, 12.dp, 140.dp, 800.dp, 1.3f, 64.dp, phone = true))
+
+    /** Nor when the banner leaves a short grid, nor at the widest bottom-bar window (a 535 dp grid). */
+    @Test
+    fun short_phone_in_portrait_keeps_two_columns() {
+        assertEquals(2, gridColumns(452.dp, 12.dp, 140.dp, 300.dp, 1.3f, 64.dp, phone = true))
+        assertEquals(2, gridColumns(535.dp, 16.dp, 176.dp, 300.dp, 1.3f, 64.dp, phone = true))
+    }
+
+    /** The sets grid's cards on the same phone keep two columns too. */
+    @Test
+    fun phone_sets_grid_keeps_two_columns() = assertEquals(2, gridColumns(452.dp, 12.dp, 140.dp, 300.dp, 0.85f, 88.dp, phone = true))
+
+    /** A phone's columns never go 2 → 3 → 2 → 3 as its width grows past the narrow grid's 480 dp. */
+    @Test
+    fun phone_columns_do_not_flip_at_the_narrow_boundary() {
+        for (window in 360..599) {
+            val narrow = window - 24 < 480
+            val inner = (window - 24 - if (narrow) 24 else 40).dp
+            val columns = gridColumns(inner, if (narrow) 12.dp else 16.dp, if (narrow) 140.dp else 176.dp, 300.dp, 1.3f, 64.dp, phone = true)
+            assertEquals("a $window dp phone", 2, columns)
+        }
+    }
+
     @Test
     fun a_narrow_grid_keeps_one_column() = assertEquals(1, gridColumns(100.dp, 16.dp, 176.dp, 80.dp, 1.3f, 64.dp))
 }
