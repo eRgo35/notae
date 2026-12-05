@@ -20,8 +20,9 @@ use crate::store::IndexError;
 /// Version 2 folds the Polish `ł`/`Ł` in `notes_fts` (migration
 /// `0002_fold_l_stroke.sql`). A database at version 2 is refused by builds that
 /// only know version 1: the upgrade is forward-only. Version 3 adds the
-/// `sidecar_applied` table (migration `0003_sidecar_applied.sql`).
-pub const SCHEMA_VERSION: u32 = 3;
+/// `sidecar_applied` table (migration `0003_sidecar_applied.sql`). Version 4 adds the
+/// `notation_split` table (migration `0004_notation_split.sql`).
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// The bookkeeping table recording applied migrations.
 const CREATE_MIGRATIONS_TABLE: &str = "\
@@ -47,6 +48,7 @@ const SCHEMA_OBJECTS: &[(u32, &str, &str)] = &[
     (1, "index", "notes_note_id_unique"),
     (1, "index", "notes_status_idx"),
     (3, "table", "sidecar_applied"),
+    (4, "table", "notation_split"),
 ];
 
 /// One forward-only schema change.
@@ -76,6 +78,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 3,
         name: "sidecar_applied",
         sql: include_str!("../migrations/0003_sidecar_applied.sql"),
+    },
+    Migration {
+        version: 4,
+        name: "notation_split",
+        sql: include_str!("../migrations/0004_notation_split.sql"),
     },
 ];
 

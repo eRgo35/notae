@@ -1238,8 +1238,8 @@ fn the_schema_version_is_the_newest_migration() {
     );
     assert_eq!(versions.last().copied(), Some(SCHEMA_VERSION));
     assert_eq!(
-        SCHEMA_VERSION, 3,
-        "the sidecar_applied table is schema version 3"
+        SCHEMA_VERSION, 4,
+        "the notation_split table is schema version 4"
     );
 }
 
@@ -1290,6 +1290,7 @@ fn a_version_1_index_is_folded_in_place_when_it_is_opened() {
     conn.execute_batch(
         "DELETE FROM schema_migrations WHERE version >= 2;
          DROP TABLE sidecar_applied;
+         DROP TABLE notation_split;
          UPDATE notes_fts SET
              title    = (SELECT title FROM notes WHERE notes.row_id = notes_fts.rowid),
              composer = (SELECT composer_or_artist FROM notes WHERE notes.row_id = notes_fts.rowid),
@@ -1413,10 +1414,10 @@ fn a_snippet_with_a_leading_ellipsis_keeps_the_original_spelling() {
 }
 
 #[test]
-fn fresh_and_migrated_databases_are_at_version_3() {
+fn fresh_and_migrated_databases_are_at_version_4() {
     let fresh = temp_db("v3-fresh");
     let store = IndexStore::open(&fresh).expect("open fresh");
-    assert_eq!(store.schema_version().expect("version"), 3);
+    assert_eq!(store.schema_version().expect("version"), 4);
     drop(store);
     let _ = std::fs::remove_file(&fresh);
 
@@ -1425,7 +1426,7 @@ fn fresh_and_migrated_databases_are_at_version_3() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sidecar-provenance.sqlite");
     std::fs::copy(source, &copy).expect("copy fixture");
     let store = IndexStore::open(&copy).expect("migrate fixture");
-    assert_eq!(store.schema_version().expect("version"), 3);
+    assert_eq!(store.schema_version().expect("version"), 4);
     drop(store);
     let _ = std::fs::remove_file(&copy);
 }
@@ -1601,4 +1602,20 @@ fn equally_good_title_matches_keep_the_number_order() {
             "Chwała i cześć",
         ]
     );
+}
+
+#[test]
+fn notation_split_set_get_clear() {
+    let store = IndexStore::open(":memory:").expect("open in memory");
+    let hash = digest(7);
+    assert_eq!(store.modern_from_page(&hash).expect("read"), None);
+    store.set_modern_from_page(&hash, Some(3)).expect("set");
+    assert_eq!(store.modern_from_page(&hash).expect("read"), Some(3));
+    store
+        .set_modern_from_page(&hash, Some(5))
+        .expect("overwrite");
+    assert_eq!(store.modern_from_page(&hash).expect("read"), Some(5));
+    store.set_modern_from_page(&hash, None).expect("clear");
+    assert_eq!(store.modern_from_page(&hash).expect("read"), None);
+    assert_eq!(store.modern_from_page(&digest(8)).expect("read"), None);
 }

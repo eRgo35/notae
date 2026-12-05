@@ -534,6 +534,46 @@ impl IndexStore {
         )?;
         Ok(())
     }
+
+    /// Returns the first page of modern notation recorded for a PDF's content.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub fn modern_from_page(&self, sha256: &Sha256Digest) -> Result<Option<u32>, IndexError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT modern_from_page FROM notation_split WHERE sha256 = ?1",
+                [sha256.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Records where modern notation starts for a PDF's content; `None` clears it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_modern_from_page(
+        &self,
+        sha256: &Sha256Digest,
+        page: Option<u32>,
+    ) -> Result<(), IndexError> {
+        match page {
+            Some(page) => self.conn.execute(
+                "INSERT INTO notation_split (sha256, modern_from_page) VALUES (?1, ?2)
+                 ON CONFLICT(sha256) DO UPDATE SET modern_from_page = excluded.modern_from_page",
+                params![sha256.to_string(), page],
+            )?,
+            None => self.conn.execute(
+                "DELETE FROM notation_split WHERE sha256 = ?1",
+                [sha256.to_string()],
+            )?,
+        };
+        Ok(())
+    }
 }
 
 /// Records `note` inside an open transaction, rewriting its FTS row.
