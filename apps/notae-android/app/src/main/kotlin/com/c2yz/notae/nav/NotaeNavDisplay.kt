@@ -73,6 +73,7 @@ import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.setup.WelcomeScreen
+import com.c2yz.notae.ui.setup.ZipImportStatus
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -148,6 +149,8 @@ fun NotaeNavDisplay(
             SetOverlays(snapshot, onAction)
             AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
         }
+        // A ZIP import's question, progress or failure, over every screen and every other overlay.
+        ZipImportStatus(zip)
     }
 }
 

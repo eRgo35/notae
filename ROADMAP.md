@@ -35,31 +35,20 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.15.0
+## Next: 0.15.1
 
-Viewer and composer fixes left from v0.14.0
+Phone fixes: library grid columns, dialogs under the navigation bar
 
-12 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/19)).
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
 
-- [x] [#65](https://github.com/eRgo35/notae/issues/65) Viewer: zoomed pages in Scroll may run out of bitmap memory on the tablet
-- [x] [#66](https://github.com/eRgo35/notae/issues/66) Viewer: a swipe past a piece's last page does not open the set's next piece
-- [x] [#67](https://github.com/eRgo35/notae/issues/67) Composer sheet: the scrim leaves the system inset strips uncovered on a phone on its side
-- [x] [#84](https://github.com/eRgo35/notae/issues/84) Recent: a score whose PDF changed drops out of Recent
-- [x] [#85](https://github.com/eRgo35/notae/issues/85) Overlays: the scrim of dialogs and sheets leaves the system bar and cutout strips undimmed
-- [x] [#86](https://github.com/eRgo35/notae/issues/86) Viewer on a phone: the top bar squeezes the piece title to one letter
-- [x] [#87](https://github.com/eRgo35/notae/issues/87) Library: the score ⋮ menu, grid titles and short windows on the tablet
-- [x] [#88](https://github.com/eRgo35/notae/issues/88) Forms and sheets: keyboard options, placeholder contrast, press feedback, sheets under the bars
-- [x] [#89](https://github.com/eRgo35/notae/issues/89) Details, Settings and Welcome: missing actions, developer wording, headings
-- [x] [#90](https://github.com/eRgo35/notae/issues/90) Back at the root is always intercepted, so the predictive back-to-home animation never plays
-- [x] [#91](https://github.com/eRgo35/notae/issues/91) Startup scan: no "Finished: No changes" banner after an automatic scan that changed nothing
-- [x] [#92](https://github.com/eRgo35/notae/issues/92) Store writes fsync on the UI thread
-- [ ] [#68](https://github.com/eRgo35/notae/issues/68) Composer filter: composers separated by commas stay one entry
+- [ ] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
+- [ ] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
 
 ## Later
 
 Planned, with no version yet.
 
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 11 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
@@ -68,6 +57,10 @@ Planned, with no version yet.
 - [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
 - [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
 - [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
+- [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
+- [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
+- [ ] [#95](https://github.com/eRgo35/notae/issues/95) Check the 0.15.0 form changes on a device: keyboard keys, press feedback, sheets under the bars
+- [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
 
 <!-- roadmap:end -->
 
