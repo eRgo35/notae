@@ -52,7 +52,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       # Prebuilt binaries: compiling them took five minutes of every run.
       - name: Install cargo-deny and cargo-about
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-deny@0.20.2,cargo-about@0.9.3
       - name: Check formatting
@@ -97,7 +97,7 @@ jobs:
             ~/.cargo/git/db
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-llvm-cov@0.9.1
       - name: Run tests
@@ -129,7 +129,7 @@ jobs:
           rustup show active-toolchain
           rustup target add aarch64-linux-android x86_64-linux-android
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-ndk@4.1.2
       # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
