@@ -106,7 +106,7 @@ fn empty_id_gives_null_number() {
     // A numbered file name does not fill in the row's empty `ID`.
     fs::write(dir.path().join("009 - Numbered.pdf"), b"%PDF numbered").expect("write");
     let mut csv = fs::read_to_string(dir.path().join("Indeks.csv")).expect("csv");
-    csv.push_str(",Numbered,,,,009 - Numbered.pdf,,\n");
+    csv.push_str(",Numbered,,,,009 - Numbered.pdf,,,\n");
     fs::write(dir.path().join("Indeks.csv"), csv).expect("write csv");
     run(dir.path(), &FakeRenderer::new()).expect("run");
     let scores = load(dir.path()).scores;
@@ -319,4 +319,24 @@ fn renderer_without_output_is_an_error() {
     let report = run(dir.path(), &Silent).expect("run");
     assert_eq!(report.errors.len(), 2);
     assert!(!dir.path().join(".notae").exists());
+}
+
+#[test]
+fn csv_split_column_reaches_entry() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    let scores = load(dir.path()).scores;
+    assert_eq!(scores[0].modern_from_page, Some(3));
+    assert_eq!(scores[1].modern_from_page, None);
+}
+
+#[test]
+fn csv_bad_split_is_an_error() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    let csv = fs::read_to_string(dir.path().join("Indeks.csv")).expect("csv");
+    fs::write(dir.path().join("Indeks.csv"), csv.replace(",3\n", ",abc\n")).expect("csv");
+    let err = read_index(&dir.path().join("Indeks.csv")).expect_err("bad split");
+    assert!(err.to_string().contains("Indeks.csv"), "{err}");
 }

@@ -20,6 +20,8 @@ pub struct CsvRow {
     pub tags: Vec<String>,
     /// `Tekst OCR` column.
     pub text: Option<String>,
+    /// `Zapis współczesny od strony` column (optional), a 1-based page.
+    pub modern_from_page: Option<u32>,
 }
 
 /// Reads the catalogue, keyed by its `Nazwa pliku` column.
@@ -28,7 +30,7 @@ pub struct CsvRow {
 ///
 /// # Errors
 /// Returns an error when the file cannot be read, is not valid CSV, lacks the
-/// `Nazwa pliku` column, or has an `ID` that is not a number.
+/// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number.
 pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
     let ctx = || format!("reading {}", path.display());
     let bytes = std::fs::read(path).map_err(|e| ToolError::new(&ctx(), e))?;
@@ -43,6 +45,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
         .ok_or_else(|| ToolError::new(&ctx(), "missing column `Nazwa pliku`"))?;
     let (id_col, title_col, author_col) = (column("ID"), column("Tytuł"), column("Autor"));
     let (kind_col, tags_col, text_col) = (column("Rodzaj"), column("Tagi"), column("Tekst OCR"));
+    let modern_col = column("Zapis współczesny od strony");
 
     let mut rows = HashMap::new();
     for record in reader.records() {
@@ -57,6 +60,15 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
                 v.parse::<u32>()
                     .map_err(|_| ToolError::new(&ctx(), format!("bad ID `{v}` for {file}")))?,
             ),
+            None => None,
+        };
+        let modern_from_page = match trimmed(modern_col) {
+            Some(v) => Some(v.parse::<u32>().map_err(|_| {
+                ToolError::new(
+                    &ctx(),
+                    format!("bad `Zapis współczesny od strony` `{v}` for {file}"),
+                )
+            })?),
             None => None,
         };
         let tags = field(tags_col)
@@ -83,6 +95,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
                 text: field(text_col)
                     .filter(|t| !t.trim().is_empty())
                     .map(str::to_owned),
+                modern_from_page,
             },
         );
     }

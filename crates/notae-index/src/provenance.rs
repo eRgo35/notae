@@ -233,6 +233,7 @@ mod tests {
             composer: None,
             tags: Vec::new(),
             text: None,
+            modern_from_page: None,
         }
     }
 

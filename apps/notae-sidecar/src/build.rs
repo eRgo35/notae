@@ -210,6 +210,7 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>) -> SidecarEntry {
         composer: row.author,
         tags,
         text: row.text,
+        modern_from_page: row.modern_from_page,
     }
 }
 

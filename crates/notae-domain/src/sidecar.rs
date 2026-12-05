@@ -42,6 +42,9 @@ pub struct SidecarEntry {
     pub tags: Vec<String>,
     /// Extracted page text, when available.
     pub text: Option<String>,
+    /// 1-based page where the modern notation starts, when the score has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modern_from_page: Option<u32>,
 }
 
 #[cfg(test)]
@@ -76,5 +79,32 @@ mod tests {
         let json = serde_json::to_string(&file).expect("serialize");
         let again: SidecarFile = serde_json::from_str(&json).expect("reparse");
         assert_eq!(again, file);
+    }
+
+    fn entry(modern_from_page: Option<u32>) -> SidecarEntry {
+        SidecarEntry {
+            path: "a.pdf".to_owned(),
+            size: 1,
+            sha256: "00".repeat(32),
+            number: None,
+            title: None,
+            composer: None,
+            tags: Vec::new(),
+            text: None,
+            modern_from_page,
+        }
+    }
+
+    #[test]
+    fn entry_without_split_omits_field() {
+        let json = serde_json::to_string(&entry(None)).expect("serialize");
+        assert!(!json.contains("modern_from_page"), "{json}");
+    }
+
+    #[test]
+    fn entry_with_split_round_trips() {
+        let json = serde_json::to_string(&entry(Some(3))).expect("serialize");
+        let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
+        assert_eq!(again.modern_from_page, Some(3));
     }
 }
