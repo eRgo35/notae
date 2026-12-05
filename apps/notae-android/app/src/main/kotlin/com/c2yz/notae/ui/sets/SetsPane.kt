@@ -106,7 +106,9 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                 val inset = if (narrow) 12.dp else 20.dp
                 val gap = if (narrow) 12.dp else 16.dp
                 val inner = maxWidth - inset * 2
-                val columns = gridColumns(inner, gap, if (narrow) 140.dp else 200.dp, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone)
+                // A short window scrolls rather than narrowing the cards below their minimum: a set name needs the width.
+                val minCell = if (narrow) 140.dp else 200.dp
+                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone, minShortCell = minCell)
                 val state = rememberLazyGridState()
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {

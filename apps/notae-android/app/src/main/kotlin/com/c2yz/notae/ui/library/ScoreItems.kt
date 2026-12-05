@@ -100,16 +100,16 @@ private val THREE_COLUMN_CELL = 140.dp
 /**
  * A grid's columns: as many cells of at least [minCell] as fit [inner] width, [gap] apart; then, while a card
  * ([aspect] times as tall as wide plus [extra] for its text) would be taller than [visibleHeight], one more column,
- * until it fits or the cells would be narrower than [MIN_SHORT_CELL]. So a short window shows at least one whole row. A grid that
+ * until it fits or the cells would be narrower than [minShortCell]. So a short window shows at least one whole row. A grid that
  * fits three cells of [THREE_COLUMN_CELL] shows at least three (a foldable or a small tablet). A [phone] in portrait (the
  * bottom bar) keeps two at most, at any screen zoom or height: neither rule applies, as three would cut its titles.
  */
-internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, aspect: Float, extra: Dp, phone: Boolean = false): Int {
+internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, aspect: Float, extra: Dp, phone: Boolean = false, minShortCell: Dp = MIN_SHORT_CELL): Int {
     fun cell(columns: Int) = (inner - gap * (columns - 1)) / columns
     var columns = floor((inner + gap) / (minCell + gap)).toInt().coerceAtLeast(1)
     if (phone) return columns.coerceAtMost(2)
     if (columns < 3 && cell(3) >= THREE_COLUMN_CELL) columns = 3
-    while (cell(columns) * aspect + extra > visibleHeight && cell(columns + 1) >= MIN_SHORT_CELL) columns++
+    while (cell(columns) * aspect + extra > visibleHeight && cell(columns + 1) >= minShortCell) columns++
     return columns
 }
 

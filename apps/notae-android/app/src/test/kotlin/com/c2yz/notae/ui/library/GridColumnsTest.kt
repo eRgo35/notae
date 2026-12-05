@@ -66,6 +66,16 @@ class GridColumnsTest {
         }
     }
 
+    /** A phone on its side (a 638 dp grid, 200 dp visible): the sets grid's cells stay 200 dp wide, scrolling instead of four narrow cards. */
+    @Test
+    fun sets_grid_on_a_short_window_keeps_its_cells_wide() {
+        val n = gridColumns(638.dp, 16.dp, 200.dp, 200.dp, 0.85f, 88.dp, minShortCell = 200.dp)
+        val cell = (638.dp - 16.dp * (n - 1)) / n
+
+        assertEquals(3, n)
+        assertTrue("cell $cell", cell >= 200.dp)
+    }
+
     @Test
     fun a_narrow_grid_keeps_one_column() = assertEquals(1, gridColumns(100.dp, 16.dp, 176.dp, 80.dp, 1.3f, 64.dp))
 }
