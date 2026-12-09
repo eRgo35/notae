@@ -40,8 +40,11 @@ let linkEpoch = 0;
 let waiting: Download | null = null;
 /** The newest snapshot: an update waits while it has a viewer. */
 let latest: Snapshot | null = null;
-/** A scan ended (the banner stopped being busy) since the last back-fill list. */
-let scanEnded = false;
+/**
+ * A scan was asked for or seen running since the last back-fill list. A short scan can run inside one pump() and never
+ * show a busy banner, so asking counts too; the list goes out once the pump loop is idle and the banner is not busy.
+ */
+let scanned = false;
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -143,6 +146,7 @@ async function replaceLibrary(core: WebCore, zip: Blob, name: string): Promise<b
   try {
     await commitZip(core, zip, await opfsDir('notae-library'));
     core.library_root_picked(name);
+    scanned = true;
     post({ type: 'import', state: null });
     return true;
   } catch (error) {
@@ -367,6 +371,7 @@ function rescan(core: WebCore): void {
     core.dispatch(JSON.stringify({ type: 'AcknowledgeOperation' }));
   }
   core.dispatch(JSON.stringify({ type: 'Rescan' }));
+  scanned = true;
 }
 
 /** Finishes an update that stopped half-way (the tab closed): re-hashes the files it was changing. */
@@ -391,7 +396,7 @@ async function repairInterruptedPatch(core: WebCore): Promise<void> {
 function postOutbox(core: WebCore): void {
   for (const item of JSON.parse(core.take_outbox()) as Outgoing[]) {
     if (item.type === 'snapshot') {
-      if (latest?.banner.busy === true && !item.snapshot.banner.busy) scanEnded = true;
+      if (item.snapshot.banner.busy) scanned = true;
       latest = item.snapshot;
     }
     post(item);
@@ -401,18 +406,24 @@ function postOutbox(core: WebCore): void {
 function pump(core: WebCore): void {
   while (core.pump()) postOutbox(core);
   postOutbox(core);
-  if (scanEnded) {
-    scanEnded = false;
+  if (scanned && latest?.banner.busy === false) {
+    scanned = false;
     postBackfill(core);
   }
   applyIfIdle(core);
 }
 
-/** The keys in web/backfill-tried.json. */
+/** The keys in web/backfill-tried.json; none when it is missing or unreadable. */
 function triedKeys(core: WebCore): string[] {
   const bytes = core.read_data(BACKFILL_TRIED_FILE);
   if (bytes === undefined || bytes.length === 0) return [];
-  return JSON.parse(new TextDecoder().decode(bytes)) as string[];
+  try {
+    const keys: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return Array.isArray(keys) ? keys.filter((key) => typeof key === 'string') : [];
+  } catch (error) {
+    console.warn('notae: cannot read the tried scores; trying them again:', error);
+    return [];
+  }
 }
 
 function backfillNeeded(core: WebCore): Backfill[] {
@@ -439,6 +450,7 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       break;
     case 'dispatch':
       core.dispatch(JSON.stringify(m.action));
+      if (m.action.type === 'Rescan') scanned = true;
       break;
     case 'back':
       post({ type: 'back', id: m.id, handled: core.back() });

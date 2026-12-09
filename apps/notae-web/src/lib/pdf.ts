@@ -17,8 +17,15 @@ export function setupPdfjs(): void {
 }
 
 /** Opens the PDF bytes [data]. */
-export function openPdf(data: Uint8Array): Promise<PDFDocumentProxy> {
-  return getDocument({ ...OPTIONS, data }).promise;
+export async function openPdf(data: Uint8Array): Promise<PDFDocumentProxy> {
+  const task = getDocument({ ...OPTIONS, data });
+  try {
+    return await task.promise;
+  } catch (error) {
+    // A PDF that does not open (broken, or with a password) would keep its pdf.js worker.
+    void task.destroy().catch(() => {});
+    throw error;
+  }
 }
 
 /** The score at [relativePath] in the library's generation folder [dir], read from OPFS. */
@@ -42,7 +49,8 @@ export async function pageText(doc: PDFDocumentProxy): Promise<string> {
   for (let number = 1; number <= doc.numPages; number++) {
     const page = await doc.getPage(number);
     const content = await page.getTextContent();
-    pages.push(content.items.map((item) => ('str' in item ? item.str : '')).join(' '));
+    const texts = content.items.map((item) => ('str' in item ? item.str : ''));
+    pages.push(texts.filter((text) => text !== '').join(' '));
     page.cleanup();
   }
   return pages.join('\n');
@@ -60,8 +68,15 @@ export async function firstPagePng(
     const canvas = document.createElement('canvas');
     canvas.width = widthPx;
     canvas.height = Math.max(1, Math.round(viewport.height));
-    await page.render({ canvas, viewport, background: 'white' }).promise;
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    let blob: Blob | null;
+    try {
+      await page.render({ canvas, viewport, background: 'white' }).promise;
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    } finally {
+      // Its memory goes back at once: iOS caps what all canvases may hold.
+      canvas.width = 0;
+      canvas.height = 0;
+    }
     if (blob === null) throw new Error('cannot encode the thumbnail');
     return new Uint8Array(await blob.arrayBuffer());
   } finally {

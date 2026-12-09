@@ -83,7 +83,7 @@ export async function runBackfill(
         if (signal.aborted) return;
         console.warn('notae: cannot complete', item.relative_path, error);
       } finally {
-        void doc?.loadingTask.destroy();
+        void doc?.loadingTask.destroy().catch(() => {});
       }
       if (signal.aborted) return;
       tried.push(key);

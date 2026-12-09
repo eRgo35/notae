@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SAMPLES_PATH } from './samples';
+import { SAMPLES, SAMPLES_PATH, withoutLast } from './samples';
+
+// scripts/zip-server.mjs, started by playwright.config.ts; it wants the e2e build's key.
+const SERVER = 'http://127.0.0.1:8787';
 
 /** Records the type of every message the page posts to a Worker, in `window.notaePosts`. */
 async function recordPosts(page: Page): Promise<void> {
@@ -52,4 +55,51 @@ test('text from the PDF is searchable after back-fill', async ({ page }) => {
   await page.getByRole('searchbox').fill('sapientia');
   await expect(page.getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
   await expect(page.getByRole('listitem')).toContainText('Veni');
+});
+
+/** Counts the back-fill lists the core's Worker posts, in `window.notaeBackfills`. */
+async function countBackfills(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.assign(window, { notaeBackfills: 0 });
+    const Original = Worker;
+    window.Worker = class extends Original {
+      constructor(...args: ConstructorParameters<typeof Worker>) {
+        super(...args);
+        this.addEventListener('message', (event: MessageEvent<{ type?: unknown } | null>) => {
+          if (event.data?.type !== 'backfill') return;
+          const w = window as unknown as { notaeBackfills: number };
+          w.notaeBackfills++;
+        });
+      }
+    };
+  });
+}
+
+const backfills = (page: Page) =>
+  page.evaluate(() => (window as unknown as { notaeBackfills: number }).notaeBackfills);
+
+test('a rescan and a link update each end with a back-fill list', async ({ page }, info) => {
+  const name = `${info.project.name}-backfill.zip`;
+  const put = async (bytes: Uint8Array) =>
+    expect(
+      (await fetch(`${SERVER}/__zip/${name}`, { method: 'PUT', body: bytes as BlobPart })).status,
+    ).toBe(204);
+  await put(SAMPLES);
+  await countBackfills(page);
+  await page.goto('/');
+  await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
+  await page.getByRole('button', { name: 'Download' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await expect.poll(() => backfills(page)).toBeGreaterThanOrEqual(2); // at start, after the import's scan
+  let before = await backfills(page);
+
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Scan library' }).click();
+  await expect.poll(() => backfills(page)).toBe(before + 1);
+  before = await backfills(page);
+
+  await put(withoutLast(SAMPLES, 1));
+  await page.getByRole('button', { name: 'Check now' }).click();
+  await expect(page.getByText(/^Updated /)).toBeVisible();
+  await expect.poll(() => backfills(page)).toBe(before + 1);
 });
