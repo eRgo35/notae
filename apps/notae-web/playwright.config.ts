@@ -1,10 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
+import { env } from 'node:process';
 
 const port = 4173;
 
 // scripts/check.sh runs the WebKit tests in a container without pnpm, right after the Chromium and
 // Firefox run on the host built dist-e2e/; there it is only served.
-const prebuilt = process.env.NOTAE_E2E_PREBUILT === '1';
+const prebuilt = env.NOTAE_E2E_PREBUILT === '1';
 const preview = `node_modules/.bin/vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`;
 
 export default defineConfig({
