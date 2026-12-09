@@ -12,7 +12,9 @@ use std::io;
 use crate::store_file::StoreFile;
 
 /// How the library lists scores. Applies to every section.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
 pub enum LibraryView {
     /// Thumbnail cards.
     #[default]
@@ -39,7 +41,9 @@ impl LibraryView {
 }
 
 /// Where "Open" shows a score.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
 pub enum OpenScoresIn {
     /// Notae's own viewer.
     #[default]
@@ -66,7 +70,9 @@ impl OpenScoresIn {
 }
 
 /// How the viewer lays pages out; `Auto` chooses from the window.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
 pub enum ViewerLayout {
     /// From the window: scrolled on a short window, else turned.
     #[default]
@@ -97,7 +103,9 @@ impl ViewerLayout {
 }
 
 /// How many pages the viewer shows side by side; `Auto` chooses from the window.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
 pub enum ViewerPages {
     /// From the window: two on a landscape tablet, else one.
     #[default]
@@ -128,7 +136,9 @@ impl ViewerPages {
 }
 
 /// Which notation the viewer shows of a score that has both.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
 pub enum ViewerNotation {
     /// The chant notation, the pages before the split.
     #[default]
@@ -158,7 +168,10 @@ impl ViewerNotation {
 pub(crate) const VIEWER_PERCENT: std::ops::RangeInclusive<u16> = 25..=400;
 
 /// The viewer's scale; `Auto` chooses from the window.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+#[serde(tag = "type")]
 pub enum ViewerScale {
     /// From the window: fit width on a short window, else fit page.
     #[default]
