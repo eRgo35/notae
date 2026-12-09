@@ -1,0 +1,84 @@
+//! The snapshot, actions and effects as JSON, as the web's Worker exchanges them.
+
+#[path = "support/fake_platform.rs"]
+mod fake_platform;
+
+use std::sync::Arc;
+
+use fake_platform::FakePlatform;
+use notae_app_core::api::{Action, CoreListener, Driver, Effect, NotaeCore, SearchScope, Snapshot};
+use notae_app_core::data_files::FsDataFiles;
+use notae_app_core::ui_prefs::{ViewerLayout, ViewerPages, ViewerScale};
+use serde_json::json;
+
+struct Silent;
+
+impl CoreListener for Silent {
+    fn on_snapshot(&self, _snapshot: Snapshot) {}
+
+    fn on_effect(&self, _effect: Effect) {}
+}
+
+fn action(text: &str) -> Action {
+    serde_json::from_str(text).expect("the action parses")
+}
+
+#[test]
+fn a_snapshot_serializes_with_tagged_enums() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let files = Arc::new(FsDataFiles::new(dir.path().to_path_buf()).expect("data files"));
+    let core = NotaeCore::with_data(
+        files,
+        dir.path()
+            .join("index.sqlite")
+            .to_string_lossy()
+            .into_owned(),
+        Driver::Pump,
+        Arc::new(FakePlatform::default()),
+        Arc::new(Silent),
+    );
+
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+
+    assert_eq!(
+        value["screen"],
+        json!({"type": "Setup", "setup": {"type": "Unconfigured"}})
+    );
+    assert_eq!(value["rows"], json!([]));
+    assert_eq!(value["layout"]["library_view"], json!("Grid"));
+}
+
+#[test]
+fn actions_parse_from_json() {
+    assert_eq!(
+        action(r#"{"type":"SearchChanged","query":"lodz"}"#),
+        Action::SearchChanged {
+            query: "lodz".into()
+        }
+    );
+    assert_eq!(action(r#"{"type":"Rescan"}"#), Action::Rescan);
+    assert_eq!(
+        action(r#"{"type":"SearchScopeChanged","scope":"Titles"}"#),
+        Action::SearchScopeChanged {
+            scope: SearchScope::Titles
+        }
+    );
+    assert_eq!(
+        action(
+            r#"{"type":"SetViewerLook","layout":"Pages","pages":"One","scale":{"type":"Percent","value":150}}"#
+        ),
+        Action::SetViewerLook {
+            layout: ViewerLayout::Pages,
+            pages: ViewerPages::One,
+            scale: ViewerScale::Percent { value: 150 },
+        }
+    );
+}
+
+#[test]
+fn effects_serialize_with_tagged_enums() {
+    assert_eq!(
+        serde_json::to_value(Effect::OpenUrl { url: "u".into() }).expect("serializes"),
+        json!({"type": "OpenUrl", "url": "u"})
+    );
+}

@@ -8,7 +8,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use notae_domain::{
-    DomainError, IndexStatus, IndexedNote, SIDECAR_FILE, SIDECAR_THUMBNAILS, SidecarEntry,
+    DomainError, IndexStatus, IndexedNote, SIDECAR_FILE, SIDECAR_THUMBNAILS, Sha256Digest,
+    SidecarEntry,
 };
 use notae_index::{
     CatalogError, IndexStore, OcrText, PdfFile, Reconciler, SearchScope, refresh_from_sidecar,
@@ -211,6 +212,17 @@ impl OperationController {
             }
         }
         ran
+    }
+
+    /// Inline controller only: runs `f` on the worker's index on the caller's thread (never while
+    /// `run_pending` runs, which holds the same lock). `None` for a threaded controller, or once
+    /// the inline worker has shut down.
+    pub(crate) fn with_index<R>(&self, f: impl FnOnce(&IndexStore) -> R) -> Option<R> {
+        let Worker::Inline { state, .. } = &self.worker else {
+            return None;
+        };
+        let state = state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.as_ref().map(|state| f(&state.local))
     }
 
     /// Requests a manual rescan. A second active operation is rejected.
@@ -789,29 +801,51 @@ fn apply_pdf_text_layer(
     let Some(fingerprint) = file.fingerprint() else {
         return Ok(None);
     };
-    let hash = fingerprint.sha256();
-    let Some(note) = local.get_by_hash(&hash)? else {
+    let written = write_text_layer(local, &fingerprint.sha256(), || {
+        catalog.extract_text_layer(file.path())
+    })?;
+    Ok(written.flatten().map(|error| error.to_string()))
+}
+
+/// Applies text the host read from the PDF: `classify_text_layer(Ok(Some(text)), has_existing)`
+/// then the same writes as `apply_pdf_text_layer`. `Ok(false)` when no note has `hash`, or its
+/// note is a duplicate-ID conflict, which a scan leaves alone too.
+pub(crate) fn apply_host_text(
+    local: &IndexStore,
+    hash: &Sha256Digest,
+    text: String,
+) -> Result<bool, UiError> {
+    Ok(write_text_layer(local, hash, || Ok(Some(text)))?.is_some())
+}
+
+/// Classifies the text `extract` reads for the note with `hash` and stores it with the status
+/// it implies, keeping searchable text already stored. `None` when there is no note to write
+/// (absent, or a duplicate-ID conflict), so `extract` is not called; otherwise the extraction
+/// failure, if any.
+fn write_text_layer(
+    local: &IndexStore,
+    hash: &Sha256Digest,
+    extract: impl FnOnce() -> Result<Option<String>, PdfError>,
+) -> Result<Option<Option<PdfError>>, UiError> {
+    let Some(note) = local.get_by_hash(hash)? else {
         return Ok(None);
     };
     if note.status() == IndexStatus::DuplicateIdConflict {
         return Ok(None);
     }
 
-    let existing_text = local.ocr_text(&hash)?;
+    let existing_text = local.ocr_text(hash)?;
     let has_existing_searchable_text = existing_text
         .as_ref()
         .is_some_and(|text| !text.text().is_empty());
-    let outcome = crate::pdf_pages::classify_text_layer(
-        catalog.extract_text_layer(file.path()),
-        has_existing_searchable_text,
-    );
+    let outcome = crate::pdf_pages::classify_text_layer(extract(), has_existing_searchable_text);
     let updated = note.with_status(outcome.status);
     if let Some(text) = outcome.text {
         local.reindex_note_with_ocr(&updated, Some(&OcrText::new(text)))?;
     } else {
         local.reindex_note(&updated)?;
     }
-    Ok(outcome.failure.map(|error| error.to_string()))
+    Ok(Some(outcome.failure))
 }
 
 fn project_rows(

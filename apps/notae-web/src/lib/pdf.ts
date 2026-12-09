@@ -1,0 +1,95 @@
+// pdf.js on the main thread: the core cannot read PDFs on the web, so the browser reads a score's
+// text and draws its first page. Fonts, cMaps and wasm come from /pdfjs/ (scripts/copy-pdfjs-assets.mjs).
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+/** The core's `thumbnails::THUMBNAIL_WIDTH_PX`. */
+export const THUMBNAIL_WIDTH_PX = 400;
+
+const OPTIONS = {
+  standardFontDataUrl: '/pdfjs/standard_fonts/',
+  cMapUrl: '/pdfjs/cmaps/',
+  wasmUrl: '/pdfjs/wasm/',
+};
+
+export function setupPdfjs(): void {
+  GlobalWorkerOptions.workerSrc = workerUrl;
+}
+
+/** Opens the PDF bytes [data]. */
+export async function openPdf(data: Uint8Array): Promise<PDFDocumentProxy> {
+  const task = getDocument({ ...OPTIONS, data });
+  try {
+    return await task.promise;
+  } catch (error) {
+    // A PDF that does not open (broken, or with a password) would keep its pdf.js worker.
+    void task.destroy().catch(() => {});
+    throw error;
+  }
+}
+
+/** The score at [relativePath] in the library's generation folder [dir], read from OPFS. */
+export async function scoreFile(dir: string, relativePath: string): Promise<File> {
+  let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('notae-library');
+  const parts = [dir, ...relativePath.split('/')];
+  const name = parts.pop() ?? '';
+  for (const part of parts) folder = await folder.getDirectoryHandle(part);
+  return (await folder.getFileHandle(name)).getFile();
+}
+
+/** Opens the score at [relativePath] in the library's generation folder [dir]. */
+export async function openScore(dir: string, relativePath: string): Promise<PDFDocumentProxy> {
+  const file = await scoreFile(dir, relativePath);
+  return openPdf(new Uint8Array(await file.arrayBuffer()));
+}
+
+/** Each page's size in PDF points (1/72 inch), as shown: turned by its /Rotate. */
+export async function pageSizes(doc: PDFDocumentProxy): Promise<{ w: number; h: number }[]> {
+  const sizes: { w: number; h: number }[] = [];
+  for (let number = 1; number <= doc.numPages; number++) {
+    const viewport = (await doc.getPage(number)).getViewport({ scale: 1 });
+    sizes.push({ w: viewport.width, h: viewport.height });
+  }
+  return sizes;
+}
+
+/** The text layer: each page's items joined by spaces, the pages by new lines (SafLibrary.extractTextLayer). */
+export async function pageText(doc: PDFDocumentProxy): Promise<string> {
+  const pages: string[] = [];
+  for (let number = 1; number <= doc.numPages; number++) {
+    const page = await doc.getPage(number);
+    const content = await page.getTextContent();
+    const texts = content.items.map((item) => ('str' in item ? item.str : ''));
+    pages.push(texts.filter((text) => text !== '').join(' '));
+    page.cleanup();
+  }
+  return pages.join('\n');
+}
+
+/** Page 1 as a [widthPx]-wide PNG on white (SafLibrary.renderFirstPage). */
+export async function firstPagePng(
+  doc: PDFDocumentProxy,
+  widthPx = THUMBNAIL_WIDTH_PX,
+): Promise<Uint8Array> {
+  const page = await doc.getPage(1);
+  try {
+    const unscaled = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: widthPx / Math.max(1, unscaled.width) });
+    const canvas = document.createElement('canvas');
+    canvas.width = widthPx;
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    let blob: Blob | null;
+    try {
+      await page.render({ canvas, viewport, background: 'white' }).promise;
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    } finally {
+      // Its memory goes back at once: iOS caps what all canvases may hold.
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    if (blob === null) throw new Error('cannot encode the thumbnail');
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    page.cleanup();
+  }
+}

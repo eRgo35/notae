@@ -1,0 +1,185 @@
+/* The one look of the web app: every colour, font and size token lives here. */
+:root {
+  color-scheme: light dark;
+  --font: system-ui, sans-serif;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1a1c1e;
+  --text-muted: #5d6066;
+  --accent: #1a64d6;
+  --on-accent: #ffffff;
+  --error: #b3261e;
+  --accent-soft: #dde8fb;
+  --line: #dfe1e5;
+  --field: #eceef2;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+  --radius: 12px;
+  --text-l: 1.5rem;
+  --text-m: 1.125rem;
+  --text-s: 0.875rem;
+  --wide-details: 26rem;
+  --scrim: rgb(0 0 0 / 0.4);
+  /* A score's page: white in either theme, as pdf.js draws it. */
+  --paper: #ffffff;
+  --page-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111214;
+    --surface: #1c1d20;
+    --text: #e6e7ea;
+    --text-muted: #a2a5ab;
+    --accent: #7eb0ff;
+    --on-accent: #0b1a33;
+    --error: #ffb4ab;
+    --accent-soft: #1f3355;
+    --line: #34363b;
+    --field: #26282c;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* A screen of its own: Loading, Setup and the messages when Notae cannot run here. */
+.screen {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--space-l) var(--space-m);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-l);
+}
+
+.screen h1 {
+  margin: 0;
+  font-size: var(--text-l);
+}
+
+.message {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0;
+  color: var(--error);
+}
+
+button.primary {
+  align-self: flex-start;
+  min-height: 48px;
+  padding: 0 var(--space-l);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A dialog over the screen: the replace question, the import's progress and its failure. */
+dialog {
+  box-sizing: border-box;
+  max-width: min(28rem, calc(100vw - 2 * var(--space-m)));
+  border: none;
+  border-radius: var(--radius);
+  padding: var(--space-l);
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog[open] {
+  display: grid;
+  gap: var(--space-m);
+}
+
+dialog::backdrop {
+  background: var(--scrim);
+}
+
+dialog h2 {
+  margin: 0;
+  font-size: var(--text-m);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-s);
+}
+
+.actions button.primary {
+  align-self: auto;
+}
+
+button.text {
+  min-height: 48px;
+  padding: 0 var(--space-m);
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Every control shows where the keyboard is. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A round button with one glyph; its name is its aria-label. */
+button.icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* A screen's bar: Back or the title, then its buttons. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: 56px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* The details over the list or the search results, in a narrow window or over Search. */
+.over {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.over > section.details {
+  min-height: 100%;
+  border-radius: 0;
+}

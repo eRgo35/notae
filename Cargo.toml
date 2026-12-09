@@ -7,6 +7,7 @@ members = [
     "crates/notae-domain",
     "crates/notae-index",
     "crates/notae-app-core",
+    "crates/notae-web",
     "apps/notae-sidecar",
 ]
 
@@ -22,6 +23,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 web-time = "1.1"
+
+# The browser module (apps/notae-web/scripts/build-wasm.sh): smaller than `release`, which the
+# Android build keeps. "s" rather than "z": the scan stays fast.
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+opt-level = "s"
 
 [workspace.lints.rust]
 missing_docs = "warn"

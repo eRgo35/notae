@@ -252,3 +252,28 @@ build in `scripts/check.sh` and GitHub CI.
 - Whether to chunk the rescan under `Pump`: only if Phase 2 measures a long block on an iPhone.
 - Virtualising the grid only if `content-visibility` and lazy thumbnails are not enough.
 - Icon set choice (open license, matching each look).
+
+Answered in Phase 2:
+
+- The app key travels in the header `X-Notae-Key`. It goes only to `files.c2yz.com` and `czyz.icu`, over https, with no user-info and the default port, and every request that carries it uses `redirect: 'error'`, so no redirect can pass it to another host.
+- ZIPs are unpacked with `DecompressionStream`, with no ZIP library.
+- Link tests use a Node test server (`apps/notae-web/scripts/zip-server.mjs`) instead of a dev proxy.
+
+## Measurements (Phase 2)
+
+The long work is marked with `performance.measure` (`notae:unpack`, `notae:hash`, `notae:pump` for pumps over 50 ms, `notae:backfill`); read them with `performance.getEntriesByType('measure')` in the Worker's DevTools. Measured 2026-12-09: Playwright's Chromium 1.65 (fresh profile), production build from `pnpm preview`, desktop AMD Ryzen 7 3800X; the schola library: an 84 MB ZIP, 180 PDFs, a sidecar with 223 thumbnails.
+
+| Measure | Value |
+| --- | --- |
+| Import unpack | 2.1 s |
+| Hashing | 0.1 s (SHA-256 of 180 PDFs, 103 MB) |
+| Longest pump (first scan) | **5.7 s** (one pump) |
+| Back-fill total, and number of scores | 0.5 s, one run; the sidecar supplies the thumbnails and page text, so almost nothing is left to fill in |
+| Longest pump on reload (unchanged library) | 0.2 s |
+| Wasm size (raw / gzip) | 2.23 MB / 0.85 MB |
+| Total transfer on first load | 2.9 MB (before the service worker's precache, 7.6 MB in all) |
+| OPFS usage after import | 112 MB (plus 7.6 MB in the precache) |
+
+Rule: chunking the rescan is needed when the longest pump on desktop Chrome exceeds 1 s (an iPhone is about 2-4x slower); otherwise it is not needed on desktop, and to be checked on an iPhone in Phase 5. Chunking is not implemented in Phase 2.
+
+**Result: chunking is needed.** The first scan of the real library runs as one 5.7 s pump on a fast desktop, so the Worker answers nothing for that long (an iPhone: about 11-23 s). The UI stays responsive (the scan runs in the Worker), but the banner does not move. A rescan of an unchanged library (0.2 s) is fine. Chunk the first scan before Phase 5 ships to iPhones.

@@ -1,0 +1,484 @@
+// The core's JSON, typed by hand: a mirror of the Rust `Snapshot`, `Action`, `Effect` and
+// `Backfill` (crates/notae-app-core/src/api). Enums with data are `{ type: … }` objects, unit-only
+// enums are bare strings, field names stay snake_case and `Option` is `null`.
+// types.test.ts checks the keys against the golden snapshot the Rust tests write.
+
+export type Snapshot = {
+  revision: number;
+  screen: Screen;
+  section_key: string;
+  title: SectionTitle;
+  subtitle: Subtitle;
+  set_notes: string | null;
+  sections: SectionEntry[];
+  composers: ComposerEntry[];
+  rows: Row[];
+  set_entries: SetEntry[];
+  set_cards: SetCard[];
+  selection: Selection | null;
+  details_over_search: boolean;
+  viewer: Viewer | null;
+  search: SearchBox;
+  banner: Banner;
+  rescan_enabled: boolean;
+  settings: SettingsInfo;
+  layout: LayoutPrefs;
+  reordering: boolean;
+  set_dialog: SetDialog | null;
+  remove_item: RemoveItemConfirmation | null;
+  delete_set: DeleteSetConfirmation | null;
+  metadata_editor: MetadataDraft | null;
+  add_to_set: AddToSetSheet | null;
+  add_picker: AddPicker | null;
+  pdf_open_error: PdfOpenError | null;
+  import_available: boolean;
+  import_confirmation: ImportConfirmation | null;
+};
+
+export type Screen =
+  | { type: 'Loading' }
+  | { type: 'Setup'; setup: SetupScreen }
+  | { type: 'Library' }
+  | { type: 'Search' }
+  | { type: 'Settings' }
+  | { type: 'Licenses' };
+
+export type SetupScreen =
+  | { type: 'Unconfigured' }
+  | { type: 'PermissionLost'; folder: string }
+  | { type: 'Error'; error: SetupError };
+
+export type SetupError =
+  | { type: 'Cancelled' }
+  | { type: 'NotADirectory' }
+  | { type: 'PermissionLost' }
+  | { type: 'PermissionDenied' }
+  | { type: 'Other'; detail: string };
+
+export type SectionTitle =
+  | { type: 'All' }
+  | { type: 'Recent' }
+  | { type: 'Favorites' }
+  | { type: 'Sets' }
+  | { type: 'Composer'; name: string }
+  | { type: 'Set'; name: string };
+
+export type Subtitle =
+  | { type: 'Scores'; count: number }
+  | { type: 'Sets'; count: number }
+  | { type: 'Set'; date: string | null; pieces: number; notes: number };
+
+export type SectionEntry = { key: string; title: SectionTitle; count: number };
+export type ComposerEntry = { key: string; name: string; count: number };
+
+export type Row = {
+  selection_id: string;
+  note_key: string;
+  number: string | null;
+  title: string;
+  composer: string | null;
+  tags: string[];
+  status: RowStatus;
+  text_pending: boolean;
+  relative_path: string;
+  title_origin: Origin;
+  composer_origin: Origin;
+  snippet: Snippet | null;
+  item_id: string | null;
+  just_opened: boolean;
+  position: number | null;
+  missing: boolean;
+  favorite: boolean;
+  thumbnail: string | null;
+  score_note: string | null;
+  set_note: string | null;
+};
+
+export type RowStatus =
+  | 'Ready'
+  | 'TextPending'
+  | 'MissingFromLibrary'
+  | 'Unreadable'
+  | 'InvalidPdf'
+  | 'Discovered'
+  | 'Indexing'
+  | 'Stale'
+  | 'IdConflict'
+  | 'ImportMismatch';
+
+export type Origin = 'FilenameDerived' | 'PcImported' | 'Manual' | 'Unset';
+
+export type Snippet = { before: string; hit: string; after: string };
+
+export type SetEntry =
+  { type: 'Piece'; row: Row } | { type: 'Note'; position: number; item_id: string; text: string };
+
+export type SetCard = {
+  id: string;
+  name: string;
+  date: string | null;
+  count: number;
+  edited: Edited;
+  previews: (string | null)[];
+  has_drawings: boolean;
+};
+
+export type Edited =
+  | { type: 'Today' }
+  | { type: 'Yesterday' }
+  | { type: 'DaysAgo'; days: number }
+  | { type: 'On'; date: string };
+
+export type Selection = {
+  row: Row;
+  previous: string | null;
+  next: string | null;
+  position: PositionOf | null;
+};
+
+export type PositionOf = { position: number; total: number };
+
+export type SearchBox = { query: string; scope: SearchScope };
+export type SearchScope = 'Everything' | 'Titles' | 'Composers' | 'Tags' | 'Text';
+
+export type Banner = {
+  message: StatusMessage | null;
+  busy: boolean;
+  failed: boolean;
+  fraction: number | null;
+  cancel_enabled: boolean;
+  acknowledge_enabled: boolean;
+};
+
+export type StatusMessage =
+  | { type: 'ScanningLibrary' }
+  | { type: 'Indexing'; total: number }
+  | { type: 'ReadingText'; completed: number; total: number }
+  | { type: 'Finished'; summary: ScanSummary }
+  | { type: 'Failed'; failure: Failure };
+
+export type ScanSummary = {
+  added: number;
+  updated: number;
+  moved: number;
+  deleted: number;
+  conflicts: number;
+  failures: number;
+  sidecar_ignored: boolean;
+};
+
+export type Failure =
+  | { type: 'IndexQuery'; index: IndexFailure }
+  | { type: 'IndexUpdate'; index: IndexFailure }
+  | { type: 'InvalidNoteId'; value: string }
+  | { type: 'EmptyTitle' }
+  | { type: 'InvalidSha256Digest' }
+  | { type: 'InvalidRelativePath'; path: string }
+  | { type: 'MissingProvenance' }
+  | { type: 'NoteNotFound'; key: string }
+  | { type: 'OperationAlreadyInProgress' }
+  | { type: 'NoOperationInProgress' }
+  | { type: 'RescanNotCancellable' }
+  | { type: 'WorkerStopped' }
+  | { type: 'WorkerStart'; detail: string }
+  | { type: 'LibraryUnreadable'; detail: string }
+  | { type: 'LibraryPermissionLost' }
+  | { type: 'EnumerationFailed'; detail: string }
+  | { type: 'CancellationStateClosed' };
+
+export type IndexFailure =
+  | { type: 'Database'; detail: string }
+  | { type: 'DuplicateNoteId'; id: number }
+  | { type: 'UnsupportedSchemaVersion'; found: number; supported: number }
+  | { type: 'IncompleteSchema'; version: number; missing: string }
+  | { type: 'UnknownNote'; hash: string };
+
+export type SettingsInfo = {
+  library_name: string | null;
+  indexed_count: number;
+  no_text_count: number;
+  latest_scan: ScanSummary | null;
+  export: ExportStatus | null;
+  import_status: ImportStatus | null;
+};
+
+export type ExportStatus = { type: 'Exported' } | { type: 'Failed'; detail: string };
+export type ImportStatus = { type: 'Imported' } | { type: 'Failed'; error: ImportError };
+export type ImportError =
+  | { type: 'NotNotae' }
+  | { type: 'UnsupportedVersion' }
+  | { type: 'Invalid' }
+  | { type: 'Unreadable'; detail: string };
+
+export type ImportConfirmation = {
+  sets: number;
+  replaced: string[];
+  shared: SharedSetReview | null;
+};
+export type SharedSetReview = {
+  name: string;
+  matched: number;
+  unmatched: UnmatchedPiece[];
+  exists: boolean;
+};
+export type UnmatchedPiece = { number: string | null; title: string };
+
+export type RemoveItemConfirmation = { item_id: string; title: string };
+export type DeleteSetConfirmation = { name: string };
+
+export type Viewer = {
+  uri: string;
+  row: Row;
+  set_id: string | null;
+  set_name: string | null;
+  has_previous: boolean;
+  has_next: boolean;
+  set_position: PositionOf | null;
+  show_hint: boolean;
+  overlay: Overlay | null;
+  content_changed: boolean;
+  modern_from_page: number | null;
+};
+
+export type Overlay = { content_key: string; pages: PageOverlay[] };
+export type PageOverlay = { page: number; strokes: Stroke[]; texts: TextBox[] };
+export type Stroke = {
+  tool: 'pen' | 'highlighter';
+  color: number;
+  width: number;
+  points: number[];
+};
+export type TextBox = { x: number; y: number; text: string; size: number };
+
+export type LayoutPrefs = {
+  library_view: LibraryView;
+  sidebar_collapsed_portrait: boolean;
+  sidebar_collapsed_landscape: boolean;
+  open_scores_in: OpenScoresIn;
+  stylus_seen: boolean;
+  viewer_layout: ViewerLayout;
+  viewer_pages: ViewerPages;
+  viewer_scale: ViewerScale;
+  viewer_notation: ViewerNotation;
+};
+
+export type LibraryView = 'Grid' | 'List';
+export type OpenScoresIn = 'Notae' | 'SystemApp';
+export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
+export type ViewerPages = 'Auto' | 'One' | 'Two';
+export type ViewerNotation = 'Chant' | 'Modern';
+export type ViewerScale =
+  | { type: 'Auto' }
+  | { type: 'FitPage' }
+  | { type: 'FitWidth' }
+  | { type: 'FitHeight' }
+  | { type: 'Percent'; value: number };
+
+export type SetDialog = {
+  set_id: string | null;
+  name: string;
+  date: string | null;
+  notes: string | null;
+  error: SetFieldError | null;
+};
+export type SetFieldError = 'EmptyName' | 'InvalidDate';
+
+export type MetadataDraft = {
+  note_key: string;
+  number: string;
+  title: string;
+  composer: string;
+  tags: string[];
+  error: Failure | null;
+};
+
+export type AddToSetSheet = { note_key: string; title: string; choices: SetChoice[] };
+export type SetChoice = {
+  id: string;
+  name: string;
+  date: string | null;
+  count: number;
+  checked: boolean;
+  previews: (string | null)[];
+};
+
+export type AddPicker = { query: string; rows: PickerRow[]; added: number };
+export type PickerRow = {
+  note_key: string;
+  title: string;
+  number: string | null;
+  composer: string | null;
+  in_set: boolean;
+  added: boolean;
+  thumbnail: string | null;
+};
+
+export type PdfOpenError =
+  | { type: 'InvalidContentUri' }
+  | { type: 'NoCompatibleViewer' }
+  | { type: 'Platform'; detail: string };
+
+export type Action =
+  | { type: 'PickLibraryRoot' }
+  | { type: 'Rescan' }
+  | { type: 'CancelRescan' }
+  | { type: 'AcknowledgeOperation' }
+  | { type: 'SelectSection'; key: string }
+  | { type: 'OpenSearch' }
+  | { type: 'SearchChanged'; query: string }
+  | { type: 'SearchScopeChanged'; scope: SearchScope }
+  | { type: 'VoiceSearch' }
+  | { type: 'CloseSearch' }
+  | { type: 'SearchResultChosen'; note_key: string }
+  | { type: 'EditMetadata'; note_key: string }
+  | {
+      type: 'SaveMetadata';
+      note_key: string;
+      number: string;
+      title: string;
+      composer: string;
+      tags: string;
+    }
+  | { type: 'CancelMetadata' }
+  | { type: 'SetLibraryView'; view: LibraryView }
+  | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
+  | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
+  | { type: 'SetViewerNotation'; notation: ViewerNotation }
+  | { type: 'StylusSeen' }
+  | { type: 'CloseViewer' }
+  | { type: 'ViewerPrevious' }
+  | { type: 'ViewerNext' }
+  | { type: 'ViewerHintSeen' }
+  | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
+  | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
+  | { type: 'SelectScore'; selection_id: string }
+  | { type: 'ClearSelection' }
+  | { type: 'ToggleFavorite'; note_key: string }
+  | { type: 'SaveScoreNote'; note_key: string; text: string }
+  | { type: 'OpenPdf'; relative_path: string; note_key: string; item_id: string | null }
+  | { type: 'OpenSettings' }
+  | { type: 'CloseSettings' }
+  | { type: 'ExportSets' }
+  | { type: 'OpenLicenses' }
+  | { type: 'CloseLicenses' }
+  | { type: 'OpenPrivacyPolicy' }
+  | { type: 'ImportRequested' }
+  | { type: 'ImportConfirmed' }
+  | { type: 'ImportKeepBoth' }
+  | { type: 'ImportCancelled' }
+  | { type: 'NewSet' }
+  | { type: 'OpenSet'; set_id: string }
+  | { type: 'EditSet'; set_id: string }
+  | { type: 'SaveSetDialog'; name: string; date: string | null; notes: string | null }
+  | { type: 'CancelSetDialog' }
+  | { type: 'DeleteSet'; set_id: string }
+  | { type: 'ConfirmDeleteSet' }
+  | { type: 'CancelDeleteSet' }
+  | { type: 'AddToSet'; note_key: string }
+  | { type: 'ToggleSetMembership'; set_id: string; note_key: string }
+  | { type: 'AddToSetNewSet' }
+  | { type: 'CloseAddToSet' }
+  | { type: 'RemoveSetItem'; item_id: string }
+  | { type: 'ConfirmRemoveSetItem' }
+  | { type: 'CancelRemoveSetItem' }
+  | { type: 'OpenAddPicker' }
+  | { type: 'AddPickerSearch'; query: string }
+  | { type: 'ToggleAddPickerPiece'; note_key: string }
+  | { type: 'CloseAddPicker' }
+  | { type: 'ReorderStarted' }
+  | { type: 'ReorderFinished' }
+  | { type: 'MoveSetItem'; item_id: string; delta: number }
+  | { type: 'MoveSetItemTo'; item_id: string; index: number }
+  | { type: 'AddNote'; text: string }
+  | { type: 'EditNote'; item_id: string; text: string }
+  | { type: 'SaveSetNote'; item_id: string; text: string }
+  | { type: 'ShareSet'; set_id: string; with_notes: boolean; with_drawings: boolean };
+
+export type Effect =
+  | { type: 'PickLibraryRoot'; initial_uri: string | null }
+  | {
+      type: 'OpenPdf';
+      uri: string;
+      relative_path: string;
+      note_key: string;
+      item_id: string | null;
+    }
+  | { type: 'StartVoiceSearch' }
+  | { type: 'OpenUrl'; url: string }
+  | { type: 'WriteExport'; suggested_name: string; json: string }
+  | { type: 'PickImportFile' }
+  | { type: 'ShareSet'; file_name: string; json: string; text: string };
+
+export type Backfill = {
+  note_key: string;
+  relative_path: string;
+  needs_text: boolean;
+  needs_thumbnail: boolean;
+};
+
+/** One item of `WebCore.take_outbox()`. */
+export type Outgoing =
+  { type: 'snapshot'; snapshot: Snapshot } | { type: 'effect'; effect: Effect };
+
+export const SNAPSHOT_KEYS = [
+  'revision',
+  'screen',
+  'section_key',
+  'title',
+  'subtitle',
+  'set_notes',
+  'sections',
+  'composers',
+  'rows',
+  'set_entries',
+  'set_cards',
+  'selection',
+  'details_over_search',
+  'viewer',
+  'search',
+  'banner',
+  'rescan_enabled',
+  'settings',
+  'layout',
+  'reordering',
+  'set_dialog',
+  'remove_item',
+  'delete_set',
+  'metadata_editor',
+  'add_to_set',
+  'add_picker',
+  'pdf_open_error',
+  'import_available',
+  'import_confirmation',
+] as const satisfies readonly (keyof Snapshot)[];
+
+export const ROW_KEYS = [
+  'selection_id',
+  'note_key',
+  'number',
+  'title',
+  'composer',
+  'tags',
+  'status',
+  'text_pending',
+  'relative_path',
+  'title_origin',
+  'composer_origin',
+  'snippet',
+  'item_id',
+  'just_opened',
+  'position',
+  'missing',
+  'favorite',
+  'thumbnail',
+  'score_note',
+  'set_note',
+] as const satisfies readonly (keyof Row)[];
+
+// Fails to compile when a key of the type is missing from its list.
+type Covers<List extends readonly unknown[], T> =
+  Exclude<keyof T, List[number]> extends never ? true : never;
+const snapshotKeysCovered: Covers<typeof SNAPSHOT_KEYS, Snapshot> = true;
+const rowKeysCovered: Covers<typeof ROW_KEYS, Row> = true;
+void snapshotKeysCovered;
+void rowKeysCovered;

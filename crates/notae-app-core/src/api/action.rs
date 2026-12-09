@@ -13,7 +13,8 @@ use crate::ui_prefs::{
 };
 
 /// One user action.
-#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum Action {
     /// "Choose score folder", "Reconnect folder" or Settings' "Change": asks Kotlin for the
     /// folder picker ([`Effect::PickLibraryRoot`](super::Effect::PickLibraryRoot)), starting at the

@@ -1,0 +1,171 @@
+//! `WebApp`, the plain-Rust app object the wasm bindings wrap, over a prepared library.
+
+use std::path::PathBuf;
+
+use notae_web::app::WebApp;
+use serde_json::Value;
+
+const SHA_AVE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const SHA_KYRIE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+struct Opened {
+    _dir: tempfile::TempDir,
+    app: WebApp,
+}
+
+fn open() -> Opened {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    let app = WebApp::open(&path("data.sqlite"), &path("index.sqlite")).expect("opened");
+    Opened { _dir: dir, app }
+}
+
+fn pump_to_idle(app: &WebApp) {
+    for _ in 0..1000 {
+        if !app.pump() {
+            return;
+        }
+    }
+    panic!("the core was still busy after 1000 pumps");
+}
+
+/// A web app that opened a prepared library of two PDFs and scanned it.
+fn scanned() -> Opened {
+    let opened = open();
+    let manifest = serde_json::json!({
+        "version": 1,
+        "dir": "gen-1",
+        "files": [
+            { "path": "Ave Maria.pdf", "size": 3, "crc32": 1, "modified_millis": null, "sha256": SHA_AVE },
+            { "path": "sub/Kyrie.pdf", "size": 5, "crc32": 2, "modified_millis": 1_700_000_000_000_i64, "sha256": SHA_KYRIE },
+        ],
+    });
+    opened
+        .app
+        .set_library(&manifest.to_string(), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("Samples".to_owned());
+    pump_to_idle(&opened.app);
+    opened
+}
+
+fn outbox(app: &WebApp) -> Vec<Value> {
+    serde_json::from_str(&app.take_outbox()).expect("the outbox is a JSON array")
+}
+
+fn snapshots(items: &[Value]) -> Vec<&Value> {
+    items
+        .iter()
+        .filter(|item| item["type"] == "snapshot")
+        .map(|item| &item["snapshot"])
+        .collect()
+}
+
+#[test]
+fn a_prepared_library_opens_scans_and_reports_backfill() {
+    let scanned = scanned();
+
+    let items = outbox(&scanned.app);
+    let snapshots = snapshots(&items);
+    assert_eq!(snapshots.len(), 1, "{items:#?}");
+    let snapshot = snapshots[0];
+    assert_eq!(snapshot["screen"], serde_json::json!({ "type": "Library" }));
+    let mut titles: Vec<&str> = snapshot["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row["title"].as_str().expect("a title"))
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["Ave Maria", "Kyrie"]);
+
+    let backfill: Vec<Value> =
+        serde_json::from_str(&scanned.app.backfill_needed_json()).expect("a JSON array");
+    assert_eq!(backfill.len(), 2, "{backfill:#?}");
+}
+
+#[test]
+fn the_outbox_keeps_effects_in_order_and_only_the_newest_snapshot() {
+    let opened = open();
+    opened.app.take_outbox();
+
+    for action in [
+        r#"{"type":"OpenSearch"}"#,
+        r#"{"type":"SearchChanged","query":"a"}"#,
+        r#"{"type":"OpenPrivacyPolicy"}"#,
+    ] {
+        opened.app.dispatch(action).expect("a valid action");
+    }
+
+    let items = outbox(&opened.app);
+    let snapshots = snapshots(&items);
+    assert_eq!(snapshots.len(), 1, "{items:#?}");
+    let current: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("JSON");
+    assert_eq!(snapshots[0]["revision"], current["revision"]);
+    let effects: Vec<&Value> = items
+        .iter()
+        .filter(|item| item["type"] == "effect")
+        .map(|item| &item["effect"])
+        .collect();
+    assert_eq!(effects.len(), 1, "{items:#?}");
+    assert_eq!(effects[0]["type"], "OpenUrl");
+    assert_eq!(opened.app.take_outbox(), "[]");
+}
+
+#[test]
+fn data_names_outside_their_prefixes_are_refused() {
+    let opened = open();
+    let app = &opened.app;
+
+    assert_eq!(app.read_data("favorites.json"), None);
+    assert!(app.write_data("sets.json", b"x").is_err());
+    assert!(app.write_data("web/library-manifest.json", b"x").is_err());
+    assert!(app.write_data("web/../sets.json", b"x").is_err());
+    app.write_data("web/link.json", b"{}").expect("a web name");
+    assert_eq!(app.read_data("web/link.json"), Some(b"{}".to_vec()));
+}
+
+#[test]
+fn a_bad_action_is_an_error_not_a_panic() {
+    let opened = open();
+
+    assert!(opened.app.dispatch("{").is_err());
+    assert!(opened.app.dispatch(r#"{"type":"Nope"}"#).is_err());
+    assert!(opened.app.pdf_opened(Some("{")).is_err());
+    assert!(opened.app.store_page_texts("[1]").is_err());
+}
+
+#[test]
+fn the_library_can_be_cleared_and_read_back() {
+    let opened = open();
+    assert_eq!(opened.app.library_manifest(), None);
+    let manifest = r#"{"version":1,"dir":"g","files":[]}"#;
+
+    opened.app.set_library(manifest, None).expect("valid");
+    assert!(opened.app.library_manifest().is_some());
+    opened.app.clear_library().expect("cleared");
+
+    assert_eq!(opened.app.library_manifest(), None);
+}
+
+#[test]
+fn snapshot_json_matches_the_golden_file() {
+    let scanned = scanned();
+    let mut snapshot: Value =
+        serde_json::from_str(&scanned.app.snapshot_json()).expect("the snapshot is JSON");
+    snapshot["revision"] = Value::from(0);
+    let actual = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&snapshot).expect("serializable")
+    );
+
+    let golden = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../apps/notae-web/src/lib/core/golden-library.json");
+    if std::env::var_os("NOTAE_UPDATE_GOLDEN").is_some_and(|value| value == "1") {
+        std::fs::create_dir_all(golden.parent().expect("a parent")).expect("created");
+        std::fs::write(&golden, &actual).expect("written");
+    }
+    let expected = std::fs::read_to_string(&golden)
+        .expect("the golden file exists (NOTAE_UPDATE_GOLDEN=1 writes it)");
+    assert_eq!(actual, expected);
+}
