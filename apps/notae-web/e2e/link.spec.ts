@@ -24,8 +24,8 @@ async function download(page: Page, name: string): Promise<void> {
 }
 
 test('a typed link downloads the library and keeps it up to date', async ({ page }, info) => {
-  // Each browser has its own file: the projects run at the same time.
-  const name = `${info.project.name}-kept.zip`;
+  // Each browser and each repeat (--repeat-each) has its own file: they run at the same time.
+  const name = `${info.project.name}-${info.repeatEachIndex}-kept.zip`;
   await put(name, SAMPLES);
   await download(page, name);
 
@@ -44,7 +44,7 @@ test('a typed link downloads the library and keeps it up to date', async ({ page
 });
 
 test('an update waits while a score is open', async ({ page }, info) => {
-  const name = `${info.project.name}-waits.zip`;
+  const name = `${info.project.name}-${info.repeatEachIndex}-waits.zip`;
   await put(name, SAMPLES);
   await download(page, name);
 
@@ -63,7 +63,7 @@ test('an update waits while a score is open', async ({ page }, info) => {
 });
 
 test('a link to a page, not a ZIP, offers the browser', async ({ page }, info) => {
-  const name = `${info.project.name}-page.html`;
+  const name = `${info.project.name}-${info.repeatEachIndex}-page.html`;
   await put(name, new TextEncoder().encode('<!doctype html><title>Shared file</title>'));
   await page.goto('/');
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
@@ -90,7 +90,7 @@ test('a link the server refuses offers to try again', async ({ page }) => {
 });
 
 test('a link that fails to download keeps the saved link', async ({ page }, info) => {
-  const name = `${info.project.name}-stays.zip`;
+  const name = `${info.project.name}-${info.repeatEachIndex}-stays.zip`;
   await put(name, SAMPLES);
   await download(page, name);
 
@@ -108,8 +108,8 @@ test('a link that fails to download keeps the saved link', async ({ page }, info
 });
 
 test('a link downloaded without updates forgets the saved link', async ({ page }, info) => {
-  const name = `${info.project.name}-forgets.zip`;
-  const other = `${info.project.name}-once.zip`;
+  const name = `${info.project.name}-${info.repeatEachIndex}-forgets.zip`;
+  const other = `${info.project.name}-${info.repeatEachIndex}-once.zip`;
   await put(name, SAMPLES);
   await put(other, withoutLast(SAMPLES, 1));
   await download(page, name);

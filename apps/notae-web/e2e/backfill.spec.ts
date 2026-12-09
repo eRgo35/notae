@@ -79,7 +79,7 @@ const backfills = (page: Page) =>
   page.evaluate(() => (window as unknown as { notaeBackfills: number }).notaeBackfills);
 
 test('a rescan and a link update each end with a back-fill list', async ({ page }, info) => {
-  const name = `${info.project.name}-backfill.zip`;
+  const name = `${info.project.name}-${info.repeatEachIndex}-backfill.zip`;
   const put = async (bytes: Uint8Array) =>
     expect(
       (await fetch(`${SERVER}/__zip/${name}`, { method: 'PUT', body: bytes as BlobPart })).status,
