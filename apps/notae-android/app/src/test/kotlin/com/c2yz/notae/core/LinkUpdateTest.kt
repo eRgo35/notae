@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,15 +184,7 @@ class LinkUpdateTest {
     fun anUpdateAppliedUnderAFailureKeepsItAndRescansAfterDismiss() {
         val server = linked(first)
         waitingAddition(server)
-        // A folder the scan cannot list fails it.
-        val locked = File(library, "Zamknięte").apply { mkdirs() }
-        assertTrue(locked.setReadable(false, false) && locked.setExecutable(false, false))
-        assertFalse("permissions are enforced", locked.canRead())
-        model.dispatch(Action.Rescan)
-        awaitSnapshot("the failed scan") { it.banner.failed }
-        locked.setReadable(true, false)
-        locked.setExecutable(true, false)
-        locked.delete()
+        failedScan()
 
         closeScore()
         settle()
@@ -203,6 +196,30 @@ class LinkUpdateTest {
 
         model.dispatch(Action.AcknowledgeOperation)
         awaitRows("the rescanned library") { ADDED in it }
+    }
+
+    @Test
+    fun anotherLibraryOpeningForgetsAnOwedRescan() {
+        val server = linked(first)
+        waitingAddition(server)
+        failedScan()
+        closeScore()
+        settle()
+        assertTrue("the rescan is owed", model.snapshot.value.banner.failed)
+        val others = (1..3).map { "Inny %02d.pdf".format(it) }
+        val other = ZipServer(zipOf(*others.mapIndexed { i, name -> name to score(i + 30) }.toTypedArray())).also { servers += it }
+
+        model.downloadLink(other.url, keepUpdated = true)
+        settle()
+        val opened = awaitSnapshot("the other library's scan") { snapshot ->
+            snapshot.banner.message is StatusMessage.Finished && snapshot.rows.map { it.relativePath }.containsAll(others)
+        }
+        model.awaitActions()
+        shadowOf(Looper.getMainLooper()).idle()
+        model.awaitActions()
+
+        // Its first scan's summary stays until the user dismisses it.
+        assertEquals(opened.banner, model.snapshot.value.banner)
     }
 
     @Test
@@ -375,6 +392,23 @@ class LinkUpdateTest {
         val wifi = ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED)
         shadowOf(connectivity).setActiveNetworkInfo(wifi)
         assertFalse(connectivity.isActiveNetworkMetered)
+    }
+
+    /** Fails a scan on a folder it cannot list, leaving the failure in the banner. */
+    private fun failedScan() {
+        val locked = File(library, "Zamknięte").apply { mkdirs() }
+        try {
+            locked.setReadable(false, false)
+            locked.setExecutable(false, false)
+            // As root every folder can be listed.
+            assumeFalse("permissions are not enforced", locked.canRead())
+            model.dispatch(Action.Rescan)
+            awaitSnapshot("the failed scan") { it.banner.failed }
+        } finally {
+            locked.setReadable(true, false)
+            locked.setExecutable(true, false)
+            locked.delete()
+        }
     }
 
     /** An update adding a score, downloaded while a score is open and waiting for it to close. */

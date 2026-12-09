@@ -122,6 +122,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
     /** A folder was picked: it becomes the library, and the copy of an imported ZIP, if any, is no longer needed. */
     fun libraryRootPicked(displayName: String, handle: String) {
         stopUpdating()
+        rescanOwed.set(false)
         core.libraryRootPicked(displayName, handle)
         val app = getApplication<Application>()
         viewModelScope.launch(io) { removeZipLibrary(app.filesDir) }
@@ -172,6 +173,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         viewModelScope.launch(io) {
             zipState.value = try {
                 unpackZipLibrary({ app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("cannot read $uri") }, app.filesDir)
+                rescanOwed.set(false)
                 core.libraryRootPicked(name.removeSuffix(".zip").removeSuffix(".ZIP").ifEmpty { name }, zipLibraryHandle(app.filesDir))
                 null
             } catch (error: ZipImportException) {
@@ -205,6 +207,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                     ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
                 zipState.value = ZipImport.Unpacking(name)
                 unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
+                rescanOwed.set(false)
                 core.libraryRootPicked(name, zipLibraryHandle(app.filesDir))
                 val now = System.currentTimeMillis()
                 // An update from the link before is no longer wanted.
@@ -396,7 +399,10 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         }
     }
 
-    /** Whether an applied update still waits for its rescan, which the core starts only when idle. */
+    /**
+     * Whether an applied update still waits for its rescan, which the core starts only when idle. Forgotten when another
+     * library opens: its own first scan covers it, and the owed one would dismiss that scan's summary.
+     */
     private val rescanOwed = AtomicBoolean(false)
 
     /** The rescan an applied update needs: at once when the core can take it, otherwise when it can ([rescanIfOwed]). */
@@ -413,6 +419,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         val finished = shown.banner.message is StatusMessage.Finished
         if (!shown.rescanEnabled && !finished) return
         if (!rescanOwed.compareAndSet(true, false)) return
+        // [shown] may be a moment old: an acknowledge the core rejects because the banner already went is harmless.
         if (finished) dispatch(Action.AcknowledgeOperation)
         dispatch(Action.Rescan)
     }
