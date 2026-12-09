@@ -6,7 +6,7 @@ Since 0.5.0 the app id is `com.c2yz.notae` (0.3.0 and 0.4.0 were `org.notae.andr
 
 ## Where releases are built
 
-`release.yml` runs on GitHub when a `v*` tag is pushed. It reads the release key from four repository Actions secrets:
+`release.yml` runs on GitHub when a `v*` tag is pushed. It reads the release key from four repository Actions secrets, and the library link's key from a fifth:
 
 | Secret | Meaning |
 | --- | --- |
@@ -14,6 +14,7 @@ Since 0.5.0 the app id is `com.c2yz.notae` (0.3.0 and 0.4.0 were `org.notae.andr
 | `NOTAE_KEYSTORE_PASSWORD` | The keystore's password. |
 | `NOTAE_KEY_ALIAS` | The key's alias (`notae-release`). |
 | `NOTAE_KEY_PASSWORD` | The key's password. |
+| `NOTAE_LIBRARY_KEY` | The library-link key (`X-Notae-Key`), from Vaultwarden. Not a signing secret, but kept out of git. The build reads it as the Gradle property `notaeLibraryKey` (letters and digits only); locally, set `notaeLibraryKey` in the Gradle user home's `gradle.properties`, or leave it out and the app sends no key. |
 
 Set or replace one with `gh secret set <NAME> --repo eRgo35/notae` (for the keystore: `base64 -w0 notae-release.jks | gh secret set NOTAE_KEYSTORE_BASE64 --repo eRgo35/notae`). Never commit the keystore, the passwords or the base64 text to the repository.
 
@@ -68,7 +69,7 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
    ```
 
 5. `release.yml` then:
-   - refuses, before building anything, when a signing secret is missing, the tag is not `vMAJOR.MINOR.PATCH`, does not equal `v` plus the workspace version at the tag, has no release notes at the tag, is not on `main`, or is on a commit `ci.yml` has not passed on (step 3's run; it does not run the gates again);
+   - refuses, before building anything, when a release secret is missing, the tag is not `vMAJOR.MINOR.PATCH`, does not equal `v` plus the workspace version at the tag, has no release notes at the tag, is not on `main`, or is on a commit `ci.yml` has not passed on (step 3's run; it does not run the gates again);
    - builds the signed release APK and AAB;
    - runs `scripts/verify-release-apk.sh`, which checks `versionName`, `versionCode`, `apksigner verify` (v2 scheme), that the certificate is not the Android debug certificate and that it equals the pinned fingerprint, and writes `notae-X.Y.Z-arm64.apk` plus `.sha256`; then checks the AAB's certificate;
    - keeps the APK, its checksum and `notae-X.Y.Z.aab` as workflow artifacts (the AAB is for a store upload; it is not attached to the release);

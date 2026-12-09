@@ -3,6 +3,7 @@ package com.c2yz.notae.platform
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
@@ -205,7 +206,8 @@ private const val LOCAL_SIZE = 30
  * answers a range with the whole file (the ZIP was replaced meanwhile), when the ZIP is one this cannot read (ZIP64,
  * names not in UTF-8, a method other than stored or deflated, offsets that do not add up), when it keeps no PDF (the
  * full import then refuses it), or when most of it changed. Another answer to a range or an entry that does not match
- * its CRC-32 is a [LinkException], a `429` one with [LinkException.Reason.RATE_LIMITED]; [library] is never touched. Blocking: call it on `Dispatchers.IO`.
+ * its CRC-32 is a [LinkException], a `429` one with [LinkException.Reason.RATE_LIMITED]; [library] is never touched.
+ * Every request carries [appKey] as [request] sends it. Blocking: call it on `Dispatchers.IO`.
  */
 fun checkLinkIncremental(
     url: String,
@@ -215,6 +217,8 @@ fun checkLinkIncremental(
     patchDir: File,
     into: File,
     userAgent: String = "Notae",
+    appKey: String = "",
+    keyHost: (URL) -> Boolean = ::isKeyHost,
     usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
     onProgress: (read: Long, total: Long) -> Unit = { _, _ -> },
 ): Download = mapOffline {
@@ -227,7 +231,7 @@ fun checkLinkIncremental(
     val newEtag: String?
     val newLastModified: String?
     val target: String
-    val head = request(url, conditional + ("Range" to "bytes=-$TAIL_BYTES"), userAgent)
+    val head = request(url, conditional + ("Range" to "bytes=-$TAIL_BYTES"), userAgent, appKey, keyHost)
     try {
         when (val code = head.responseCode) {
             HttpURLConnection.HTTP_NOT_MODIFIED -> return@mapOffline Download.NotModified
@@ -244,7 +248,7 @@ fun checkLinkIncremental(
     } finally {
         head.disconnect()
     }
-    val full = { downloadLink(url, null, null, into, userAgent, usableSpace, onProgress) }
+    val full = { downloadLink(url, null, null, into, userAgent, appKey, keyHost, usableSpace, onProgress) }
     // A weak ETag (`W/"…"`, as a proxy marks a changed response) never matches `If-Range`: the date does.
     val validator = newEtag?.takeUnless { it.startsWith("W/") } ?: newLastModified
     if (size <= 0 || validator == null) return@mapOffline full()
@@ -254,7 +258,7 @@ fun checkLinkIncremental(
 
     /** Opens [span] while the file is still [validator]; a `200` is the whole new ZIP, saved and thrown as [WholeFile]. */
     fun range(span: LongRange): HttpURLConnection {
-        val connection = request(target, mapOf("Range" to "bytes=${span.first}-${span.last}", "If-Range" to validator), userAgent)
+        val connection = request(target, mapOf("Range" to "bytes=${span.first}-${span.last}", "If-Range" to validator), userAgent, appKey, keyHost)
         when (val code = connection.responseCode) {
             HttpURLConnection.HTTP_PARTIAL -> return connection
             HttpURLConnection.HTTP_OK -> try {

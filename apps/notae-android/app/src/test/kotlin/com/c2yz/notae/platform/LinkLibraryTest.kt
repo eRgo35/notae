@@ -16,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.net.InetSocketAddress
+import java.net.URL
 import java.security.MessageDigest
 
 /** Downloading the library ZIP from its link, and deciding when to check and apply. */
@@ -98,6 +99,87 @@ class LinkLibraryTest {
         val target = serve { send(it, 200, zipBytes) }
         val url = serve { send(it, 302, ByteArray(0), "Location" to target) }
         assertTrue(downloadLink(url, null, null, into) is Download.Fetched)
+    }
+
+    @Test
+    fun sendsTheLibraryKey() {
+        var key: String? = null
+        var agent: String? = null
+        val url = serve {
+            key = it.requestHeaders.getFirst(KEY_HEADER)
+            agent = it.requestHeaders.getFirst("User-Agent")
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into, userAgent = "Notae/0.16.0", appKey = "k3y", keyHost = { true })
+        assertEquals("k3y", key)
+        assertEquals("Notae/0.16.0", agent)
+    }
+
+    @Test
+    fun sendsNoKeyHeaderWithoutAKey() {
+        var keyed = true
+        val url = serve {
+            keyed = it.requestHeaders.containsKey(KEY_HEADER)
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into, keyHost = { true })
+        assertFalse(keyed)
+    }
+
+    @Test
+    fun sendsNoKeyToAHostOutsideTheList() {
+        var keyed = true
+        val url = serve {
+            keyed = it.requestHeaders.containsKey(KEY_HEADER)
+            send(it, 200, zipBytes)
+        }
+        downloadLink(url, null, null, into, appKey = "k3y")
+        assertFalse(keyed)
+    }
+
+    @Test
+    fun keyHostsAreOnlyTheLibraryServersOverHttps() {
+        assertTrue(isKeyHost(URL("https://files.c2yz.com/nutki.zip")))
+        assertTrue(isKeyHost(URL("https://czyz.icu/nutki")))
+        assertFalse(isKeyHost(URL("http://czyz.icu/nutki")))
+        assertFalse(isKeyHost(URL("https://example.com/nutki.zip")))
+        assertFalse(isKeyHost(URL("https://files.c2yz.com.example.com/nutki.zip")))
+        assertFalse(isKeyHost(URL("http://127.0.0.1:8080/nutki.zip")))
+    }
+
+    @Test
+    fun keepsTheKeyAcrossARedirect() {
+        var key: String? = null
+        val files = serve {
+            key = it.requestHeaders.getFirst(KEY_HEADER)
+            send(it, 200, zipBytes)
+        }
+        var shortKey: String? = null
+        val short = serve {
+            shortKey = it.requestHeaders.getFirst(KEY_HEADER)
+            send(it, 302, ByteArray(0), "Location" to files)
+        }
+        downloadLink(short, null, null, into, appKey = "k3y", keyHost = { true })
+        assertEquals("k3y", shortKey)
+        assertEquals("k3y", key)
+    }
+
+    @Test
+    fun aRedirectToAnotherHostCarriesNoKey() {
+        var keyed = true
+        val elsewhere = serve {
+            keyed = it.requestHeaders.containsKey(KEY_HEADER)
+            send(it, 200, zipBytes)
+        }
+        var shortKey: String? = null
+        val short = serve {
+            shortKey = it.requestHeaders.getFirst(KEY_HEADER)
+            send(it, 302, ByteArray(0), "Location" to elsewhere)
+        }
+        val shortPort = URL(short).port
+        assertTrue(downloadLink(short, null, null, into, appKey = "k3y", keyHost = { it.port == shortPort }) is Download.Fetched)
+        assertEquals("k3y", shortKey)
+        assertFalse(keyed)
     }
 
     @Test

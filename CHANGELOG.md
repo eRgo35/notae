@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
+
 ## [0.16.0] - 2026-12-05
 
 Notae 0.16.0 switches a chant score between chant and modern notation and
