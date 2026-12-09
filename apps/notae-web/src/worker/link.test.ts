@@ -383,3 +383,25 @@ test('the key goes to a key host only over https', async () => {
     ['http://files.c2yz.com/a.zip', false, 'follow'],
   ]);
 });
+
+test('the key goes to a key host only on its own port and without a user', async () => {
+  const seen: [string, boolean][] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    seen.push([String(input), new Headers(init?.headers).has('X-Notae-Key')]);
+    return new Response(null, { status: 404 });
+  });
+  for (const url of [
+    'https://czyz.icu:443/nutki',
+    'https://czyz.icu:8443/nutki',
+    'https://user@czyz.icu/nutki',
+    'https://user:secret@files.c2yz.com/a.zip',
+  ]) {
+    await reason(downloadLink(url, null, new MemoryDir(), noop));
+  }
+  expect(seen).toEqual([
+    ['https://czyz.icu:443/nutki', true], // 443 is https's own port
+    ['https://czyz.icu:8443/nutki', false],
+    ['https://user@czyz.icu/nutki', false],
+    ['https://user:secret@files.c2yz.com/a.zip', false],
+  ]);
+});

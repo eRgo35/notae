@@ -142,7 +142,10 @@ export function linkName(url: string): string {
   return name.trim() !== '' ? name : parsed.hostname || url;
 }
 
-/** Whether [url] is on a key host over https (or, in test builds, over loopback http). */
+/**
+ * Whether [url] is on a key host over https, on its own port and with no user in it (or, in test builds, over loopback
+ * http on any port).
+ */
 function isKeyHost(url: string): boolean {
   let parsed: URL;
   try {
@@ -150,10 +153,10 @@ function isKeyHost(url: string): boolean {
   } catch {
     return false;
   }
-  const secure =
-    parsed.protocol === 'https:' ||
-    (TEST_BUILD && parsed.protocol === 'http:' && isLoopback(parsed.hostname));
-  return secure && KEY_HOSTS.includes(parsed.hostname);
+  const loopback = TEST_BUILD && parsed.protocol === 'http:' && isLoopback(parsed.hostname);
+  const secure = (parsed.protocol === 'https:' && parsed.port === '') || loopback;
+  const noUser = parsed.username === '' && parsed.password === '';
+  return secure && noUser && KEY_HOSTS.includes(parsed.hostname);
 }
 
 async function request(
