@@ -37,42 +37,37 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.16.0
+## Next: 0.17.0
 
-Viewer notation switch (chant/modern); phone grid and dialog fixes
+Android: link and search fixes, scrollbar numbers and sections, notation page sets, app key
 
-12 of 12 done ([milestone](https://github.com/eRgo35/notae/milestone/20)).
+0 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
 
-- [x] [#97](https://github.com/eRgo35/notae/issues/97) Library grid on a phone: three narrow columns with cut titles while the link banner shows
-- [x] [#98](https://github.com/eRgo35/notae/issues/98) Dialogs over every screen sit under the navigation bar on a phone (link download progress)
-- [x] [#99](https://github.com/eRgo35/notae/issues/99) Viewer: switch between chant notation and modern notation
-- [x] [#100](https://github.com/eRgo35/notae/issues/100) Dialogs on a phone with 3-button navigation: the navigation bar stays light under the dim scrim
-- [x] [#101](https://github.com/eRgo35/notae/issues/101) Dark theme: dialog card barely stands out from the dimmed screen
-- [x] [#102](https://github.com/eRgo35/notae/issues/102) Polish: a lone "w" at the end of a line in the ZIP replace dialog
-- [x] [#103](https://github.com/eRgo35/notae/issues/103) Import sheet on a phone in landscape: the link field hides behind the keyboard
-- [x] [#104](https://github.com/eRgo35/notae/issues/104) Sets grid on a phone in landscape: four columns cut set names
-- [x] [#105](https://github.com/eRgo35/notae/issues/105) Sets grid on a phone: the New set button covers the second row's title
-- [x] [#106](https://github.com/eRgo35/notae/issues/106) Opening a non-ZIP file named .zip from outside the app says the sets file is damaged
-- [x] [#107](https://github.com/eRgo35/notae/issues/107) Flaky test: restartingwithasavedrootscans hangs 30 s about 1 run in 15
-- [x] [#108](https://github.com/eRgo35/notae/issues/108) Viewer View menu: too tall since the Notation group — covers the toolbar, hides how it scrolls, and doesn't show the current notation
-
-## Later
-
-Planned, with no version yet.
-
-0 of 11 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
-
-- [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
-- [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
-- [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
-- [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
-- [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
 - [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
 - [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
 - [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
 - [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
 - [ ] [#95](https://github.com/eRgo35/notae/issues/95) Check the 0.15.0 form changes on a device: keyboard keys, press feedback, sheets under the bars
 - [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
+- [ ] [#111](https://github.com/eRgo35/notae/issues/111) Scrollbar: show the top row's score number, rounded to a step, while dragging
+- [ ] [#112](https://github.com/eRgo35/notae/issues/112) Library: per-library sections (100s, 200s…) and scrollbar settings from the sidecar
+- [ ] [#113](https://github.com/eRgo35/notae/issues/113) Library link: send the app key (X-Notae-Key) with every request
+- [ ] [#114](https://github.com/eRgo35/notae/issues/114) Viewer: per-notation page sets (chant / modern) with arbitrary ranges from Indeks.csv
+- [ ] [#115](https://github.com/eRgo35/notae/issues/115) Viewer: native notation view for LilyPond and Gregorian chant (GABC), besides the PDF
+- [ ] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package (.ntz): a defined ZIP standard and a notae CLI to build, pack, check and manage it
+- [ ] [#117](https://github.com/eRgo35/notae/issues/117) Library link: an update applied under the last scan's banner is never rescanned
+
+## Later
+
+Planned, with no version yet.
+
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+
+- [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
+- [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
+- [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
+- [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
+- [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
 
 <!-- roadmap:end -->
 
