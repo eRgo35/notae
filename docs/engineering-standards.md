@@ -7,8 +7,8 @@ Use Rust 1.98.1 from `rust-toolchain.toml`, including `rustfmt` and `clippy`. Th
 `scripts/check.sh` runs the gates from any directory and stops at the first failure:
 
 ```sh
-scripts/check.sh        # fast: the first five gates below
-scripts/check.sh full   # all ten, including the Gradle gates of the Android app
+scripts/check.sh        # fast: the first six gates below
+scripts/check.sh full   # all eleven, including the Gradle gates of the Android app
 ```
 
 `full` first checks that `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
@@ -18,6 +18,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
+cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check
@@ -31,6 +32,12 @@ An opt-in pre-push hook runs `fast`: enable it per clone with `git config core.h
 Install the pinned tools with `cargo install --locked --version 0.20.2 cargo-deny`, `cargo install --locked --version 0.9.1 cargo-llvm-cov`, `cargo install --locked --version 4.1.2 cargo-ndk` and `cargo install --locked --version 0.9.3 --features cli cargo-about`. `cargo deny` reports existing transitive duplicate versions as warnings and ignores only the unmaintained-crate advisories with no safe upgrade, each with its reason; see `deny.toml`.
 
 The measured workspace line-coverage baseline was 85.48% (89.72% in 0.5.0); the enforced floor is 84%. Test targets may use `unwrap`/`expect` for fixtures and assertions. Workspace libraries and binaries are checked separately with both Clippy lints denied; narrowly justified lock/invariant checks are documented at their callsites.
+
+## The web core (wasm)
+
+The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-wasm-rs`), so they need a system `clang` with the wasm32 target (Fedora's and Ubuntu's `clang` packages have it). The wasm32 Clippy pass holds `notae-web`, the crate the browser loads, to the same panic policy as the host libraries.
+
+`apps/notae-web/scripts/build-wasm.sh` builds the browser module: `notae-web` in release for `wasm32-unknown-unknown`, then the JS glue with `wasm-bindgen --target web` into `apps/notae-web/src/wasm/pkg/` (generated, not committed). It stops unless `wasm-bindgen --version` equals the `wasm-bindgen` crate version in `Cargo.lock`; install the matching CLI with `cargo install --locked --version 0.2.130 wasm-bindgen-cli`. It prints the module's size and its gzip size.
 
 ## Third-party license notices
 

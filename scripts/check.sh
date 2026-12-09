@@ -3,8 +3,9 @@
 #
 # Usage: check.sh [fast|full]
 #
-#   fast  (default) cargo fmt, both Clippy passes, the wasm32 check of the core and the test suite. Run it while working;
-#         the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
+#   fast  (default) cargo fmt, both Clippy passes, the wasm32 check of the core, the wasm32 Clippy
+#         pass of notae-web and the test suite. Run it while working; the opt-in pre-push hook
+#         (scripts/hooks/pre-push) runs it too.
 #   full  fast, then rustdoc, cargo deny, the coverage floor, the third-party license notices and
 #         the Gradle gates of the Android app (lint, unit and screenshot tests, Roborazzi verify, the
 #         release build). Run it before merging.
@@ -76,6 +77,7 @@ gate cargo fmt --check
 gate cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 gate cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 gate cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
+gate cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 gate cargo test --workspace
 
 if [ "$mode" = full ]; then

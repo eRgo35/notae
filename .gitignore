@@ -9,6 +9,8 @@
 /apps/notae-android/**/.kotlin/
 /apps/notae-android/**/build/
 /apps/notae-android/local.properties
+# The wasm-bindgen output of apps/notae-web/scripts/build-wasm.sh.
+/apps/notae-web/src/wasm/pkg/
 # Release downloads (APK, AAB, Play release notes), kept locally only.
 /dist/
 /dist-*/

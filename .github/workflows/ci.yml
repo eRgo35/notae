@@ -65,6 +65,8 @@ jobs:
         run: cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
       - name: Check the core for wasm32
         run: cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
+      - name: Enforce the panic policy in the web core (wasm32)
+        run: cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
       - name: Build docs
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
       - name: Check dependencies
