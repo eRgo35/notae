@@ -31,6 +31,7 @@ import com.c2yz.notae.platform.retryPending
 import com.c2yz.notae.platform.unpackZipLibrary
 import com.c2yz.notae.platform.zipLibraryHandle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,8 +59,12 @@ import kotlin.concurrent.thread
  *
  * `dispatch`, `back` and `snapshot` never wait for platform work in the core, so the main thread
  * may call them.
+ *
+ * Blocking platform work (downloads, unpacking) runs on [io]; a test passes a dispatcher it runs by hand.
  */
-class NotaeViewModel(app: Application) : AndroidViewModel(app) {
+class NotaeViewModel internal constructor(app: Application, private val io: CoroutineDispatcher) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, Dispatchers.IO)
+
     private val flow = AtomicReference<MutableStateFlow<Snapshot>?>(null)
     private val pendingEffects = Channel<Effect>(Channel.UNLIMITED)
     private val core = NotaeCore(app.filesDir.path, SafLibrary(app), Listener())
@@ -117,9 +122,10 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     /** A folder was picked: it becomes the library, and the copy of an imported ZIP, if any, is no longer needed. */
     fun libraryRootPicked(displayName: String, handle: String) {
         stopUpdating()
+        rescanOwed.set(false)
         core.libraryRootPicked(displayName, handle)
         val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) { removeZipLibrary(app.filesDir) }
+        viewModelScope.launch(io) { removeZipLibrary(app.filesDir) }
     }
 
     fun libraryRootPickFailed(detail: String) = core.libraryRootPickFailed(detail)
@@ -156,7 +162,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Unpacks the ZIP at [uri] into Notae's storage on [Dispatchers.IO] and opens it as the library, named [name] without
+     * Unpacks the ZIP at [uri] into Notae's storage on [io] and opens it as the library, named [name] without
      * its extension. Unpacked again into the same folder, it is the same library: its notes, sets and drawings stay.
      */
     private fun importZip(name: String, uri: Uri) {
@@ -164,9 +170,10 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         stopUpdating()
         zipState.value = ZipImport.Unpacking(name)
         val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(io) {
             zipState.value = try {
                 unpackZipLibrary({ app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("cannot read $uri") }, app.filesDir)
+                rescanOwed.set(false)
                 core.libraryRootPicked(name.removeSuffix(".zip").removeSuffix(".ZIP").ifEmpty { name }, zipLibraryHandle(app.filesDir))
                 null
             } catch (error: ZipImportException) {
@@ -193,13 +200,14 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val name = linkName(url)
         zipState.value = ZipImport.Downloading(name)
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(io) {
             val file = File(app.cacheDir, "link.zip")
             zipState.value = try {
                 val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT, appKey = BuildConfig.LIBRARY_KEY, onProgress = { read, total -> zipState.value = ZipImport.Downloading(name, read, total) }) as? Download.Fetched
                     ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
                 zipState.value = ZipImport.Unpacking(name)
                 unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
+                rescanOwed.set(false)
                 core.libraryRootPicked(name, zipLibraryHandle(app.filesDir))
                 val now = System.currentTimeMillis()
                 // An update from the link before is no longer wanted.
@@ -258,7 +266,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         // What Settings showed before: a busy server keeps it.
         val before = linkState.value?.takeIf { it.url == state.url && it.result != LinkResult.CHECKING }?.result ?: LinkResult.UP_TO_DATE
         linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING)
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(io) {
             val now = System.currentTimeMillis()
             var waiting: Waiting? = null
             var limited = false
@@ -357,13 +365,13 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         applying.set(true)
         val update = waiting.update
         val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(io) {
             try {
                 val now = System.currentTimeMillis()
                 when (update) {
                     is Download.Fetched -> {
                         unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
-                        dispatch(Action.Rescan)
+                        rescanAfterUpdate()
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
                     }
                     is Download.Patched -> {
@@ -371,7 +379,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                             applyPatch(update, app.filesDir)
                         } finally {
                             // Files moved before a failure are already in the library.
-                            dispatch(Action.Rescan)
+                            rescanAfterUpdate()
                         }
                         // The library no longer matches one whole ZIP's hash.
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = null, checkedAt = now) }
@@ -391,9 +399,40 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Whether an applied update still waits for its rescan, which the core starts only when idle. Forgotten when another
+     * library opens: its own first scan covers it, and the owed one would dismiss that scan's summary.
+     */
+    private val rescanOwed = AtomicBoolean(false)
+
+    /** The rescan an applied update needs: at once when the core can take it, otherwise when it can ([rescanIfOwed]). */
+    private fun rescanAfterUpdate() {
+        rescanOwed.set(true)
+        rescanIfOwed(snapshot.value)
+    }
+
+    /**
+     * Sends the owed rescan when [shown] allows one: the core is idle, or shows a finished scan, whose banner is
+     * dismissed first. A running scan or a failure the user has not seen keeps it waiting for a later snapshot.
+     */
+    private fun rescanIfOwed(shown: Snapshot) {
+        val finished = shown.banner.message is StatusMessage.Finished
+        if (!shown.rescanEnabled && !finished) return
+        if (!rescanOwed.compareAndSet(true, false)) return
+        // [shown] may be a moment old: an acknowledge the core rejects because the banner already went is harmless.
+        if (finished) dispatch(Action.AcknowledgeOperation)
+        dispatch(Action.Rescan)
+    }
+
     init {
-        // After every property above exists: a downloaded update waits until no score is open.
-        viewModelScope.launch { snapshot.collect { applyUpdateIfIdle(it.viewer != null) } }
+        // After every property above exists: a downloaded update waits until no score is open, its rescan until the
+        // core is idle.
+        viewModelScope.launch {
+            snapshot.collect {
+                applyUpdateIfIdle(it.viewer != null)
+                rescanIfOwed(it)
+            }
+        }
     }
 
     override fun onCleared() {
