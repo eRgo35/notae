@@ -4,7 +4,7 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable", "dom.asynciterable", "webworker"],
-    "types": ["svelte", "vite/client", "@vitest/browser-playwright"],
+    "types": ["svelte", "vite/client", "vite-plugin-pwa/client", "@vitest/browser-playwright"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,

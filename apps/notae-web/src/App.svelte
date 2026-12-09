@@ -15,6 +15,7 @@
   import Setup from './ui/Setup.svelte';
   import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
+  import UpdatePrompt from './ui/UpdatePrompt.svelte';
   import Viewer from './ui/Viewer.svelte';
   import { opfsDir } from './worker/dir';
 
@@ -335,6 +336,8 @@
     onDownload={downloadLink}
   />
 {/if}
+
+<UpdatePrompt />
 
 <svelte:document onvisibilitychange={visibilityChanged} />
 <svelte:window onkeydown={keyDown} />

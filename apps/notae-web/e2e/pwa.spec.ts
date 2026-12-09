@@ -1,0 +1,71 @@
+import { expect, test, type Page } from '@playwright/test';
+import { SAMPLES_PATH } from './samples';
+
+/** Waits until the service worker is activated, its precache filled. */
+const serviceWorkerReady = (page: Page) =>
+  page.evaluate(async () => {
+    const worker = (await navigator.serviceWorker.ready).active;
+    if (worker !== null && worker.state === 'activating') {
+      await new Promise((done) => worker.addEventListener('statechange', done, { once: true }));
+    }
+    return worker?.state;
+  });
+
+/** The canvases that hold a drawn page. */
+const drawn = (page: Page) =>
+  page.evaluate(
+    () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
+  );
+
+test('the manifest makes the app installable', async ({ page, request }) => {
+  const response = await request.get('/manifest.webmanifest');
+  expect(response.ok()).toBe(true);
+  const manifest = await response.json();
+  expect(manifest.name).toBe('Notae');
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.icons).toContainEqual(
+    expect.objectContaining({ src: '/icons/icon-512.png', sizes: '512x512' }),
+  );
+  expect((await request.get('/icons/icon-512.png')).ok()).toBe(true);
+
+  await page.goto('/');
+  await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.webmanifest');
+  expect(await serviceWorkerReady(page)).toBe('activated');
+});
+
+test('works offline once the library is in', async ({ page, context }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  expect(await serviceWorkerReady(page)).toBe('activated');
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Silent Night' }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
+  await expect.poll(() => drawn(page)).toBe(1);
+});
+
+test('no request leaves the origin', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? '').origin;
+  const elsewhere: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (url.startsWith('blob:') || url.startsWith('data:')) return;
+    if (new URL(url).origin !== origin) elsewhere.push(url);
+  });
+
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('searchbox').fill('silent');
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Silent Night' }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect.poll(() => drawn(page)).toBe(1);
+
+  expect(elsewhere).toEqual([]);
+});

@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 import type { Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 
 /** Test builds (modes 'test' and 'e2e') may also reach the ZIP test server on loopback http. */
@@ -18,7 +19,36 @@ function testConnectSrc(mode: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [svelte(), testConnectSrc(mode)],
+  plugins: [
+    svelte(),
+    testConnectSrc(mode),
+    // Installable, and offline from the precache alone: no runtime caching, so the service worker
+    // never touches the library link's requests (cross-origin) or anything not built into the app.
+    // src/ui/UpdatePrompt.svelte registers it and asks before a new version takes over.
+    VitePWA({
+      registerType: 'prompt',
+      manifest: {
+        name: 'Notae',
+        short_name: 'Notae',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        // look.css: --bg (light).
+        background_color: '#f6f7f9',
+        theme_color: '#f6f7f9',
+        icons: [
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        ],
+      },
+      workbox: {
+        // mjs: pdf.js's worker (src/lib/pdf.ts), without which no score opens offline.
+        globPatterns: ['**/*.{js,mjs,css,html,wasm,png,svg,bcmap,pfb,ttf,json}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        navigateFallback: '/index.html',
+        runtimeCaching: [],
+      },
+    }),
+  ],
   // The core's Worker is an ES module (src/lib/core/client.ts starts it with type: 'module').
   worker: { format: 'es' },
   test: {
