@@ -4,7 +4,8 @@ const port = 4173;
 
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: `http://127.0.0.1:${port}` },
+  // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
+  use: { baseURL: `http://127.0.0.1:${port}`, serviceWorkers: 'block' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },

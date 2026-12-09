@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SAMPLES_PATH } from './samples';
 
+// The only tests with the service worker (playwright.config.ts blocks it).
+test.use({ serviceWorkers: 'allow' });
+
 /** Waits until the service worker is activated, its precache filled. */
 const serviceWorkerReady = (page: Page) =>
   page.evaluate(async () => {
