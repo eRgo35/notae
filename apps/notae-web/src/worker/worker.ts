@@ -5,7 +5,7 @@ import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
-import { applyPatch, repairPatch, SIDECAR_FILE, unpackZip, type Manifest } from './library';
+import { patchLibrary, repairPatch, SIDECAR_FILE, unpackZip, type Manifest } from './library';
 import {
   checkLinkIncremental,
   DOWNLOAD_FILE,
@@ -322,9 +322,11 @@ async function applyUpdate(core: WebCore, update: Download): Promise<void> {
           PATCH_PENDING_FILE,
           new TextEncoder().encode(paths ? JSON.stringify(paths) : ''),
         );
-      const next = await applyPatch(update, manifest, library, pending);
+      // Part-way failed: what was copied is in the library, so its files are re-hashed and committed at once.
+      const { manifest: next, failure } = await patchLibrary(update, manifest, library, pending);
       core.set_library(JSON.stringify(next), await library.read(`${next.dir}/${SIDECAR_FILE}`));
       await pending(null);
+      if (failure !== null) throw failure;
     }
     // Forgotten meanwhile: the scores stay, the link does not come back.
     if (epoch !== linkEpoch) return;

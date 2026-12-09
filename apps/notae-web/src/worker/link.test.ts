@@ -362,3 +362,24 @@ test('429 on a range fails the check and leaves the library', async () => {
   expect(await dir.read(`${manifest.dir}/s00.pdf`)).toEqual(entries[0]!.data);
   expect(await dir.list(PATCH_DIR)).toEqual([]);
 });
+
+test('the key goes to a key host only over https', async () => {
+  const seen: [string, boolean, RequestRedirect | undefined][] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const headers = new Headers(init?.headers);
+    seen.push([String(input), headers.has('X-Notae-Key'), init?.redirect]);
+    return new Response(null, { status: 404 });
+  });
+  for (const url of [
+    'https://czyz.icu/nutki',
+    'http://czyz.icu/nutki',
+    'http://files.c2yz.com/a.zip',
+  ]) {
+    await reason(downloadLink(url, null, new MemoryDir(), noop));
+  }
+  expect(seen).toEqual([
+    ['https://czyz.icu/nutki', true, 'error'],
+    ['http://czyz.icu/nutki', false, 'follow'],
+    ['http://files.c2yz.com/a.zip', false, 'follow'],
+  ]);
+});

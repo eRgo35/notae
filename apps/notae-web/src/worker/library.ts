@@ -143,3 +143,27 @@ export async function repairPatch(
   }
   return { ...manifest, files: [...files.values()] };
 }
+
+/**
+ * Applies [patch] as applyPatch does; when it fails part-way, the manifest is re-hashed from the files on disk
+ * (repairPatch over the pending paths), so the library still matches its files, and the failure is returned beside
+ * it. A failure before anything changed is thrown.
+ */
+export async function patchLibrary(
+  patch: Download & { kind: 'patched' },
+  manifest: Manifest,
+  dir: Dir,
+  pending: (paths: string[] | null) => Promise<void>,
+): Promise<{ manifest: Manifest; failure: unknown }> {
+  const written: { paths: string[] | null } = { paths: null };
+  try {
+    const next = await applyPatch(patch, manifest, dir, async (paths) => {
+      await pending(paths);
+      written.paths = paths;
+    });
+    return { manifest: next, failure: null };
+  } catch (failure) {
+    if (written.paths === null) throw failure;
+    return { manifest: await repairPatch(written.paths, manifest, dir), failure };
+  }
+}

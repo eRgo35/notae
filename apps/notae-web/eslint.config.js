@@ -5,7 +5,7 @@ import { defineConfig } from 'eslint/config';
 import ts from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist/', 'src/wasm/pkg/', 'src/lib/strings.gen.ts'] },
+  { ignores: ['dist/', 'dist-e2e/', 'src/wasm/pkg/', 'src/lib/strings.gen.ts'] },
   js.configs.recommended,
   ts.configs.recommended,
   svelte.configs.recommended,

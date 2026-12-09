@@ -12,8 +12,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // The e2e build: `import.meta.env.MODE` is 'e2e'.
-      command: `pnpm build --mode e2e && pnpm preview --host 127.0.0.1 --port ${port} --strictPort`,
+      // The e2e build: `import.meta.env.MODE` is 'e2e'. Built into dist-e2e/, never into the dist/ that is
+      // deployed: it sends the key to 127.0.0.1 and may connect to loopback http.
+      command: `pnpm build --mode e2e --outDir dist-e2e && pnpm preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`,
       url: `http://127.0.0.1:${port}`,
       env: { VITE_NOTAE_KEY: 'e2e-key' }, // not a secret: test builds only
     },

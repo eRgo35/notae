@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import samplesUrl from '../../../../docs/store/notae-samples.zip?url';
 import { MemoryDir } from './dir';
-import { applyPatch, repairPatch, sha256, unpackZip, type Manifest } from './library';
+import { applyPatch, patchLibrary, repairPatch, sha256, unpackZip, type Manifest } from './library';
 import type { Download } from './link';
 import { readDirectory, ZipError } from './zip';
 import { makeZip } from './zip-test-helpers';
@@ -262,4 +262,35 @@ test('a repair drops the files that are gone', async () => {
   await d.remove(`${manifest.dir}/c.pdf`);
   const repaired = await repairPatch(['c.pdf'], manifest, d);
   expect(repaired.files.map((f) => f.path)).toEqual(['a.pdf', 'b.pdf']);
+});
+
+test('a patch that fails part-way is re-hashed at once', async () => {
+  class Breaks extends MemoryDir {
+    writes = 0;
+    armed = false;
+    override async write(path: string, bytes: Uint8Array): Promise<void> {
+      if (this.armed && ++this.writes === 2) throw new DOMException('gone', 'UnknownError');
+      await super.write(path, bytes);
+    }
+  }
+  const d = new Breaks();
+  const { manifest, patch } = await patchedLibrary(d);
+  d.armed = true;
+  const { manifest: next, failure } = await patchLibrary(patch, manifest, d, async () => {});
+  expect(failure).toBeInstanceOf(DOMException);
+  expect(await d.read(`${manifest.dir}/a.pdf`)).toEqual(text('one, again'));
+  for (const file of next.files) {
+    const bytes = (await d.read(`${manifest.dir}/${file.path}`))!;
+    expect(file.sha256).toBe(await sha256(bytes));
+    expect(file.size).toBe(bytes.length);
+  }
+});
+
+test('a patch that fails before changing anything is thrown', async () => {
+  const d = new MemoryDir();
+  const { manifest, patch } = await patchedLibrary(d);
+  await d.remove('patch/a.pdf');
+  await expect(patchLibrary(patch, manifest, d, async () => {})).rejects.toThrow(
+    'the patch has no a.pdf',
+  );
 });

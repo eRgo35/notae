@@ -142,12 +142,18 @@ export function linkName(url: string): string {
   return name.trim() !== '' ? name : parsed.hostname || url;
 }
 
+/** Whether [url] is on a key host over https (or, in test builds, over loopback http). */
 function isKeyHost(url: string): boolean {
+  let parsed: URL;
   try {
-    return KEY_HOSTS.includes(new URL(url).hostname);
+    parsed = new URL(url);
   } catch {
     return false;
   }
+  const secure =
+    parsed.protocol === 'https:' ||
+    (TEST_BUILD && parsed.protocol === 'http:' && isLoopback(parsed.hostname));
+  return secure && KEY_HOSTS.includes(parsed.hostname);
 }
 
 async function request(
@@ -518,14 +524,8 @@ async function patched(
   const toRead = changed.reduce((sum, { entry }) => sum + entry.compressedSize, 0);
   let read = 0;
   for (const span of spans) {
-    const response = await range(span);
-    let data: Blob;
-    try {
-      data = await response.blob();
-    } catch (error) {
-      if (error instanceof TypeError) throw new LinkError('offline', String(error));
-      throw error;
-    }
+    const [first, last] = span;
+    const data = new Blob([(await readAtMost(await range(span), last - first + 1)) as BlobPart]);
     for (const { entry, path } of changed) {
       if (entry.localOffset < span[0] || entry.localOffset > span[1]) continue;
       let bytes: Uint8Array;

@@ -1,6 +1,7 @@
 # Generated or not ours: the files /apps/notae-web/ entries of the root .gitignore name, and the lockfile.
 pnpm-lock.yaml
 dist/
+dist-e2e/
 src/wasm/pkg/
 src/lib/strings.gen.ts
 public/pdfjs/

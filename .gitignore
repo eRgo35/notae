@@ -15,6 +15,7 @@
 # the local app key and Playwright's results.
 /apps/notae-web/node_modules/
 /apps/notae-web/dist/
+/apps/notae-web/dist-e2e/
 /apps/notae-web/src/lib/strings.gen.ts
 /apps/notae-web/public/pdfjs/
 /apps/notae-web/.env.local
