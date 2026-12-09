@@ -404,7 +404,9 @@ function postOutbox(core: WebCore): void {
 }
 
 function pump(core: WebCore): void {
+  const start = performance.now();
   while (core.pump()) postOutbox(core);
+  if (performance.now() - start > 50) performance.measure('notae:pump', { start });
   postOutbox(core);
   if (scanned && latest?.banner.busy === false) {
     scanned = false;

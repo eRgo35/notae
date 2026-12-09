@@ -252,3 +252,26 @@ build in `scripts/check.sh` and GitHub CI.
 - Whether to chunk the rescan under `Pump`: only if Phase 2 measures a long block on an iPhone.
 - Virtualising the grid only if `content-visibility` and lazy thumbnails are not enough.
 - Icon set choice (open license, matching each look).
+
+Answered in Phase 2:
+
+- The app key travels in the header `X-Notae-Key`. It goes only to `files.c2yz.com` and `czyz.icu`, over https, with no user-info and the default port, and every request that carries it uses `redirect: 'error'`, so no redirect can pass it to another host.
+- ZIPs are unpacked with `DecompressionStream`, with no ZIP library.
+- Link tests use a Node test server (`apps/notae-web/scripts/zip-server.mjs`) instead of a dev proxy.
+
+## Measurements (Phase 2)
+
+The long work is marked with `performance.measure` (`notae:unpack`, `notae:hash`, `notae:pump` for pumps over 50 ms, `notae:backfill`); read them with `performance.getEntriesByType('measure')` in the Worker's DevTools. Desktop Chrome, fresh profile, the 84 MB schola library.
+
+| Measure | Value |
+| --- | --- |
+| Import unpack | TBD (controller) |
+| Hashing | TBD (controller) |
+| Longest pump (first scan) | TBD (controller) |
+| Back-fill total, and number of scores | TBD (controller) |
+| Longest pump on reload (unchanged library) | TBD (controller) |
+| Wasm size (raw / gzip) | TBD (controller) |
+| Total transfer on first load | TBD (controller) |
+| OPFS usage after import | TBD (controller) |
+
+Rule: chunking the rescan is needed when the longest pump on desktop Chrome exceeds 1 s (an iPhone is about 2-4x slower); otherwise it is not needed on desktop, and to be checked on an iPhone in Phase 5. Chunking is not implemented in Phase 2.

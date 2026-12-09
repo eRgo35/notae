@@ -288,6 +288,17 @@ are signed only by the release workflow
 
 </details>
 
+<details>
+<summary><b>Web app (development)</b></summary>
+
+Run `pnpm -C apps/notae-web dev` for the dev server. For link tests and manual
+tries, `node apps/notae-web/scripts/zip-server.mjs` serves ZIPs on
+`127.0.0.1:8787`. The app sends the key in `X-Notae-Key` to the library host;
+put it in the untracked `apps/notae-web/.env.local` as `VITE_NOTAE_KEY=...`.
+Never commit it, and never use the real key in tests.
+
+</details>
+
 `scripts/check.sh` runs the quality gates (format, Clippy, tests, docs,
 `cargo deny`, coverage, and the Gradle lint, tests, screenshot checks and
 release build); see [`CONTRIBUTING.md`](CONTRIBUTING.md#quality-gates).

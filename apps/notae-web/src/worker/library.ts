@@ -41,6 +41,14 @@ export async function unpackZip(
 ): Promise<{ manifest: Manifest; sidecar: Uint8Array | null }> {
   const manifest: Manifest = { version: 1, dir: `g${Date.now()}`, files: [] };
   let sidecar: Uint8Array | null = null;
+  const timedSha256 = async (bytes: Uint8Array) => {
+    const t = performance.now();
+    const hash = await sha256(bytes);
+    hashMs += performance.now() - t;
+    return hash;
+  };
+  const unpackStart = performance.now();
+  let hashMs = 0;
   try {
     const { entries } = await readDirectory(zip);
     const kept = entries
@@ -58,10 +66,12 @@ export async function unpackZip(
         size: entry.size,
         crc32: entry.crc,
         modified_millis: entry.time,
-        sha256: isScore(path) ? await sha256(bytes) : null,
+        sha256: isScore(path) ? await timedSha256(bytes) : null,
       });
       onProgress?.(i + 1, kept.length);
     }
+    performance.measure('notae:unpack', { start: unpackStart });
+    performance.measure('notae:hash', { start: 0, duration: hashMs });
   } catch (error) {
     try {
       await dir.remove(manifest.dir); // nothing when no file was written yet

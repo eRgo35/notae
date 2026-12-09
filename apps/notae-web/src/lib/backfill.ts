@@ -52,6 +52,7 @@ export async function runBackfill(
 ): Promise<void> {
   let texts: [string, string][] = [];
   let tried: string[] = [];
+  const start = performance.now();
   // A key is reported tried only with its text, so a closed tab never leaves a text untried and unstored.
   const flush = () => {
     if (texts.length > 0) deps.storeTexts(texts);
@@ -92,5 +93,6 @@ export async function runBackfill(
   } finally {
     // Texts are keyed by content, so they hold for the next library too.
     flush();
+    performance.measure('notae:backfill', { start });
   }
 }
