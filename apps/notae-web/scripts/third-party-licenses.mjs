@@ -16,6 +16,7 @@ const app = new URL('../', import.meta.url);
 // package is added or removed.
 const BUNDLED = [
   ['pdfjs-dist'],
+  ['vite-plugin-pwa'],
   ['svelte'],
   ['clsx', 'svelte'],
   ['workbox-window'],

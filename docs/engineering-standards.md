@@ -8,7 +8,7 @@ Use Rust 1.98.1 from `rust-toolchain.toml`, including `rustfmt` and `clippy`. Th
 
 ```sh
 scripts/check.sh        # fast: the first eleven gates below
-scripts/check.sh full   # all seventeen, including the Gradle gates of the Android app
+scripts/check.sh full   # all eighteen, including the Gradle gates of the Android app
 ```
 
 Both modes first check that `node`, `pnpm`, `wasm-bindgen` at the crate's version and Playwright's Chromium are installed (see [The web app](#the-web-app)), and `full` also that Playwright's Firefox, `podman` with Playwright's image `mcr.microsoft.com/playwright:v1.65.2-noble`, `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
