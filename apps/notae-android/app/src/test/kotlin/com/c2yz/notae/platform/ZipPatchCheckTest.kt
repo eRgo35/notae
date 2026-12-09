@@ -33,6 +33,7 @@ class ZipPatchCheckTest {
     private inner class ZipServer(var zip: ByteArray, var etag: String = "\"1\"") {
         val lastModified = "Tue, 01 Dec 2026 22:57:04 GMT"
         val ifRanges = mutableListOf<String>()
+        val keys = mutableListOf<String?>()
         var requests = 0
         var bodyBytes = 0L
         var ignoreRanges = false
@@ -49,6 +50,7 @@ class ZipPatchCheckTest {
 
         private fun handle(exchange: HttpExchange) {
             requests++
+            keys += exchange.requestHeaders.getFirst(KEY_HEADER)
             if (requests == 2) newEtagAfterFirstRequest?.let { etag = it }
             exchange.responseHeaders.add("ETag", etag)
             exchange.responseHeaders.add("Last-Modified", lastModified)
@@ -178,6 +180,28 @@ class ZipPatchCheckTest {
         assertEquals(listOf(new[7].first), result.changed.map { it.name })
         assertArrayEquals(new[7].second, File(result.dir, new[7].first).readBytes())
         assertTrue("bytes: ${server.bodyBytes}", server.bodyBytes < 70_000 + 65_558)
+    }
+
+    @Test
+    fun everyRequestOfAnIncrementalCheckCarriesTheKey() {
+        val old = scores(20, 50_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val new = old.toMutableList().also { it[7] = it[7].first to bytes(99, 50_000) }
+        val server = server(zipOf(*new.toTypedArray()))
+        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into, appKey = "k3y", keyHost = { true })
+        assertTrue(result is Download.Patched)
+        assertTrue("requests: ${server.keys.size}", server.keys.size >= 2)
+        assertEquals(List(server.keys.size) { "k3y" }, server.keys)
+    }
+
+    @Test
+    fun theFullFallbackCarriesTheKey() {
+        unpacked(zipOf(*scores(10, 10_000).toTypedArray()))
+        val server = server(zipOf(*scores(10, 10_000, seed = 3).toTypedArray()))
+        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into, appKey = "k3y", keyHost = { true })
+        assertTrue(result is Download.Fetched)
+        assertTrue("requests: ${server.keys.size}", server.keys.size >= 2)
+        assertEquals(List(server.keys.size) { "k3y" }, server.keys)
     }
 
     @Test

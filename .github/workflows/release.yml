@@ -7,7 +7,8 @@ name: Release
 # docs/release-notes/vX.Y.Z.md. The AAB is kept as the workflow artifact `notae-vX.Y.Z` and, when
 # the PLAY_SERVICE_ACCOUNT_JSON secret is set, uploaded to Google Play's internal testing track,
 # where the same key is the upload key and Play re-signs installs with its own app signing key.
-# Without the signing secrets it fails; it never falls back to the debug key. Run by hand with a
+# The NOTAE_LIBRARY_KEY secret is built in as the library link's X-Notae-Key.
+# Without the signing secrets or that key it fails; it never falls back to the debug key. Run by hand with a
 # tag, it only uploads that tag's AAB to Google Play, taken from the tag's successful release run.
 on:
   push:
@@ -44,15 +45,16 @@ jobs:
       actions: read
       checks: read
     steps:
-      - name: Check that the signing secrets are configured
+      - name: Check that the signing secrets and the library key are configured
         env:
           NOTAE_KEYSTORE_BASE64: ${{ secrets.NOTAE_KEYSTORE_BASE64 }}
           NOTAE_KEYSTORE_PASSWORD: ${{ secrets.NOTAE_KEYSTORE_PASSWORD }}
           NOTAE_KEY_ALIAS: ${{ secrets.NOTAE_KEY_ALIAS }}
           NOTAE_KEY_PASSWORD: ${{ secrets.NOTAE_KEY_PASSWORD }}
+          NOTAE_LIBRARY_KEY: ${{ secrets.NOTAE_LIBRARY_KEY }}
         run: |
           missing=()
-          for name in NOTAE_KEYSTORE_BASE64 NOTAE_KEYSTORE_PASSWORD NOTAE_KEY_ALIAS NOTAE_KEY_PASSWORD; do
+          for name in NOTAE_KEYSTORE_BASE64 NOTAE_KEYSTORE_PASSWORD NOTAE_KEY_ALIAS NOTAE_KEY_PASSWORD NOTAE_LIBRARY_KEY; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ "${#missing[@]}" -ne 0 ]; then
@@ -131,6 +133,7 @@ jobs:
           NOTAE_KEYSTORE_PASSWORD: ${{ secrets.NOTAE_KEYSTORE_PASSWORD }}
           NOTAE_KEY_ALIAS: ${{ secrets.NOTAE_KEY_ALIAS }}
           NOTAE_KEY_PASSWORD: ${{ secrets.NOTAE_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_notaeLibraryKey: ${{ secrets.NOTAE_LIBRARY_KEY }}
         run: ./gradlew assembleRelease bundleRelease
       - name: Delete the keystore
         if: always()

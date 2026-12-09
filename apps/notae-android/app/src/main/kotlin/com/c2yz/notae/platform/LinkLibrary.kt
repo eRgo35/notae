@@ -18,6 +18,23 @@ import java.time.format.DateTimeParseException
 const val CHECK_INTERVAL_MS = 60L * 60 * 1000
 
 private const val MAX_REDIRECTS = 5
+
+/**
+ * The header that carries the app key: a deterrent for bots that find the short links, not a secret from users (anyone
+ * can read it in the APK).
+ */
+internal const val KEY_HEADER = "X-Notae-Key"
+
+/** The only hosts the app key goes to, over https: the library's file server and its short links. */
+private val KEY_HOSTS = setOf("files.c2yz.com", "czyz.icu")
+
+/**
+ * Whether [url] is a plain https address of one of [KEY_HOSTS]: the default port and no user info. Android's
+ * HttpURLConnection (OkHttp) parses the address again and reads `\` as `/`, so `https://evil.example\@files.c2yz.com/`
+ * would connect to evil.example; refusing any user info keeps the key from it.
+ */
+internal fun isKeyHost(url: URL): Boolean =
+    url.protocol == "https" && url.userInfo == null && (url.port == -1 || url.port == 443) && url.host.lowercase() in KEY_HOSTS
 private const val TIMEOUT_MS = 30_000
 
 /** The space a download leaves free at least, as an unpack does. */
@@ -93,8 +110,8 @@ fun linkAddress(text: String): String? {
 }
 
 /**
- * Downloads [url] into [into], asking only for a file newer than [etag] / [lastModified]. It follows up to
- * [MAX_REDIRECTS] redirects (to other hosts too), writes beside [into] first and moves the file into place only when
+ * Downloads [url] into [into], asking only for a file newer than [etag] / [lastModified], with [appKey] where [request]
+ * sends it. It follows up to [MAX_REDIRECTS] redirects (to other hosts too), writes beside [into] first and moves the file into place only when
  * it is complete and starts as a ZIP, hashing it on the way. Blocking: call it on `Dispatchers.IO`.
  */
 fun downloadLink(
@@ -103,6 +120,8 @@ fun downloadLink(
     lastModified: String?,
     into: File,
     userAgent: String = "Notae",
+    appKey: String = "",
+    keyHost: (URL) -> Boolean = ::isKeyHost,
     usableSpace: () -> Long = { into.parentFile?.usableSpace ?: 0L },
     onProgress: (read: Long, total: Long) -> Unit = { _, _ -> },
 ): Download {
@@ -111,7 +130,7 @@ fun downloadLink(
         lastModified?.let { put("If-Modified-Since", it) }
     }
     return mapOffline {
-        val connection = request(url, headers, userAgent)
+        val connection = request(url, headers, userAgent, appKey, keyHost)
         try {
             when (val code = connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> Download.NotModified
@@ -139,9 +158,17 @@ internal fun fetched(connection: HttpURLConnection, into: File, usableSpace: () 
 
 /**
  * Opens [url] with [headers], following up to [MAX_REDIRECTS] redirects (to other hosts too, never from https to http),
- * and returns the connection holding the first answer that is not a redirect; the caller disconnects it.
+ * and returns the connection holding the first answer that is not a redirect; the caller disconnects it. [appKey], when
+ * not empty, goes in [KEY_HEADER] only to an address [keyHost] accepts ([isKeyHost]; tests pass their own). Redirects
+ * are followed here, never by the platform, so each one is asked again with the key only if it leads to such an address.
  */
-internal fun request(url: String, headers: Map<String, String>, userAgent: String): HttpURLConnection {
+internal fun request(
+    url: String,
+    headers: Map<String, String>,
+    userAgent: String,
+    appKey: String = "",
+    keyHost: (URL) -> Boolean = ::isKeyHost,
+): HttpURLConnection {
     var current = URL(url)
     repeat(MAX_REDIRECTS + 1) {
         if (current.protocol != "https" && current.protocol != "http") {
@@ -153,6 +180,7 @@ internal fun request(url: String, headers: Map<String, String>, userAgent: Strin
             connection.instanceFollowRedirects = false
             // Only Notae's name and version: the platform's default names the device model and build.
             connection.setRequestProperty("User-Agent", userAgent)
+            if (appKey.isNotEmpty() && keyHost(current)) connection.setRequestProperty(KEY_HEADER, appKey)
             // A ZIP gains nothing from gzip, and a server that compresses it on the fly drops its length, which
             // the progress bar needs.
             connection.setRequestProperty("Accept-Encoding", "identity")
