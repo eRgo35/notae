@@ -7,11 +7,11 @@ Use Rust 1.98.1 from `rust-toolchain.toml`, including `rustfmt` and `clippy`. Th
 `scripts/check.sh` runs the gates from any directory and stops at the first failure:
 
 ```sh
-scripts/check.sh        # fast: the first six gates below
-scripts/check.sh full   # all eleven, including the Gradle gates of the Android app
+scripts/check.sh        # fast: the first eleven gates below
+scripts/check.sh full   # all sixteen, including the Gradle gates of the Android app
 ```
 
-`full` first checks that `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
+Both modes first check that `node`, `pnpm`, `wasm-bindgen` at the crate's version and Playwright's Chromium are installed (see [The web app](#the-web-app)), and `full` also that `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
 
 ```sh
 cargo fmt --check
@@ -20,6 +20,11 @@ cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D c
 cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
 cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo test --workspace
+pnpm -C apps/notae-web install --frozen-lockfile
+pnpm -C apps/notae-web wasm
+pnpm -C apps/notae-web lint
+pnpm -C apps/notae-web typecheck
+pnpm -C apps/notae-web test
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check
 cargo llvm-cov --workspace --summary-only --fail-under-lines 84
@@ -38,6 +43,18 @@ The measured workspace line-coverage baseline was 85.48% (89.72% in 0.5.0); the 
 The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-wasm-rs`), so they need a system `clang` with the wasm32 target (Fedora's and Ubuntu's `clang` packages have it). The wasm32 Clippy pass holds `notae-web`, the crate the browser loads, to the same panic policy as the host libraries.
 
 `apps/notae-web/scripts/build-wasm.sh` builds the browser module: `notae-web` for `wasm32-unknown-unknown` with the `wasm` profile of the workspace `Cargo.toml` (`release` with LTO, one codegen unit and `opt-level = "s"`, not `"z"`, so the scan stays fast; Android keeps the plain `release` profile), then the JS glue with `wasm-bindgen --target web --remove-name-section` (the function-name section only helps debugging) into `apps/notae-web/src/wasm/pkg/` (generated, not committed). It stops unless `wasm-bindgen --version` equals the `wasm-bindgen` crate version in `Cargo.lock`; install the matching CLI with `cargo install --locked --version 0.2.130 wasm-bindgen-cli`. It prints the module's size and its gzip size.
+
+## The web app
+
+`apps/notae-web` is a Svelte 5 app built with Vite, in strict TypeScript, managed with pnpm (the `packageManager` version in its `package.json`, through `corepack enable`) on Node from its `.nvmrc`. Its gates:
+
+- `install --frozen-lockfile`: the dependencies exactly as `pnpm-lock.yaml` has them.
+- `wasm`: `scripts/build-wasm.sh` (above).
+- `lint`: ESLint (the recommended rules of ESLint, typescript-eslint and eslint-plugin-svelte) and `prettier --check`.
+- `typecheck`: generates the strings, then `svelte-check --fail-on-warnings`.
+- `test`: generates the strings, then the Vitest suite in browser mode, in headless Chromium through Playwright. Install the browser once with `pnpm -C apps/notae-web exec playwright install chromium`.
+
+Every text the app shows comes from `src/lib/strings.gen.ts`, which `pnpm strings` (`scripts/gen-strings.mjs`) generates, not committed, from the Android app's `res/values{,-pl}/strings.xml` and the web-only `apps/notae-web/strings/values{,-pl}/strings.xml`. It fails on a Polish name missing in English, a name in both the Android and the web file, and a format other than `%s`, `%d`, `%N$s`, `%N$d` and `%%`. `src/lib/i18n.ts` picks Polish when the browser lists Polish before English and falls back to English for any text without a translation.
 
 ## Third-party license notices
 
@@ -65,7 +82,7 @@ CI also checks that the release APK is 16 KB-aligned (`zipalign -c -P 16` and ev
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | push to `main`, pull requests, manual, and called by `release.yml`; push and PR runs skip changes to only Markdown or `docs/` | Two jobs with `contents: read`. **Rust gates**: the first eight gates above. **Gradle gates**: the Gradle command above, then the 16 KB check; it uploads the Roborazzi diffs when a gate fails. Superseded branch/PR runs are cancelled; `main` runs are not. The Rust job frees preinstalled runner directories and sets `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0`; the Cargo registry and git sources are cached (keyed on `Cargo.lock`), `target/` is not. |
+| `ci.yml` | push to `main`, pull requests, manual, and called by `release.yml`; push and PR runs skip changes to only Markdown or `docs/` | Four jobs with `contents: read`. **Rust checks** and **Rust tests and coverage**: the `cargo` gates above and the license notices. **Web gates**: the five `pnpm` gates above, after installing Node from `.nvmrc`, pnpm through corepack, `wasm-bindgen` and Playwright's Chromium (with its system libraries on GitHub's machines); the pnpm store is cached (keyed on `pnpm-lock.yaml`). **Gradle gates**: the Gradle command above, then the 16 KB check; it uploads the Roborazzi diffs when a gate fails. Superseded branch/PR runs are cancelled; `main` runs are not. The Rust job frees preinstalled runner directories and sets `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0`; the Cargo registry and git sources are cached (keyed on `Cargo.lock`), `target/` is not. |
 | `release.yml` | push of a `v*` tag | Checks the tag (`vX.Y.Z`, equal to the workspace version, on `main`, with release notes) and the signing secrets, checks that CI passed on the tagged commit, builds the APK and AAB signed with the release key, verifies them against the pinned certificate, publishes the GitHub Release with the APK and keeps the AAB as a workflow artifact for Google Play. See [`android-release.md`](android-release.md). |
 | `audit.yml` | weekly, manual | `cargo deny check advisories` so new RustSec entries surface without code changes; never blocks a release. |
 | `dependabot.yml` | weekly | Grouped Cargo and GitHub Actions update PRs, merged by hand. |

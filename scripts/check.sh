@@ -4,13 +4,15 @@
 # Usage: check.sh [fast|full]
 #
 #   fast  (default) cargo fmt, both Clippy passes, the wasm32 check of the core, the wasm32 Clippy
-#         pass of notae-web and the test suite. Run it while working; the opt-in pre-push hook
-#         (scripts/hooks/pre-push) runs it too.
+#         pass of notae-web and the test suite, then the web app's gates: install, the wasm build,
+#         ESLint and Prettier, svelte-check and the Vitest suite in headless Chromium. Run it while
+#         working; the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
 #   full  fast, then rustdoc, cargo deny, the coverage floor, the third-party license notices and
 #         the Gradle gates of the Android app (lint, unit and screenshot tests, Roborazzi verify, the
 #         release build). Run it before merging.
 #
 # Stops at the first failing gate. Acts on the repository this script lives in, whatever the cwd.
+# Both modes need node, pnpm, wasm-bindgen at the crate's version and Playwright's Chromium.
 # Environment for `full` (optional): ANDROID_HOME / ANDROID_SDK_ROOT (default ~/Android/Sdk). The
 # NDK is the `ndkVersion` in apps/notae-android/app/build.gradle.kts, under the SDK.
 set -euo pipefail
@@ -24,6 +26,20 @@ esac
 # Not `git rev-parse --show-toplevel`: hooks in a linked worktree run with GIT_DIR set, which
 # makes git report the cwd as the top level.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+missing=0
+command -v node > /dev/null || { echo "missing: node (install Node $(cat apps/notae-web/.nvmrc))" >&2; missing=1; }
+command -v pnpm > /dev/null || { echo "missing: pnpm (install: corepack enable)" >&2; missing=1; }
+wasm_bindgen=$(awk '/^name = "wasm-bindgen"$/ { getline; sub(/^version = "/, ""); sub(/"$/, ""); print; exit }' Cargo.lock)
+if [ "$(wasm-bindgen --version 2> /dev/null | awk '{ print $2 }')" != "$wasm_bindgen" ]; then
+  echo "missing: wasm-bindgen $wasm_bindgen (install: cargo install --locked --version $wasm_bindgen wasm-bindgen-cli)" >&2
+  missing=1
+fi
+if ! compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/chromium_headless_shell-*" > /dev/null; then
+  echo "missing: Playwright's Chromium (install: pnpm -C apps/notae-web install && pnpm -C apps/notae-web exec playwright install chromium)" >&2
+  missing=1
+fi
+[ "$missing" = 0 ] || exit 1
 
 if [ "$mode" = full ]; then
   export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
@@ -79,6 +95,11 @@ gate cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used
 gate cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
 gate cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 gate cargo test --workspace
+gate pnpm -C apps/notae-web install --frozen-lockfile
+gate pnpm -C apps/notae-web wasm
+gate pnpm -C apps/notae-web lint
+gate pnpm -C apps/notae-web typecheck
+gate pnpm -C apps/notae-web test
 
 if [ "$mode" = full ]; then
   gate env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

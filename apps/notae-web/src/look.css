@@ -1,0 +1,29 @@
+/* The one look of the web app: every colour, font and size token lives here. */
+:root {
+  color-scheme: light dark;
+  --font: system-ui, sans-serif;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1a1c1e;
+  --text-muted: #5d6066;
+  --accent: #1a64d6;
+  --on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111214;
+    --surface: #1c1d20;
+    --text: #e6e7ea;
+    --text-muted: #a2a5ab;
+    --accent: #7eb0ff;
+    --on-accent: #0b1a33;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+}

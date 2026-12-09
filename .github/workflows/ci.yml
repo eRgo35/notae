@@ -1,7 +1,7 @@
 name: CI
 
-# The quality gates of docs/engineering-standards.md: the Rust gates, the Gradle gates of the
-# Android app (with the 16 KB alignment check). release.yml builds a release only from a commit
+# The quality gates of docs/engineering-standards.md: the Rust gates, the web app's gates, the Gradle
+# gates of the Android app (with the 16 KB alignment check). release.yml builds a release only from a commit
 # this workflow passed on.
 on:
   # Branch work is covered by its pull request, so a push to a PR branch does not run twice.
@@ -110,6 +110,61 @@ jobs:
         run: cargo test --workspace
       - name: Enforce the coverage floor
         run: cargo llvm-cov --workspace --summary-only --fail-under-lines 84
+
+  web:
+    name: Web gates
+    runs-on: ${{ vars.LOCAL_RUNNER == 'on' && github.event_name != 'pull_request' && fromJSON('["self-hosted","notae"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: apps/notae-web/.nvmrc
+      # pnpm at the version of `packageManager` in apps/notae-web/package.json.
+      - run: corepack enable
+      # The maintainer's runner keeps the pnpm store itself; uploading it to GitHub only costs time.
+      - name: Find the pnpm store
+        if: runner.environment == 'github-hosted'
+        id: pnpm-store
+        working-directory: apps/notae-web
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('apps/notae-web/pnpm-lock.yaml') }}
+      - name: Install pinned Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v6
+        if: runner.environment == 'github-hosted'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Install wasm-bindgen
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Install dependencies
+        run: pnpm -C apps/notae-web install --frozen-lockfile
+      # The system libraries (--with-deps, through apt) only on GitHub's machines: the maintainer's
+      # runner has them.
+      - name: Install Playwright's Chromium
+        run: pnpm -C apps/notae-web exec playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      - name: Build the wasm core
+        run: pnpm -C apps/notae-web wasm
+      - name: ESLint and Prettier
+        run: pnpm -C apps/notae-web lint
+      - name: svelte-check
+        run: pnpm -C apps/notae-web typecheck
+      - name: Vitest in headless Chromium
+        run: pnpm -C apps/notae-web test
 
   gradle:
     name: Gradle gates
