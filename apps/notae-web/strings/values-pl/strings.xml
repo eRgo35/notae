@@ -8,5 +8,6 @@
     <string name="web_reload">Odśwież</string>
     <string name="web_update_ready">Nowa wersja Notae jest gotowa.</string>
     <string name="web_library">Biblioteka</string>
+    <string name="web_viewer_cannot_open">Nie można otworzyć tych nut. Plik PDF może być uszkodzony lub chroniony hasłem.</string>
     <string name="web_library_empty_detail">Otwórz Bibliotekę, aby dodać plik ZIP lub link z Twoimi nutami.</string>
 </resources>

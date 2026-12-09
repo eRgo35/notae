@@ -45,11 +45,13 @@
   type Opened = { path: string; doc: PDFDocumentProxy; sizes: { w: number; h: number }[] };
 
   let opened = $state.raw<Opened | null>(null);
-  let error = $state<string | null>(null);
+  /** The score did not open: it is broken, has a password, or its file is gone. */
+  let failed = $state(false);
   let innerWidth = $state(0);
   let innerHeight = $state(0);
   let areaWidth = $state(0);
   let areaHeight = $state(0);
+  let scrollWidth = $state(0);
   let region = $state<HTMLElement>();
   let scroller = $state<HTMLElement>();
   let menu = $state<HTMLDialogElement>();
@@ -61,21 +63,31 @@
   /** Turning back from a piece's first page opens the previous piece at its last page. */
   let openAtEnd = false;
 
+  // Plain values: a new snapshot of the same score keeps the document open.
+  const path = $derived(viewer.row.relative_path);
+  const folder = $derived(dir);
+
   // Opens the score; a score opened just as the viewer moves on is closed rather than left open.
   $effect(() => {
-    const path = viewer.row.relative_path;
-    const folder = dir;
+    const at = path;
+    const from = folder;
     let stopped = false;
     let doc: PDFDocumentProxy | null = null;
-    error = null;
+    failed = false;
     void (async () => {
-      if (folder === null) throw new Error('no library');
-      doc = await openScore(folder, path);
-      if (stopped) return;
-      const sizes = await pageSizes(doc);
-      if (!stopped) opened = { path, doc, sizes };
+      if (from === null) throw new Error('no library folder');
+      const proxy = await openScore(from, at);
+      if (stopped) {
+        void proxy.loadingTask.destroy().catch(() => {});
+        return;
+      }
+      doc = proxy;
+      const sizes = await pageSizes(proxy);
+      if (!stopped) opened = { path: at, doc: proxy, sizes };
     })().catch((failure: unknown) => {
-      if (!stopped) error = failure instanceof Error ? failure.message : String(failure);
+      if (stopped) return;
+      console.warn('notae: cannot open the score', failure);
+      failed = true;
     });
     return () => {
       stopped = true;
@@ -84,19 +96,31 @@
     };
   });
 
-  const loaded = $derived(opened !== null && opened.path === viewer.row.relative_path);
+  const loaded = $derived(opened !== null && opened.path === path);
   const sizes = $derived(loaded ? (opened?.sizes ?? []) : []);
   const range = $derived(
     notationRange(sizes.length, viewer.modern_from_page, layout.viewer_notation),
   );
   const first = $derived(range?.first ?? 0);
   const count = $derived(range?.count ?? sizes.length);
-  const look = $derived(
+  const looked = $derived(
     resolveLook(layout.viewer_layout, layout.viewer_pages, layout.viewer_scale, {
       width: innerWidth,
       height: innerHeight,
     }),
   );
+  // Each part as a plain value, so a snapshot that leaves the look as it was changes nothing.
+  const scroll = $derived(looked.scroll);
+  const twoPages = $derived(looked.twoPages);
+  const scaleType = $derived(looked.scale.type);
+  const percent = $derived(looked.scale.type === 'Percent' ? looked.scale.value : 0);
+  const look = $derived({
+    scroll,
+    twoPages,
+    scale: (scaleType === 'Percent'
+      ? { type: 'Percent', value: percent }
+      : { type: scaleType }) as ViewerScale,
+  });
   const rows = $derived(rowsFor(count, look.twoPages));
   const row = $derived(
     Math.max(
@@ -122,6 +146,14 @@
     });
   });
 
+  // A turn back that did not open the previous piece leaves the next piece to open at its start.
+  $effect(() => {
+    void viewer;
+    untrack(() => {
+      if (pieceKey === shownKey) openAtEnd = false;
+    });
+  });
+
   // The keyboard goes to the viewer when it opens.
   $effect(() => region?.focus());
 
@@ -129,7 +161,9 @@
   function sizeOf(index: number): { w: number; h: number } {
     const sides = look.twoPages ? 2 : 1;
     const points = sizes[first + index] ?? { w: 595, h: 842 };
-    const area = { w: areaWidth - GAP * (sides - 1), h: areaHeight };
+    // A scroll's own scrollbar, where the system shows one, takes from the width.
+    const across = look.scroll && scrollWidth > 0 ? scrollWidth : areaWidth;
+    const area = { w: across - GAP * (sides - 1), h: areaHeight };
     return pageCssSize(points, area, look.scale, sides);
   }
 
@@ -196,6 +230,12 @@
   function keyDown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (document.querySelector('dialog[open]') !== null) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest('input, textarea, select') !== null)
+    )
+      return;
     const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
     if (by === undefined) return;
     event.preventDefault();
@@ -305,13 +345,19 @@
   <!-- Taps on the outer thirds turn the pages; the keyboard turns them with the arrows and Page Up/Down (keyDown). -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="area" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onclick={tapped}>
-    {#if error !== null}
-      <p class="error" role="alert">{t('viewer_cannot_open', error)}</p>
+    {#if failed}
+      <p class="error" role="alert">{t('web_viewer_cannot_open')}</p>
     {:else if loaded && opened !== null && shownKey === pieceKey && areaWidth > 0}
       {@const doc = opened.doc}
       {#if look.scroll}
         {#key `${shownKey}|${look.twoPages}`}
-          <div class="scroll" bind:this={scroller} onscroll={scrolled} {@attach scrollToPage}>
+          <div
+            class="scroll"
+            bind:this={scroller}
+            bind:clientWidth={scrollWidth}
+            onscroll={scrolled}
+            {@attach scrollToPage}
+          >
             {#each rows as pages (pages[0])}
               <div class="row">
                 {#each pages as index (index)}
@@ -508,6 +554,7 @@
     position: absolute;
     inset: 0;
     overflow: auto;
+    scrollbar-gutter: stable;
   }
   .turned {
     display: flex;

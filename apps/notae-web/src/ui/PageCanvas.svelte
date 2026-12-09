@@ -29,6 +29,11 @@
   let box = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
   let near = $state(false);
+  // Plain values, so a new snapshot that leaves the page as it was does not draw it again.
+  const pdf = $derived(doc);
+  const pageNumber = $derived(number);
+  const width = $derived(canvasSize(w, h, devicePixelRatio, canvasPixels()).width);
+  const height = $derived(canvasSize(w, h, devicePixelRatio, canvasPixels()).height);
 
   $effect(() => {
     if (!lazy) {
@@ -50,12 +55,14 @@
   $effect(() => {
     const target = canvas;
     if (target === undefined || !near) return;
-    const size = canvasSize(w, h, devicePixelRatio, canvasPixels());
+    const size = { width, height };
+    const from = pdf;
+    const at = pageNumber;
     let stopped = false;
     let page: PDFPageProxy | null = null;
     let task: RenderTask | null = null;
     void (async () => {
-      page = await doc.getPage(number);
+      page = await from.getPage(at);
       if (stopped) return;
       const viewport = page.getViewport({
         scale: size.width / page.getViewport({ scale: 1 }).width,

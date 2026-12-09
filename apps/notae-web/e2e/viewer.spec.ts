@@ -36,6 +36,43 @@ const drawn = (page: Page) =>
     () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
   );
 
+/**
+ * Counts in `window.notaePdf` the pdf.js workers made and ended, one per open document, and the
+ * times a canvas was sized: each draw and each release sets its width.
+ */
+async function recordPdf(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const counts = { made: 0, ended: 0, sized: 0 };
+    Object.assign(window, { notaePdf: counts });
+    const Base = Worker;
+    const ended = new WeakSet<Worker>();
+    window.Worker = class extends Base {
+      private pdf: boolean;
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        this.pdf = String(url).includes('pdf.worker');
+        if (this.pdf) counts.made++;
+      }
+      override terminate(): void {
+        if (this.pdf && !ended.has(this)) {
+          ended.add(this);
+          counts.ended++;
+        }
+        super.terminate();
+      }
+    };
+    new MutationObserver((records) => {
+      counts.sized += records.filter((r) => r.target instanceof HTMLCanvasElement).length;
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['width'] });
+  });
+}
+
+const pdfCounts = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { notaePdf: { made: number; ended: number; sized: number } }).notaePdf,
+  );
+
 async function openTenPages(page: Page): Promise<void> {
   const zip = test.info().outputPath('ten.zip');
   writeFileSync(zip, await makeZip([{ name: 'Ten pages.pdf', data: pdfOfPages(10) }]));
@@ -114,4 +151,50 @@ test('scroll mode keeps canvases only near the screen', async ({ page }) => {
     'aria-pressed',
     'true',
   );
+});
+
+test('a new look keeps the score open and its pages drawn', async ({ page }) => {
+  await recordPdf(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openTenPages(page);
+  await expect(page.getByRole('img', { name: 'Page 2 of 10' })).toBeVisible();
+  await expect.poll(() => drawn(page)).toBe(2);
+  await page.waitForTimeout(500);
+  const before = await pdfCounts(page);
+  expect(before.sized).toBeGreaterThan(0);
+
+  // Auto is fit page here: picking Fit pages changes the stored look, not what is on screen.
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await page.getByRole('button', { name: 'Fit pages' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.waitForTimeout(500);
+  const after = await pdfCounts(page);
+  expect(after.made).toBe(before.made);
+  expect(after.sized).toBe(before.sized);
+
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await page.getByRole('button', { name: 'Scroll' }).click();
+  await expect(page.getByRole('img', { name: 'Page 10 of 10' })).toBeAttached();
+  expect((await pdfCounts(page)).made).toBe(before.made);
+});
+
+test('a score closed while it opens leaves no pdf.js worker behind', async ({ page }) => {
+  await recordPdf(page);
+  await openTenPages(page);
+  await page.getByRole('button', { name: 'Back' }).click();
+  // Its thumbnail is drawn: the back-fill is done with its own document.
+  await expect(page.getByRole('listitem').first().locator('img')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await pdfCounts(page)).ended).toBe((await pdfCounts(page)).made);
+
+  // The worker's script comes slowly: the score is closed before it opens.
+  await page.route('**/pdf.worker*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  const made = (await pdfCounts(page)).made;
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect.poll(async () => (await pdfCounts(page)).made).toBe(made + 1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
+  await expect.poll(async () => (await pdfCounts(page)).ended, { timeout: 10_000 }).toBe(made + 1);
 });
