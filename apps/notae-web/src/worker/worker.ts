@@ -181,15 +181,20 @@ async function discardDownload(download: Download | null): Promise<void> {
   );
 }
 
-/** Forgets the link and any update it brought that waits; the scores it brought stay. */
-async function forgetLink(core: WebCore): Promise<void> {
+/** Drops what the saved link is doing: a running check ends and its result goes, as does an update that waits. */
+async function dropLinkWork(): Promise<void> {
   linkEpoch++;
   // A running check ends first: it writes into the same folder an import downloads into.
   await checking;
-  saveLink(core, null);
   const update = waiting;
   waiting = null;
   await discardDownload(update);
+}
+
+/** Forgets the link and any update it brought that waits; the scores it brought stay. */
+async function forgetLink(core: WebCore): Promise<void> {
+  await dropLinkWork();
+  saveLink(core, null);
   postLink(null);
 }
 
@@ -203,7 +208,8 @@ async function importLink(core: WebCore, url: string, keepUpdated: boolean): Pro
   const name = linkName(url);
   post({ type: 'import', state: { kind: 'downloading', name, read: 0, total: -1 } });
   try {
-    await forgetLink(core);
+    // The saved link stays until the new library is in: a failed download keeps it and its updates.
+    await dropLinkWork();
     const library = await opfsDir('notae-library');
     const download = await downloadLink(url, null, library, (read, total) =>
       post({ type: 'import', state: { kind: 'downloading', name, read, total } }),
@@ -217,19 +223,36 @@ async function importLink(core: WebCore, url: string, keepUpdated: boolean): Pro
     } finally {
       await removeQuietly(library, DOWNLOAD_FILE);
     }
-    if (keepUpdated && replaced) {
+    if (!replaced) {
+      restoreLinkStatus(core);
+    } else if (keepUpdated) {
       const now = Date.now();
       const { target, etag, lastModified, sha256 } = download;
       saveLink(core, { url, target, etag, lastModified, sha256, checkedAt: now });
       postLink({ url, checkedAt: now, result: 'up_to_date', read: 0, total: -1 });
+    } else {
+      // The library no longer comes from the saved link.
+      saveLink(core, null);
+      postLink(null);
     }
   } catch (error) {
     if (!(error instanceof LinkError)) throw error;
     console.warn('notae: link download failed:', error.message);
+    restoreLinkStatus(core);
     post({ type: 'import', state: { kind: 'linkFailed', reason: error.reason, url, keepUpdated } });
   } finally {
     importing = false;
   }
+}
+
+/**
+ * Shows the saved link, if any, as it was last checked: on start, and after a failed import, which dropped a check or
+ * an update that had a status on show.
+ */
+function restoreLinkStatus(core: WebCore): void {
+  const link = savedLink(core);
+  if (link === null) return;
+  postLink({ url: link.url, checkedAt: link.checkedAt, result: 'up_to_date', read: 0, total: -1 });
 }
 
 /** The library's manifest, null without a library. */
@@ -501,16 +524,7 @@ async function start(): Promise<WebCore> {
   post({ type: 'library', dir });
   latest = JSON.parse(core.snapshot_json()) as Snapshot;
   post({ type: 'snapshot', snapshot: latest });
-  const link = savedLink(core);
-  if (link !== null) {
-    postLink({
-      url: link.url,
-      checkedAt: link.checkedAt,
-      result: 'up_to_date',
-      read: 0,
-      total: -1,
-    });
-  }
+  restoreLinkStatus(core);
   pump(core);
   postBackfill(core);
   checkLink(core, false);

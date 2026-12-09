@@ -88,3 +88,39 @@ test('a link the server refuses offers to try again', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
 });
+
+test('a link that fails to download keeps the saved link', async ({ page }, info) => {
+  const name = `${info.project.name}-stays.zip`;
+  await put(name, SAMPLES);
+  await download(page, name);
+
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/missing.zip`);
+  await page.getByRole('button', { name: 'Download' }).click();
+  await expect(
+    page.getByText('The server did not send the ZIP. Check the link and try again.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.reload();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByText(`Kept up to date from ${SERVER}/${name}`)).toBeVisible();
+});
+
+test('a link downloaded without updates forgets the saved link', async ({ page }, info) => {
+  const name = `${info.project.name}-forgets.zip`;
+  const other = `${info.project.name}-once.zip`;
+  await put(name, SAMPLES);
+  await put(other, withoutLast(SAMPLES, 1));
+  await download(page, name);
+
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${other}`);
+  await page.getByRole('switch', { name: 'Keep up to date' }).click();
+  await page.getByRole('button', { name: 'Download' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(11);
+  await page.reload();
+  await page.getByRole('button', { name: 'Library' }).click();
+  await expect(page.getByRole('button', { name: 'Check now' })).toBeHidden();
+  await expect(page.getByText(/^Kept up to date from /)).toBeHidden();
+});
