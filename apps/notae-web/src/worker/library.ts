@@ -37,17 +37,16 @@ export async function unpackZip(
   dir: Dir,
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ manifest: Manifest; sidecar: Uint8Array | null }> {
-  const { entries } = await readDirectory(zip);
-  const kept = entries
-    .filter((e) => keep(e.name))
-    .map((entry) => ({ entry, path: safePath(entry.name) }));
-  if (!kept.some(({ path }) => isScore(path))) throw new ZipError('no_pdfs');
-  const total = kept.reduce((sum, { entry }) => sum + entry.size, 0);
-  if ((await dir.free()) - total < SPARE_BYTES) throw new ZipError('no_space');
-
   const manifest: Manifest = { version: 1, dir: `g${Date.now()}`, files: [] };
   let sidecar: Uint8Array | null = null;
   try {
+    const { entries } = await readDirectory(zip);
+    const kept = entries
+      .filter((e) => keep(e.name))
+      .map((entry) => ({ entry, path: safePath(entry.name) }));
+    if (!kept.some(({ path }) => isScore(path))) throw new ZipError('no_pdfs');
+    const total = kept.reduce((sum, { entry }) => sum + entry.size, 0);
+    if ((await dir.free()) - total < SPARE_BYTES) throw new ZipError('no_space');
     for (const [i, { entry, path }] of kept.entries()) {
       const bytes = await readEntry(zip, entry);
       await dir.write(`${manifest.dir}/${path}`, bytes);
@@ -62,7 +61,11 @@ export async function unpackZip(
       onProgress?.(i + 1, kept.length);
     }
   } catch (error) {
-    await dir.remove(manifest.dir);
+    try {
+      await dir.remove(manifest.dir); // nothing when no file was written yet
+    } catch (cleanup) {
+      console.warn('notae: cannot remove', manifest.dir, cleanup); // start-up removes it later
+    }
     if (error instanceof ZipError) throw error;
     if (error instanceof DOMException && error.name === 'QuotaExceededError') {
       throw new ZipError('no_space');

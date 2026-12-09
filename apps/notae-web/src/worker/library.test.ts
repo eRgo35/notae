@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import samplesUrl from '../../../../docs/store/notae-samples.zip?url';
 import { MemoryDir } from './dir';
 import { unpackZip } from './library';
@@ -125,4 +125,44 @@ test('an interrupted unpack keeps the old library', async () => {
   expect(await reason(unpackZip(blob(zip), d))).toBe('unreadable');
   expect(await d.list('')).toEqual([a.manifest.dir]);
   expect(await d.list(a.manifest.dir)).toEqual(['old.pdf']);
+});
+
+test('a file that cannot be read fails as unreadable', async () => {
+  class GoneBlob extends Blob {
+    override slice(): Blob {
+      return this;
+    }
+    override arrayBuffer(): Promise<ArrayBuffer> {
+      return Promise.reject(new DOMException('the file changed', 'NotReadableError'));
+    }
+  }
+  const d = new MemoryDir();
+  expect(await reason(unpackZip(new GoneBlob(['PK']), d))).toBe('unreadable');
+  expect(await d.list('')).toEqual([]);
+});
+
+test('free space that cannot be read fails as unreadable', async () => {
+  class NoEstimate extends MemoryDir {
+    override free(): Promise<number> {
+      return Promise.reject(new Error('no estimate'));
+    }
+  }
+  const d = new NoEstimate();
+  const zip = await makeZip([{ name: 'a.pdf', data: 'one' }]);
+  expect(await reason(unpackZip(blob(zip), d))).toBe('unreadable');
+  expect(await d.list('')).toEqual([]);
+});
+
+test('a failing cleanup keeps the original failure', async () => {
+  class Stuck extends MemoryDir {
+    override remove(): Promise<void> {
+      return Promise.reject(new Error('stuck'));
+    }
+  }
+  const zip = await makeZip([{ name: 'a.pdf', data: 'one' }]);
+  zip[35] = (zip[35] ?? 0) ^ 0x01; // a.pdf's first byte: the CRC no longer matches
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(await reason(unpackZip(blob(zip), new Stuck()))).toBe('unreadable');
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });

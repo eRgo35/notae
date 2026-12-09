@@ -4,13 +4,16 @@
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, ToWorker } from '../lib/protocol';
-import { opfsDir } from './dir';
+import { opfsDir, type Dir } from './dir';
 import { unpackZip } from './library';
 import { ZipError } from './zip';
 
 const STORAGE_RETRY_MS = 250;
 const STORAGE_WAIT_MS = 5000;
 const PUMP_INTERVAL_MS = 1000;
+
+/** True while an import runs; another importZip meanwhile is ignored. */
+let importing = false;
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -52,11 +55,34 @@ function libraryDir(core: WebCore): string | null {
   return manifest === undefined ? null : (JSON.parse(manifest) as { dir: string }).dir;
 }
 
+/** Removes the generation [dir]; when it cannot, the next start does. */
+async function removeQuietly(library: Dir, dir: string): Promise<void> {
+  try {
+    await library.remove(dir);
+  } catch (error) {
+    console.warn('notae: cannot remove', dir, error);
+  }
+}
+
+/** Imports the ZIP [file] unless an import is already running (that one goes on; this one is ignored). */
+async function importZip(core: WebCore, file: File): Promise<void> {
+  if (importing) {
+    console.warn('notae: an import is already running; ignoring', file.name);
+    return;
+  }
+  importing = true;
+  try {
+    await replaceLibrary(core, file);
+  } finally {
+    importing = false;
+  }
+}
+
 /**
  * Makes the ZIP [file] the library: unpacked into a new generation, committed by set_library, and only then the old
  * generation removed. A failure keeps everything as it was.
  */
-async function importZip(core: WebCore, file: File): Promise<void> {
+async function replaceLibrary(core: WebCore, file: File): Promise<void> {
   post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
   const library = await opfsDir('notae-library');
   const previous = libraryDir(core);
@@ -65,11 +91,11 @@ async function importZip(core: WebCore, file: File): Promise<void> {
     try {
       core.set_library(JSON.stringify(manifest), sidecar);
     } catch (error) {
-      await library.remove(manifest.dir);
+      await removeQuietly(library, manifest.dir);
       throw new ZipError('unreadable', String(error));
     }
-    if (previous !== null) await library.remove(previous);
     post({ type: 'library', dir: manifest.dir });
+    if (previous !== null) await removeQuietly(library, previous);
     core.library_root_picked(file.name.replace(/\.zip$/i, ''));
     post({ type: 'import', state: null });
   } catch (error) {
