@@ -37,7 +37,7 @@ The measured workspace line-coverage baseline was 85.48% (89.72% in 0.5.0); the 
 
 The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-wasm-rs`), so they need a system `clang` with the wasm32 target (Fedora's and Ubuntu's `clang` packages have it). The wasm32 Clippy pass holds `notae-web`, the crate the browser loads, to the same panic policy as the host libraries.
 
-`apps/notae-web/scripts/build-wasm.sh` builds the browser module: `notae-web` in release for `wasm32-unknown-unknown`, then the JS glue with `wasm-bindgen --target web` into `apps/notae-web/src/wasm/pkg/` (generated, not committed). It stops unless `wasm-bindgen --version` equals the `wasm-bindgen` crate version in `Cargo.lock`; install the matching CLI with `cargo install --locked --version 0.2.130 wasm-bindgen-cli`. It prints the module's size and its gzip size.
+`apps/notae-web/scripts/build-wasm.sh` builds the browser module: `notae-web` for `wasm32-unknown-unknown` with the `wasm` profile of the workspace `Cargo.toml` (`release` with LTO, one codegen unit and `opt-level = "s"`, not `"z"`, so the scan stays fast; Android keeps the plain `release` profile), then the JS glue with `wasm-bindgen --target web --remove-name-section` (the function-name section only helps debugging) into `apps/notae-web/src/wasm/pkg/` (generated, not committed). It stops unless `wasm-bindgen --version` equals the `wasm-bindgen` crate version in `Cargo.lock`; install the matching CLI with `cargo install --locked --version 0.2.130 wasm-bindgen-cli`. It prints the module's size and its gzip size.
 
 ## Third-party license notices
 
