@@ -37,23 +37,32 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
+## Next: 0.17.0
+
+Android: link and search fixes, scrollbar numbers and sections, notation page sets, app key
+
+0 of 8 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
+
+- [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
+- [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
+- [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
+- [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
+- [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
+- [ ] [#111](https://github.com/eRgo35/notae/issues/111) Scrollbar: show the top row's score number, rounded to a step, while dragging
+- [ ] [#112](https://github.com/eRgo35/notae/issues/112) Library: per-library sections (100s, 200s…) and scrollbar settings from the sidecar
+
 ## Later
 
 Planned, with no version yet.
 
-0 of 11 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
 - [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
-- [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
-- [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
-- [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
-- [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
 - [ ] [#95](https://github.com/eRgo35/notae/issues/95) Check the 0.15.0 form changes on a device: keyboard keys, press feedback, sheets under the bars
-- [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
 
 <!-- roadmap:end -->
 
