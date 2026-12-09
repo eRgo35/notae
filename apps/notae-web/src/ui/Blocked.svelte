@@ -5,11 +5,24 @@
     action = null,
     onAction,
   }: { message: string; action?: string | null; onAction?: () => void } = $props();
+  /** The way out is taken once: a double tap must not run it twice. */
+  let acted = $state(false);
 </script>
 
 <main class="screen">
   <p class="message">{message}</p>
   {#if action !== null}
-    <button type="button" class="primary" onclick={onAction}>{action}</button>
+    <button
+      type="button"
+      class="primary"
+      disabled={acted}
+      onclick={() => {
+        if (acted) return;
+        acted = true;
+        onAction?.();
+      }}
+    >
+      {action}
+    </button>
   {/if}
 </main>

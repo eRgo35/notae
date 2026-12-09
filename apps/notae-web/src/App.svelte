@@ -78,7 +78,12 @@
     block = next;
   }
 
+  /** True once "Use here" was pressed: a second press must not start a second Worker. */
+  let takingOver = false;
+
   async function takeOver(): Promise<void> {
+    if (takingOver) return;
+    takingOver = true;
     await guard?.takeOver();
     run();
   }
@@ -296,15 +301,18 @@
 </script>
 
 {#if block !== null}
-  <Blocked
-    message={block.message}
-    action={block.action === 'take_over'
-      ? t('web_take_over')
-      : block.action === 'reload'
-        ? t('web_reload')
-        : null}
-    onAction={block.action === 'take_over' ? takeOver : () => location.reload()}
-  />
+  <!-- Keyed: a new block gets a button that was not pressed yet. -->
+  {#key block}
+    <Blocked
+      message={block.message}
+      action={block.action === 'take_over'
+        ? t('web_take_over')
+        : block.action === 'reload'
+          ? t('web_reload')
+          : null}
+      onAction={block.action === 'take_over' ? takeOver : () => location.reload()}
+    />
+  {/key}
 {:else if snapshot === null || snapshot.screen.type === 'Loading'}
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
