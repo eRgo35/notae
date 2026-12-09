@@ -27,6 +27,7 @@ import com.c2yz.notae.platform.shouldCheck
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.platform.removeZipLibrary
+import com.c2yz.notae.platform.retryPending
 import com.c2yz.notae.platform.unpackZipLibrary
 import com.c2yz.notae.platform.zipLibraryHandle
 import kotlinx.coroutines.CancellationException
@@ -244,7 +245,13 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         val started = System.currentTimeMillis()
         if (!shouldCheck(manual, started, state.checkedAt, unmetered, state.retryAt)) {
             // The server asked to wait: no request until then, and the user hears why.
-            if (manual && started < state.retryAt && !checking.get()) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.LATER)
+            val pending = retryPending(started, state.retryAt)
+            if (!checking.get()) {
+                val shown = linkState.value
+                if (manual && pending) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.LATER)
+                // The wait is over: the status from before it comes back.
+                else if (!pending && shown?.url == state.url && shown.result == LinkResult.LATER) linkState.value = shown.copy(result = LinkResult.UP_TO_DATE)
+            }
             return
         }
         if (!checking.compareAndSet(false, true)) return

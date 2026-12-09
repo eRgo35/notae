@@ -176,6 +176,27 @@ class LinkLibraryTest {
     }
 
     @Test
+    fun oddRetryAfterValuesFallBackToTheDefault() {
+        val now = 1_796_165_824_000L
+        assertEquals(now + 60_000, retryAt("-5", now))
+        assertEquals(now + 60_000, retryAt("", now))
+        assertEquals(now + 60_000, retryAt("  ", now))
+        assertEquals(now + CHECK_INTERVAL_MS, retryAt("9223372036854775807", now))
+        assertEquals(now, retryAt("0", now))
+    }
+
+    @Test
+    fun aStoredRetryTimeFarAheadIsIgnored() {
+        val now = 1_000_000L
+        assertTrue(retryPending(now, now + 1))
+        assertTrue(retryPending(now, now + CHECK_INTERVAL_MS))
+        assertFalse(retryPending(now, now))
+        assertFalse(retryPending(now, now + CHECK_INTERVAL_MS + 1))
+        // A clock that was two days ahead must not block the checks.
+        assertTrue(shouldCheck(manual = true, now = now, checkedAt = 1, unmetered = true, retryAt = now + 2 * 24 * 60 * 60 * 1000L))
+    }
+
+    @Test
     fun offlineIsItsOwnReason() {
         assertEquals(LinkException.Reason.OFFLINE, reason { downloadLink("http://127.0.0.1:1/", null, null, into) })
     }

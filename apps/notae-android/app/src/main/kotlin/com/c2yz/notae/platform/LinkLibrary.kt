@@ -71,8 +71,8 @@ private const val HTTP_TOO_MANY_REQUESTS = 429
  */
 fun retryAt(retryAfter: String?, now: Long): Long {
     val text = retryAfter?.trim()
-    val wait = text?.toLongOrNull()?.times(1000)
-        ?: text?.let {
+    val wait = text?.toLongOrNull()?.takeIf { it >= 0 }?.coerceAtMost(CHECK_INTERVAL_MS / 1000)?.times(1000)
+        ?: text?.takeIf { it.isNotEmpty() && it.toLongOrNull() == null }?.let {
             try {
                 ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - now
             } catch (_: DateTimeParseException) {
@@ -232,12 +232,15 @@ private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> L
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+/** Whether a stored [retryAt] still holds at [now]; one more than an hour ahead came from a wrong clock and is ignored. */
+fun retryPending(now: Long, retryAt: Long): Boolean = retryAt > now && retryAt - now <= CHECK_INTERVAL_MS
+
 /**
  * Whether to ask the server now: never before [retryAt], when a busy server asked to wait; else always when the user
  * asked, otherwise at most hourly and only off mobile data.
  */
 fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean, retryAt: Long = 0): Boolean =
-    now >= retryAt && (manual || (unmetered && now - checkedAt >= CHECK_INTERVAL_MS))
+    !retryPending(now, retryAt) && (manual || (unmetered && now - checkedAt >= CHECK_INTERVAL_MS))
 
 /** Whether [fetched] differs from the ZIP the library was last unpacked from. */
 fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetched.sha256 != storedSha
