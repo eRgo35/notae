@@ -145,6 +145,16 @@ class LinkLibraryTest {
         assertFalse(isKeyHost(URL("https://example.com/nutki.zip")))
         assertFalse(isKeyHost(URL("https://files.c2yz.com.example.com/nutki.zip")))
         assertFalse(isKeyHost(URL("http://127.0.0.1:8080/nutki.zip")))
+        assertTrue(isKeyHost(URL("https://FILES.C2YZ.COM/nutki.zip")))
+        assertTrue(isKeyHost(URL("https://czyz.icu:443/nutki")))
+        assertFalse(isKeyHost(URL("https://czyz.icu:8443/nutki")))
+        assertFalse(isKeyHost(URL("https://czyz.icu./nutki")))
+        assertFalse(isKeyHost(URL("https://xczyz.icu/nutki")))
+        assertFalse(isKeyHost(URL("https://files.c2yz.com@evil.example/nutki.zip")))
+        assertFalse(isKeyHost(URL("https://evil.example@files.c2yz.com/nutki.zip")))
+        // `https://evil.example\@files.c2yz.com/` (OkHttp, behind Android's HttpURLConnection, reads `\` as `/` and
+        // connects to evil.example) is not tested here: the JVM's java.net.URL refuses it (a `\` in the user info). Where
+        // a URL parses it, its user info is not null, which the case above refuses.
     }
 
     @Test

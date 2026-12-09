@@ -28,8 +28,13 @@ internal const val KEY_HEADER = "X-Notae-Key"
 /** The only hosts the app key goes to, over https: the library's file server and its short links. */
 private val KEY_HOSTS = setOf("files.c2yz.com", "czyz.icu")
 
-/** Whether [url] is one of [KEY_HOSTS] over https. */
-internal fun isKeyHost(url: URL): Boolean = url.protocol == "https" && url.host.lowercase() in KEY_HOSTS
+/**
+ * Whether [url] is a plain https address of one of [KEY_HOSTS]: the default port and no user info. Android's
+ * HttpURLConnection (OkHttp) parses the address again and reads `\` as `/`, so `https://evil.example\@files.c2yz.com/`
+ * would connect to evil.example; refusing any user info keeps the key from it.
+ */
+internal fun isKeyHost(url: URL): Boolean =
+    url.protocol == "https" && url.userInfo == null && (url.port == -1 || url.port == 443) && url.host.lowercase() in KEY_HOSTS
 private const val TIMEOUT_MS = 30_000
 
 /** The space a download leaves free at least, as an unpack does. */
