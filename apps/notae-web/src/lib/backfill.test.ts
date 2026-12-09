@@ -83,6 +83,18 @@ test('a broken PDF is tried once and does not throw', async () => {
   warn.mockRestore();
 });
 
+test('a score gone with a replaced library is not marked tried', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const open = vi.fn(async () => {
+    throw new DOMException('gone', 'NotFoundError');
+  });
+  const { stored, deps } = fakeStore({ open });
+  await runBackfill([item(true, true)], deps, signal);
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(stored.tried).toEqual([]);
+  warn.mockRestore();
+});
+
 test('waits while paused', async () => {
   let ticks = 0;
   const { stored, deps } = fakeStore({

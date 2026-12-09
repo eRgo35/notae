@@ -83,6 +83,8 @@ export async function runBackfill(
         // Stopped because the library changed: not a failure of this score.
         if (signal.aborted) return;
         console.warn('notae: cannot complete', item.relative_path, error);
+        // Gone with a library replaced meanwhile: the next library's list asks for it again if need be.
+        if (error instanceof DOMException && error.name === 'NotFoundError') continue;
       } finally {
         void doc?.loadingTask.destroy().catch(() => {});
       }
