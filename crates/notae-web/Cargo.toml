@@ -1,0 +1,23 @@
+[package]
+name = "notae-web"
+description = "The Notae core for the browser: the prepared library and the app object the wasm bindings wrap."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# `cdylib` for the wasm module, `rlib` for the host tests.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+notae-app-core = { path = "../notae-app-core", version = "0.16.0", default-features = false }
+notae-domain = { path = "../notae-domain", version = "0.16.0" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

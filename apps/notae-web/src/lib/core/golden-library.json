@@ -1,0 +1,160 @@
+{
+  "add_picker": null,
+  "add_to_set": null,
+  "banner": {
+    "acknowledge_enabled": true,
+    "busy": false,
+    "cancel_enabled": false,
+    "failed": false,
+    "fraction": null,
+    "message": {
+      "summary": {
+        "added": 2,
+        "conflicts": 0,
+        "deleted": 0,
+        "failures": 0,
+        "moved": 0,
+        "sidecar_ignored": false,
+        "updated": 0
+      },
+      "type": "Finished"
+    }
+  },
+  "composers": [],
+  "delete_set": null,
+  "details_over_search": false,
+  "import_available": true,
+  "import_confirmation": null,
+  "layout": {
+    "library_view": "Grid",
+    "open_scores_in": "Notae",
+    "sidebar_collapsed_landscape": false,
+    "sidebar_collapsed_portrait": true,
+    "stylus_seen": false,
+    "viewer_layout": "Auto",
+    "viewer_notation": "Chant",
+    "viewer_pages": "Auto",
+    "viewer_scale": {
+      "type": "Auto"
+    }
+  },
+  "metadata_editor": null,
+  "pdf_open_error": null,
+  "remove_item": null,
+  "reordering": false,
+  "rescan_enabled": false,
+  "revision": 0,
+  "rows": [
+    {
+      "composer": null,
+      "composer_origin": "Unset",
+      "favorite": false,
+      "item_id": null,
+      "just_opened": false,
+      "missing": false,
+      "note_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "number": null,
+      "position": null,
+      "relative_path": "Ave Maria.pdf",
+      "score_note": null,
+      "selection_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "set_note": null,
+      "snippet": null,
+      "status": "TextPending",
+      "tags": [],
+      "text_pending": true,
+      "thumbnail": null,
+      "title": "Ave Maria",
+      "title_origin": "FilenameDerived"
+    },
+    {
+      "composer": null,
+      "composer_origin": "Unset",
+      "favorite": false,
+      "item_id": null,
+      "just_opened": false,
+      "missing": false,
+      "note_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "number": null,
+      "position": null,
+      "relative_path": "sub/Kyrie.pdf",
+      "score_note": null,
+      "selection_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "set_note": null,
+      "snippet": null,
+      "status": "TextPending",
+      "tags": [],
+      "text_pending": true,
+      "thumbnail": null,
+      "title": "Kyrie",
+      "title_origin": "FilenameDerived"
+    }
+  ],
+  "screen": {
+    "type": "Library"
+  },
+  "search": {
+    "query": "",
+    "scope": "Everything"
+  },
+  "section_key": "all",
+  "sections": [
+    {
+      "count": 2,
+      "key": "all",
+      "title": {
+        "type": "All"
+      }
+    },
+    {
+      "count": 0,
+      "key": "recent",
+      "title": {
+        "type": "Recent"
+      }
+    },
+    {
+      "count": 0,
+      "key": "favorites",
+      "title": {
+        "type": "Favorites"
+      }
+    },
+    {
+      "count": 0,
+      "key": "sets",
+      "title": {
+        "type": "Sets"
+      }
+    }
+  ],
+  "selection": null,
+  "set_cards": [],
+  "set_dialog": null,
+  "set_entries": [],
+  "set_notes": null,
+  "settings": {
+    "export": null,
+    "import_status": null,
+    "indexed_count": 2,
+    "latest_scan": {
+      "added": 2,
+      "conflicts": 0,
+      "deleted": 0,
+      "failures": 0,
+      "moved": 0,
+      "sidecar_ignored": false,
+      "updated": 0
+    },
+    "library_name": "Samples",
+    "no_text_count": 2
+  },
+  "subtitle": {
+    "count": 2,
+    "type": "Scores"
+  },
+  "title": {
+    "type": "All"
+  },
+  "viewer": null
+}

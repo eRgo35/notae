@@ -544,6 +544,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "notae-web"
+version = "0.16.0"
+dependencies = [
+ "notae-app-core",
+ "notae-domain",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -790,7 +790,7 @@ pub struct AddPicker {
 }
 
 /// Why a PDF could not be opened ([`ViewerError`](crate::pdf_intent::ViewerError)).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 #[serde(tag = "type")]
 pub enum PdfOpenError {
     /// The document's URI was not a SAF content URI.
