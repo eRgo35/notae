@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('first tab shows setup, second tab offers take over', async ({ context }) => {
   const one = await context.newPage();

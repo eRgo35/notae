@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { SAMPLES, SAMPLES_PATH, withoutLast } from './samples';
 
 // scripts/zip-server.mjs, started by playwright.config.ts; it wants the e2e build's key.

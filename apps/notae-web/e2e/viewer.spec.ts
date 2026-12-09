@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
 import { SAMPLES_PATH } from './samples';

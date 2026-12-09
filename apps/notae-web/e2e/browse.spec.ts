@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
 test('search finds a score by title and back returns to the library', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
 // The only tests with the service worker (playwright.config.ts blocks it).

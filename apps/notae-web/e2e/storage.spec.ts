@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
 // The Worker installs the OPFS pool before the core opens its data files; in the other order
