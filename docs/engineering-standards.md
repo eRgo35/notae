@@ -67,7 +67,14 @@ cargo about generate -c about.toml -m crates/notae-app-core/Cargo.toml --no-defa
   --locked --offline --fail about.hbs -o apps/notae-android/app/src/main/assets/third_party_licenses.txt
 ```
 
-The `licenses` gate of `scripts/check.sh full` and CI's Rust job run the same command into a temporary file (after `cargo fetch --locked`, so `--offline` finds every crate) and fail when it differs from the committed file.
+The web app's Library sheet links to `/third-party-licenses.txt`, which `apps/notae-web/scripts/third-party-licenses.mjs` writes into `public/` before every `pnpm build` (`prebuild`; the file is not committed). It starts with the committed `apps/notae-web/rust-licenses.txt`: Notae's MIT license, the Rust crates in the wasm module (cargo-about with the same `about.toml`, for `wasm32-unknown-unknown`, template `about-web.hbs`) and SQLite's public-domain notice. The script then adds the license files of the npm packages the build bundles (pdf.js with the licenses of its fonts, cMaps and wasm decoders under `/pdfjs/`, Svelte, clsx and the workbox modules), read from `node_modules`; the list is in the script, taken from the build's source maps (`vite build --sourcemap`), and changes when a bundled package does. The npm part is generated on each build because `node_modules` follows the lockfile; the Rust part is committed because cargo-about is not needed to build the web app. After a Rust dependency change, regenerate it from the repository root:
+
+```sh
+cargo about generate -c about.toml -m crates/notae-web/Cargo.toml --target wasm32-unknown-unknown \
+  --locked --offline --fail about-web.hbs -o apps/notae-web/rust-licenses.txt
+```
+
+The `licenses` gate of `scripts/check.sh full` and CI's Rust job run both commands into a temporary file (after `cargo fetch --locked`, so `--offline` finds every crate) and fail when one differs from its committed file.
 
 ## Android gates
 

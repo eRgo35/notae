@@ -72,3 +72,19 @@ test('no request leaves the origin', async ({ page, baseURL }) => {
 
   expect(elsewhere).toEqual([]);
 });
+
+test('the Library sheet links to the license notices the build ships', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  const link = page.getByRole('link', { name: 'Open-source licenses' });
+  await expect(link).toHaveAttribute('href', '/third-party-licenses.txt');
+  const notices = await (await request.get('/third-party-licenses.txt')).text();
+  for (const name of ['sqlite-wasm-rs', 'wasm-bindgen', 'pdfjs-dist', 'svelte', 'workbox-core']) {
+    expect(notices).toContain(name);
+  }
+});

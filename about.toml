@@ -1,7 +1,8 @@
 # cargo-about: the license notices of the Rust crates in the Android library, written to
-# apps/notae-android/app/src/main/assets/third_party_licenses.txt with about.hbs (see
-# docs/engineering-standards.md). The accepted licenses are deny.toml's, MIT first so a crate
-# that offers a choice is listed under MIT.
+# apps/notae-android/app/src/main/assets/third_party_licenses.txt with about.hbs, and in the web
+# app's wasm module (`--target wasm32-unknown-unknown`), written to apps/notae-web/rust-licenses.txt
+# with about-web.hbs (see docs/engineering-standards.md). The accepted licenses are deny.toml's,
+# MIT first so a crate that offers a choice is listed under MIT.
 accepted = [
     "MIT",
     "Apache-2.0",
@@ -11,8 +12,9 @@ accepted = [
     "Unlicense",
     "Zlib",
 ]
-# The Android library's target. Build and dev dependencies are left out; cargo-about cannot leave
-# out proc-macro crates and what only they use, so those are listed too.
+# The Android library's target (the web command overrides it with --target). Build and dev
+# dependencies are left out; cargo-about cannot leave out proc-macro crates and what only they
+# use, so those are listed too.
 targets = ["aarch64-linux-android"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true

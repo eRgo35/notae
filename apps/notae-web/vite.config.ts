@@ -41,8 +41,9 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        // mjs: pdf.js's worker (src/lib/pdf.ts), without which no score opens offline.
-        globPatterns: ['**/*.{js,mjs,css,html,wasm,png,svg,bcmap,pfb,ttf,json}'],
+        // mjs: pdf.js's worker (src/lib/pdf.ts), without which no score opens offline. txt: the
+        // license notices, which navigateFallback would otherwise answer with index.html.
+        globPatterns: ['**/*.{js,mjs,css,html,wasm,png,svg,bcmap,pfb,ttf,json,txt}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: '/index.html',
         runtimeCaching: [],

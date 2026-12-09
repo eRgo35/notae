@@ -1,6 +1,7 @@
 <script lang="ts">
   // The Library sheet: the library's name, the link it is kept up to date from (how the last check
-  // went, Check now, Stop updating), a ZIP or link to replace it with, and Scan library.
+  // went, Check now, Stop updating), a ZIP or link to replace it with, Scan library, and the
+  // open-source licenses.
   import { language, t } from '../lib/i18n';
   import type { LinkStatus } from '../lib/protocol';
   import TransferProgress from './TransferProgress.svelte';
@@ -101,6 +102,10 @@
     </button>
     <button type="button" class="text" onclick={() => dialog?.close()}>{t('dismiss')}</button>
   </div>
+  <!-- Written at build time by scripts/third-party-licenses.mjs. -->
+  <a class="licenses" href="/third-party-licenses.txt" target="_blank" rel="noopener">
+    {t('settings_licenses')}
+  </a>
 </dialog>
 
 <style>
@@ -126,5 +131,9 @@
   button:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .licenses {
+    justify-self: start;
+    color: var(--text-muted);
   }
 </style>

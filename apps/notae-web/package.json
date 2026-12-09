@@ -8,7 +8,7 @@
     "wasm": "scripts/build-wasm.sh",
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "pnpm strings && vite",
-    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs && node scripts/third-party-licenses.mjs",
     "build": "pnpm strings && vite build",
     "preview": "vite preview",
     "lint": "eslint . && prettier --check .",

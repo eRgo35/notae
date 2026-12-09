@@ -79,14 +79,22 @@ gate() {
   passed=$((passed + 1))
 }
 
-# The license notices the app shows (about.toml, about.hbs) must match what cargo-about writes
-# for the current Cargo.lock.
+# The license notices the apps show must match what cargo-about writes for the current Cargo.lock:
+# Android's (about.hbs) and the Rust part of the web app's (about-web.hbs, its wasm module).
 licenses() {
-  local asset=apps/notae-android/app/src/main/assets/third_party_licenses.txt fresh
-  fresh=$(mktemp)
   cargo fetch --locked
-  cargo about generate -c about.toml -m crates/notae-app-core/Cargo.toml --no-default-features \
-    --locked --offline --fail about.hbs -o "$fresh"
+  notices apps/notae-android/app/src/main/assets/third_party_licenses.txt about.hbs \
+    -m crates/notae-app-core/Cargo.toml --no-default-features
+  notices apps/notae-web/rust-licenses.txt about-web.hbs \
+    -m crates/notae-web/Cargo.toml --target wasm32-unknown-unknown
+}
+
+# notices ASSET TEMPLATE CARGO-ABOUT-ARGS...: fails when ASSET differs from what cargo-about writes.
+notices() {
+  local asset=$1 template=$2 fresh
+  shift 2
+  fresh=$(mktemp)
+  cargo about generate -c about.toml "$@" --locked --offline --fail "$template" -o "$fresh"
   if ! cmp -s "$fresh" "$asset"; then
     diff -u "$asset" "$fresh" | head -n 40 >&2 || true
     rm -f "$fresh"

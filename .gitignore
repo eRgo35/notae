@@ -18,6 +18,8 @@
 /apps/notae-web/dist-e2e/
 /apps/notae-web/src/lib/strings.gen.ts
 /apps/notae-web/public/pdfjs/
+# Written by apps/notae-web/scripts/third-party-licenses.mjs before each build.
+/apps/notae-web/public/third-party-licenses.txt
 /apps/notae-web/.env.local
 /apps/notae-web/test-results/
 /apps/notae-web/playwright-report/

@@ -77,6 +77,9 @@ jobs:
           cargo about generate -c about.toml -m crates/notae-app-core/Cargo.toml --no-default-features \
             --locked --offline --fail about.hbs -o "$RUNNER_TEMP/third_party_licenses.txt"
           diff -u apps/notae-android/app/src/main/assets/third_party_licenses.txt "$RUNNER_TEMP/third_party_licenses.txt"
+          cargo about generate -c about.toml -m crates/notae-web/Cargo.toml --target wasm32-unknown-unknown \
+            --locked --offline --fail about-web.hbs -o "$RUNNER_TEMP/rust-licenses.txt"
+          diff -u apps/notae-web/rust-licenses.txt "$RUNNER_TEMP/rust-licenses.txt"
 
   rust-tests:
     name: Rust tests and coverage

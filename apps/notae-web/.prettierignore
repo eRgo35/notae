@@ -5,5 +5,6 @@ dist-e2e/
 src/wasm/pkg/
 src/lib/strings.gen.ts
 public/pdfjs/
+public/third-party-licenses.txt
 test-results/
 playwright-report/
