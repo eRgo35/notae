@@ -50,6 +50,7 @@ test('an update waits while a score is open', async ({ page }, info) => {
 
   await put(name, withoutLast(SAMPLES, 2));
   await page.getByRole('listitem').first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByRole('listitem')).toHaveCount(0);
   await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Check now' }).click();

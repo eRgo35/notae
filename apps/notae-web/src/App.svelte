@@ -1,12 +1,15 @@
 <script lang="ts">
   import { CoreClient, unsupported } from './lib/core/client';
   import type { Action, Effect, Snapshot } from './lib/core/types';
+  import { installBack } from './lib/history';
   import { t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
+  import Library from './ui/Library.svelte';
   import LibrarySheet from './ui/LibrarySheet.svelte';
   import Loading from './ui/Loading.svelte';
+  import Search from './ui/Search.svelte';
   import Setup from './ui/Setup.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
 
@@ -26,6 +29,8 @@
   let chosen = $state<File | null>(null);
   let client: CoreClient | null = null;
   let guard: Guard | null = null;
+  /** Stops the browser's Back from going to the core. */
+  let uninstallBack: (() => void) | null = null;
   /** The generation folder under `notae-library/` the library's files are in. */
   let libraryDir: string | null = null;
 
@@ -43,9 +48,13 @@
   function run(): void {
     block = null;
     client = CoreClient.start(onMessage);
+    const started = client;
+    uninstallBack = installBack(() => started.back());
   }
 
   function stop(next: Block): void {
+    uninstallBack?.();
+    uninstallBack = null;
     client?.stop();
     client = null;
     snapshot = null;
@@ -120,6 +129,14 @@
 
   function dispatch(action: Action): void {
     client?.send({ type: 'dispatch', action });
+  }
+
+  /** Ctrl K or ⌘K opens Search from the library. */
+  function keyDown(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+    if (snapshot?.screen.type !== 'Library' || snapshot.viewer !== null) return;
+    event.preventDefault();
+    dispatch({ type: 'OpenSearch' });
   }
 
   /** Back in the tab: the Worker checks the link if an hour has passed. */
@@ -235,44 +252,25 @@
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
   <Setup setup={snapshot.screen.setup} onChoose={chooseZip} onDownload={downloadLink} />
-{:else if snapshot.screen.type === 'Library'}
-  <!-- A stand-in until Tasks 10 and 12 build the Library screen and the viewer. -->
+{:else if snapshot.viewer !== null}
+  <!-- A stand-in until Task 12 builds the viewer. -->
   <main class="screen">
     <div class="toolbar">
-      <h1>{t('web_library')}</h1>
+      <h1>{snapshot.viewer.row.title}</h1>
       <button type="button" class="text" onclick={() => (librarySheet = true)}>
         {t('web_library')}
       </button>
     </div>
-    {#if snapshot.viewer !== null}
-      <section aria-label={snapshot.viewer.row.title}>
-        <h2>{snapshot.viewer.row.title}</h2>
-        <button type="button" class="text" onclick={() => dispatch({ type: 'CloseViewer' })}>
-          {t('dismiss')}
-        </button>
-      </section>
-    {:else}
-      <ul>
-        {#each snapshot.rows as row (row.selection_id)}
-          <li>
-            <button
-              type="button"
-              class="text"
-              onclick={() =>
-                dispatch({
-                  type: 'OpenPdf',
-                  relative_path: row.relative_path,
-                  note_key: row.note_key,
-                  item_id: null,
-                })}
-            >
-              {row.title}
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <button type="button" class="text" onclick={() => dispatch({ type: 'CloseViewer' })}>
+      {t('dismiss')}
+    </button>
   </main>
+{:else if snapshot.screen.type === 'Library'}
+  <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} />
+{:else if snapshot.screen.type === 'Search'}
+  <Search {snapshot} send={dispatch} />
+{/if}
+{#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search')}
   <LibrarySheet
     open={librarySheet}
     name={snapshot.settings.library_name}
@@ -286,9 +284,9 @@
     onDownload={downloadLink}
   />
 {/if}
-<!-- Search arrives in Task 10. -->
 
 <svelte:document onvisibilitychange={visibilityChanged} />
+<svelte:window onkeydown={keyDown} />
 
 <input
   bind:this={fileInput}
@@ -363,10 +361,5 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-m);
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 </style>

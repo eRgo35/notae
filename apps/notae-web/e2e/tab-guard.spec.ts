@@ -22,7 +22,7 @@ test('take over while the first tab is busy', async ({ context }) => {
   await two.getByRole('button', { name: 'Use here' }).click();
   // Tab one either finished its import before it lost the tab, or it did not and two starts over.
   const choose = two.getByRole('button', { name: 'Choose ZIP file' });
-  await expect(choose.or(two.getByRole('heading', { name: 'Library' }))).toBeVisible();
+  await expect(choose.or(two.getByRole('button', { name: 'Library', exact: true }))).toBeVisible();
   if (await choose.isVisible()) await two.locator('input[type=file]').setInputFiles(samples);
   await expect(two.getByRole('listitem')).toHaveCount(12);
   await one.reload();

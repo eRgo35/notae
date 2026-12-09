@@ -1,6 +1,7 @@
 <script lang="ts">
   // No library is open yet. The web takes its library from a ZIP file or a link.
-  import type { SetupError, SetupScreen } from '../lib/core/types';
+  import type { SetupScreen } from '../lib/core/types';
+  import { setupErrorText } from '../lib/format';
   import { t } from '../lib/i18n';
   import ZipImportSheet from './ZipImportSheet.svelte';
 
@@ -13,21 +14,6 @@
     onChoose: () => void;
     onDownload: (url: string, keepUpdated: boolean) => void;
   } = $props();
-
-  function errorText(error: SetupError): string {
-    switch (error.type) {
-      case 'Cancelled':
-        return t('setup_error_cancelled');
-      case 'NotADirectory':
-        return t('setup_error_not_a_directory');
-      case 'PermissionLost':
-        return t('setup_error_permission_lost');
-      case 'PermissionDenied':
-        return t('setup_error_permission_denied');
-      case 'Other':
-        return t('setup_error_other', error.detail);
-    }
-  }
 </script>
 
 <main class="screen">
@@ -49,7 +35,7 @@
     </li>
   </ul>
   {#if setup.type === 'Error'}
-    <p class="error" role="alert">{errorText(setup.error)}</p>
+    <p class="error" role="alert">{setupErrorText(setup.error)}</p>
   {/if}
   <ZipImportSheet {onChoose} {onDownload} />
 </main>

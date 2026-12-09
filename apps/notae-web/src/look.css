@@ -9,6 +9,9 @@
   --accent: #1a64d6;
   --on-accent: #ffffff;
   --error: #b3261e;
+  --accent-soft: #dde8fb;
+  --line: #dfe1e5;
+  --field: #eceef2;
   --space-xs: 4px;
   --space-s: 8px;
   --space-m: 16px;
@@ -16,6 +19,8 @@
   --radius: 12px;
   --text-l: 1.5rem;
   --text-m: 1.125rem;
+  --text-s: 0.875rem;
+  --wide-details: 26rem;
   --scrim: rgb(0 0 0 / 0.4);
 }
 
@@ -28,6 +33,9 @@
     --accent: #7eb0ff;
     --on-accent: #0b1a33;
     --error: #ffb4ab;
+    --accent-soft: #1f3355;
+    --line: #34363b;
+    --field: #26282c;
   }
 }
 
@@ -125,4 +133,50 @@ button.text {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Every control shows where the keyboard is. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A round button with one glyph; its name is its aria-label. */
+button.icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* A screen's bar: Back or the title, then its buttons. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: 56px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* The details over the list or the search results, in a narrow window or over Search. */
+.over {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.over > section.details {
+  min-height: 100%;
+  border-radius: 0;
 }
