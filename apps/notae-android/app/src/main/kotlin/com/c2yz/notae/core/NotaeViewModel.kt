@@ -368,7 +368,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                 when (update) {
                     is Download.Fetched -> {
                         unpackZipLibrary({ update.file.inputStream() }, app.filesDir)
-                        dispatch(Action.Rescan)
+                        rescanAfterUpdate()
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = update.sha256, checkedAt = now) }
                     }
                     is Download.Patched -> {
@@ -376,7 +376,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                             applyPatch(update, app.filesDir)
                         } finally {
                             // Files moved before a failure are already in the library.
-                            dispatch(Action.Rescan)
+                            rescanAfterUpdate()
                         }
                         // The library no longer matches one whole ZIP's hash.
                         saveIfCurrent(state.url) { it.copy(etag = update.etag, lastModified = update.lastModified, sha256 = null, checkedAt = now) }
@@ -396,9 +396,36 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         }
     }
 
+    /** Whether an applied update still waits for its rescan, which the core starts only when idle. */
+    private val rescanOwed = AtomicBoolean(false)
+
+    /** The rescan an applied update needs: at once when the core can take it, otherwise when it can ([rescanIfOwed]). */
+    private fun rescanAfterUpdate() {
+        rescanOwed.set(true)
+        rescanIfOwed(snapshot.value)
+    }
+
+    /**
+     * Sends the owed rescan when [shown] allows one: the core is idle, or shows a finished scan, whose banner is
+     * dismissed first. A running scan or a failure the user has not seen keeps it waiting for a later snapshot.
+     */
+    private fun rescanIfOwed(shown: Snapshot) {
+        val finished = shown.banner.message is StatusMessage.Finished
+        if (!shown.rescanEnabled && !finished) return
+        if (!rescanOwed.compareAndSet(true, false)) return
+        if (finished) dispatch(Action.AcknowledgeOperation)
+        dispatch(Action.Rescan)
+    }
+
     init {
-        // After every property above exists: a downloaded update waits until no score is open.
-        viewModelScope.launch { snapshot.collect { applyUpdateIfIdle(it.viewer != null) } }
+        // After every property above exists: a downloaded update waits until no score is open, its rescan until the
+        // core is idle.
+        viewModelScope.launch {
+            snapshot.collect {
+                applyUpdateIfIdle(it.viewer != null)
+                rescanIfOwed(it)
+            }
+        }
     }
 
     override fun onCleared() {

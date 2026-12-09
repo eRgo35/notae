@@ -3,6 +3,7 @@ package com.c2yz.notae.core
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -25,7 +26,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +35,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowNetworkInfo
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -139,24 +141,67 @@ class LinkUpdateTest {
         awaitRows("the rescanned library") { ADDED in it }
     }
 
-    /**
-     * Fails: the update is applied, but the core refuses the view model's `Action.Rescan` ("a rescan is already in
-     * progress") while the outcome of the scan before still waits in the banner, or while a scan runs, so the added score
-     * is not in the library until the user rescans. Left for a fix in the core or the view model.
-     */
-    @Ignore("an update applied while the banner shows the last scan's outcome is not rescanned")
     @Test
-    fun anUpdateAppliedUnderTheLastScansBannerIsRescanned() {
+    fun anUpdateAppliedUnderTheLastScansBannerDismissesItAndRescans() {
         val server = linked(first, dismissed = false)
-        openScore()
-        server.zip = zipOf(*(names.mapIndexed { i, name -> name to score(i) } + (ADDED to score(50))).toTypedArray())
-        server.etag = "\"2\""
-        model.checkLink(manual = true)
-        settle()
+        waitingAddition(server)
+
         closeScore()
         settle()
 
         assertEquals(LinkResult.UPDATED, model.link.value?.result)
+        awaitRows("the rescanned library") { ADDED in it }
+    }
+
+    @Test
+    fun anUpdateAppliedWhileAScanRunsIsRescannedAfterIt() {
+        val server = linked(first)
+        waitingAddition(server)
+        // A scan that stops on hashing a score new to it, until the test lets it go on.
+        val slow = File(library, "12 - Wolny.pdf").apply { writeBytes(score(60)) }
+        val hashing = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        shadowOf(app.contentResolver).registerInputStreamSupplier(Uri.fromFile(slow.canonicalFile)) {
+            hashing.countDown()
+            resume.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            slow.inputStream()
+        }
+        model.dispatch(Action.Rescan)
+        // Past listing the library: the scan cannot see the update's files.
+        assertTrue(hashing.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+
+        closeScore()
+        settle()
+        assertEquals(LinkResult.UPDATED, model.link.value?.result)
+        assertTrue("the scan still runs", model.snapshot.value.banner.busy)
+
+        resume.countDown()
+        awaitRows("the rescanned library") { ADDED in it }
+    }
+
+    @Test
+    fun anUpdateAppliedUnderAFailureKeepsItAndRescansAfterDismiss() {
+        val server = linked(first)
+        waitingAddition(server)
+        // A folder the scan cannot list fails it.
+        val locked = File(library, "Zamknięte").apply { mkdirs() }
+        assertTrue(locked.setReadable(false, false) && locked.setExecutable(false, false))
+        assertFalse("permissions are enforced", locked.canRead())
+        model.dispatch(Action.Rescan)
+        awaitSnapshot("the failed scan") { it.banner.failed }
+        locked.setReadable(true, false)
+        locked.setExecutable(true, false)
+        locked.delete()
+
+        closeScore()
+        settle()
+        model.awaitActions()
+
+        assertEquals(LinkResult.UPDATED, model.link.value?.result)
+        assertTrue("the failure the user has not seen stays", model.snapshot.value.banner.failed)
+        assertFalse(ADDED in model.snapshot.value.rows.map { it.relativePath })
+
+        model.dispatch(Action.AcknowledgeOperation)
         awaitRows("the rescanned library") { ADDED in it }
     }
 
@@ -332,6 +377,16 @@ class LinkUpdateTest {
         assertFalse(connectivity.isActiveNetworkMetered)
     }
 
+    /** An update adding a score, downloaded while a score is open and waiting for it to close. */
+    private fun waitingAddition(server: ZipServer) {
+        openScore()
+        server.zip = zipOf(*(names.mapIndexed { i, name -> name to score(i) } + (ADDED to score(50))).toTypedArray())
+        server.etag = "\"2\""
+        model.checkLink(manual = true)
+        settle()
+        assertEquals(LinkResult.WAITING, model.link.value?.result)
+    }
+
     private fun openScore() {
         val row = model.snapshot.value.rows.first()
         model.dispatch(Action.OpenPdf(row.relativePath, row.noteKey, null))
@@ -351,9 +406,20 @@ class LinkUpdateTest {
         } while (io.runAll())
     }
 
-    /** Waits for a snapshot satisfying [done]; the core pushes them from its own threads. */
+    /**
+     * Waits for a snapshot satisfying [done]. The core pushes them from its own threads; the main looper runs after each,
+     * so the view model's own reaction to a snapshot (an update applied, a rescan sent) happens on the way.
+     */
     private fun awaitSnapshot(what: String, done: (Snapshot) -> Boolean): Snapshot = runBlocking {
-        withTimeoutOrNull(TIMEOUT_MS) { model.snapshot.first(done) }
+        withTimeoutOrNull(TIMEOUT_MS) {
+            var found: Snapshot? = null
+            while (found == null) {
+                val seen = model.snapshot.value.revision
+                shadowOf(Looper.getMainLooper()).idle()
+                found = model.snapshot.value.takeIf(done) ?: model.snapshot.first { it.revision > seen }.let { null }
+            }
+            found
+        }
     } ?: throw AssertionError("timed out waiting for $what; last snapshot: ${model.snapshot.value}")
 
     private fun awaitRows(what: String, done: (List<String>) -> Boolean) =
