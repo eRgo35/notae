@@ -108,7 +108,7 @@
         link = m.status;
         break;
       case 'storageBusy':
-        console.log('DEBUG storageBusy');
+        // The Worker waits for the tab that lost the lock to let go of the files; Loading stays.
         break;
       case 'fatal':
         stop({ message: t('web_failed', m.message), action: 'reload' });
