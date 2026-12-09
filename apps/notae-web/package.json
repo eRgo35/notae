@@ -16,7 +16,8 @@
     "typecheck": "pnpm strings && svelte-check --fail-on-warnings",
     "pretest": "node scripts/copy-pdfjs-assets.mjs",
     "test": "pnpm strings && vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "zip-server": "node scripts/zip-server.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

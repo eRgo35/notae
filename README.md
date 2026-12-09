@@ -292,7 +292,7 @@ are signed only by the release workflow
 <summary><b>Web app (development)</b></summary>
 
 Run `pnpm -C apps/notae-web dev` for the dev server. For link tests and manual
-tries, `node apps/notae-web/scripts/zip-server.mjs` serves ZIPs on
+tries, `pnpm -C apps/notae-web zip-server` serves ZIPs on
 `127.0.0.1:8787`. The app sends the key in `X-Notae-Key` to the library host;
 put it in the untracked `apps/notae-web/.env.local` as `VITE_NOTAE_KEY=...`.
 Never commit it, and never use the real key in tests.

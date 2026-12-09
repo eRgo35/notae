@@ -89,7 +89,7 @@ CI also checks that the release APK is 16 KB-aligned (`zipalign -c -P 16` and ev
 | `audit.yml` | weekly, manual | `cargo deny check advisories` so new RustSec entries surface without code changes; never blocks a release. |
 | `dependabot.yml` | weekly | Grouped Cargo and GitHub Actions update PRs, merged by hand. |
 
-The workflows use only first-party `actions/*`, pinned by major version. Workflows can be checked locally with `actionlint`.
+The workflows use first-party `actions/*`, pinned by major version, and one third-party action, `taiki-e/install-action` (installs `cargo-deny`, `cargo-about`, `cargo-llvm-cov`, `wasm-bindgen` and `cargo-ndk` at pinned versions), pinned by commit SHA. Workflows can be checked locally with `actionlint`.
 
 ## Audit summary
 
