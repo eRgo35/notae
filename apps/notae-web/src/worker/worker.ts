@@ -5,7 +5,14 @@ import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Backfill, Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
-import { patchLibrary, repairPatch, SIDECAR_FILE, unpackZip, type Manifest } from './library';
+import {
+  isGeneration,
+  patchLibrary,
+  repairPatch,
+  SIDECAR_FILE,
+  unpackZip,
+  type Manifest,
+} from './library';
 import {
   checkLinkIncremental,
   DOWNLOAD_FILE,
@@ -72,11 +79,19 @@ async function installStorage(): Promise<void> {
   }
 }
 
-/** Removes generation folders (`g<millis>`) a replaced or interrupted import left behind. */
-async function removeOldGenerations(keep: string | null): Promise<void> {
+/**
+ * Removes what a replaced or interrupted import or update left in the library folder: generation folders other than
+ * [keep], a downloaded ZIP and a patch. A [keep] that names no generation (a damaged manifest) removes nothing.
+ */
+async function removeLeftovers(keep: string | null): Promise<void> {
+  if (keep !== null && !isGeneration(keep)) {
+    console.warn('notae: the library names no generation folder; removing nothing:', keep);
+    return;
+  }
   const library = await opfsDir('notae-library');
   for (const name of await library.list('')) {
-    if (/^g\d+$/.test(name) && name !== keep) await library.remove(name);
+    const old = isGeneration(name) && name !== keep;
+    if (old || name === DOWNLOAD_FILE || name === PATCH_DIR) await library.remove(name);
   }
 }
 
@@ -138,7 +153,7 @@ async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<void> 
     throw new ZipError('unreadable', String(error));
   }
   post({ type: 'library', dir: manifest.dir });
-  if (previous !== null) await removeQuietly(library, previous);
+  if (previous !== null && isGeneration(previous)) await removeQuietly(library, previous);
 }
 
 /** Makes the ZIP [zip] the library named [name], posting the import's end or failure; false when it failed. */
@@ -519,7 +534,7 @@ async function start(): Promise<WebCore> {
   await installStorage();
   const core = new WebCore();
   const dir = libraryDir(core);
-  await removeOldGenerations(dir);
+  await removeLeftovers(dir);
   await repairInterruptedPatch(core);
   post({ type: 'library', dir });
   latest = JSON.parse(core.snapshot_json()) as Snapshot;

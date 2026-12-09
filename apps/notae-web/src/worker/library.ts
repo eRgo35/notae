@@ -19,6 +19,9 @@ export const SPARE_BYTES = 50 * 1024 * 1024;
 /** The PC sidecar's path in a library (notae-domain's SIDECAR_FILE). */
 export const SIDECAR_FILE = '.notae/library.json';
 
+/** Whether [name] is a generation folder's name, `g<millis>`, as a manifest's dir must be before anything is removed. */
+export const isGeneration = (name: string) => /^g\d+$/.test(name);
+
 const isScore = (path: string) =>
   !path.startsWith('.notae/') && path.toLowerCase().endsWith('.pdf');
 

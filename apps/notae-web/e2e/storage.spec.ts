@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { SAMPLES_PATH } from './samples';
 
 // The Worker installs the OPFS pool before the core opens its data files; in the other order
 // SQLite would quietly use a VFS that keeps nothing. The pool names each file it holds in the
@@ -20,4 +21,30 @@ test('the core keeps its data files in the OPFS pool', async ({ page }) => {
     return names;
   });
   expect(pooled).toContain('data.sqlite');
+});
+
+test('a start removes what an interrupted import or update left', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  const library = () =>
+    page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const folder = await root.getDirectoryHandle('notae-library', { create: true });
+      const names: string[] = [];
+      for await (const name of folder.keys()) names.push(name);
+      return names.sort();
+    });
+  const kept = await library();
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle('notae-library');
+    await folder.getFileHandle('download.zip', { create: true });
+    const patch = await folder.getDirectoryHandle('patch', { create: true });
+    await patch.getFileHandle('s00.pdf', { create: true });
+    await folder.getDirectoryHandle('g1', { create: true });
+  });
+  await page.reload();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await expect.poll(library).toEqual(kept);
 });

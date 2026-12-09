@@ -1,7 +1,15 @@
 import { expect, test, vi } from 'vitest';
 import samplesUrl from '../../../../docs/store/notae-samples.zip?url';
 import { MemoryDir } from './dir';
-import { applyPatch, patchLibrary, repairPatch, sha256, unpackZip, type Manifest } from './library';
+import {
+  applyPatch,
+  isGeneration,
+  patchLibrary,
+  repairPatch,
+  sha256,
+  unpackZip,
+  type Manifest,
+} from './library';
 import type { Download } from './link';
 import { readDirectory, ZipError } from './zip';
 import { makeZip } from './zip-test-helpers';
@@ -293,4 +301,17 @@ test('a patch that fails before changing anything is thrown', async () => {
   await expect(patchLibrary(patch, manifest, d, async () => {})).rejects.toThrow(
     'the patch has no a.pdf',
   );
+});
+
+test('only g<millis> is a generation folder', () => {
+  expect(isGeneration('g1733400000000')).toBe(true);
+  for (const name of ['', 'g', 'g1/..', '../g1', 'G1', 'g1x', 'patch', 'download.zip']) {
+    expect(isGeneration(name)).toBe(false);
+  }
+});
+
+test('a library unpacks into a generation folder', async () => {
+  const d = new MemoryDir();
+  const { manifest } = await unpackZip(await samples(), d);
+  expect(isGeneration(manifest.dir)).toBe(true);
 });
