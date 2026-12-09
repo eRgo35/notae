@@ -1,9 +1,10 @@
 <script lang="ts">
-  // No library is open yet. The web takes its library from a ZIP file (Task 8 wires the button).
+  // No library is open yet. The web takes its library from a ZIP file.
   import type { SetupError, SetupScreen } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import ZipImportSheet from './ZipImportSheet.svelte';
 
-  let { setup }: { setup: SetupScreen } = $props();
+  let { setup, onImport }: { setup: SetupScreen; onImport: (file: File) => void } = $props();
 
   function errorText(error: SetupError): string {
     switch (error.type) {
@@ -42,7 +43,7 @@
   {#if setup.type === 'Error'}
     <p class="error" role="alert">{errorText(setup.error)}</p>
   {/if}
-  <button type="button" class="primary">{t('zip_choose')}</button>
+  <ZipImportSheet libraryOpen={false} {onImport} />
 </main>
 
 <style>

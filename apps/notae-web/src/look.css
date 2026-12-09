@@ -15,6 +15,8 @@
   --space-l: 24px;
   --radius: 12px;
   --text-l: 1.5rem;
+  --text-m: 1.125rem;
+  --scrim: rgb(0 0 0 / 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -72,6 +74,54 @@ button.primary {
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A dialog over the screen: the replace question, the import's progress and its failure. */
+dialog {
+  box-sizing: border-box;
+  max-width: min(28rem, calc(100vw - 2 * var(--space-m)));
+  border: none;
+  border-radius: var(--radius);
+  padding: var(--space-l);
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog[open] {
+  display: grid;
+  gap: var(--space-m);
+}
+
+dialog::backdrop {
+  background: var(--scrim);
+}
+
+dialog h2 {
+  margin: 0;
+  font-size: var(--text-m);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-s);
+}
+
+.actions button.primary {
+  align-self: auto;
+}
+
+button.text {
+  min-height: 48px;
+  padding: 0 var(--space-m);
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

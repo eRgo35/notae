@@ -2,7 +2,7 @@
   import { CoreClient, unsupported } from './lib/core/client';
   import type { Effect, Snapshot } from './lib/core/types';
   import { t } from './lib/i18n';
-  import type { FromWorker } from './lib/protocol';
+  import type { FromWorker, ImportState } from './lib/protocol';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
   import Loading from './ui/Loading.svelte';
@@ -12,6 +12,9 @@
 
   let block = $state<Block | null>(null);
   let snapshot = $state.raw<Snapshot | null>(null);
+  /** The ZIP import in progress, or why the last one failed. */
+  let importState = $state<ImportState | null>(null);
+  let importDialog = $state<HTMLDialogElement>();
   let client: CoreClient | null = null;
   let guard: Guard | null = null;
   /** The generation folder under `notae-library/` the library's files are in. */
@@ -37,6 +40,7 @@
     client?.stop();
     client = null;
     snapshot = null;
+    importState = null;
     block = next;
   }
 
@@ -56,6 +60,9 @@
       case 'library':
         libraryDir = m.dir;
         break;
+      case 'import':
+        importState = m.state;
+        break;
       case 'storageBusy':
         console.log('DEBUG storageBusy');
         break;
@@ -64,6 +71,36 @@
         break;
     }
   }
+
+  function importZip(file: File): void {
+    client?.send({ type: 'importZip', file });
+  }
+
+  function importText(state: ImportState): string {
+    switch (state.kind) {
+      case 'unpacking':
+        return t('zip_unpacking', state.name);
+      case 'downloading':
+        return t('link_downloading', state.name);
+      case 'failed':
+        switch (state.reason) {
+          case 'not_zip':
+            return t('zip_error_not_zip');
+          case 'no_pdfs':
+            return t('zip_error_no_pdfs');
+          case 'no_space':
+            return t('zip_error_no_space');
+          case 'unreadable':
+            return t('zip_error_unreadable', state.detail ?? '');
+        }
+    }
+  }
+
+  $effect(() => {
+    if (importDialog === undefined) return;
+    if (importState !== null && !importDialog.open) importDialog.showModal();
+    if (importState === null && importDialog.open) importDialog.close();
+  });
 
   async function runEffect(effect: Effect): Promise<void> {
     switch (effect.type) {
@@ -113,6 +150,38 @@
 {:else if snapshot === null || snapshot.screen.type === 'Loading'}
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
-  <Setup setup={snapshot.screen.setup} />
+  <Setup setup={snapshot.screen.setup} onImport={importZip} />
+{:else if snapshot.screen.type === 'Library'}
+  <!-- A stand-in until Task 10 builds the Library screen: the scores' titles. -->
+  <main class="screen">
+    <h1>{t('web_library')}</h1>
+    <ul>
+      {#each snapshot.rows as row (row.selection_id)}
+        <li>{row.title}</li>
+      {/each}
+    </ul>
+  </main>
 {/if}
-<!-- Library, Search and the viewer arrive in Tasks 8–12. -->
+<!-- Search and the viewer arrive in Tasks 9–12. -->
+
+<dialog
+  bind:this={importDialog}
+  aria-busy={importState?.kind === 'failed' ? undefined : true}
+  oncancel={(event) => {
+    if (importState?.kind !== 'failed') event.preventDefault();
+  }}
+  onclose={() => (importState = null)}
+>
+  {#if importState !== null}
+    <p class="message" role={importState.kind === 'failed' ? 'alert' : 'status'}>
+      {importText(importState)}
+    </p>
+    {#if importState.kind === 'failed'}
+      <div class="actions">
+        <button type="button" class="text" onclick={() => importDialog?.close()}>
+          {t('dismiss')}
+        </button>
+      </div>
+    {/if}
+  {/if}
+</dialog>

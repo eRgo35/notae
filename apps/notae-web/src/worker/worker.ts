@@ -4,11 +4,13 @@
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, ToWorker } from '../lib/protocol';
+import { opfsDir } from './dir';
+import { unpackZip } from './library';
+import { ZipError } from './zip';
 
 const STORAGE_RETRY_MS = 250;
 const STORAGE_WAIT_MS = 5000;
 const PUMP_INTERVAL_MS = 1000;
-const LIBRARY_DIR = 'notae-library';
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -38,15 +40,48 @@ async function installStorage(): Promise<void> {
 
 /** Removes generation folders (`g<millis>`) a replaced or interrupted import left behind. */
 async function removeOldGenerations(keep: string | null): Promise<void> {
-  const root = await navigator.storage.getDirectory();
-  let library: FileSystemDirectoryHandle;
-  try {
-    library = await root.getDirectoryHandle(LIBRARY_DIR);
-  } catch {
-    return; // no library was ever unpacked
+  const library = await opfsDir('notae-library');
+  for (const name of await library.list('')) {
+    if (/^g\d+$/.test(name) && name !== keep) await library.remove(name);
   }
-  for await (const name of library.keys()) {
-    if (/^g\d+$/.test(name) && name !== keep) await library.removeEntry(name, { recursive: true });
+}
+
+/** The generation folder of the library the core has, null without one. */
+function libraryDir(core: WebCore): string | null {
+  const manifest = core.library_manifest();
+  return manifest === undefined ? null : (JSON.parse(manifest) as { dir: string }).dir;
+}
+
+/**
+ * Makes the ZIP [file] the library: unpacked into a new generation, committed by set_library, and only then the old
+ * generation removed. A failure keeps everything as it was.
+ */
+async function importZip(core: WebCore, file: File): Promise<void> {
+  post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
+  const library = await opfsDir('notae-library');
+  const previous = libraryDir(core);
+  try {
+    const { manifest, sidecar } = await unpackZip(file, library);
+    try {
+      core.set_library(JSON.stringify(manifest), sidecar);
+    } catch (error) {
+      await library.remove(manifest.dir);
+      throw new ZipError('unreadable', String(error));
+    }
+    if (previous !== null) await library.remove(previous);
+    post({ type: 'library', dir: manifest.dir });
+    core.library_root_picked(file.name.replace(/\.zip$/i, ''));
+    post({ type: 'import', state: null });
+  } catch (error) {
+    if (!(error instanceof ZipError)) throw error;
+    post({
+      type: 'import',
+      state: {
+        kind: 'failed',
+        reason: error.reason,
+        ...(error.detail === undefined ? {} : { detail: error.detail }),
+      },
+    });
   }
 }
 
@@ -60,8 +95,11 @@ function pump(core: WebCore): void {
   postOutbox(core);
 }
 
-function handle(core: WebCore, m: ToWorker): void {
+async function handle(core: WebCore, m: ToWorker): Promise<void> {
   switch (m.type) {
+    case 'importZip':
+      await importZip(core, m.file);
+      break;
     case 'dispatch':
       core.dispatch(JSON.stringify(m.action));
       break;
@@ -81,7 +119,7 @@ function handle(core: WebCore, m: ToWorker): void {
       core.pdf_opened(m.error === null ? null : JSON.stringify(m.error));
       break;
     default:
-      // importZip (Task 8), downloadLink, checkLink, stopLink (Task 9), backfillTried (Task 11).
+      // downloadLink, checkLink, stopLink (Task 9), backfillTried (Task 11).
       console.warn('notae: not handled yet', m.type);
   }
 }
@@ -92,8 +130,7 @@ async function start(): Promise<WebCore> {
   // SQLite would silently use another VFS and keep nothing.
   await installStorage();
   const core = new WebCore();
-  const manifest = core.library_manifest();
-  const dir = manifest === undefined ? null : (JSON.parse(manifest) as { dir: string }).dir;
+  const dir = libraryDir(core);
   await removeOldGenerations(dir);
   post({ type: 'library', dir });
   post({ type: 'snapshot', snapshot: JSON.parse(core.snapshot_json()) as Snapshot });
@@ -119,7 +156,7 @@ onmessage = async (event: MessageEvent<ToWorker>) => {
     return; // start() failed and said so
   }
   try {
-    handle(core, event.data);
+    await handle(core, event.data);
     pump(core);
   } catch (error) {
     fatal(error);
