@@ -20,6 +20,7 @@
 /apps/notae-web/.env.local
 /apps/notae-web/test-results/
 /apps/notae-web/playwright-report/
+/apps/notae-web/.vitest/
 # Release downloads (APK, AAB, Play release notes), kept locally only.
 /dist/
 /dist-*/
