@@ -43,6 +43,16 @@ export async function openScore(dir: string, relativePath: string): Promise<PDFD
   return openPdf(new Uint8Array(await file.arrayBuffer()));
 }
 
+/** Each page's size in PDF points (1/72 inch), as shown: turned by its /Rotate. */
+export async function pageSizes(doc: PDFDocumentProxy): Promise<{ w: number; h: number }[]> {
+  const sizes: { w: number; h: number }[] = [];
+  for (let number = 1; number <= doc.numPages; number++) {
+    const viewport = (await doc.getPage(number)).getViewport({ scale: 1 });
+    sizes.push({ w: viewport.width, h: viewport.height });
+  }
+  return sizes;
+}
+
 /** The text layer: each page's items joined by spaces, the pages by new lines (SafLibrary.extractTextLayer). */
 export async function pageText(doc: PDFDocumentProxy): Promise<string> {
   const pages: string[] = [];

@@ -58,7 +58,7 @@ test('an update waits while a score is open', async ({ page }, info) => {
     page.getByText('New scores are ready. They come in when you close the score.'),
   ).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Close' }).click(); // the score
+  await page.getByRole('button', { name: 'Back' }).click(); // the score
   await expect(page.getByRole('listitem')).toHaveCount(10);
 });
 

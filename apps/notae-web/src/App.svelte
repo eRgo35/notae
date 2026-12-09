@@ -15,6 +15,7 @@
   import Setup from './ui/Setup.svelte';
   import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
+  import Viewer from './ui/Viewer.svelte';
   import { opfsDir } from './worker/dir';
 
   type Block = { message: string; action: 'take_over' | 'reload' | null };
@@ -38,7 +39,7 @@
   /** Stops the browser's Back from going to the core. */
   let uninstallBack: (() => void) | null = null;
   /** The generation folder under `notae-library/` the library's files are in. */
-  let libraryDir: string | null = null;
+  let libraryDir = $state<string | null>(null);
   /** Stops the back-fill that runs, if any. */
   let backfill: AbortController | null = null;
 
@@ -308,18 +309,13 @@
 {:else if snapshot.screen.type === 'Setup'}
   <Setup setup={snapshot.screen.setup} onChoose={chooseZip} onDownload={downloadLink} />
 {:else if snapshot.viewer !== null}
-  <!-- A stand-in until Task 12 builds the viewer. -->
-  <main class="screen">
-    <div class="toolbar">
-      <h1>{snapshot.viewer.row.title}</h1>
-      <button type="button" class="text" onclick={() => (librarySheet = true)}>
-        {t('web_library')}
-      </button>
-    </div>
-    <button type="button" class="text" onclick={() => dispatch({ type: 'CloseViewer' })}>
-      {t('dismiss')}
-    </button>
-  </main>
+  <Viewer
+    viewer={snapshot.viewer}
+    layout={snapshot.layout}
+    dir={libraryDir}
+    send={dispatch}
+    onLibrary={() => (librarySheet = true)}
+  />
 {:else if snapshot.screen.type === 'Library'}
   <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
@@ -409,12 +405,3 @@
     {/if}
   {/if}
 </dialog>
-
-<style>
-  .toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-m);
-  }
-</style>
