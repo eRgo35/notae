@@ -54,7 +54,7 @@ Android: link and search fixes, scrollbar numbers and sections, notation page se
 - [ ] [#113](https://github.com/eRgo35/notae/issues/113) Library link: send the app key (X-Notae-Key) with every request
 - [ ] [#114](https://github.com/eRgo35/notae/issues/114) Viewer: per-notation page sets (chant / modern) with arbitrary ranges from Indeks.csv
 - [ ] [#115](https://github.com/eRgo35/notae/issues/115) Viewer: native notation view for LilyPond and Gregorian chant (GABC), besides the PDF
-- [ ] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package: a defined ZIP standard and a notae CLI to build, pack, check and manage it
+- [ ] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package (.ntz): a defined ZIP standard and a notae CLI to build, pack, check and manage it
 
 ## Later
 
