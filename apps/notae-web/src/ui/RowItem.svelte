@@ -1,8 +1,9 @@
 <script lang="ts">
-  // One score in the library, as a card (grid) or a line (list): the page's place, its number,
+  // One score in the library, as a card (grid) or a line (list): its first page, its number,
   // title and composer. A tap selects it.
   import type { LibraryView, Row } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import Thumb from './Thumb.svelte';
 
   let {
     row,
@@ -27,8 +28,7 @@
   aria-current={selected ? 'true' : undefined}
   onclick={onSelect}
 >
-  <!-- The page's thumbnail goes here (Task 11). -->
-  <span class="thumb"></span>
+  <span class="thumb"><Thumb name={row.thumbnail} /></span>
   <span class="text">
     <span class="title">{row.title}</span>
     {#if byline !== ''}<span class="byline">{byline}</span>{/if}
@@ -59,6 +59,7 @@
     flex: none;
     width: 36px;
     aspect-ratio: 3 / 4;
+    overflow: hidden;
     border-radius: var(--space-xs);
     background: var(--field);
   }

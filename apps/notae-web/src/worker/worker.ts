@@ -2,7 +2,7 @@
 // through src/lib/protocol.ts. The core runs under Driver::Pump, so its background work happens
 // only in pump(), which this Worker calls after every message and once a second.
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
-import type { Outgoing, Snapshot } from '../lib/core/types';
+import type { Backfill, Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
 import { patchLibrary, repairPatch, SIDECAR_FILE, unpackZip, type Manifest } from './library';
@@ -27,6 +27,8 @@ const PUMP_INTERVAL_MS = 1000;
 const LINK_FILE = 'web/link.json';
 /** The paths an update was applying when it stopped; empty when none. */
 const PATCH_PENDING_FILE = 'web/patch-pending.json';
+/** The content keys the main thread already tried to complete (back-fill), as a JSON array. */
+const BACKFILL_TRIED_FILE = 'web/backfill-tried.json';
 
 /** True while an import or an update changes the library; another import meanwhile is ignored. */
 let importing = false;
@@ -38,6 +40,8 @@ let linkEpoch = 0;
 let waiting: Download | null = null;
 /** The newest snapshot: an update waits while it has a viewer. */
 let latest: Snapshot | null = null;
+/** A scan ended (the banner stopped being busy) since the last back-fill list. */
+let scanEnded = false;
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -386,7 +390,10 @@ async function repairInterruptedPatch(core: WebCore): Promise<void> {
 /** Posts what the core told the host since the last call. */
 function postOutbox(core: WebCore): void {
   for (const item of JSON.parse(core.take_outbox()) as Outgoing[]) {
-    if (item.type === 'snapshot') latest = item.snapshot;
+    if (item.type === 'snapshot') {
+      if (latest?.banner.busy === true && !item.snapshot.banner.busy) scanEnded = true;
+      latest = item.snapshot;
+    }
     post(item);
   }
 }
@@ -394,7 +401,35 @@ function postOutbox(core: WebCore): void {
 function pump(core: WebCore): void {
   while (core.pump()) postOutbox(core);
   postOutbox(core);
+  if (scanEnded) {
+    scanEnded = false;
+    postBackfill(core);
+  }
   applyIfIdle(core);
+}
+
+/** The keys in web/backfill-tried.json. */
+function triedKeys(core: WebCore): string[] {
+  const bytes = core.read_data(BACKFILL_TRIED_FILE);
+  if (bytes === undefined || bytes.length === 0) return [];
+  return JSON.parse(new TextDecoder().decode(bytes)) as string[];
+}
+
+function backfillNeeded(core: WebCore): Backfill[] {
+  return JSON.parse(core.backfill_needed_json()) as Backfill[];
+}
+
+/** Tells the main thread which scores still need their text or thumbnail, leaving out those it tried. */
+function postBackfill(core: WebCore): void {
+  const tried = new Set(triedKeys(core));
+  post({ type: 'backfill', items: backfillNeeded(core).filter((b) => !tried.has(b.note_key)) });
+}
+
+/** Adds [keys] to the tried ones, keeping only keys that still need something. */
+function addTried(core: WebCore, keys: string[]): void {
+  const needed = new Set(backfillNeeded(core).map((b) => b.note_key));
+  const kept = new Set([...triedKeys(core), ...keys].filter((key) => needed.has(key)));
+  core.write_data(BACKFILL_TRIED_FILE, new TextEncoder().encode(JSON.stringify([...kept])));
 }
 
 async function handle(core: WebCore, m: ToWorker): Promise<void> {
@@ -415,7 +450,15 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       core.store_page_texts(JSON.stringify(m.texts));
       break;
     case 'storeThumbnail':
-      core.store_thumbnail(m.noteKey, m.png);
+      try {
+        core.store_thumbnail(m.noteKey, m.png);
+      } catch (error) {
+        // No room, say: the score keeps its placeholder.
+        console.warn('notae: cannot store a thumbnail:', error);
+      }
+      break;
+    case 'backfillTried':
+      addTried(core, m.keys);
       break;
     case 'pdfOpened':
       core.pdf_opened(m.error === null ? null : JSON.stringify(m.error));
@@ -429,9 +472,6 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
     case 'stopLink':
       await forgetLink(core);
       break;
-    default:
-      // backfillTried (Task 11).
-      console.warn('notae: not handled yet', m.type);
   }
 }
 
@@ -458,6 +498,7 @@ async function start(): Promise<WebCore> {
     });
   }
   pump(core);
+  postBackfill(core);
   checkLink(core, false);
   setInterval(() => {
     try {

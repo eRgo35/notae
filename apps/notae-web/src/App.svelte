@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
-  import type { Action, Effect, Snapshot } from './lib/core/types';
+  import type { Action, Backfill, Effect, Snapshot } from './lib/core/types';
   import { installBack } from './lib/history';
   import { t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
+  import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
   import Library from './ui/Library.svelte';
@@ -11,7 +13,9 @@
   import Loading from './ui/Loading.svelte';
   import Search from './ui/Search.svelte';
   import Setup from './ui/Setup.svelte';
+  import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
+  import { opfsDir } from './worker/dir';
 
   type Block = { message: string; action: 'take_over' | 'reload' | null };
 
@@ -35,6 +39,10 @@
   let uninstallBack: (() => void) | null = null;
   /** The generation folder under `notae-library/` the library's files are in. */
   let libraryDir: string | null = null;
+  /** Stops the back-fill that runs, if any. */
+  let backfill: AbortController | null = null;
+
+  setupPdfjs();
 
   async function open(): Promise<void> {
     if (unsupported()) {
@@ -52,11 +60,14 @@
     client = CoreClient.start(onMessage);
     const started = client;
     uninstallBack = installBack(() => started.back());
+    setThumbnailReader((name) => started.readData(name));
   }
 
   function stop(next: Block): void {
     uninstallBack?.();
     uninstallBack = null;
+    backfill?.abort();
+    backfill = null;
     client?.stop();
     client = null;
     snapshot = null;
@@ -75,12 +86,18 @@
       case 'snapshot':
         fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
         snapshot = m.snapshot;
+        keepThumbnails(thumbnailNames(m.snapshot));
         break;
       case 'effect':
         void runEffect(m.effect);
         break;
       case 'library':
+        // The files the back-fill reads are going.
+        if (m.dir !== libraryDir) backfill?.abort();
         libraryDir = m.dir;
+        break;
+      case 'backfill':
+        startBackfill(m.items);
         break;
       case 'import':
         importState = m.state;
@@ -95,6 +112,43 @@
         stop({ message: t('web_failed', m.message), action: 'reload' });
         break;
     }
+  }
+
+  /** The thumbnails the snapshot [s] can show. */
+  function thumbnailNames(s: Snapshot): Set<string> {
+    const rows = s.selection === null ? s.rows : [...s.rows, s.selection.row];
+    return new Set(rows.flatMap((row) => (row.thumbnail === null ? [] : [row.thumbnail])));
+  }
+
+  /** Reads the text and draws the thumbnails of [items], in place of a back-fill already running. */
+  function startBackfill(items: Backfill[]): void {
+    backfill?.abort();
+    backfill = null;
+    const dir = libraryDir;
+    const to = client;
+    if (items.length === 0 || dir === null || to === null) return;
+    const controller = new AbortController();
+    backfill = controller;
+    const library = opfsDir('notae-library');
+    void runBackfill(
+      items,
+      {
+        readFile: async (path) => (await library).read(`${dir}/${path}`),
+        open: (path) => openScore(dir, path),
+        storeTexts: (texts) => to.send({ type: 'storeTexts', texts }),
+        storeThumbnail: (noteKey, png) => to.send({ type: 'storeThumbnail', noteKey, png }),
+        tried: (keys) => to.send({ type: 'backfillTried', keys }),
+        // While a score is open, a scan runs or the library is being replaced or updated.
+        paused: () =>
+          snapshot?.viewer !== null ||
+          snapshot.banner.busy ||
+          (importState !== null && !importFailed(importState)) ||
+          link?.result === 'waiting',
+      },
+      controller.signal,
+    ).finally(() => {
+      if (backfill === controller) backfill = null;
+    });
   }
 
   function importZip(file: File): void {
@@ -232,11 +286,7 @@
   }
 
   async function pdfUrl(dir: string, relativePath: string): Promise<string> {
-    let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('notae-library');
-    const parts = [dir, ...relativePath.split('/')];
-    const name = parts.pop() ?? '';
-    for (const part of parts) folder = await folder.getDirectoryHandle(part);
-    const file = await (await folder.getFileHandle(name)).getFile();
+    const file = await scoreFile(dir, relativePath);
     return URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
   }
 

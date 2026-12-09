@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The chosen score, read-only: its number, title, composer, tags and file, what is wrong with it,
-  // Open score, the previous and next scores, and Back.
+  // The chosen score, read-only: its first page, its number, title, composer, tags and file, what
+  // is wrong with it, Open score, the previous and next scores, and Back.
   import type { Action, Selection } from '../lib/core/types';
   import { rowStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
+  import Thumb from './Thumb.svelte';
 
   let { selection, send }: { selection: Selection; send: (action: Action) => void } = $props();
 
@@ -48,6 +49,7 @@
       </button>
     </span>
   </div>
+  <div class="page"><Thumb name={row.thumbnail} /></div>
   <div class="headline">
     {#if row.number !== null}<p class="number">{t('details_number', row.number)}</p>{/if}
     <h2>{row.title}</h2>
@@ -103,6 +105,14 @@
   button.text:disabled {
     color: var(--text-muted);
     cursor: default;
+  }
+  .page {
+    justify-self: center;
+    width: 160px;
+    aspect-ratio: 1 / 1.3;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--field);
   }
   .headline {
     display: grid;
