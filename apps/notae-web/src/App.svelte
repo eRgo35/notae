@@ -172,7 +172,8 @@
   function zipChosen(): void {
     const file = fileInput.files?.[0];
     if (file === undefined) return;
-    if (snapshot?.screen.type !== 'Library') {
+    // Without a library there is nothing to replace; from any other screen the user is asked.
+    if (libraryDir === null || snapshot?.screen.type === 'Setup') {
       importZip(file);
       return;
     }
