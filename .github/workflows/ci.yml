@@ -155,8 +155,8 @@ jobs:
         run: pnpm -C apps/notae-web install --frozen-lockfile
       # The system libraries (--with-deps, through apt) only on GitHub's machines: the maintainer's
       # runner has them.
-      - name: Install Playwright's Chromium
-        run: pnpm -C apps/notae-web exec playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      - name: Install Playwright's browsers
+        run: pnpm -C apps/notae-web exec playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium firefox webkit
       - name: Build the wasm core
         run: pnpm -C apps/notae-web wasm
       - name: ESLint and Prettier
@@ -165,6 +165,10 @@ jobs:
         run: pnpm -C apps/notae-web typecheck
       - name: Vitest in headless Chromium
         run: pnpm -C apps/notae-web test
+      - name: Production build
+        run: pnpm -C apps/notae-web build
+      - name: Playwright in Chromium, Firefox and WebKit
+        run: pnpm -C apps/notae-web e2e
 
   gradle:
     name: Gradle gates

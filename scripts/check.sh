@@ -7,12 +7,13 @@
 #         pass of notae-web and the test suite, then the web app's gates: install, the wasm build,
 #         ESLint and Prettier, svelte-check and the Vitest suite in headless Chromium. Run it while
 #         working; the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
-#   full  fast, then rustdoc, cargo deny, the coverage floor, the third-party license notices and
+#   full  fast, then the web app's end-to-end tests in Chromium, Firefox and WebKit, rustdoc, cargo deny, the coverage floor, the third-party license notices and
 #         the Gradle gates of the Android app (lint, unit and screenshot tests, Roborazzi verify, the
 #         release build). Run it before merging.
 #
 # Stops at the first failing gate. Acts on the repository this script lives in, whatever the cwd.
-# Both modes need node, pnpm, wasm-bindgen at the crate's version and Playwright's Chromium.
+# Both modes need node, pnpm, wasm-bindgen at the crate's version and Playwright's Chromium; full
+# also Playwright's Firefox and WebKit.
 # Environment for `full` (optional): ANDROID_HOME / ANDROID_SDK_ROOT (default ~/Android/Sdk). The
 # NDK is the `ndkVersion` in apps/notae-android/app/build.gradle.kts, under the SDK.
 set -euo pipefail
@@ -52,6 +53,12 @@ if [ "$mode" = full ]; then
       features=""
       [ "$name" = cargo-about ] && features=" --features cli"
       echo "missing: $name (install: cargo install --locked --version ${tool#*:}$features $name)" >&2
+      missing=1
+    fi
+  done
+  for browser in firefox webkit; do
+    if ! compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/$browser-*" > /dev/null; then
+      echo "missing: Playwright's $browser (install: pnpm -C apps/notae-web exec playwright install $browser)" >&2
       missing=1
     fi
   done
@@ -102,6 +109,7 @@ gate pnpm -C apps/notae-web typecheck
 gate pnpm -C apps/notae-web test
 
 if [ "$mode" = full ]; then
+  gate pnpm -C apps/notae-web e2e
   gate env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   gate cargo deny check
   # Reuses target/llvm-cov-target between runs; no `cargo clean` needed locally.

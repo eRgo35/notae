@@ -8,6 +8,13 @@
   --text-muted: #5d6066;
   --accent: #1a64d6;
   --on-accent: #ffffff;
+  --error: #b3261e;
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+  --radius: 12px;
+  --text-l: 1.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,6 +25,7 @@
     --text-muted: #a2a5ab;
     --accent: #7eb0ff;
     --on-accent: #0b1a33;
+    --error: #ffb4ab;
   }
 }
 
@@ -26,4 +34,45 @@ body {
   font-family: var(--font);
   background: var(--bg);
   color: var(--text);
+}
+
+/* A screen of its own: Loading, Setup and the messages when Notae cannot run here. */
+.screen {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: var(--space-l) var(--space-m);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-l);
+}
+
+.screen h1 {
+  margin: 0;
+  font-size: var(--text-l);
+}
+
+.message {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.error {
+  margin: 0;
+  color: var(--error);
+}
+
+button.primary {
+  align-self: flex-start;
+  min-height: 48px;
+  padding: 0 var(--space-l);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
