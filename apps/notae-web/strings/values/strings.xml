@@ -9,4 +9,5 @@
     <string name="web_reload">Reload</string>
     <string name="web_update_ready">A new version of Notae is ready.</string>
     <string name="web_library">Library</string>
+    <string name="web_library_empty_detail">Open Library to add a ZIP file or a link with your scores.</string>
 </resources>

@@ -8,12 +8,16 @@ import Library from './Library.svelte';
 const snapshot = golden as Snapshot;
 let shown: ReturnType<typeof mount> | null = null;
 
-function render(sent: Action[]): HTMLElement {
+function render(sent: Action[], shownSnapshot: Snapshot = snapshot): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(Library, {
     target,
-    props: { snapshot, send: (action: Action) => sent.push(action), onLibrary: () => {} },
+    props: {
+      snapshot: shownSnapshot,
+      send: (action: Action) => sent.push(action),
+      onLibrary: () => {},
+    },
   });
   return target;
 }
@@ -35,4 +39,13 @@ test('a row tap selects it', () => {
   const target = render(sent);
   target.querySelector<HTMLButtonElement>('li button')?.click();
   expect(sent).toEqual([{ type: 'SelectScore', selection_id: snapshot.rows[0]!.selection_id }]);
+});
+
+test('an empty library says how to add scores', () => {
+  const target = render([], { ...snapshot, rows: [] });
+  expect(target.querySelectorAll('li')).toHaveLength(0);
+  expect(target.textContent).toContain('A little space for your scores');
+  expect(target.textContent).toContain(
+    'Open Library to add a ZIP file or a link with your scores.',
+  );
 });

@@ -1,13 +1,34 @@
 <script lang="ts">
   // What the library is doing or has done: the phase text, Cancel or Dismiss, and while busy a bar
   // filled to the fraction, or moving when the total is unknown. Nothing without a message.
-  import type { Action, Banner } from '../lib/core/types';
+  import type { Action, Banner, Failure } from '../lib/core/types';
   import { statusText } from '../lib/format';
   import { t } from '../lib/i18n';
 
   let { banner, send }: { banner: Banner; send: (action: Action) => void } = $props();
 
   const text = $derived(banner.message === null ? '' : statusText(banner.message));
+  const retry = $derived(banner.message?.type === 'Failed' && retried(banner.message.failure));
+
+  /** A scan or database hiccup is retried by a new scan (OperationBanner.kt `failureStep`). */
+  function retried(failure: Failure): boolean {
+    switch (failure.type) {
+      case 'EnumerationFailed':
+      case 'CancellationStateClosed':
+        return true;
+      case 'IndexQuery':
+      case 'IndexUpdate':
+        return failure.index.type === 'Database';
+      default:
+        return false;
+    }
+  }
+
+  function tryAgain(): void {
+    // The new scan starts only once the failure is dismissed.
+    send({ type: 'AcknowledgeOperation' });
+    send({ type: 'Rescan' });
+  }
 </script>
 
 {#if banner.message !== null}
@@ -20,6 +41,9 @@
         <button type="button" class="text" onclick={() => send({ type: 'CancelRescan' })}>
           {t('banner_cancel')}
         </button>
+      {/if}
+      {#if banner.acknowledge_enabled && retry}
+        <button type="button" class="text" onclick={tryAgain}>{t('banner_try_again')}</button>
       {/if}
       {#if banner.acknowledge_enabled}
         <button type="button" class="text" onclick={() => send({ type: 'AcknowledgeOperation' })}>

@@ -21,6 +21,7 @@ test('search finds a score by title and back returns to the library', async ({ p
   await page.goBack();
   await expect(page.getByRole('searchbox')).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(12);
+  await expect(page.getByRole('button', { name: 'Search' })).toBeFocused();
 });
 
 test('a row shows its details, and steps to the next score', async ({ page }) => {
@@ -38,4 +39,19 @@ test('a row shows its details, and steps to the next score', async ({ page }) =>
   await page.keyboard.press('Escape');
   await expect(details).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(12);
+  // The keyboard is back on the score whose details were open.
+  await expect(page.getByRole('listitem').nth(1).getByRole('button')).toBeFocused();
+});
+
+test('browser Back closes the Library sheet and stays in the library', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();
 });

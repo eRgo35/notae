@@ -23,6 +23,8 @@
   /** The link the library is kept up to date from, and how its last check went. */
   let link = $state<LinkStatus | null>(null);
   let librarySheet = $state(false);
+  /** The library is back from Search, which gives the keyboard back to the Search button. */
+  let fromSearch = $state(false);
   let fileInput: HTMLInputElement;
   let replaceDialog: HTMLDialogElement;
   /** The file waiting for the user to confirm it replaces the library. */
@@ -71,6 +73,7 @@
   function onMessage(m: FromWorker): void {
     switch (m.type) {
       case 'snapshot':
+        fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
         snapshot = m.snapshot;
         break;
       case 'effect':
@@ -131,12 +134,14 @@
     client?.send({ type: 'dispatch', action });
   }
 
-  /** Ctrl K or ⌘K opens Search from the library. */
+  /** Ctrl K or ⌘K opens Search from the library; on Search it is kept from the browser. */
   function keyDown(event: KeyboardEvent): void {
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
-    if (snapshot?.screen.type !== 'Library' || snapshot.viewer !== null) return;
+    if (document.querySelector('dialog[open]') !== null) return;
+    const screen = snapshot?.screen.type;
+    if (snapshot?.viewer !== null || (screen !== 'Library' && screen !== 'Search')) return;
     event.preventDefault();
-    dispatch({ type: 'OpenSearch' });
+    if (screen === 'Library') dispatch({ type: 'OpenSearch' });
   }
 
   /** Back in the tab: the Worker checks the link if an hour has passed. */
@@ -266,7 +271,7 @@
     </button>
   </main>
 {:else if snapshot.screen.type === 'Library'}
-  <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} />
+  <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
   <Search {snapshot} send={dispatch} />
 {/if}

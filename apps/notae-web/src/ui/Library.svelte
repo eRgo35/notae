@@ -2,6 +2,7 @@
   // The library: its title and count, Search, the grid or list switch and the Library sheet, the
   // banner, and the scores. The chosen score's details sit beside the list in a wide window and
   // over it in a narrow one.
+  import { untrack } from 'svelte';
   import type { Action, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -14,7 +15,14 @@
     snapshot,
     send,
     onLibrary,
-  }: { snapshot: Snapshot; send: (action: Action) => void; onLibrary: () => void } = $props();
+    fromSearch = false,
+  }: {
+    snapshot: Snapshot;
+    send: (action: Action) => void;
+    onLibrary: () => void;
+    /** Search just closed: the keyboard goes back to the Search button. */
+    fromSearch?: boolean;
+  } = $props();
 
   const wideQuery = matchMedia('(min-width: 960px)');
   let wide = $state(wideQuery.matches);
@@ -26,6 +34,25 @@
 
   const view = $derived(snapshot.layout.library_view);
   const selection = $derived(snapshot.selection);
+  const selectedId = $derived(selection?.row.selection_id ?? null);
+
+  let searchButton = $state<HTMLButtonElement>();
+  let rows = $state<HTMLUListElement>();
+  /** The score whose details were open last, to give the keyboard back to when they close. */
+  let lastSelected: string | null = null;
+
+  $effect(() => {
+    if (untrack(() => fromSearch)) searchButton?.focus();
+  });
+
+  $effect(() => {
+    if (selectedId !== null) {
+      lastSelected = selectedId;
+    } else if (lastSelected !== null) {
+      rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();
+      lastSelected = null;
+    }
+  });
 </script>
 
 <div class="library" class:split={wide && selection !== null}>
@@ -36,6 +63,7 @@
         <p class="muted">{subtitleText(snapshot.subtitle)}</p>
       </div>
       <button
+        bind:this={searchButton}
         type="button"
         class="icon"
         aria-label={t('screen_search')}
@@ -56,7 +84,18 @@
       </button>
     </header>
     <Banner banner={snapshot.banner} {send} />
-    <ul class:grid={view === 'Grid'}>
+    {#if snapshot.rows.length === 0}
+      <div class="empty">
+        {#if snapshot.banner.busy}
+          <h2>{t('library_scanning')}</h2>
+          <p class="muted">{t('library_scanning_detail')}</p>
+        {:else}
+          <h2>{t('library_empty_all')}</h2>
+          <p class="muted">{t('web_library_empty_detail')}</p>
+        {/if}
+      </div>
+    {/if}
+    <ul bind:this={rows} class:grid={view === 'Grid'}>
       {#each snapshot.rows as row (row.selection_id)}
         <li>
           <RowItem
@@ -102,6 +141,17 @@
     font-size: var(--text-l);
   }
   .heading p {
+    margin: 0;
+  }
+  .empty {
+    padding: var(--space-l) 0;
+    text-align: center;
+  }
+  .empty h2 {
+    margin: 0 0 var(--space-s);
+    font-size: var(--text-m);
+  }
+  .empty p {
     margin: 0;
   }
   ul {

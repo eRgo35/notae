@@ -25,7 +25,10 @@
   let field = $state<HTMLInputElement>();
   const over = $derived(snapshot.details_over_search && snapshot.selection !== null);
 
-  $effect(() => field?.focus());
+  // The keyboard goes to the field when Search opens and when a result's details close.
+  $effect(() => {
+    if (!over) field?.focus();
+  });
 
   function changed(next: string): void {
     query = next;
