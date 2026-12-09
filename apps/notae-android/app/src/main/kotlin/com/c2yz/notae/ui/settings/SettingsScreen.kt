@@ -216,6 +216,7 @@ private fun LinkRows(link: LinkStatus, zip: ZipImports) {
         LinkResult.WAITING -> stringResource(R.string.link_waiting)
         LinkResult.OFFLINE -> stringResource(R.string.link_check_offline)
         LinkResult.FAILED -> stringResource(R.string.link_check_failed)
+        LinkResult.LATER -> stringResource(R.string.link_check_later)
     }
     val alarm = link.result == LinkResult.OFFLINE || link.result == LinkResult.FAILED
     Text(status, color = if (alarm) c.error else c.muted, fontSize = 14.sp)

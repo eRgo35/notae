@@ -336,6 +336,13 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun a_busy_server_says_notae_tries_later() {
+        shown = settings()
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, {}, ABOUT, zip = linkZip(LinkResult.LATER)) } } }
+        compose.onNodeWithText("The server is busy. Notae will try again later.").assertIsDisplayed()
+    }
+
+    @Test
     fun an_update_shows_its_download() {
         shown = settings()
         val zip = ZipImports(null, {}, {}, {}, {}, link = LinkStatus("https://czyz.icu/nutki", 0L, LinkResult.CHECKING, 40_000_000, 80_000_000))

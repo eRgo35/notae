@@ -37,6 +37,8 @@ class ZipPatchCheckTest {
         var bodyBytes = 0L
         var ignoreRanges = false
         var answerDataWith: Int? = null
+        var answerAllWith: Int? = null
+        var retryAfter: String? = null
         var flipByteAt: Long? = null
         var newEtagAfterFirstRequest: String? = null
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -50,6 +52,8 @@ class ZipPatchCheckTest {
             if (requests == 2) newEtagAfterFirstRequest?.let { etag = it }
             exchange.responseHeaders.add("ETag", etag)
             exchange.responseHeaders.add("Last-Modified", lastModified)
+            retryAfter?.let { exchange.responseHeaders.add("Retry-After", it) }
+            answerAllWith?.let { code -> return exchange.sendResponseHeaders(code, -1) }
             if (exchange.requestHeaders.getFirst("If-None-Match") == etag) return exchange.sendResponseHeaders(304, -1)
             val range = exchange.requestHeaders.getFirst("Range")
             val ifRange = exchange.requestHeaders.getFirst("If-Range")?.also { ifRanges += it }
@@ -284,13 +288,47 @@ class ZipPatchCheckTest {
     }
 
     @Test
-    fun rateLimitedRangeFails() {
+    fun rateLimitedRangeIsTryLater() {
         val old = scores(20, 50_000)
         unpacked(zipOf(*old.toTypedArray()))
         val new = old.toMutableList().also { it[3] = it[3].first to bytes(77, 50_000) }
-        val server = server(zipOf(*new.toTypedArray())).apply { answerDataWith = 429 }
-        failsWithHttp { check(server) }
+        val server = server(zipOf(*new.toTypedArray())).apply {
+            answerDataWith = 429
+            retryAfter = "30"
+        }
+        val before = System.currentTimeMillis()
+        val error = rateLimited { check(server) }
+        assertTrue(error.retryAt >= before + 30_000)
         assertFalse(patchDir.exists())
+    }
+
+    @Test
+    fun rateLimitedFirstRequestIsTryLater() {
+        val old = scores(5, 1_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        val server = server(zipOf(*old.toTypedArray())).apply { answerAllWith = 429 }
+        val before = System.currentTimeMillis()
+        val error = rateLimited { check(server) }
+        // No Retry-After: a minute.
+        assertTrue(error.retryAt >= before + 60_000)
+        assertEquals(1, server.requests)
+        assertFalse(patchDir.exists())
+    }
+
+    @Test
+    fun anotherErrorIsStillAFailure() {
+        val old = scores(5, 1_000)
+        unpacked(zipOf(*old.toTypedArray()))
+        failsWithHttp { check(server(zipOf(*old.toTypedArray())).apply { answerAllWith = 503 }) }
+    }
+
+    private fun rateLimited(block: () -> Unit): LinkException = try {
+        block()
+        fail("expected a LinkException")
+        error("unreachable")
+    } catch (error: LinkException) {
+        assertEquals(LinkException.Reason.RATE_LIMITED, error.reason)
+        error
     }
 
     @Test

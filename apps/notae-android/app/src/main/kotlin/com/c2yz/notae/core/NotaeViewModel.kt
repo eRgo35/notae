@@ -241,12 +241,20 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
         if (applying.get()) return
         val app = getApplication<Application>()
         val unmetered = app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
-        if (!shouldCheck(manual, System.currentTimeMillis(), state.checkedAt, unmetered)) return
+        val started = System.currentTimeMillis()
+        if (!shouldCheck(manual, started, state.checkedAt, unmetered, state.retryAt)) {
+            // The server asked to wait: no request until then, and the user hears why.
+            if (manual && started < state.retryAt && !checking.get()) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.LATER)
+            return
+        }
         if (!checking.compareAndSet(false, true)) return
+        // What Settings showed before: a busy server keeps it.
+        val before = linkState.value?.takeIf { it.url == state.url && it.result != LinkResult.CHECKING }?.result ?: LinkResult.UP_TO_DATE
         linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING)
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             var waiting: Waiting? = null
+            var limited = false
             val file = File.createTempFile("link-update", ".zip", app.cacheDir)
             // Its own folder per check: a patch waiting from an earlier one is never overwritten.
             val patchDir = File(app.cacheDir, "link-patch-${System.nanoTime()}")
@@ -279,7 +287,16 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (error: LinkException) {
                 Log.w(TAG, "link check failed: ${error.message}")
-                if (error.reason == LinkException.Reason.OFFLINE) LinkResult.OFFLINE else LinkResult.FAILED
+                when (error.reason) {
+                    LinkException.Reason.OFFLINE -> LinkResult.OFFLINE
+                    LinkException.Reason.RATE_LIMITED -> {
+                        // Not a failure: the library and the last check stand, and no check runs before the server's time.
+                        saveIfCurrent(state.url) { it.copy(retryAt = error.retryAt) }
+                        limited = true
+                        if (manual) LinkResult.LATER else before
+                    }
+                    else -> LinkResult.FAILED
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -298,7 +315,7 @@ class NotaeViewModel(app: Application) : AndroidViewModel(app) {
                     return@withContext
                 }
                 waiting?.let(pendingUpdate::offer)
-                val failed = result == LinkResult.OFFLINE || result == LinkResult.FAILED
+                val failed = limited || result == LinkResult.OFFLINE || result == LinkResult.FAILED
                 linkState.value = LinkStatus(state.url, if (failed) state.checkedAt else now, result)
                 if (waiting != null) applyUpdateIfIdle(snapshot.value.viewer != null)
             }

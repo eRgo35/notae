@@ -204,8 +204,8 @@ private const val LOCAL_SIZE = 30
  * on a `304`. It falls back to a whole download into [into] ([Download.Fetched]) when the server does not serve ranges or
  * answers a range with the whole file (the ZIP was replaced meanwhile), when the ZIP is one this cannot read (ZIP64,
  * names not in UTF-8, a method other than stored or deflated, offsets that do not add up), when it keeps no PDF (the
- * full import then refuses it), or when most of it changed. Another answer to a range (a rate limit) or an entry that
- * does not match its CRC-32 is a [LinkException]; [library] is never touched. Blocking: call it on `Dispatchers.IO`.
+ * full import then refuses it), or when most of it changed. Another answer to a range or an entry that does not match
+ * its CRC-32 is a [LinkException], a `429` one with [LinkException.Reason.RATE_LIMITED]; [library] is never touched. Blocking: call it on `Dispatchers.IO`.
  */
 fun checkLinkIncremental(
     url: String,
@@ -239,7 +239,7 @@ fun checkLinkIncremental(
                 newLastModified = head.getHeaderField("Last-Modified")
                 target = head.url.toString()
             }
-            else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
+            else -> throw httpFailure(head, code)
         }
     } finally {
         head.disconnect()
@@ -262,9 +262,10 @@ fun checkLinkIncremental(
             } finally {
                 connection.disconnect()
             }
-            else -> {
+            else -> try {
+                throw httpFailure(connection, code, "range answered HTTP")
+            } finally {
                 connection.disconnect()
-                throw LinkException(LinkException.Reason.HTTP, "range answered HTTP $code")
             }
         }
     }

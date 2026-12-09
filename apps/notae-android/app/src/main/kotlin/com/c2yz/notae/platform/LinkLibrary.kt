@@ -10,6 +10,9 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 /** The least time between two automatic checks of the link. */
 const val CHECK_INTERVAL_MS = 60L * 60 * 1000
@@ -20,8 +23,14 @@ private const val TIMEOUT_MS = 30_000
 /** The space a download leaves free at least, as an unpack does. */
 private const val SPARE_BYTES = 50L * 1024 * 1024
 
-/** The link the library comes from, and what Notae knew about the file behind it at the last check. */
-data class LinkState(val url: String, val etag: String?, val lastModified: String?, val sha256: String?, val checkedAt: Long)
+/** How long a busy server is left alone when it does not say: a minute, the window of files.c2yz.com's limit. */
+private const val RETRY_AFTER_MS = 60_000L
+
+/**
+ * The link the library comes from, and what Notae knew about the file behind it at the last check; [retryAt] is the
+ * time before which a busy server asked not to be asked again.
+ */
+data class LinkState(val url: String, val etag: String?, val lastModified: String?, val sha256: String?, val checkedAt: Long, val retryAt: Long = 0)
 
 /** What a request for the link brought. */
 sealed interface Download {
@@ -38,9 +47,40 @@ sealed interface Download {
     data class Patched(val dir: File, val changed: List<ZipEntryInfo>, val removed: List<String>, val etag: String?, val lastModified: String?) : Download
 }
 
-/** Why the link could not be downloaded; [detail] is the platform's message, for the log. */
-class LinkException(val reason: Reason, detail: String? = null) : IOException(detail ?: reason.name) {
-    enum class Reason { OFFLINE, HTTP, NOT_ZIP, NO_SPACE }
+/**
+ * Why the link could not be downloaded; [detail] is the platform's message, for the log. [RATE_LIMITED][Reason.RATE_LIMITED]
+ * is the server's `429`: ask again at [retryAt], not before.
+ */
+class LinkException(val reason: Reason, detail: String? = null, val retryAt: Long = 0) : IOException(detail ?: reason.name) {
+    enum class Reason { OFFLINE, HTTP, NOT_ZIP, NO_SPACE, RATE_LIMITED }
+}
+
+/** The failure for an answer [code] that brought no file: a `429` is [LinkException.Reason.RATE_LIMITED]. */
+internal fun httpFailure(connection: HttpURLConnection, code: Int, what: String = "HTTP"): LinkException =
+    if (code == HTTP_TOO_MANY_REQUESTS) {
+        LinkException(LinkException.Reason.RATE_LIMITED, "$what $code", retryAt(connection.getHeaderField("Retry-After"), System.currentTimeMillis()))
+    } else {
+        LinkException(LinkException.Reason.HTTP, "$what $code")
+    }
+
+private const val HTTP_TOO_MANY_REQUESTS = 429
+
+/**
+ * When to ask a server again that answered `429` with [retryAfter] (seconds or an HTTP date) at [now]: a minute when it
+ * names no time Notae can read, and never more than [CHECK_INTERVAL_MS], so a wrong date cannot stop the updates.
+ */
+fun retryAt(retryAfter: String?, now: Long): Long {
+    val text = retryAfter?.trim()
+    val wait = text?.toLongOrNull()?.times(1000)
+        ?: text?.let {
+            try {
+                ZonedDateTime.parse(it, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() - now
+            } catch (_: DateTimeParseException) {
+                null
+            }
+        }
+        ?: RETRY_AFTER_MS
+    return now + wait.coerceIn(0, CHECK_INTERVAL_MS)
 }
 
 /** [text] as an `https://` address, with the scheme added when it names none; null for anything else. */
@@ -76,7 +116,7 @@ fun downloadLink(
             when (val code = connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> Download.NotModified
                 in 200..299 -> fetched(connection, into, usableSpace, onProgress)
-                else -> throw LinkException(LinkException.Reason.HTTP, "HTTP $code")
+                else -> throw httpFailure(connection, code)
             }
         } finally {
             connection.disconnect()
@@ -192,9 +232,12 @@ private fun save(connection: HttpURLConnection, part: File, usableSpace: () -> L
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-/** Whether to ask the server now: always when the user asked, else at most hourly and only off mobile data. */
-fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean): Boolean =
-    manual || (unmetered && now - checkedAt >= CHECK_INTERVAL_MS)
+/**
+ * Whether to ask the server now: never before [retryAt], when a busy server asked to wait; else always when the user
+ * asked, otherwise at most hourly and only off mobile data.
+ */
+fun shouldCheck(manual: Boolean, now: Long, checkedAt: Long, unmetered: Boolean, retryAt: Long = 0): Boolean =
+    now >= retryAt && (manual || (unmetered && now - checkedAt >= CHECK_INTERVAL_MS))
 
 /** Whether [fetched] differs from the ZIP the library was last unpacked from. */
 fun needsImport(fetched: Download.Fetched, storedSha: String?): Boolean = fetched.sha256 != storedSha
@@ -240,8 +283,11 @@ class PendingUpdate {
     }
 }
 
-/** How the last check of the link went, as Settings shows it. */
-enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED }
+/**
+ * How the last check of the link went, as Settings shows it; [LATER] answers a Check now while the server asked to
+ * wait.
+ */
+enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED, LATER }
 
 /** The link the library is kept up to date from, as Settings shows it; [read] of [total] bytes while a check downloads. */
 data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult, val read: Long = 0, val total: Long = -1)
@@ -259,7 +305,7 @@ class LinkStore(context: Context) {
 
     fun load(): LinkState? {
         val url = prefs.getString("url", null) ?: return null
-        return LinkState(url, prefs.getString("etag", null), prefs.getString("lastModified", null), prefs.getString("sha256", null), prefs.getLong("checkedAt", 0L))
+        return LinkState(url, prefs.getString("etag", null), prefs.getString("lastModified", null), prefs.getString("sha256", null), prefs.getLong("checkedAt", 0L), prefs.getLong("retryAt", 0L))
     }
 
     fun save(state: LinkState) {
@@ -269,6 +315,7 @@ class LinkStore(context: Context) {
             .putString("lastModified", state.lastModified)
             .putString("sha256", state.sha256)
             .putLong("checkedAt", state.checkedAt)
+            .putLong("retryAt", state.retryAt)
             .apply()
     }
 

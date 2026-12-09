@@ -195,7 +195,8 @@ fun ZipImportStatus(zip: ZipImports) {
                 LinkException.Reason.OFFLINE -> stringResource(R.string.link_error_offline)
                 LinkException.Reason.NOT_ZIP -> stringResource(R.string.link_error_not_zip)
                 LinkException.Reason.NO_SPACE -> stringResource(R.string.zip_error_no_space)
-                LinkException.Reason.HTTP -> stringResource(R.string.link_error_http)
+                // A first download the server refused for now is tried again by hand, like any refusal.
+                LinkException.Reason.HTTP, LinkException.Reason.RATE_LIMITED -> stringResource(R.string.link_error_http)
             }
             NotaeDialog(text, onDismiss = zip.dismiss) {
                 Text(text, color = c.foreground, fontSize = 18.sp)

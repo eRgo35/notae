@@ -149,6 +149,33 @@ class LinkLibraryTest {
     }
 
     @Test
+    fun rateLimitIsTryLaterAtTheServersTime() {
+        val url = serve { send(it, 429, "slow down".toByteArray(), "Retry-After" to "120") }
+        val before = System.currentTimeMillis()
+        try {
+            downloadLink(url, null, null, into)
+            fail("expected a LinkException")
+        } catch (error: LinkException) {
+            assertEquals(LinkException.Reason.RATE_LIMITED, error.reason)
+            assertTrue(error.retryAt in before + 120_000..System.currentTimeMillis() + 120_000)
+        }
+    }
+
+    @Test
+    fun retryAfterReadsSecondsOrADate() {
+        val now = 1_796_165_824_000L // Tue, 01 Dec 2026 22:57:04 GMT
+        assertEquals(now + 30_000, retryAt("30", now))
+        assertEquals(now + 90_000, retryAt("Tue, 01 Dec 2026 22:58:34 GMT", now))
+        // No time, or one Notae cannot read: a minute, the server's window.
+        assertEquals(now + 60_000, retryAt(null, now))
+        assertEquals(now + 60_000, retryAt("soon", now))
+        // A date already past: the next check may run at once.
+        assertEquals(now, retryAt("Tue, 01 Dec 2026 22:00:00 GMT", now))
+        // Never longer than the hour between automatic checks.
+        assertEquals(now + CHECK_INTERVAL_MS, retryAt("86400", now))
+    }
+
+    @Test
     fun offlineIsItsOwnReason() {
         assertEquals(LinkException.Reason.OFFLINE, reason { downloadLink("http://127.0.0.1:1/", null, null, into) })
     }
@@ -157,7 +184,7 @@ class LinkLibraryTest {
     fun storeRoundTrip() {
         val store = LinkStore(ApplicationProvider.getApplicationContext())
         assertNull(store.load())
-        val state = LinkState("https://czyz.icu/nutki", "\"a\"", null, "abc", 42L)
+        val state = LinkState("https://czyz.icu/nutki", "\"a\"", null, "abc", 42L, retryAt = 99L)
         store.save(state)
         assertEquals(state, store.load())
         store.clear()
@@ -171,6 +198,15 @@ class LinkLibraryTest {
         assertFalse(shouldCheck(manual = false, now = hour, checkedAt = 1, unmetered = true))
         assertTrue(shouldCheck(manual = false, now = hour + 1, checkedAt = 1, unmetered = true))
         assertFalse(shouldCheck(manual = false, now = hour + 1, checkedAt = 1, unmetered = false))
+    }
+
+    @Test
+    fun noCheckBeforeTheServerAllowsOneNotEvenWhenAsked() {
+        val hour = CHECK_INTERVAL_MS
+        assertFalse(shouldCheck(manual = false, now = hour + 1, checkedAt = 1, unmetered = true, retryAt = hour + 2))
+        assertFalse(shouldCheck(manual = true, now = hour + 1, checkedAt = 1, unmetered = true, retryAt = hour + 2))
+        assertTrue(shouldCheck(manual = false, now = hour + 2, checkedAt = 1, unmetered = true, retryAt = hour + 2))
+        assertTrue(shouldCheck(manual = true, now = hour + 2, checkedAt = 1, unmetered = false, retryAt = hour + 2))
     }
 
     @Test
