@@ -329,3 +329,44 @@ fn rescan_cannot_be_canceled_after_reconciliation_commits() {
         }
     }
 }
+
+/// How often `token` occurs in `bytes` as a whole PDF name (not followed by a letter or digit).
+fn count_pdf_name(bytes: &[u8], token: &[u8]) -> usize {
+    bytes
+        .windows(token.len())
+        .enumerate()
+        .filter(|(at, window)| {
+            *window == token
+                && !bytes
+                    .get(at + token.len())
+                    .is_some_and(u8::is_ascii_alphanumeric)
+        })
+        .count()
+}
+
+/// Android's PDF engine decodes a font without a Unicode map by guesswork ("Cr¸ger" for "Crüger",
+/// #96), so every font in the store samples must carry /ToUnicode. A CID descendant font takes its
+/// map from its Type0 parent. LilyPond's Cairo backend writes font dictionaries uncompressed.
+#[test]
+fn store_samples_give_every_font_a_unicode_map() {
+    let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/store/samples");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&samples).expect("samples folder") {
+        let path = entry.expect("sample entry").path();
+        if path.extension().is_none_or(|ext| ext != "pdf") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("sample PDF");
+        let fonts = count_pdf_name(&bytes, b"/Type /Font");
+        let descendants = count_pdf_name(&bytes, b"/Subtype /CIDFontType0")
+            + count_pdf_name(&bytes, b"/Subtype /CIDFontType2");
+        let maps = count_pdf_name(&bytes, b"/ToUnicode");
+        assert!(
+            fonts > 0 && fonts - descendants == maps,
+            "{}: a font has no Unicode map; rebuild it with lilypond -dbackend=cairo (docs/store/README.md)",
+            path.display()
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 12, "expected the 12 store samples");
+}

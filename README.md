@@ -74,7 +74,10 @@ setting hands them to the viewer you already use instead.
 - Parses `<number> - <title>.pdf` file names and re-indexes incrementally by
   SHA-256 content hash, so a renamed file stays one record.
 - Reads a PDF's own text layer on-device on Android 15 (API 35) and later.
-  Scanned PDFs have no searchable text until on-device OCR exists. A failing
+  Scanned PDFs have no searchable text until on-device OCR exists. PDFs from
+  LilyPond's default backend with a TrueType text font carry no Unicode map, so
+  letters such as ü can come out wrong in search; engrave them with
+  `lilypond -dbackend=cairo`. A failing
   PDF never aborts a scan, and duplicate numbers are reported rather than
   overwritten.
 
