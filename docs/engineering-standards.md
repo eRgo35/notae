@@ -11,7 +11,7 @@ scripts/check.sh        # fast: the first eleven gates below
 scripts/check.sh full   # all seventeen, including the Gradle gates of the Android app
 ```
 
-Both modes first check that `node`, `pnpm`, `wasm-bindgen` at the crate's version and Playwright's Chromium are installed (see [The web app](#the-web-app)), and `full` also that Playwright's Firefox and WebKit, `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
+Both modes first check that `node`, `pnpm`, `wasm-bindgen` at the crate's version and Playwright's Chromium are installed (see [The web app](#the-web-app)), and `full` also that Playwright's Firefox, `podman` with Playwright's image `mcr.microsoft.com/playwright:v1.65.2-noble`, `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
 
 ```sh
 cargo fmt --check
@@ -25,7 +25,8 @@ pnpm -C apps/notae-web wasm
 pnpm -C apps/notae-web lint
 pnpm -C apps/notae-web typecheck
 pnpm -C apps/notae-web test
-pnpm -C apps/notae-web e2e
+pnpm -C apps/notae-web e2e --project chromium --project firefox
+webkit_e2e  # the WebKit e2e tests in Playwright's image (below)
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check
 cargo llvm-cov --workspace --summary-only --fail-under-lines 84
@@ -54,7 +55,7 @@ The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-w
 - `lint`: ESLint (the recommended rules of ESLint, typescript-eslint and eslint-plugin-svelte) and `prettier --check`.
 - `typecheck`: generates the strings, then `svelte-check --fail-on-warnings`.
 - `test`: generates the strings, then the Vitest suite in browser mode, in headless Chromium through Playwright. Install the browser once with `pnpm -C apps/notae-web exec playwright install chromium`.
-- `e2e` (`full` only): the Playwright tests in `e2e/` against a production build (`vite build --mode e2e`, served by `vite preview` on `127.0.0.1:4173`), in Chromium, Firefox and WebKit. Install the browsers once with `pnpm -C apps/notae-web exec playwright install chromium firefox webkit`; on Linux WebKit also needs the system libraries `playwright install-deps` lists (Ubuntu's names; on other distributions find the same libraries yourself).
+- `e2e` (`full` only): the Playwright tests in `e2e/` against a production build (`vite build --mode e2e`, served by `vite preview` on `127.0.0.1:4173`), in Chromium, Firefox and WebKit. WebKit gets a persistent context per test (`e2e/fixtures.ts`): Playwright's WebKit has no OPFS in an ephemeral one. Install the browsers once with `pnpm -C apps/notae-web exec playwright install chromium firefox`. Playwright's WebKit does not run on every Linux host (not on Fedora), so `check.sh` runs it in Playwright's own image, at the version of `@playwright/test`: install `podman` and `podman pull mcr.microsoft.com/playwright:v1.65.2-noble` (change the tag in `scripts/check.sh` with `@playwright/test`). The `webkit_e2e` gate runs `playwright test --project webkit` in that image with the repository mounted at its own path, the host's uid (`--userns=keep-id`) and the host's network, serving the `dist-e2e/` the Chromium and Firefox gate just built (`NOTAE_E2E_PREBUILT=1`). CI runs all three browsers on Ubuntu without the image.
 
 Every text the app shows comes from `src/lib/strings.gen.ts`, which `pnpm strings` (`scripts/gen-strings.mjs`) generates, not committed, from the Android app's `res/values{,-pl}/strings.xml` and the web-only `apps/notae-web/strings/values{,-pl}/strings.xml`. It fails on a Polish name missing in English, a name in both the Android and the web file, and a format other than `%s`, `%d`, `%N$s`, `%N$d` and `%%`. `src/lib/i18n.ts` picks Polish when the browser lists Polish before English and falls back to English for any text without a translation.
 

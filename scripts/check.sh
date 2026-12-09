@@ -7,13 +7,14 @@
 #         pass of notae-web and the test suite, then the web app's gates: install, the wasm build,
 #         ESLint and Prettier, svelte-check and the Vitest suite in headless Chromium. Run it while
 #         working; the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
-#   full  fast, then the web app's end-to-end tests in Chromium, Firefox and WebKit, rustdoc, cargo deny, the coverage floor, the third-party license notices and
-#         the Gradle gates of the Android app (lint, unit and screenshot tests, Roborazzi verify, the
-#         release build). Run it before merging.
+#   full  fast, then the web app's end-to-end tests in Chromium and Firefox and, in Playwright's
+#         podman image, WebKit, rustdoc, cargo deny, the coverage floor, the third-party license
+#         notices and the Gradle gates of the Android app (lint, unit and screenshot tests,
+#         Roborazzi verify, the release build). Run it before merging.
 #
 # Stops at the first failing gate. Acts on the repository this script lives in, whatever the cwd.
 # Both modes need node, pnpm, wasm-bindgen at the crate's version and Playwright's Chromium; full
-# also Playwright's Firefox and WebKit.
+# also Playwright's Firefox, podman and Playwright's image (webkit_image below).
 # Environment for `full` (optional): ANDROID_HOME / ANDROID_SDK_ROOT (default ~/Android/Sdk). The
 # NDK is the `ndkVersion` in apps/notae-android/app/build.gradle.kts, under the SDK.
 set -euo pipefail
@@ -42,6 +43,10 @@ if ! compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/chromiu
 fi
 [ "$missing" = 0 ] || exit 1
 
+# Playwright's WebKit runs in Playwright's own image, at the version of @playwright/test in
+# apps/notae-web/package.json: it does not run on every Linux host (Fedora, say).
+webkit_image=mcr.microsoft.com/playwright:v1.65.2-noble
+
 if [ "$mode" = full ]; then
   export ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 
@@ -56,12 +61,17 @@ if [ "$mode" = full ]; then
       missing=1
     fi
   done
-  for browser in firefox webkit; do
-    if ! compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/$browser-*" > /dev/null; then
-      echo "missing: Playwright's $browser (install: pnpm -C apps/notae-web exec playwright install $browser)" >&2
-      missing=1
-    fi
-  done
+  if ! compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}/firefox-*" > /dev/null; then
+    echo "missing: Playwright's Firefox (install: pnpm -C apps/notae-web exec playwright install firefox)" >&2
+    missing=1
+  fi
+  if ! command -v podman > /dev/null; then
+    echo "missing: podman, which runs the WebKit tests (install: your distribution's podman package)" >&2
+    missing=1
+  elif ! podman image exists "$webkit_image"; then
+    echo "missing: the image $webkit_image (install: podman pull $webkit_image)" >&2
+    missing=1
+  fi
   if [ ! -d "$ANDROID_HOME" ]; then
     echo "missing: Android SDK at $ANDROID_HOME (set ANDROID_HOME)" >&2
     missing=1
@@ -104,6 +114,14 @@ notices() {
   rm -f "$fresh"
 }
 
+# The WebKit e2e tests, in $webkit_image with the repository mounted at its own path and the host's
+# network: it serves the dist-e2e/ the Chromium and Firefox gate just built, and the ZIP server.
+webkit_e2e() {
+  podman run --rm --init --network=host --userns=keep-id --security-opt label=disable \
+    -e HOME=/tmp -e NOTAE_E2E_PREBUILT=1 -v "$PWD:$PWD" -w "$PWD/apps/notae-web" "$webkit_image" \
+    node_modules/.bin/playwright test --project webkit
+}
+
 gate cargo fmt --check
 gate cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 gate cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
@@ -117,7 +135,8 @@ gate pnpm -C apps/notae-web typecheck
 gate pnpm -C apps/notae-web test
 
 if [ "$mode" = full ]; then
-  gate pnpm -C apps/notae-web e2e
+  gate pnpm -C apps/notae-web e2e --project chromium --project firefox
+  gate webkit_e2e
   gate env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   gate cargo deny check
   # Reuses target/llvm-cov-target between runs; no `cargo clean` needed locally.

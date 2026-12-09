@@ -2,6 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = 4173;
 
+// scripts/check.sh runs the WebKit tests in a container without pnpm, right after the Chromium and
+// Firefox run on the host built dist-e2e/; there it is only served.
+const prebuilt = process.env.NOTAE_E2E_PREBUILT === '1';
+const preview = `node_modules/.bin/vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`;
+
 export default defineConfig({
   testDir: 'e2e',
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
@@ -9,13 +14,14 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // WebKit gets a persistent context, which has OPFS (e2e/fixtures.ts).
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [
     {
       // The e2e build: `import.meta.env.MODE` is 'e2e'. Built into dist-e2e/, never into the dist/ that is
       // deployed: it sends the key to 127.0.0.1 and may connect to loopback http.
-      command: `pnpm build --mode e2e --outDir dist-e2e && pnpm preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`,
+      command: prebuilt ? preview : `pnpm build --mode e2e --outDir dist-e2e && ${preview}`,
       url: `http://127.0.0.1:${port}`,
       env: { VITE_NOTAE_KEY: 'e2e-key' }, // not a secret: test builds only
     },
