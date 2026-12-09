@@ -3,17 +3,41 @@
 // only in pump(), which this Worker calls after every message and once a second.
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Outgoing, Snapshot } from '../lib/core/types';
-import type { FromWorker, ToWorker } from '../lib/protocol';
+import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
-import { unpackZip } from './library';
+import { applyPatch, repairPatch, SIDECAR_FILE, unpackZip, type Manifest } from './library';
+import {
+  checkLinkIncremental,
+  DOWNLOAD_FILE,
+  downloadLink,
+  LinkError,
+  linkName,
+  PATCH_DIR,
+  shouldCheck,
+  type Download,
+  type LinkState,
+} from './link';
 import { ZipError } from './zip';
 
 const STORAGE_RETRY_MS = 250;
 const STORAGE_WAIT_MS = 5000;
 const PUMP_INTERVAL_MS = 1000;
 
-/** True while an import runs; another importZip meanwhile is ignored. */
+/** Where the saved link is kept; empty when there is none (the core can only write data files). */
+const LINK_FILE = 'web/link.json';
+/** The paths an update was applying when it stopped; empty when none. */
+const PATCH_PENDING_FILE = 'web/patch-pending.json';
+
+/** True while an import or an update changes the library; another import meanwhile is ignored. */
 let importing = false;
+/** The running check of the link, if any. */
+let checking: Promise<void> | null = null;
+/** Counts the links downloaded and forgotten: a check started before one of them drops its result. */
+let linkEpoch = 0;
+/** An update the link brought, waiting until no score is open. */
+let waiting: Download | null = null;
+/** The newest snapshot: an update waits while it has a viewer. */
+let latest: Snapshot | null = null;
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -72,53 +96,303 @@ async function importZip(core: WebCore, file: File): Promise<void> {
   }
   importing = true;
   try {
-    await replaceLibrary(core, file);
+    post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
+    // The library no longer comes from the link.
+    await forgetLink(core);
+    await replaceLibrary(core, file, file.name.replace(/\.zip$/i, ''));
   } finally {
     importing = false;
   }
 }
 
+/** Posts why an import failed. */
+function importFailed(error: ZipError): void {
+  post({
+    type: 'import',
+    state: {
+      kind: 'failed',
+      reason: error.reason,
+      ...(error.detail === undefined ? {} : { detail: error.detail }),
+    },
+  });
+}
+
 /**
- * Makes the ZIP [file] the library: unpacked into a new generation, committed by set_library, and only then the old
- * generation removed. A failure keeps everything as it was.
+ * Unpacks [zip] into a new generation, commits it by set_library and only then removes the old generation. A failure
+ * keeps everything as it was.
  */
-async function replaceLibrary(core: WebCore, file: File): Promise<void> {
-  post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
-  const library = await opfsDir('notae-library');
+async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<void> {
   const previous = libraryDir(core);
+  const { manifest, sidecar } = await unpackZip(zip, library);
   try {
-    const { manifest, sidecar } = await unpackZip(file, library);
-    try {
-      core.set_library(JSON.stringify(manifest), sidecar);
-    } catch (error) {
-      await removeQuietly(library, manifest.dir);
-      throw new ZipError('unreadable', String(error));
-    }
-    post({ type: 'library', dir: manifest.dir });
-    if (previous !== null) await removeQuietly(library, previous);
-    core.library_root_picked(file.name.replace(/\.zip$/i, ''));
+    core.set_library(JSON.stringify(manifest), sidecar);
+  } catch (error) {
+    await removeQuietly(library, manifest.dir);
+    throw new ZipError('unreadable', String(error));
+  }
+  post({ type: 'library', dir: manifest.dir });
+  if (previous !== null) await removeQuietly(library, previous);
+}
+
+/** Makes the ZIP [zip] the library named [name], posting the import's end or failure; false when it failed. */
+async function replaceLibrary(core: WebCore, zip: Blob, name: string): Promise<boolean> {
+  try {
+    await commitZip(core, zip, await opfsDir('notae-library'));
+    core.library_root_picked(name);
     post({ type: 'import', state: null });
+    return true;
   } catch (error) {
     if (!(error instanceof ZipError)) throw error;
-    post({
-      type: 'import',
-      state: {
-        kind: 'failed',
-        reason: error.reason,
-        ...(error.detail === undefined ? {} : { detail: error.detail }),
-      },
+    importFailed(error);
+    return false;
+  }
+}
+
+/** The saved link, null when there is none. */
+function savedLink(core: WebCore): LinkState | null {
+  const bytes = core.read_data(LINK_FILE);
+  if (bytes === undefined || bytes.length === 0) return null;
+  return JSON.parse(new TextDecoder().decode(bytes)) as LinkState;
+}
+
+function saveLink(core: WebCore, state: LinkState | null): void {
+  const json = state === null ? '' : JSON.stringify(state);
+  core.write_data(LINK_FILE, new TextEncoder().encode(json));
+}
+
+function postLink(status: LinkStatus | null): void {
+  post({ type: 'link', status });
+}
+
+/** Removes what a download left in the library folder: the ZIP or the patch. */
+async function discardDownload(download: Download | null): Promise<void> {
+  if (download === null || download.kind === 'not_modified') return;
+  await removeQuietly(
+    await opfsDir('notae-library'),
+    download.kind === 'fetched' ? DOWNLOAD_FILE : PATCH_DIR,
+  );
+}
+
+/** Forgets the link and any update it brought that waits; the scores it brought stay. */
+async function forgetLink(core: WebCore): Promise<void> {
+  linkEpoch++;
+  // A running check ends first: it writes into the same folder an import downloads into.
+  await checking;
+  saveLink(core, null);
+  const update = waiting;
+  waiting = null;
+  await discardDownload(update);
+  postLink(null);
+}
+
+/** Downloads the ZIP behind [url] and makes it the library, as a chosen ZIP is; with [keepUpdated] it is kept up to date. */
+async function importLink(core: WebCore, url: string, keepUpdated: boolean): Promise<void> {
+  if (importing) {
+    console.warn('notae: an import is already running; ignoring', url);
+    return;
+  }
+  importing = true;
+  const name = linkName(url);
+  post({ type: 'import', state: { kind: 'downloading', name, read: 0, total: -1 } });
+  try {
+    await forgetLink(core);
+    const library = await opfsDir('notae-library');
+    const download = await downloadLink(url, null, library, (read, total) =>
+      post({ type: 'import', state: { kind: 'downloading', name, read, total } }),
+    );
+    if (download.kind !== 'fetched')
+      throw new LinkError('http', 'not modified, with nothing asked');
+    post({ type: 'import', state: { kind: 'unpacking', name } });
+    let replaced: boolean;
+    try {
+      replaced = await replaceLibrary(core, download.zip, name);
+    } finally {
+      await removeQuietly(library, DOWNLOAD_FILE);
+    }
+    if (keepUpdated && replaced) {
+      const now = Date.now();
+      const { target, etag, lastModified, sha256 } = download;
+      saveLink(core, { url, target, etag, lastModified, sha256, checkedAt: now });
+      postLink({ url, checkedAt: now, result: 'up_to_date', read: 0, total: -1 });
+    }
+  } catch (error) {
+    if (!(error instanceof LinkError)) throw error;
+    console.warn('notae: link download failed:', error.message);
+    post({ type: 'import', state: { kind: 'linkFailed', reason: error.reason, url, keepUpdated } });
+  } finally {
+    importing = false;
+  }
+}
+
+/** The library's manifest, null without a library. */
+function currentManifest(core: WebCore): Manifest | null {
+  const json = core.library_manifest();
+  return json === undefined ? null : (JSON.parse(json) as Manifest);
+}
+
+/**
+ * Asks the link whether its ZIP changed: on the user's request ([manual]) at once, otherwise at most hourly and off
+ * mobile data. A changed ZIP is downloaded and waits until no score is open (applyIfIdle).
+ */
+function checkLink(core: WebCore, manual: boolean): void {
+  const state = savedLink(core);
+  const manifest = currentManifest(core);
+  if (state === null || manifest === null || waiting !== null || importing || checking !== null)
+    return;
+  if (!shouldCheck(manual, Date.now(), state.checkedAt)) return;
+  checking = runCheck(core, state, manifest).finally(() => {
+    checking = null;
+    applyIfIdle(core);
+  });
+}
+
+async function runCheck(core: WebCore, state: LinkState, manifest: Manifest): Promise<void> {
+  const epoch = linkEpoch;
+  const status = (result: LinkStatus['result'], checkedAt: number, read = 0, total = -1) => {
+    if (epoch === linkEpoch) postLink({ url: state.url, checkedAt, result, read, total });
+  };
+  status('checking', state.checkedAt);
+  const now = Date.now();
+  let download: Download | null = null;
+  let result: LinkStatus['result'];
+  try {
+    const library = await opfsDir('notae-library');
+    download = await checkLinkIncremental(state.url, state, manifest, library, (read, total) =>
+      status('checking', state.checkedAt, read, total),
+    );
+    const { target } = download;
+    const changed =
+      (download.kind === 'patched' && download.changed.length + download.removed.length > 0) ||
+      (download.kind === 'fetched' && download.sha256 !== state.sha256);
+    if (changed) {
+      result = 'waiting';
+    } else {
+      result = 'up_to_date';
+      const known =
+        download.kind === 'not_modified'
+          ? {}
+          : { etag: download.etag, lastModified: download.lastModified };
+      if (epoch === linkEpoch) saveLink(core, { ...state, ...known, target, checkedAt: now });
+    }
+  } catch (error) {
+    console.warn('notae: link check failed:', error);
+    result = error instanceof LinkError && error.reason === 'offline' ? 'offline' : 'failed';
+  }
+  // The link was forgotten or replaced meanwhile: its update is not wanted.
+  if (epoch !== linkEpoch || result !== 'waiting') {
+    await discardDownload(download);
+    if (epoch !== linkEpoch) return;
+  } else {
+    waiting = download;
+  }
+  status(result, result === 'offline' || result === 'failed' ? state.checkedAt : now);
+}
+
+/** Applies a waiting update when no score is open, no scan runs and nothing else changes the library. */
+function applyIfIdle(core: WebCore): void {
+  const busy = latest !== null && (latest.viewer !== null || latest.banner.busy);
+  if (waiting === null || importing || checking !== null || busy) return;
+  const update = waiting;
+  waiting = null;
+  importing = true;
+  void applyUpdate(core, update)
+    .catch(fatal)
+    .finally(() => {
+      importing = false;
+      pump(core);
     });
+}
+
+async function applyUpdate(core: WebCore, update: Download): Promise<void> {
+  const epoch = linkEpoch;
+  const state = savedLink(core);
+  const manifest = currentManifest(core);
+  if (state === null || manifest === null || update.kind === 'not_modified') {
+    await discardDownload(update);
+    return;
+  }
+  const now = Date.now();
+  const library = await opfsDir('notae-library');
+  try {
+    if (update.kind === 'fetched') {
+      await commitZip(core, update.zip, library);
+    } else {
+      const pending = async (paths: string[] | null) =>
+        core.write_data(
+          PATCH_PENDING_FILE,
+          new TextEncoder().encode(paths ? JSON.stringify(paths) : ''),
+        );
+      const next = await applyPatch(update, manifest, library, pending);
+      core.set_library(JSON.stringify(next), await library.read(`${next.dir}/${SIDECAR_FILE}`));
+      await pending(null);
+    }
+    // Forgotten meanwhile: the scores stay, the link does not come back.
+    if (epoch !== linkEpoch) return;
+    saveLink(core, {
+      ...state,
+      target: update.target,
+      etag: update.etag,
+      lastModified: update.lastModified,
+      // A patched library no longer matches one whole ZIP's hash.
+      sha256: update.kind === 'fetched' ? update.sha256 : null,
+      checkedAt: now,
+    });
+    postLink({ url: state.url, checkedAt: now, result: 'updated', read: 0, total: -1 });
+  } catch (error) {
+    console.warn('notae: link update failed:', error);
+    if (epoch === linkEpoch)
+      postLink({
+        url: state.url,
+        checkedAt: state.checkedAt,
+        result: 'failed',
+        read: 0,
+        total: -1,
+      });
+  } finally {
+    // Files a patch replaced before a failure are already in the library.
+    rescan(core);
+    await discardDownload(update);
+  }
+}
+
+/** Scans the library again; the last scan's result, still on show, would refuse it. */
+function rescan(core: WebCore): void {
+  if (latest?.banner.acknowledge_enabled === true) {
+    core.dispatch(JSON.stringify({ type: 'AcknowledgeOperation' }));
+  }
+  core.dispatch(JSON.stringify({ type: 'Rescan' }));
+}
+
+/** Finishes an update that stopped half-way (the tab closed): re-hashes the files it was changing. */
+async function repairInterruptedPatch(core: WebCore): Promise<void> {
+  const bytes = core.read_data(PATCH_PENDING_FILE);
+  const manifest = currentManifest(core);
+  if (bytes === undefined || bytes.length === 0 || manifest === null) return;
+  try {
+    const library = await opfsDir('notae-library');
+    const paths = JSON.parse(new TextDecoder().decode(bytes)) as string[];
+    const next = await repairPatch(paths, manifest, library);
+    core.set_library(JSON.stringify(next), await library.read(`${next.dir}/${SIDECAR_FILE}`));
+    core.write_data(PATCH_PENDING_FILE, new Uint8Array());
+    rescan(core);
+  } catch (error) {
+    // Tried again on the next start; the library opens as it is meanwhile.
+    console.warn('notae: cannot repair the interrupted update:', error);
   }
 }
 
 /** Posts what the core told the host since the last call. */
 function postOutbox(core: WebCore): void {
-  for (const item of JSON.parse(core.take_outbox()) as Outgoing[]) post(item);
+  for (const item of JSON.parse(core.take_outbox()) as Outgoing[]) {
+    if (item.type === 'snapshot') latest = item.snapshot;
+    post(item);
+  }
 }
 
 function pump(core: WebCore): void {
   while (core.pump()) postOutbox(core);
   postOutbox(core);
+  applyIfIdle(core);
 }
 
 async function handle(core: WebCore, m: ToWorker): Promise<void> {
@@ -144,8 +418,17 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
     case 'pdfOpened':
       core.pdf_opened(m.error === null ? null : JSON.stringify(m.error));
       break;
+    case 'downloadLink':
+      await importLink(core, m.url, m.keepUpdated);
+      break;
+    case 'checkLink':
+      checkLink(core, m.manual);
+      break;
+    case 'stopLink':
+      await forgetLink(core);
+      break;
     default:
-      // downloadLink, checkLink, stopLink (Task 9), backfillTried (Task 11).
+      // backfillTried (Task 11).
       console.warn('notae: not handled yet', m.type);
   }
 }
@@ -158,9 +441,22 @@ async function start(): Promise<WebCore> {
   const core = new WebCore();
   const dir = libraryDir(core);
   await removeOldGenerations(dir);
+  await repairInterruptedPatch(core);
   post({ type: 'library', dir });
-  post({ type: 'snapshot', snapshot: JSON.parse(core.snapshot_json()) as Snapshot });
+  latest = JSON.parse(core.snapshot_json()) as Snapshot;
+  post({ type: 'snapshot', snapshot: latest });
+  const link = savedLink(core);
+  if (link !== null) {
+    postLink({
+      url: link.url,
+      checkedAt: link.checkedAt,
+      result: 'up_to_date',
+      read: 0,
+      total: -1,
+    });
+  }
   pump(core);
+  checkLink(core, false);
   setInterval(() => {
     try {
       pump(core);

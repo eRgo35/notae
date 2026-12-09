@@ -1,7 +1,8 @@
 // The library unpacked from a ZIP: its files go into a new generation folder, and the manifest
 // the core's set_library takes describes them (crates/notae-web/src/prepared.rs, Manifest).
 import type { Dir } from './dir';
-import { keep, readDirectory, readEntry, safePath, ZipError } from './zip';
+import type { Download } from './link';
+import { crc32, keep, readDirectory, readEntry, safePath, ZipError } from './zip';
 
 export type Manifest = { version: 1; dir: string; files: ManifestFile[] };
 export type ManifestFile = {
@@ -16,12 +17,13 @@ export type ManifestFile = {
 export const SPARE_BYTES = 50 * 1024 * 1024;
 
 /** The PC sidecar's path in a library (notae-domain's SIDECAR_FILE). */
-const SIDECAR_FILE = '.notae/library.json';
+export const SIDECAR_FILE = '.notae/library.json';
 
 const isScore = (path: string) =>
   !path.startsWith('.notae/') && path.toLowerCase().endsWith('.pdf');
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+/** The lowercase hex SHA-256 of [bytes]. */
+export async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -73,4 +75,71 @@ export async function unpackZip(
     throw new ZipError('unreadable', String(error));
   }
   return { manifest, sidecar };
+}
+
+/**
+ * Writes web/patch-pending.json (changed + removed paths), copies the patch files over the current
+ * generation, deletes removed files, re-hashes the changed paths and returns the new manifest; removes `patch/`.
+ * A missing patch file fails before anything is copied; a failure while copying leaves the pending list, which
+ * repairPatch reads on the next start. The caller clears the list once the manifest is committed.
+ */
+export async function applyPatch(
+  patch: Download & { kind: 'patched' },
+  manifest: Manifest,
+  dir: Dir,
+  pending: (paths: string[] | null) => Promise<void>,
+): Promise<Manifest> {
+  try {
+    const changed = patch.changed.map((entry) => ({ entry, path: safePath(entry.name) }));
+    for (const { path } of changed) {
+      if ((await dir.file(`${patch.dir}/${path}`)) === null) {
+        throw new ZipError('unreadable', `the patch has no ${path}`);
+      }
+    }
+    await pending([...changed.map(({ path }) => path), ...patch.removed]);
+    const files = new Map(manifest.files.map((f) => [f.path, f]));
+    for (const { entry, path } of changed) {
+      const bytes = await dir.read(`${patch.dir}/${path}`);
+      if (bytes === null) throw new ZipError('unreadable', `the patch has no ${path}`);
+      await dir.write(`${manifest.dir}/${path}`, bytes);
+      files.set(path, {
+        path,
+        size: bytes.length,
+        crc32: entry.crc,
+        modified_millis: entry.time,
+        sha256: isScore(path) ? await sha256(bytes) : null,
+      });
+    }
+    for (const path of patch.removed) {
+      await dir.remove(`${manifest.dir}/${safePath(path)}`);
+      files.delete(path);
+    }
+    return { ...manifest, files: [...files.values()] };
+  } finally {
+    await dir.remove(patch.dir);
+  }
+}
+
+/** On start: re-hashes (size, CRC-32, SHA-256) the paths in a leftover patch-pending list, dropping files that are gone. */
+export async function repairPatch(
+  paths: string[],
+  manifest: Manifest,
+  dir: Dir,
+): Promise<Manifest> {
+  const files = new Map(manifest.files.map((f) => [f.path, f]));
+  for (const path of paths) {
+    const bytes = await dir.read(`${manifest.dir}/${safePath(path)}`);
+    if (bytes === null) {
+      files.delete(path);
+      continue;
+    }
+    files.set(path, {
+      path,
+      size: bytes.length,
+      crc32: crc32(bytes),
+      modified_millis: files.get(path)?.modified_millis ?? null,
+      sha256: isScore(path) ? await sha256(bytes) : null,
+    });
+  }
+  return { ...manifest, files: [...files.values()] };
 }

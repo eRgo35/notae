@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest';
 import samplesUrl from '../../../../docs/store/notae-samples.zip?url';
 import { MemoryDir } from './dir';
-import { unpackZip } from './library';
+import { applyPatch, repairPatch, sha256, unpackZip, type Manifest } from './library';
+import type { Download } from './link';
 import { readDirectory, ZipError } from './zip';
 import { makeZip } from './zip-test-helpers';
 
@@ -165,4 +166,100 @@ test('a failing cleanup keeps the original failure', async () => {
   expect(await reason(unpackZip(blob(zip), new Stuck()))).toBe('unreadable');
   expect(warn).toHaveBeenCalledOnce();
   warn.mockRestore();
+});
+
+/** A library of a.pdf, b.pdf and c.pdf, and a patch that changes a.pdf and b.pdf and removes c.pdf. */
+async function patchedLibrary(d: MemoryDir) {
+  const { manifest } = await unpackZip(
+    blob(
+      await makeZip([
+        { name: 'a.pdf', data: 'one' },
+        { name: 'b.pdf', data: 'two' },
+        { name: 'c.pdf', data: 'three' },
+      ]),
+    ),
+    d,
+  );
+  const next = await makeZip([
+    { name: 'a.pdf', data: 'one, again' },
+    { name: 'b.pdf', data: 'two, again' },
+  ]);
+  const { entries } = await readDirectory(blob(next));
+  await d.write('patch/a.pdf', new TextEncoder().encode('one, again'));
+  await d.write('patch/b.pdf', new TextEncoder().encode('two, again'));
+  const patch: Download & { kind: 'patched' } = {
+    kind: 'patched',
+    dir: 'patch',
+    changed: entries,
+    removed: ['c.pdf'],
+    etag: null,
+    lastModified: null,
+    target: 'http://127.0.0.1/a.zip',
+  };
+  return { manifest, patch };
+}
+
+const text = (s: string) => new TextEncoder().encode(s);
+
+test('a patch replaces changed files, removes the gone ones and re-hashes', async () => {
+  const d = new MemoryDir();
+  const { manifest, patch } = await patchedLibrary(d);
+  const pending: (string[] | null)[] = [];
+  const next: Manifest = await applyPatch(patch, manifest, d, async (paths) => {
+    pending.push(paths);
+  });
+  expect(pending).toEqual([['a.pdf', 'b.pdf', 'c.pdf']]);
+  expect(next.dir).toBe(manifest.dir);
+  expect(next.files).toEqual([
+    expect.objectContaining({ path: 'a.pdf', size: 10, sha256: await sha256(text('one, again')) }),
+    expect.objectContaining({ path: 'b.pdf', size: 10, sha256: await sha256(text('two, again')) }),
+  ]);
+  expect(await d.read(`${manifest.dir}/a.pdf`)).toEqual(text('one, again'));
+  expect(await d.list(manifest.dir)).toEqual(['a.pdf', 'b.pdf']);
+  expect(await d.list('patch')).toEqual([]);
+});
+
+test('a patch without its files changes nothing', async () => {
+  const d = new MemoryDir();
+  const { manifest, patch } = await patchedLibrary(d);
+  await d.remove('patch/b.pdf');
+  const pending = vi.fn(async () => {});
+  await expect(applyPatch(patch, manifest, d, pending)).rejects.toThrow('the patch has no b.pdf');
+  expect(pending).not.toHaveBeenCalled();
+  expect(await d.read(`${manifest.dir}/a.pdf`)).toEqual(text('one'));
+});
+
+test('an interrupted patch is repaired on the next start', async () => {
+  class Breaks extends MemoryDir {
+    writes = 0;
+    armed = false;
+    override async write(path: string, bytes: Uint8Array): Promise<void> {
+      if (this.armed && ++this.writes === 2) throw new DOMException('gone', 'UnknownError');
+      await super.write(path, bytes);
+    }
+  }
+  const d = new Breaks();
+  const { manifest, patch } = await patchedLibrary(d);
+  d.armed = true;
+  let pending: string[] | null = null;
+  await expect(
+    applyPatch(patch, manifest, d, async (paths) => {
+      pending = paths;
+    }),
+  ).rejects.toThrow('gone');
+  expect(pending).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
+  const repaired = await repairPatch(pending!, manifest, d);
+  for (const path of ['a.pdf', 'b.pdf', 'c.pdf']) {
+    const file = repaired.files.find((f) => f.path === path);
+    expect(file?.sha256).toBe(await sha256((await d.read(`${manifest.dir}/${path}`))!));
+  }
+  expect(repaired.files.find((f) => f.path === 'a.pdf')?.size).toBe(10);
+});
+
+test('a repair drops the files that are gone', async () => {
+  const d = new MemoryDir();
+  const { manifest } = await patchedLibrary(d);
+  await d.remove(`${manifest.dir}/c.pdf`);
+  const repaired = await repairPatch(['c.pdf'], manifest, d);
+  expect(repaired.files.map((f) => f.path)).toEqual(['a.pdf', 'b.pdf']);
 });

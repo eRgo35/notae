@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-
-const SAMPLES = '../../docs/store/notae-samples.zip';
+import { writeFileSync } from 'node:fs';
+import { SAMPLES, SAMPLES_PATH, withoutLast } from './samples';
 
 test('a ZIP file becomes the library and survives a reload', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES);
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.reload();
   await expect(page.getByRole('listitem')).toHaveCount(12);
@@ -17,4 +17,35 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+});
+
+test('a failed import offers another file', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose another' }).click();
+  await (await chooser).setFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+});
+
+test('a ZIP replaces an open library only once the user says so', async ({ page }, info) => {
+  const nine = info.outputPath('nine.zip');
+  writeFileSync(nine, withoutLast(SAMPLES, 3));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+
+  for (const answer of ['Cancel', 'Replace']) {
+    await page.getByRole('button', { name: 'Library' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose ZIP file' }).click();
+    await (await chooser).setFiles(nine);
+    await expect(
+      page.getByText('Replace your library with the scores in “nine.zip”?'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: answer }).click();
+  }
+  await expect(page.getByRole('listitem')).toHaveCount(9);
+  await page.reload();
+  await expect(page.getByRole('listitem')).toHaveCount(9);
 });

@@ -5,7 +5,13 @@ import type { Action, Backfill, Effect, PdfOpenError, Snapshot } from './core/ty
 export type ImportState =
   | { kind: 'unpacking'; name: string }
   | { kind: 'downloading'; name: string; read: number; total: number }
-  | { kind: 'failed'; reason: 'not_zip' | 'no_pdfs' | 'no_space' | 'unreadable'; detail?: string };
+  | { kind: 'failed'; reason: 'not_zip' | 'no_pdfs' | 'no_space' | 'unreadable'; detail?: string }
+  | {
+      kind: 'linkFailed';
+      reason: 'offline' | 'http' | 'not_zip' | 'no_space';
+      url: string;
+      keepUpdated: boolean;
+    };
 
 /** The saved link's last check (Task 9). */
 export type LinkStatus = {

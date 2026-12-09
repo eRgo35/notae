@@ -38,7 +38,8 @@ export const MAX_DATA_REQUESTS = 3;
 export const TAIL_BYTES = 65_557;
 
 const END_SIGNATURE = 0x06054b50;
-const END_SIZE = 22;
+/** The size of the end-of-central-directory record without its comment. */
+export const END_SIZE = 22;
 const CENTRAL_SIGNATURE = 0x02014b50;
 const CENTRAL_SIZE = 46;
 const LOCAL_SIGNATURE = 0x04034b50;
