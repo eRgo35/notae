@@ -82,9 +82,12 @@ pub fn pack_with(
                 },
             );
         }
+        let folder = format!("{SIDECAR_DIR}/notation/{}", entry.sha256);
         for name in NOTATION_FILES {
-            let notation = format!("{SIDECAR_DIR}/notation/{}/{name}", entry.sha256);
-            if is_regular_file(&library.join(&notation)) {
+            let notation = format!("{folder}/{name}");
+            if is_regular_folder(&library.join(&folder))
+                && is_regular_file(&library.join(&notation))
+            {
                 files.insert(
                     notation.clone(),
                     Item {
@@ -95,7 +98,15 @@ pub fn pack_with(
             }
         }
     }
-    write_package(out, &files, &json)?;
+    let refused = write_package(out, &files, &json)?;
+    if !refused.is_empty() {
+        let mut report = report;
+        report.errors = refused
+            .into_iter()
+            .map(|why| format!("the package would be refused by check and unpack: {why}"))
+            .collect();
+        return Ok(report);
+    }
     Ok(report)
 }
 
@@ -104,6 +115,11 @@ pub fn pack_with(
 struct Item {
     path: Option<PathBuf>,
     expect: Option<(u64, String)>,
+}
+
+/// A folder that is not a symbolic link.
+fn is_regular_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
 /// A regular file that is not a symbolic link.
@@ -161,22 +177,38 @@ fn exclude_numbers(file: &mut SidecarFile, exclude: &[(u32, u32)]) -> Result<(),
     Ok(())
 }
 
-/// Writes the entries, sorted, to a temporary file beside `out`, then renames it over `out`.
+/// Writes the entries, sorted, to a temporary file beside `out`, runs the archive checks that
+/// `check` and `unpack` run on it, and only then renames it over `out`. Returns the problems
+/// found, in which case nothing is written under `out`.
 fn write_package(
     out: &Path,
     files: &BTreeMap<String, Item>,
     library_json: &[u8],
-) -> Result<(), ToolError> {
+) -> Result<Vec<String>, ToolError> {
     let ctx = "writing the package";
     let (file, temp) = create_temp(out).map_err(|e| ToolError::new(ctx, e))?;
-    let result = write_entries(file, files, library_json)
-        .and_then(|()| fs::rename(&temp, out).map_err(|e| e.to_string()));
-    if let Err(e) = result {
-        // The file is ours: it was just created.
-        let _ = fs::remove_file(&temp);
-        return Err(ToolError::new(ctx, e));
+    let result = write_entries(file, files, library_json).and_then(|()| {
+        let written = File::open(&temp).map_err(|e| e.to_string())?;
+        let mut archive = ZipArchive::new(written).map_err(|e| e.to_string())?;
+        let problems = archive_problems(&mut archive);
+        if problems.is_empty() {
+            fs::rename(&temp, out).map_err(|e| e.to_string())?;
+        }
+        Ok(problems)
+    });
+    match result {
+        Ok(problems) => {
+            if !problems.is_empty() {
+                let _ = fs::remove_file(&temp);
+            }
+            Ok(problems)
+        }
+        Err(e) => {
+            // The file is ours: it was just created.
+            let _ = fs::remove_file(&temp);
+            Err(ToolError::new(ctx, e))
+        }
     }
-    Ok(())
 }
 
 /// Creates a new file beside `out` with a name nobody has taken.

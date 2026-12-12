@@ -191,18 +191,19 @@ pub(crate) fn archive_problems(archive: &mut ZipArchive<File>) -> Vec<String> {
 /// A file that is also a folder, and names that differ only in case.
 fn name_conflicts(names: &[(String, bool)]) -> Vec<String> {
     let mut problems = Vec::new();
-    let mut folders: BTreeSet<&str> = BTreeSet::new();
+    // Folders, in lower case: a file and a folder that differ only in case clash too.
+    let mut folders: BTreeSet<String> = BTreeSet::new();
     for (name, is_dir) in names {
         for (at, _) in name.match_indices('/') {
-            folders.insert(&name[..at]);
+            folders.insert(name[..at].to_lowercase());
         }
         if *is_dir {
-            folders.insert(name);
+            folders.insert(name.to_lowercase());
         }
     }
     let mut lower: HashMap<String, &str> = HashMap::new();
     for (name, is_dir) in names {
-        if !is_dir && folders.contains(name.as_str()) {
+        if !is_dir && folders.contains(&name.to_lowercase()) {
             problems.push(format!("{name:?} is both a file and a folder"));
         }
         if let Some(first) = lower.insert(name.to_lowercase(), name)
@@ -338,10 +339,11 @@ impl Source {
     }
 
     /// The scores, found the way `build` finds them.
-    fn pdfs(&self) -> Result<Vec<String>, ToolError> {
+    fn pdfs(&self) -> Result<(Vec<String>, Vec<String>), ToolError> {
         let mut pdfs = Vec::new();
+        let mut links = Vec::new();
         match self {
-            Self::Dir(root) => collect_pdfs(root, root, &mut pdfs)?,
+            Self::Dir(root) => collect_pdfs(root, root, &mut pdfs, &mut links)?,
             Self::Zip { names, .. } => {
                 for name in names {
                     let first = name.split('/').next().unwrap_or_default();
@@ -354,7 +356,8 @@ impl Source {
             }
         }
         pdfs.sort();
-        Ok(pdfs)
+        links.sort();
+        Ok((pdfs, links))
     }
 
     /// Feeds the file's bytes, at most as many as it declares, to `sink`.
@@ -466,8 +469,14 @@ pub fn check_with(
             return Ok(report);
         }
     }
+    let (pdfs, links) = src.pdfs()?;
+    for rel in &links {
+        report
+            .warnings
+            .push(format!("{rel:?}: is a link, not packed"));
+    }
     let mut scores = Scores {
-        pdfs: src.pdfs()?,
+        pdfs,
         counts: HashMap::new(),
     };
     if matches!(src, Source::Dir(_)) {
@@ -652,7 +661,10 @@ fn read_sidecar(src: &mut Source, report: &mut Report) -> Option<SidecarFile> {
         ));
     }
     if let Err(e) = file.layout() {
-        report.errors.push(format!("{SIDECAR_FILE}: layout: {e}"));
+        report.errors.push(format!(
+            "{SIDECAR_FILE}: layout: {}",
+            one_line(&e.to_string())
+        ));
     }
     Some(file)
 }
@@ -669,6 +681,10 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
         }
     }
     for entry in &file.scores {
+        let folder = format!("{SIDECAR_DIR}/notation/{}", entry.sha256);
+        if src.is_symlink(&folder) {
+            add(&mut report.errors, format!("{folder} is a symbolic link"));
+        }
         let mut packed = vec![format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256)];
         for name in NOTATION_FILES {
             packed.push(format!("{SIDECAR_DIR}/notation/{}/{name}", entry.sha256));
@@ -876,19 +892,17 @@ fn spans(pages: &[u32]) -> String {
     parts.join(", ")
 }
 
-/// Warns about fonts with no Unicode map; a missing `pdffonts` is one warning.
+/// Sums up the scores with fonts that have no Unicode map in one warning; a missing `pdffonts` is one warning too.
 fn check_fonts(src: &mut Source, pdfs: &[String], fonts: &dyn FontChecker, report: &mut Report) {
+    let mut affected: Vec<&str> = Vec::new();
     for rel in pdfs {
         if unsafe_name(rel).is_some() {
             continue;
         }
         match src.with_path(rel, |pdf| fonts.without_unicode(pdf)) {
             Ok(Ok(names)) => {
-                for name in names {
-                    report.warnings.push(format!(
-                        "{rel:?}: font {} has no Unicode map",
-                        name.escape_debug()
-                    ));
+                if !names.is_empty() {
+                    affected.push(rel);
                 }
             }
             Ok(Err(FontsError::Missing(e))) => {
@@ -902,6 +916,23 @@ fn check_fonts(src: &mut Source, pdfs: &[String], fonts: &dyn FontChecker, repor
             }
             Err(e) => report.errors.push(format!("{rel:?}: {}", one_line(&e))),
         }
+    }
+    if !affected.is_empty() {
+        let first: Vec<String> = affected
+            .iter()
+            .take(3)
+            .map(|rel| format!("{rel:?}"))
+            .collect();
+        report.warnings.push(format!(
+            "{} {} fonts with no Unicode map; some letters may be wrong in search; first: {}",
+            affected.len(),
+            if affected.len() == 1 {
+                "score has"
+            } else {
+                "scores have"
+            },
+            first.join(", ")
+        ));
     }
 }
 

@@ -647,7 +647,7 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     let report = check_dir(dir.path());
     assert!(report.errors.is_empty(), "{report:?}");
     assert!(
-        has(&report.warnings, "\"1 - A.pdf\": font Broken-Font"),
+        has(&report.warnings, "1 score has fonts with no Unicode map"),
         "{report:?}"
     );
     let report = check_with(dir.path(), &NoFonts, &FakePages(4)).expect("check");
@@ -667,7 +667,10 @@ fn check_works_on_a_packed_archive_without_unpacking_it() {
     pack_to(dir.path(), &path, &[]);
     let report = check_with(&path, &FakeFonts, &FakePages(4)).expect("check");
     assert!(report.errors.is_empty(), "{report:?}");
-    assert!(has(&report.warnings, "font Broken-Font"), "{report:?}");
+    assert!(
+        has(&report.warnings, "fonts with no Unicode map"),
+        "{report:?}"
+    );
     // Damage a stored PDF: its hash no longer matches.
     let bytes = replace_all(&fs::read(&path).expect("read"), b"nounicode", b"nounicodX");
     let hurt = zip_file(out.path(), "hurt.ntz", &bytes);
@@ -944,6 +947,10 @@ fn names_that_conflict_are_refused_by_check_and_unpack() {
         ("newline", vec![("a\nb.pdf", b"a")]),
         ("escape", vec![("a\u{1b}[2Jb.pdf", b"a")]),
         ("same lowercase", vec![("A.pdf", b"a"), ("a.pdf", b"b")]),
+        (
+            "folder in other case",
+            vec![("x.pdf", b"a"), ("X.pdf/y.pdf", b"b")],
+        ),
     ];
     for (i, (what, entries)) in cases.iter().enumerate() {
         let package = zip_file(scratch.path(), &format!("c{i}.ntz"), &zip_of(entries));
@@ -1122,4 +1129,102 @@ fn a_temporary_file_that_is_not_ours_is_left_alone() {
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(fs::read(&taken).expect("kept"), b"not ours");
     assert!(path.exists());
+}
+
+// ---- fix round 2 ----
+
+#[test]
+fn a_linked_notation_folder_is_an_error_and_is_not_packed() {
+    let outside = tempfile::tempdir().expect("tmp");
+    fs::write(outside.path().join("chant.pdf"), "outside").expect("write");
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let sha = sha_of(dir.path(), "1 - A.pdf");
+    fs::create_dir_all(dir.path().join(".notae/notation")).expect("mkdir");
+    symlink(
+        outside.path(),
+        dir.path().join(format!(".notae/notation/{sha}")),
+    )
+    .expect("link");
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "symbolic link"), "{report:?}");
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let report = pack_to(dir.path(), &path, &[]);
+    assert!(has(&report.errors, "symbolic link"), "{report:?}");
+    assert!(!path.exists());
+}
+
+#[test]
+fn pack_never_writes_a_package_that_check_refuses() {
+    let dir = built(&[("A.pdf", "one"), ("a.pdf", "two")]);
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let report = pack_to(dir.path(), &path, &[]);
+    assert!(has(&report.errors, "differ only in case"), "{report:?}");
+    assert!(!path.exists(), "nothing under the output name");
+    assert_eq!(
+        fs::read_dir(out.path()).expect("list").count(),
+        0,
+        "no temporary file"
+    );
+}
+
+#[test]
+fn a_layout_error_in_library_json_is_one_line() {
+    let dir = built(&[("1 - A.pdf", "a")]);
+    sidecar_edit(dir.path(), |v| {
+        v["layout"] = serde_json::json!({"sections": [{"from": 5, "to": 1, "name": "a\nb"}]});
+    });
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "layout"), "{report:?}");
+    for line in &report.errors {
+        assert!(!line.chars().any(char::is_control), "{line:?}");
+    }
+}
+
+#[test]
+fn a_linked_score_is_a_warning_not_a_silent_gap() {
+    let outside = tempfile::tempdir().expect("tmp");
+    fs::write(outside.path().join("o.pdf"), "outside").expect("write");
+    let dir = library(&[("1 - A.pdf", "a")]);
+    symlink(
+        outside.path().join("o.pdf"),
+        dir.path().join("2 - Linked.pdf"),
+    )
+    .expect("link");
+    let report = check_dir(dir.path());
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert!(
+        has(
+            &report.warnings,
+            "\"2 - Linked.pdf\": is a link, not packed"
+        ),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn fonts_without_unicode_are_one_warning_in_all() {
+    let files: Vec<(String, &str)> = (1..=5)
+        .map(|i| (format!("{i} - S.pdf"), "nounicode"))
+        .collect();
+    let refs: Vec<(&str, &str)> = files.iter().map(|(n, c)| (n.as_str(), *c)).collect();
+    let dir = built(&refs);
+    let report = check_dir(dir.path());
+    let fonts: Vec<_> = report
+        .warnings
+        .iter()
+        .filter(|w| w.contains("no Unicode map"))
+        .collect();
+    assert_eq!(fonts.len(), 1, "{report:?}");
+    assert!(fonts[0].contains("5 scores have"), "{fonts:?}");
+    assert!(fonts[0].contains("search"), "{fonts:?}");
+    assert!(
+        fonts[0].contains("1 - S.pdf") && fonts[0].contains("3 - S.pdf"),
+        "{fonts:?}"
+    );
+    assert!(
+        !fonts[0].contains("4 - S.pdf"),
+        "only the first three: {fonts:?}"
+    );
 }

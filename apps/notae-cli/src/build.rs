@@ -83,7 +83,7 @@ pub fn run(
     };
 
     let mut pdfs = Vec::new();
-    collect_pdfs(library, library, &mut pdfs)?;
+    collect_pdfs(library, library, &mut pdfs, &mut Vec::new())?;
     pdfs.sort();
 
     let mut entries = Vec::new();
@@ -215,11 +215,13 @@ fn write_sidecar(
 pub(crate) const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
 
 /// Collects library-relative, `/`-separated paths of `*.pdf` files, skipping
-/// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root.
+/// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root. A `*.pdf` that is a
+/// symbolic link is not a score; its path goes to `links`.
 pub(crate) fn collect_pdfs(
     root: &Path,
     dir: &Path,
     out: &mut Vec<String>,
+    links: &mut Vec<String>,
 ) -> Result<(), ToolError> {
     let list =
         fs::read_dir(dir).map_err(|e| ToolError::new(&format!("listing {}", dir.display()), e))?;
@@ -228,18 +230,25 @@ pub(crate) fn collect_pdfs(
         let path: PathBuf = item.path();
         let name = item.file_name().to_string_lossy().into_owned();
         let Ok(kind) = item.file_type() else { continue };
+        let is_pdf = name.to_lowercase().ends_with(".pdf");
+        let rel = || {
+            let rel = path.strip_prefix(root).unwrap_or(&path);
+            let parts: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
+            parts.join("/")
+        };
         if kind.is_symlink() {
+            if is_pdf {
+                links.push(rel());
+            }
             continue;
         }
         if kind.is_dir() {
             if dir == root && (name == SIDECAR_DIR || SKIPPED_ROOT_DIRS.contains(&name.as_str())) {
                 continue;
             }
-            collect_pdfs(root, &path, out)?;
-        } else if kind.is_file() && name.to_lowercase().ends_with(".pdf") {
-            let rel = path.strip_prefix(root).unwrap_or(&path);
-            let parts: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
-            out.push(parts.join("/"));
+            collect_pdfs(root, &path, out, links)?;
+        } else if kind.is_file() && is_pdf {
+            out.push(rel());
         }
     }
     Ok(())
