@@ -18,6 +18,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use notae_domain::Layout;
+
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
@@ -136,6 +138,8 @@ pub struct UiModel {
     /// searches since.
     library_keys: HashSet<String>,
     indexed_count: usize,
+    /// The layout of the open library, if it has one.
+    library_layout: Option<Layout>,
     latest_rescan: Option<RescanSummary>,
     /// The scan under way started by itself (on opening the library), so it confirms only a change.
     automatic_scan: bool,
@@ -193,6 +197,7 @@ impl UiModel {
             rows_filtered: false,
             library_keys: HashSet::new(),
             indexed_count: 0,
+            library_layout: None,
             latest_rescan: None,
             automatic_scan: false,
             metadata_editor: None,
@@ -297,6 +302,8 @@ impl UiModel {
             | StorageState::PermissionLost(_)
             | StorageState::Error(_) => None,
         };
+        // It goes with the library it came from; the new library's worker sends its own.
+        self.library_layout = None;
         *self.storage.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
@@ -334,6 +341,12 @@ impl UiModel {
     #[must_use]
     pub fn search_rows(&self) -> &[SearchRow] {
         &self.search_rows
+    }
+
+    /// The layout of the open library, if it has one.
+    #[must_use]
+    pub fn library_layout(&self) -> Option<&Layout> {
+        self.library_layout.as_ref()
     }
 
     /// Whether [`UiModel::search_rows`] hold a search's hits instead of the whole library. This
@@ -1687,6 +1700,10 @@ impl UiModel {
                 // before the whole library's rows return: checking the selection against those
                 // hits would close the details.
                 self.indexed_count = count;
+                return Ok(());
+            }
+            OperationEvent::LibraryLayout(layout) => {
+                self.library_layout = layout;
                 return Ok(());
             }
             OperationEvent::MetadataLoaded(metadata) => {

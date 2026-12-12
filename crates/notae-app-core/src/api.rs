@@ -49,11 +49,11 @@ pub use action::Action;
 pub use effect::Effect;
 pub use snapshot::{
     AddPicker, AddToSetSheet, Banner, ComposerEntry, DeleteSetConfirmation, Edited, ExportStatus,
-    ImportConfirmation, ImportError, ImportStatus, LayoutPrefs, MetadataDraft, Origin,
-    PdfOpenError, PositionOf, RemoveItemConfirmation, Row, ScanSummary, Screen, SearchBox,
-    SearchScope, SectionEntry, SectionTitle, Selection, SetCard, SetChoice, SetDialog, SetEntry,
-    SettingsInfo, SetupError, SetupScreen, SharedSetReview, Snapshot, Snippet, StatusMessage,
-    Subtitle, UnmatchedPiece, Viewer,
+    ImportConfirmation, ImportError, ImportStatus, LayoutPrefs, LibraryLayout, LibrarySection,
+    MetadataDraft, Origin, PageSpan, PdfOpenError, PositionOf, RemoveItemConfirmation, Row,
+    ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection, SetCard,
+    SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen, SharedSetReview,
+    Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, Viewer,
 };
 
 use crate::backup::{BackupError, ImportFile};
@@ -69,7 +69,7 @@ use crate::storage::{StorageError, StorageState};
 use crate::store_file::StoreFile;
 use crate::text::Failure;
 use crate::thumbnails::ThumbnailCache;
-use crate::ui::browse::LibrarySection;
+use crate::ui::browse;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::UiError;
 use crate::ui::{SetMove, StartupPresentation, StorageStateKindView, UiModel};
@@ -882,10 +882,10 @@ impl CoreState {
             }
             Action::AcknowledgeOperation => report(model.dispatch(UiEvent::AcknowledgeOperation)),
             Action::SelectSection { key } => {
-                log_prefs(model.select_section(LibrarySection::from_key(&key)));
+                log_prefs(model.select_section(browse::LibrarySection::from_key(&key)));
             }
             Action::OpenSet { set_id } => {
-                log_prefs(model.select_section(LibrarySection::Set(set_id)));
+                log_prefs(model.select_section(browse::LibrarySection::Set(set_id)));
             }
             // Ctrl K on a result's details goes back to the Search under them.
             Action::OpenSearch if result_open => self.close_result(),
@@ -1234,11 +1234,11 @@ impl CoreState {
             model.select_note(None);
         } else if model.reordering() {
             model.reorder_finished();
-        } else if matches!(model.section(), LibrarySection::Set(_)) {
-            log_prefs(model.select_section(LibrarySection::Sets));
+        } else if matches!(model.section(), browse::LibrarySection::Set(_)) {
+            log_prefs(model.select_section(browse::LibrarySection::Sets));
         // Every other section returns to the library before the app goes to the background.
-        } else if !matches!(model.section(), LibrarySection::All) {
-            log_prefs(model.select_section(LibrarySection::All));
+        } else if !matches!(model.section(), browse::LibrarySection::All) {
+            log_prefs(model.select_section(browse::LibrarySection::All));
         } else {
             return false;
         }

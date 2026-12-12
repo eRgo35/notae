@@ -55,7 +55,7 @@ object Fixture {
     val running = Banner(StatusMessage.ScanningLibrary, busy = true, failed = false, fraction = null, cancelEnabled = true, acknowledgeEnabled = false)
 
     val done = Banner(
-        StatusMessage.Finished(ScanSummary(added = 20u, updated = 0u, moved = 0u, deleted = 0u, conflicts = 0u, failures = 0u, sidecarIgnored = false)),
+        StatusMessage.Finished(ScanSummary(added = 20u, updated = 0u, moved = 0u, deleted = 0u, conflicts = 0u, failures = 0u, sidecarIgnored = false, packageProblems = 0u)),
         busy = false,
         failed = false,
         fraction = null,
@@ -103,6 +103,8 @@ object Fixture {
         overlay = null,
         contentChanged = false,
         modernFromPage = null,
+        chantPages = null,
+        modernPages = null,
     )
 
     fun library(): Snapshot = base.copy(
@@ -257,6 +259,7 @@ object Fixture {
         rescanEnabled = true,
         settings = SettingsInfo(libraryName = null, indexedCount = 0u, noTextCount = 0u, latestScan = null, export = null, importStatus = null),
         layout = layout,
+        libraryLayout = null,
         reordering = false,
         setDialog = null,
         removeItem = null,

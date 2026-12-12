@@ -41,6 +41,7 @@ fn kyrie_row(c: char) -> SearchRow {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     }
 }
 

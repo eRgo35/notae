@@ -19,6 +19,15 @@ pub enum PackageError {
 /// 1-based inclusive page ranges, as `(from, to)` pairs.
 pub type PageRanges = Vec<(u32, u32)>;
 
+/// The pages of one score shown in each notation view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageSets {
+    /// Pages of the chant view.
+    pub chant: PageRanges,
+    /// Pages of the modern view.
+    pub modern: PageRanges,
+}
+
 /// A named run of catalogue numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {

@@ -22,6 +22,7 @@ test('canvas uses the full dpr when it fits', () =>
 test('notation ranges as on Android', () => {
   expect(notationRange(5, 3, 'Chant')).toEqual({ first: 0, count: 2 });
   expect(notationRange(5, 3, 'Modern')).toEqual({ first: 2, count: 3 });
+  expect(notationRange(5, 3, 'All')).toEqual({ first: 0, count: 5 });
   expect(notationRange(5, 1, 'Chant')).toBeNull();
   expect(notationRange(5, 6, 'Modern')).toBeNull();
   expect(notationRange(5, null, 'Chant')).toBeNull();

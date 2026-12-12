@@ -18,8 +18,8 @@ use notae_app_core::text::Failure;
 use notae_app_core::thumbnails::ThumbnailCache;
 use notae_app_core::ui::metadata_editor::EditableMetadata;
 use notae_domain::{
-    IndexStatus, IndexedNote, RelativePdfPath, SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry,
-    SidecarFile,
+    IndexStatus, IndexedNote, PageSets, RelativePdfPath, SIDECAR_FILE, SIDECAR_VERSION,
+    SidecarEntry, SidecarFile,
 };
 use notae_index::IndexStore;
 
@@ -719,4 +719,159 @@ fn cancel_stops_hashing() {
 
     assert!(matches!(last, OperationEvent::Canceled), "{last:?}");
     assert_eq!(count(&library.platform.calls(), "hash"), 1);
+}
+
+/// `1 - Alpha.pdf` and its entry with page sets `chant` and `modern`.
+fn entry_with_sets(
+    chant: Option<Vec<(u32, u32)>>,
+    modern: Option<Vec<(u32, u32)>>,
+) -> SidecarEntry {
+    SidecarEntry {
+        chant_pages: chant,
+        modern_pages: modern,
+        ..sidecar_entry("1 - Alpha.pdf", ALPHA)
+    }
+}
+
+fn serve_json(platform: &FakePlatform, sidecar: Vec<u8>) {
+    serve(platform, vec![(SIDECAR_FILE.to_owned(), sidecar)]);
+}
+
+/// A sidecar over `entries` with `layout` as it stands in the file.
+fn sidecar_with_layout(entries: Vec<SidecarEntry>, layout: serde_json::Value) -> Vec<u8> {
+    serde_json::to_vec(&SidecarFile {
+        version: SIDECAR_VERSION,
+        generator: "test".to_owned(),
+        scores: entries,
+        layout: Some(layout),
+    })
+    .expect("sidecar serializes")
+}
+
+fn alpha_only() -> Vec<Listed> {
+    vec![listed("1 - Alpha.pdf", ALPHA, Some(1))]
+}
+
+fn stored_sets(library: Library) -> Option<PageSets> {
+    let (store, _library) = library.into_store();
+    let note = note_at(&store, "1 - Alpha.pdf");
+    store
+        .page_sets(&note.fingerprint().sha256())
+        .expect("read page sets")
+}
+
+#[test]
+fn an_invalid_layout_counts_as_one_problem() {
+    for layout in [
+        serde_json::json!({"scrollbar_step": 0, "sections": [{"from": 9, "to": 1, "name": "A"}]}),
+        serde_json::json!("not a layout"),
+    ] {
+        let library = Library::new();
+        library.platform.set_entries(Ok(alpha_only()));
+        let mut entry = sidecar_entry("1 - Alpha.pdf", ALPHA);
+        entry.title = Some("Adeste Fideles".to_owned());
+        serve_json(&library.platform, sidecar_with_layout(vec![entry], layout));
+
+        let (summary, _) = library.scan();
+
+        assert_eq!(summary.package_problems, 1);
+        assert!(!summary.sidecar_ignored);
+        let (store, _library) = library.into_store();
+        assert_eq!(store.library_layout().expect("read layout"), None);
+        assert_eq!(note_at(&store, "1 - Alpha.pdf").title(), "Adeste Fideles");
+    }
+}
+
+#[test]
+fn an_invalid_page_set_counts_as_one_problem_for_its_score() {
+    for (chant, modern) in [
+        (Some(vec![(0, 2)]), Some(vec![(4, 3)])),
+        (Some(vec![(1, 2)]), None),
+    ] {
+        let library = Library::new();
+        library.platform.set_entries(Ok(alpha_only()));
+        let mut entry = entry_with_sets(chant, modern);
+        entry.title = Some("Adeste Fideles".to_owned());
+        serve_json(&library.platform, sidecar(vec![entry]));
+
+        let (summary, _) = library.scan();
+        assert_eq!(summary.package_problems, 1);
+        library.platform.set_entries(Ok(alpha_only()));
+        let (again, _) = library.scan();
+        assert_eq!(again.package_problems, 1, "still there on the next scan");
+
+        let (store, _library) = library.into_store();
+        let note = note_at(&store, "1 - Alpha.pdf");
+        assert_eq!(note.title(), "Adeste Fideles");
+        let stored = store.page_sets(&note.fingerprint().sha256());
+        assert_eq!(stored.expect("read page sets"), None);
+    }
+}
+
+#[test]
+fn entries_that_do_not_match_their_files_count_as_problems() {
+    let library = Library::new();
+    library.platform.set_entries(Ok(three_files()));
+    let (summary, _) = library.scan();
+    assert_eq!(summary.package_problems, 0, "no sidecar, no problems");
+
+    let mut resized = sidecar_entry("2 - Beta.pdf", BETA);
+    resized.size += 1;
+    let mut rehashed = sidecar_entry("3 - Gamma.pdf", GAMMA);
+    rehashed.sha256 = sha256_hex(ALPHA);
+    serve_json(
+        &library.platform,
+        sidecar(vec![
+            sidecar_entry("1 - Alpha.pdf", ALPHA),
+            resized,
+            rehashed,
+            sidecar_entry("4 - Gone.pdf", b"gone"),
+        ]),
+    );
+    library.platform.set_entries(Ok(three_files()));
+    let (summary, _) = library.scan();
+
+    assert_eq!(summary.package_problems, 3);
+}
+
+#[test]
+fn a_rescan_without_changes_keeps_the_layout_and_the_page_sets() {
+    let library = Library::new();
+    let layout = serde_json::json!({"sections": [{"from": 1, "to": 9, "name": "Advent"}]});
+    let entry = entry_with_sets(Some(vec![(1, 2)]), Some(vec![(3, 4)]));
+    serve_json(&library.platform, sidecar_with_layout(vec![entry], layout));
+    library.platform.set_entries(Ok(alpha_only()));
+    library.scan();
+    library.platform.set_entries(Ok(alpha_only()));
+    let (summary, _) = library.scan();
+    assert_eq!(summary, RescanSummary::default());
+
+    let (store, library) = library.into_store();
+    let layout = store.library_layout().expect("read layout");
+    assert!(layout.is_some_and(|text| text.contains("Advent")));
+    drop(store);
+    assert_eq!(
+        stored_sets(library),
+        Some(PageSets {
+            chant: vec![(1, 2)],
+            modern: vec![(3, 4)],
+        })
+    );
+}
+
+#[test]
+fn page_sets_go_when_the_sidecar_drops_them() {
+    let library = Library::new();
+    let entry = entry_with_sets(Some(vec![(1, 2)]), Some(vec![(3, 4)]));
+    serve_json(&library.platform, sidecar(vec![entry]));
+    library.platform.set_entries(Ok(alpha_only()));
+    library.scan();
+    serve_json(
+        &library.platform,
+        sidecar(vec![entry_with_sets(None, None)]),
+    );
+    library.platform.set_entries(Ok(alpha_only()));
+    library.scan();
+
+    assert_eq!(stored_sets(library), None);
 }

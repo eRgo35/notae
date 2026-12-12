@@ -61,6 +61,7 @@ fun notationRange(source: PageSource, modernFromPage: Int?, notation: ViewerNota
     return when (notation) {
         ViewerNotation.CHANT -> PageRange(source, 0, split)
         ViewerNotation.MODERN -> PageRange(source, split, source.pageCount - split)
+        ViewerNotation.ALL -> PageRange(source, 0, source.pageCount)
     }
 }
 

@@ -348,7 +348,7 @@ class PhoneLayoutTest {
     // The banner on the narrowest phone, where its buttons go under the text.
 
     private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
-    private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false)))
+    private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u)))
 
     /** Columns of the grid: the distinct places of the shown cards' ⋮ (cards out of view have empty bounds). */
     private fun gridColumnCount(): Int = compose.onAllNodes(hasContentDescription("More actions for", substring = true))

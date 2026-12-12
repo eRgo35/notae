@@ -10,6 +10,7 @@ const summary = {
   conflicts: 0,
   failures: 0,
   sidecar_ignored: false,
+  package_problems: 0,
 };
 
 beforeEach(() => setLanguage('en'));

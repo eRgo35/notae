@@ -21,8 +21,9 @@ use crate::store::IndexError;
 /// `0002_fold_l_stroke.sql`). A database at version 2 is refused by builds that
 /// only know version 1: the upgrade is forward-only. Version 3 adds the
 /// `sidecar_applied` table (migration `0003_sidecar_applied.sql`). Version 4 adds the
-/// `notation_split` table (migration `0004_notation_split.sql`).
-pub const SCHEMA_VERSION: u32 = 4;
+/// `notation_split` table (migration `0004_notation_split.sql`). Version 5 adds the `page_sets`
+/// and `library_layout` tables (migration `0005_page_sets.sql`).
+pub const SCHEMA_VERSION: u32 = 5;
 
 /// The bookkeeping table recording applied migrations.
 const CREATE_MIGRATIONS_TABLE: &str = "\
@@ -49,6 +50,8 @@ const SCHEMA_OBJECTS: &[(u32, &str, &str)] = &[
     (1, "index", "notes_status_idx"),
     (3, "table", "sidecar_applied"),
     (4, "table", "notation_split"),
+    (5, "table", "page_sets"),
+    (5, "table", "library_layout"),
 ];
 
 /// One forward-only schema change.
@@ -83,6 +86,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 4,
         name: "notation_split",
         sql: include_str!("../migrations/0004_notation_split.sql"),
+    },
+    Migration {
+        version: 5,
+        name: "page_sets",
+        sql: include_str!("../migrations/0005_page_sets.sql"),
     },
 ];
 
