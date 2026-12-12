@@ -21,6 +21,7 @@ The hand-written release notes for each version live in
 
 - Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits the window (#94).
 - A scrollbar drag that starts between two rows no longer stops at once (#111).
+- Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
 
 ## [0.16.0] - 2026-12-05
 
