@@ -91,6 +91,7 @@ import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
@@ -496,9 +497,7 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listHeight = maxOf(112.dp, maxHeight - 200.dp)
         ActionSheet(stringResource(R.string.library_composers), onDismiss, spacing = 8.dp) {
-            Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
-            }
+            SheetHandle()
             Text(stringResource(R.string.library_composers), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             LazyColumn(Modifier.heightIn(max = listHeight).selectableGroup()) {
                 item { RadioRow(stringResource(R.string.all_composers), null, snapshot.sectionKey == "all") { onSelect("all") } }
