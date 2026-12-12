@@ -43,33 +43,33 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Android: link and search fixes, scrollbar numbers and sections, notation page sets, app key
 
-0 of 25 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
+23 of 25 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
 
-- [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
-- [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
-- [ ] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
-- [ ] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
-- [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
-- [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
+- [x] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
+- [x] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
+- [x] [#60](https://github.com/eRgo35/notae/issues/60) Run OCR in the background on PDFs with no text
+- [x] [#80](https://github.com/eRgo35/notae/issues/80) Web version for other devices
+- [x] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
+- [x] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
+- [x] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
+- [x] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
+- [x] [#111](https://github.com/eRgo35/notae/issues/111) Scrollbar: show the top row's score number, rounded to a step, while dragging
+- [x] [#112](https://github.com/eRgo35/notae/issues/112) Library: per-library sections (100s, 200s…) and scrollbar settings from the sidecar
+- [x] [#113](https://github.com/eRgo35/notae/issues/113) Library link: send the app key (X-Notae-Key) with every request
+- [x] [#114](https://github.com/eRgo35/notae/issues/114) Viewer: per-notation page sets (chant / modern) with arbitrary ranges from Indeks.csv
+- [x] [#115](https://github.com/eRgo35/notae/issues/115) Viewer: native notation view for LilyPond and Gregorian chant (GABC), besides the PDF
+- [x] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package (.ntz): a defined ZIP standard and a notae CLI to build, pack, check and manage it
+- [x] [#117](https://github.com/eRgo35/notae/issues/117) Library link: an update applied under the last scan's banner is never rescanned
+- [x] [#120](https://github.com/eRgo35/notae/issues/120) Add-to-set picker: the Note chip is invisible in light mode, the header jumps, and the note field does not capitalise
+- [x] [#121](https://github.com/eRgo35/notae/issues/121) Bottom sheets: the drag handle is almost invisible in dark mode
+- [x] [#122](https://github.com/eRgo35/notae/issues/122) Chips: a selected chip shows no press feedback
+- [x] [#123](https://github.com/eRgo35/notae/issues/123) Search on a phone: the placeholder is cut off when a hardware keyboard is connected
+- [x] [#125](https://github.com/eRgo35/notae/issues/125) Scan: renumbering scores fails when a new number is still held by another score
+- [x] [#126](https://github.com/eRgo35/notae/issues/126) Scan: never ends when a score with a hand-set number is replaced and its old PDF is kept elsewhere
+- [x] [#127](https://github.com/eRgo35/notae/issues/127) Scan: a changed score of the same size is missed after an update from a packed library
+- [x] [#128](https://github.com/eRgo35/notae/issues/128) Details: lines cut off in the info card on a tablet when the buttons take two rows
 - [ ] [#93](https://github.com/eRgo35/notae/issues/93) Library: measure recomposition while scrolling and in the viewer before optimising
-- [ ] [#94](https://github.com/eRgo35/notae/issues/94) Library grid at 640×360: the card's bottom 4 dp is clipped; thumbnails 24 dp shorter
 - [ ] [#95](https://github.com/eRgo35/notae/issues/95) Check the 0.15.0 form changes on a device: keyboard keys, press feedback, sheets under the bars
-- [ ] [#96](https://github.com/eRgo35/notae/issues/96) Search: non-ASCII letters from LilyPond PDFs come out wrong ("Cr¸ger" for "Crüger")
-- [ ] [#111](https://github.com/eRgo35/notae/issues/111) Scrollbar: show the top row's score number, rounded to a step, while dragging
-- [ ] [#112](https://github.com/eRgo35/notae/issues/112) Library: per-library sections (100s, 200s…) and scrollbar settings from the sidecar
-- [ ] [#113](https://github.com/eRgo35/notae/issues/113) Library link: send the app key (X-Notae-Key) with every request
-- [ ] [#114](https://github.com/eRgo35/notae/issues/114) Viewer: per-notation page sets (chant / modern) with arbitrary ranges from Indeks.csv
-- [ ] [#115](https://github.com/eRgo35/notae/issues/115) Viewer: native notation view for LilyPond and Gregorian chant (GABC), besides the PDF
-- [ ] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package (.ntz): a defined ZIP standard and a notae CLI to build, pack, check and manage it
-- [ ] [#117](https://github.com/eRgo35/notae/issues/117) Library link: an update applied under the last scan's banner is never rescanned
-- [ ] [#120](https://github.com/eRgo35/notae/issues/120) Add-to-set picker: the Note chip is invisible in light mode, the header jumps, and the note field does not capitalise
-- [ ] [#121](https://github.com/eRgo35/notae/issues/121) Bottom sheets: the drag handle is almost invisible in dark mode
-- [ ] [#122](https://github.com/eRgo35/notae/issues/122) Chips: a selected chip shows no press feedback
-- [ ] [#123](https://github.com/eRgo35/notae/issues/123) Search on a phone: the placeholder is cut off when a hardware keyboard is connected
-- [ ] [#125](https://github.com/eRgo35/notae/issues/125) Scan: renumbering scores fails when a new number is still held by another score
-- [ ] [#126](https://github.com/eRgo35/notae/issues/126) Scan: never ends when a score with a hand-set number is replaced and its old PDF is kept elsewhere
-- [ ] [#127](https://github.com/eRgo35/notae/issues/127) Scan: a changed score of the same size is missed after an update from a packed library
-- [ ] [#128](https://github.com/eRgo35/notae/issues/128) Details: lines cut off in the info card on a tablet when the buttons take two rows
 
 ## Later
 
