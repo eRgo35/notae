@@ -107,6 +107,7 @@ object Fixture {
         modernFromPage = null,
         chantPages = null,
         modernPages = null,
+        notes = null,
     )
 
     fun library(): Snapshot = base.copy(

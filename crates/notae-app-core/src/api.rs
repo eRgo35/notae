@@ -53,7 +53,7 @@ pub use snapshot::{
     MetadataDraft, Origin, PageSpan, PdfOpenError, PositionOf, RemoveItemConfirmation, Row,
     ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection, SetCard,
     SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen, SharedSetReview,
-    Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, Viewer,
+    Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, Viewer, ViewerNotes,
 };
 
 use crate::backup::{BackupError, ImportFile};

@@ -17,6 +17,7 @@ use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
     LibraryLayout, LibrarySection, NotaeCore, PageSpan, PositionOf, Screen, SearchScope, SetEntry,
     SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
+    ViewerNotes,
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
@@ -25,7 +26,7 @@ use notae_app_core::text::{Failure, RowStatus};
 use notae_app_core::ui_prefs::{
     OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
 };
-use notae_domain::{SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
+use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
 
 const ROOT: &str = "content://tree/scores";
 
@@ -2967,6 +2968,31 @@ fn sidecar_page_sets_reach_the_viewer() {
     );
     assert_eq!(viewer.modern_pages, Some(vec![PageSpan { from: 3, to: 4 }]));
     assert_eq!(viewer.modern_from_page, None);
+}
+
+#[test]
+fn notes_paths_come_from_the_sidecar() {
+    let digest = |drawn: bool| drawn.then(|| "ab".repeat(32));
+    for (chant, modern) in [(true, true), (true, false), (false, true), (false, false)] {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let platform = library_platform(&["Ave"]);
+        let mut entry = ave_entry("Ave Maria", None);
+        entry.notation = Some(Notation {
+            chant: digest(chant),
+            modern: digest(modern),
+        });
+        serve_sidecar(&platform, entry, None);
+        let harness = start(dir.path(), platform);
+        let library = open_and_scan(&harness);
+        open(&harness, &library.rows[0]);
+        let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+        let path = |name| format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave"));
+        let expected = (chant || modern).then(|| ViewerNotes {
+            chant: chant.then(|| path("chant")),
+            modern: modern.then(|| path("modern")),
+        });
+        assert_eq!(viewer.notes, expected);
+    }
 }
 
 fn package_layout() -> LibraryLayout {

@@ -18,7 +18,7 @@ use notae_app_core::text::Failure;
 use notae_app_core::thumbnails::ThumbnailCache;
 use notae_app_core::ui::metadata_editor::EditableMetadata;
 use notae_domain::{
-    IndexStatus, IndexedNote, PageSets, RelativePdfPath, SIDECAR_FILE, SIDECAR_VERSION,
+    IndexStatus, IndexedNote, Notation, PageSets, RelativePdfPath, SIDECAR_FILE, SIDECAR_VERSION,
     SidecarEntry, SidecarFile,
 };
 use notae_index::IndexStore;
@@ -876,6 +876,47 @@ fn page_sets_go_when_the_sidecar_drops_them() {
     library.scan();
 
     assert_eq!(stored_sets(library), None);
+}
+
+/// Scans with `1 - Alpha.pdf`'s entry holding each of `steps` in turn; the notation stored after each.
+fn notation_after(steps: &[Option<Notation>]) -> Vec<Option<Notation>> {
+    let library = Library::new();
+    steps
+        .iter()
+        .map(|notation| {
+            let entry = SidecarEntry {
+                notation: notation.clone(),
+                ..sidecar_entry("1 - Alpha.pdf", ALPHA)
+            };
+            serve_json(&library.platform, sidecar(vec![entry]));
+            library.platform.set_entries(Ok(alpha_only()));
+            library.scan();
+            let store = IndexStore::open(&library.database).expect("open index");
+            let note = note_at(&store, "1 - Alpha.pdf");
+            store
+                .notation(&note.fingerprint().sha256())
+                .expect("read notation")
+        })
+        .collect()
+}
+
+fn chant_from(source: &str) -> Option<Notation> {
+    Some(Notation {
+        chant: Some(source.to_owned()),
+        modern: None,
+    })
+}
+
+#[test]
+fn notes_go_when_the_sidecar_drops_them() {
+    let steps = [chant_from("aa"), None];
+    assert_eq!(notation_after(&steps), steps);
+}
+
+#[test]
+fn notation_drawn_again_replaces_the_old() {
+    let steps = [None, chant_from("aa"), chant_from("aa"), chant_from("bb")];
+    assert_eq!(notation_after(&steps), steps);
 }
 
 #[test]

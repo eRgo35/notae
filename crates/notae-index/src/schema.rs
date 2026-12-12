@@ -22,8 +22,9 @@ use crate::store::IndexError;
 /// only know version 1: the upgrade is forward-only. Version 3 adds the
 /// `sidecar_applied` table (migration `0003_sidecar_applied.sql`). Version 4 adds the
 /// `notation_split` table (migration `0004_notation_split.sql`). Version 5 adds the `page_sets`
-/// and `library_layout` tables (migration `0005_page_sets.sql`).
-pub const SCHEMA_VERSION: u32 = 5;
+/// and `library_layout` tables (migration `0005_page_sets.sql`). Version 6 adds the `notation`
+/// table (migration `0006_notation.sql`).
+pub const SCHEMA_VERSION: u32 = 6;
 
 /// The bookkeeping table recording applied migrations.
 const CREATE_MIGRATIONS_TABLE: &str = "\
@@ -52,6 +53,7 @@ const SCHEMA_OBJECTS: &[(u32, &str, &str)] = &[
     (4, "table", "notation_split"),
     (5, "table", "page_sets"),
     (5, "table", "library_layout"),
+    (6, "table", "notation"),
 ];
 
 /// One forward-only schema change.
@@ -91,6 +93,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 5,
         name: "page_sets",
         sql: include_str!("../migrations/0005_page_sets.sql"),
+    },
+    Migration {
+        version: 6,
+        name: "notation",
+        sql: include_str!("../migrations/0006_notation.sql"),
     },
 ];
 

@@ -11,8 +11,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). */
-data class ViewLook(val scroll: Boolean, val twoPages: Boolean, val scale: ViewerScale)
+/**
+ * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
+ * the pages are lines of music, read as one sheet.
+ */
+data class ViewLook(val scroll: Boolean, val twoPages: Boolean, val scale: ViewerScale, val lines: Boolean = false)
+
+/** The line-by-line view, whatever the stored choices. */
+val LINES_LOOK = ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth, lines = true)
 
 /**
  * The look from the stored choices; each `Auto` is what 0.8.0 did: two pages in a landscape window of EXPANDED width

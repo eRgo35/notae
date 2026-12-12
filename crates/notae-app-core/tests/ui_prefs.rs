@@ -280,6 +280,7 @@ fn row(composer: &str) -> SearchRow {
         set_note: None,
         modern_from_page: None,
         page_sets: None,
+        notation: None,
     }
 }
 

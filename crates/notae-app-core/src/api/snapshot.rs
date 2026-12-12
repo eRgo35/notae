@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use notae_domain::{Layout, PageRanges};
+use notae_domain::{Layout, Notation, PageRanges, SIDECAR_NOTATION};
 
 use crate::backup::{ImportFile, plan_import};
 use crate::overlays::Overlay;
@@ -698,6 +698,27 @@ pub struct Viewer {
     pub chant_pages: Option<Vec<PageSpan>>,
     /// The pages of the modern view, as `chant_pages`.
     pub modern_pages: Option<Vec<PageSpan>>,
+    /// The score's native notation, line by line; `None` when the library has none.
+    pub notes: Option<ViewerNotes>,
+}
+
+/// Where a score's native notation is: PDFs with one line of music per page. Each is a library
+/// path the sidecar lists; whether the file is there, only opening it tells.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct ViewerNotes {
+    /// The chant notation.
+    pub chant: Option<String>,
+    /// The modern notation.
+    pub modern: Option<String>,
+}
+
+/// The files of `notation` for the score whose SHA-256 is `note_key`.
+fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
+    let path = |name| format!("{SIDECAR_NOTATION}/{note_key}/{name}.pdf");
+    ViewerNotes {
+        chant: notation.chant.as_ref().map(|_| path("chant")),
+        modern: notation.modern.as_ref().map(|_| path("modern")),
+    }
 }
 
 /// A run of 1-based pages, both ends included.
@@ -1015,6 +1036,10 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     .as_ref()
                     .map(|sets| (page_spans(&sets.chant), page_spans(&sets.modern)))
                     .unzip();
+                let notes = row
+                    .notation
+                    .as_ref()
+                    .map(|notation| viewer_notes(&row.note_key, notation));
                 let row = lookup.row(row);
                 Viewer {
                     uri,
@@ -1038,6 +1063,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     modern_from_page,
                     chant_pages,
                     modern_pages,
+                    notes,
                 }
             }),
         selection: model.selected_row().map(|row| {

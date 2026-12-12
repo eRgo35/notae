@@ -747,6 +747,7 @@ fn apply_sidecar_entry(
         &fingerprint.sha256(),
         entry.page_sets().ok().flatten().as_ref(),
     )?;
+    local.set_notation(&fingerprint.sha256(), entry.notation.as_ref())?;
     let updated = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
     let text = entry
         .text

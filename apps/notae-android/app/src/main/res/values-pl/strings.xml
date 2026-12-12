@@ -374,6 +374,7 @@
     <string name="keep_both">Zachowaj oba</string>
     <string name="viewer_back">Wstecz</string>
     <string name="viewer_page_description">Strona %1$d z %2$d</string>
+    <string name="viewer_line_description">Linia %1$d z %2$d</string>
     <string name="viewer_cannot_open">Nie można otworzyć tych nut: %1$s</string>
     <string name="viewer_previous_piece">Poprzedni utwór</string>
     <string name="viewer_next_piece">Następny utwór</string>
@@ -390,6 +391,8 @@
     <string name="viewer_view_notation_chant">Chorałowy</string>
     <string name="viewer_view_notation_modern">Współczesny</string>
     <string name="viewer_view_notation_all">Wszystkie strony</string>
+    <string name="viewer_view_lines">Widok nut</string>
+    <string name="viewer_lines_failed">Nie można otworzyć widoku nut</string>
     <string name="viewer_view_layout">Układ</string>
     <string name="viewer_view_pages">Strony</string>
     <string name="viewer_view_scroll">Przewijanie</string>

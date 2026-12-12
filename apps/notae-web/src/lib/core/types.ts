@@ -242,7 +242,11 @@ export type Viewer = {
   modern_from_page: number | null;
   chant_pages: PageSpan[] | null;
   modern_pages: PageSpan[] | null;
+  notes: ViewerNotes | null;
 };
+
+/** Library paths of the score's native notation, PDFs with one line of music per page. */
+export type ViewerNotes = { chant: string | null; modern: string | null };
 
 export type PageSpan = { from: number; to: number };
 

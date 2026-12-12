@@ -10,8 +10,8 @@ use std::path::Path;
 
 use notae_domain::{
     EpochTimestamp, FieldProvenance, IndexStatus, IndexedNote, MetadataField, MetadataOrigin,
-    NoteId, NoteMetadata, PageRanges, PageSets, PdfFingerprint, RelativePdfPath, Sha256Digest,
-    compare_library_order, normalize_whitespace, parse_page_ranges,
+    Notation, NoteId, NoteMetadata, PageRanges, PageSets, PdfFingerprint, RelativePdfPath,
+    Sha256Digest, compare_library_order, normalize_whitespace, parse_page_ranges,
 };
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 use thiserror::Error;
@@ -63,8 +63,8 @@ pub enum IndexError {
     },
 }
 
-/// A record, the page where its modern notation starts and its page sets.
-pub type NoteWithSplit = (IndexedNote, Option<u32>, Option<PageSets>);
+/// A record, the page where its modern notation starts, its page sets and its native notation.
+pub type NoteWithSplit = (IndexedNote, Option<u32>, Option<PageSets>, Option<Notation>);
 
 /// Text recognized from the printed pages of one PDF.
 ///
@@ -449,12 +449,13 @@ impl IndexStore {
         Ok(self
             .list_all_with_split()?
             .into_iter()
-            .map(|(note, _, _)| note)
+            .map(|(note, ..)| note)
             .collect())
     }
 
     /// Like [`IndexStore::list_all`], each record with the page where its modern notation
-    /// starts ([`IndexStore::modern_from_page`]) and its page sets ([`IndexStore::page_sets`]).
+    /// starts ([`IndexStore::modern_from_page`]), its page sets ([`IndexStore::page_sets`]) and
+    /// its native notation ([`IndexStore::notation`]).
     ///
     /// # Errors
     ///
@@ -465,20 +466,24 @@ impl IndexStore {
             .prepare(
                 "SELECT notes.*, notation_split.modern_from_page AS modern_from_page,
                         page_sets.chant_pages AS chant_pages,
-                        page_sets.modern_pages AS modern_pages
+                        page_sets.modern_pages AS modern_pages,
+                        notation.chant AS notation_chant,
+                        notation.modern AS notation_modern
                  FROM notes
                  LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256
-                 LEFT JOIN page_sets ON page_sets.sha256 = notes.sha256",
+                 LEFT JOIN page_sets ON page_sets.sha256 = notes.sha256
+                 LEFT JOIN notation ON notation.sha256 = notes.sha256",
             )?
             .query_map([], |row| {
                 Ok((
                     note_from_row(row)?,
                     row.get("modern_from_page")?,
                     page_sets_from_row(row)?,
+                    notation_from_row(row)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        notes.sort_by(|(left, _, _), (right, _, _)| compare_library_order(left, right));
+        notes.sort_by(|(left, ..), (right, ..)| compare_library_order(left, right));
         Ok(notes)
     }
 
@@ -628,6 +633,49 @@ impl IndexStore {
         Ok(())
     }
 
+    /// Returns the native notation recorded for a PDF's content.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub fn notation(&self, sha256: &Sha256Digest) -> Result<Option<Notation>, IndexError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT chant AS notation_chant, modern AS notation_modern
+                 FROM notation WHERE sha256 = ?1",
+                [sha256.to_string()],
+                notation_from_row,
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// Records the native notation of a PDF's content; `None` clears it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_notation(
+        &self,
+        sha256: &Sha256Digest,
+        notation: Option<&Notation>,
+    ) -> Result<(), IndexError> {
+        match notation {
+            Some(notation) => self.conn.execute(
+                "INSERT INTO notation (sha256, chant, modern) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(sha256) DO UPDATE SET chant = excluded.chant,
+                                                   modern = excluded.modern",
+                params![sha256.to_string(), notation.chant, notation.modern],
+            )?,
+            None => self.conn.execute(
+                "DELETE FROM notation WHERE sha256 = ?1",
+                [sha256.to_string()],
+            )?,
+        };
+        Ok(())
+    }
+
     /// Returns the layout of the library the index was last scanned from, as the text
     /// [`IndexStore::set_library_layout`] was given.
     ///
@@ -694,6 +742,16 @@ pub(crate) fn page_sets_from_row(row: &Row<'_>) -> rusqlite::Result<Option<PageS
     Ok(ranges("chant_pages")?
         .zip(ranges("modern_pages")?)
         .map(|(chant, modern)| PageSets { chant, modern }))
+}
+
+/// The native notation in a row's `notation_chant` and `notation_modern` columns, both null when
+/// the record has none.
+pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notation>> {
+    let notation = Notation {
+        chant: row.get("notation_chant")?,
+        modern: row.get("notation_modern")?,
+    };
+    Ok((notation != Notation::default()).then_some(notation))
 }
 
 /// `ranges` as [`parse_page_ranges`] reads them.

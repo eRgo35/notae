@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +33,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +92,9 @@ private val MENU_EDGE_MARGIN = 48.dp
  * choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Notation pick dispatches
  * [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other two as [stored]; either
  * closes the menu.
+ *
+ * With [lines] set (a score with native notation) a "Line by line" switch follows the Notation group; it calls
+ * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,
@@ -104,6 +111,8 @@ fun BoxScope.ViewMenu(
     onToggleDrawings: () -> Unit,
     notation: ViewerNotation?,
     onNotation: (ViewerNotation) -> Unit,
+    lines: Boolean?,
+    onLines: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -160,30 +169,38 @@ fun BoxScope.ViewMenu(
                 onNotation(n)
             }
         }
-        GroupTitle(stringResource(R.string.viewer_view_layout))
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
-            Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+        if (lines != null) {
+            LinesSwitch(lines) { on ->
+                onDismiss()
+                onLines(on)
+            }
         }
-        GroupTitle(stringResource(R.string.viewer_view_on_screen))
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
-            Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
-        }
-        GroupTitle(livePercent?.let { stringResource(R.string.viewer_view_scale_now, it) } ?: stringResource(R.string.viewer_view_scale))
-        Column(Modifier.selectableGroup()) {
-            val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
-            Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
-            Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
-            Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
-            FlowRow(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (percent in PERCENTS) {
-                    val value = ViewerScale.Percent(percent.toUShort())
-                    PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+        if (lines != true) {
+            GroupTitle(stringResource(R.string.viewer_view_layout))
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
+                Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+            }
+            GroupTitle(stringResource(R.string.viewer_view_on_screen))
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
+                Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
+            }
+            GroupTitle(livePercent?.let { stringResource(R.string.viewer_view_scale_now, it) } ?: stringResource(R.string.viewer_view_scale))
+            Column(Modifier.selectableGroup()) {
+                val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
+                Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
+                Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
+                Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
+                FlowRow(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (percent in PERCENTS) {
+                        val value = ViewerScale.Percent(percent.toUShort())
+                        PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+                    }
                 }
             }
         }
@@ -266,6 +283,27 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
         ) {
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
+    }
+}
+
+/** The "Line by line" switch row. */
+@Composable
+private fun LinesSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val c = NotaeTheme.colors
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.viewer_view_lines), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
+        val colors = SwitchDefaults.colors(
+            checkedTrackColor = c.accent,
+            // Material's own are near invisible on the menu's card.
+            uncheckedThumbColor = c.muted,
+            uncheckedTrackColor = c.field,
+            uncheckedBorderColor = c.muted,
+        )
+        Switch(on, onCheckedChange = null, colors = colors)
     }
 }
 

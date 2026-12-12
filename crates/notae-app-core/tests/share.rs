@@ -36,6 +36,7 @@ fn row(c: char, number: Option<&str>, title: &str, composer: Option<&str>) -> Se
         set_note: None,
         modern_from_page: None,
         page_sets: None,
+        notation: None,
     }
 }
 

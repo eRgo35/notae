@@ -101,7 +101,8 @@ import kotlinx.coroutines.withContext
  * the piece and its place, or says the set ends there. [openPages] opens the score's pages; by default with
  * [PdfPageSource]. A chant score with valid page sets or a valid split shows only the pages of the stored notation
  * (Chant, Modern or All pages, picked in the View menu); page numbers on screen count within those pages, while
- * drawings stay on their PDF pages.
+ * drawings stay on their PDF pages. A score with native notation can show that line by line instead (the View menu's
+ * switch, off for every score at first), without drawings; when its file cannot be opened the PDF stays.
  */
 @Composable
 fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSourceFactory? = null, layout: LayoutPrefs? = null) {
@@ -149,6 +150,15 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowWidthClass(),
         windowHeightClass(),
     )
+    // The line-by-line view: its file for the notation in view, the chant's when there is no choice or All pages is
+    // picked, or the only one there is. Not offered before the PDF opened, so a PDF that cannot be opened says so.
+    var linesOn by rememberSaveable(piece) { mutableStateOf(false) }
+    val linesPath = viewer.notes?.takeIf { source != null }?.let { if (range != null && notation == ViewerNotation.MODERN) it.modern ?: it.chant else it.chant ?: it.modern }
+    val linesShown = linesOn && linesPath != null
+    // Open only while the view is on; until it is, the PDF stays.
+    var lines by remember(piece, linesPath, linesOn) { mutableStateOf<PageSource?>(null) }
+    // Not by the path, which is unknown until the PDF is open again after a rotation.
+    var line by rememberSaveable(piece, notation) { mutableIntStateOf(0) }
     // The first page on screen, kept across a rotation that changes how pages pair.
     var page by rememberSaveable(piece, notation, parts) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
@@ -185,6 +195,23 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         cues++
     }
     LaunchedEffect(piece) { arrival?.let(showCue) }
+    val linesFailed = stringResource(R.string.viewer_lines_failed)
+    LaunchedEffect(piece, linesPath, linesOn) {
+        if (!linesOn || linesPath == null) return@LaunchedEffect
+        try {
+            val opened = withContext(NonCancellable) { open(viewer.uri, linesPath) }
+            if (isActive) lines = opened else opened.close()
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (_: Exception) {
+            linesOn = false
+            showCue(linesFailed)
+        }
+    }
+    DisposableEffect(lines) {
+        val opened = lines
+        onDispose { opened?.close() }
+    }
     LaunchedEffect(cues) {
         delay(CUE_MILLIS)
         cueShown = false
@@ -241,9 +268,14 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val compact = windowWidthClass() == WidthClass.COMPACT
     val wide = windowWidthClass() == WidthClass.EXPANDED
     val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
-    val pageCount = shown?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
+    // Lines are not pages, so they are not counted.
+    val pageCount = shown?.takeIf { lines == null }?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
     // With page sets or a split the bar names the part on screen, before the page count.
-    val notationLabel = range?.let { notationName(notation) }
+    val notationLabel = when {
+        lines != null -> notationName(if (linesPath == viewer.notes?.chant) ViewerNotation.CHANT else ViewerNotation.MODERN)
+        range != null -> notationName(notation)
+        else -> null
+    }
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -313,7 +345,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                     }
                 }
                 // The eye shows or hides a set piece's drawings; on a phone it is a row of the View menu instead.
-                val canHideDrawings = setId != null && session == null && viewer.overlay != null
+                val canHideDrawings = setId != null && session == null && viewer.overlay != null && !linesShown
                 Box {
                     IconButton(stringResource(R.string.viewer_view), painterResource(R.drawable.ic_book_open), { viewMenu = true }, selected = viewMenu)
                     ViewMenu(
@@ -326,6 +358,11 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         { showDrawings = !showDrawings },
                         notation.takeIf { range != null },
                         { onAction(Action.SetViewerNotation(it)) },
+                        linesOn.takeIf { linesPath != null },
+                        { on ->
+                            finishDrawing()
+                            linesOn = on
+                        },
                     ) { l, p, s ->
                         onAction(Action.SetViewerLook(l, p, s))
                     }
@@ -350,6 +387,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                             }
                         },
                         selected = session != null,
+                        enabled = !linesShown,
                     )
                     if (!compact) pieceButtons()
                 }
@@ -371,8 +409,11 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         Row(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             error?.let { Text(stringResource(R.string.viewer_cannot_open, it), Modifier.padding(24.dp), color = c.error, fontSize = 15.sp) }
+            val sheet = lines
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
-            shown?.takeUnless { openAtEnd }?.let { pages ->
+            if (sheet != null) {
+                key(sheet) { PageArea(sheet, LINES_LOOK, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond) }
+            } else shown?.takeUnless { openAtEnd }?.let { pages ->
                 key(pages) {
                     PageArea(
                         pages,
