@@ -335,10 +335,18 @@ private fun StayAtTop(first: ScoreGroup, atTop: () -> Boolean, toTop: () -> Unit
     }
 }
 
-/** A section's name above its scores, as a settings card's title. */
+/** A section's name above its scores, as a settings card's title, on two lines at most. */
 @Composable
 private fun SectionHeading(name: String, modifier: Modifier) {
-    Text(name, modifier.semantics { heading() }, color = NotaeTheme.colors.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    Text(
+        name,
+        modifier.semantics { heading() },
+        color = NotaeTheme.colors.accentText,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */

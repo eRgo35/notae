@@ -152,6 +152,51 @@ class ZipLibraryTest {
         removeZipLibrary(temp.root)
     }
 
+    private val library get() = File(temp.root, ZIP_LIBRARY_DIR)
+
+    private val aside get() = File(temp.root, "$ZIP_LIBRARY_DIR.old")
+
+    /** Notae was killed between moving the old library aside and the new one into place. */
+    @Test
+    fun a_library_left_aside_comes_back() {
+        unpack(zip("Ave.pdf" to "old"))
+        assertTrue(library.renameTo(aside))
+        repairZipLibrary(temp.root)
+        assertEquals("old", File(library, "Ave.pdf").readText())
+        assertFalse(aside.exists())
+    }
+
+    /** Notae was killed after the new library was in place, while the old one was being deleted. */
+    @Test
+    fun the_old_library_goes_once_the_new_one_is_in_place() {
+        unpack(zip("Ave.pdf" to "new"))
+        assertTrue(aside.mkdirs())
+        File(aside, "Ave.pdf").writeText("old")
+        repairZipLibrary(temp.root)
+        assertEquals("new", File(library, "Ave.pdf").readText())
+        assertFalse(aside.exists())
+        repairZipLibrary(temp.root)
+        assertTrue(library.exists())
+    }
+
+    @Test
+    fun an_import_leaves_no_old_library_behind() {
+        unpack(zip("Ave.pdf" to "old"))
+        assertTrue(library.renameTo(aside))
+        unpack(zip("Ave.pdf" to "new"))
+        assertEquals("new", File(library, "Ave.pdf").readText())
+        assertFalse(aside.exists())
+    }
+
+    @Test
+    fun a_removed_library_does_not_come_back() {
+        unpack(zip("Ave.pdf" to "a"))
+        assertTrue(library.renameTo(aside))
+        removeZipLibrary(temp.root)
+        repairZipLibrary(temp.root)
+        assertFalse(library.exists())
+    }
+
     private companion object {
         const val ENTRY_TIME = 1_700_000_000_000L
     }

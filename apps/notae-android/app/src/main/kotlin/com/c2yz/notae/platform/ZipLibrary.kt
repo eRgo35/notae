@@ -27,20 +27,39 @@ fun zipLibraryHandle(filesDir: File): String = Uri.fromFile(File(filesDir, ZIP_L
 
 /** Deletes the copy a ZIP import left in [filesDir], once a folder is the library again; the user's ZIP is not touched. */
 fun removeZipLibrary(filesDir: File) {
+    // First, so [repairZipLibrary] cannot bring it back.
+    asideLibrary(filesDir).deleteRecursively()
     File(filesDir, ZIP_LIBRARY_DIR).deleteRecursively()
+}
+
+/** Where the old library waits while [unpackZipLibrary] puts the new one in its place. */
+private fun asideLibrary(filesDir: File) = File(filesDir, "$ZIP_LIBRARY_DIR.old")
+
+/**
+ * Finishes what a kill interrupted in [unpackZipLibrary]: the old library comes back when the new one is not in place,
+ * and goes when it is. It runs before the core starts, whose scan would drop the scores of a half-deleted library.
+ */
+fun repairZipLibrary(filesDir: File) {
+    val aside = asideLibrary(filesDir)
+    if (!aside.exists()) return
+    val target = File(filesDir, ZIP_LIBRARY_DIR)
+    if (target.exists()) aside.deleteRecursively() else aside.renameTo(target)
 }
 
 /**
  * Unpacks the ZIP that [open] streams into `filesDir/zip-library`, replacing what was there, and returns that folder. It
  * keeps PDFs and the PC sidecar (`.notae/`), skipping hidden and other files and `__MACOSX`; names are read as UTF-8,
- * or as the Polish Windows code page when they are not UTF-8. It unpacks beside the library first, so a failure keeps
- * the old one, and throws [ZipImportException]: not a ZIP, no PDFs in it, less than [SPARE_BYTES] would stay free
- * ([usableSpace]), or unreadable (an entry that would land outside the folder included). [open] may be called twice.
+ * or as the Polish Windows code page when they are not UTF-8. It unpacks beside the library first and keeps the old one
+ * until the new one is in place ([repairZipLibrary]), so a failure keeps the old one, and throws [ZipImportException]:
+ * not a ZIP, no PDFs in it, less than [SPARE_BYTES] would stay free ([usableSpace]), or unreadable (an entry that would
+ * land outside the folder included). [open] may be called twice.
  */
 fun unpackZipLibrary(open: () -> InputStream, filesDir: File, usableSpace: () -> Long = { filesDir.usableSpace }): File {
     val target = File(filesDir, ZIP_LIBRARY_DIR)
     val staging = File(filesDir, "$ZIP_LIBRARY_DIR.new")
+    val aside = asideLibrary(filesDir)
     try {
+        repairZipLibrary(filesDir)
         val pdfs = try {
             unpackInto(open, staging, Charsets.UTF_8, usableSpace)
         } catch (_: NotUtf8) {
@@ -48,8 +67,11 @@ fun unpackZipLibrary(open: () -> InputStream, filesDir: File, usableSpace: () ->
             unpackInto(open, staging, windowsCharset(), usableSpace)
         }
         if (pdfs == 0) throw ZipImportException(ZipImportException.Reason.NO_PDFS)
-        target.deleteRecursively()
-        if (!staging.renameTo(target)) throw ZipImportException(ZipImportException.Reason.UNREADABLE, "cannot move the unpacked scores into place")
+        if ((target.exists() && !target.renameTo(aside)) || !staging.renameTo(target)) {
+            repairZipLibrary(filesDir)
+            throw ZipImportException(ZipImportException.Reason.UNREADABLE, "cannot move the unpacked scores into place")
+        }
+        aside.deleteRecursively()
         return target
     } catch (error: ZipImportException) {
         throw error

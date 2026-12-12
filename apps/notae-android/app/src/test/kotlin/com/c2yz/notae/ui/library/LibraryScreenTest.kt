@@ -385,6 +385,16 @@ class LibraryScreenTest {
         }
     }
 
+    @Test
+    fun aVeryLongSectionNameTakesTwoLines() {
+        val name = "Okres Narodzenia Pańskiego ".repeat(20).trim()
+        show(sectioned.copy(libraryLayout = christmas.copy(sections = listOf(LibrarySection(100u, 199u, name)))))
+        val layout = mutableListOf<TextLayoutResult>()
+        heading(name).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        assertEquals(2, layout.single().lineCount)
+        assertTrue("ends in an ellipsis", layout.single().isLineEllipsized(1))
+    }
+
     /** All scores and a composer's are sorted by number; Recent and Favorites, newest first, and a set are not. */
     @Test
     fun noHeadingsInSearchSetsOrWithoutALayout() {

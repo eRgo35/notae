@@ -196,6 +196,12 @@
     color: var(--accent);
     font-size: 1rem;
     overflow-wrap: anywhere;
+    /* Two lines at most, as on Android. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .groups h2:first-child {
     margin-top: 0;

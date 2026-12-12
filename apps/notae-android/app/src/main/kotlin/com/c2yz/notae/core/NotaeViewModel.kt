@@ -28,6 +28,7 @@ import com.c2yz.notae.platform.sidecarWarning
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.platform.removeZipLibrary
+import com.c2yz.notae.platform.repairZipLibrary
 import com.c2yz.notae.platform.retryPending
 import com.c2yz.notae.platform.unpackZipLibrary
 import com.c2yz.notae.platform.withoutZipSuffix
@@ -69,7 +70,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
 
     private val flow = AtomicReference<MutableStateFlow<Snapshot>?>(null)
     private val pendingEffects = Channel<Effect>(Channel.UNLIMITED)
-    private val core = NotaeCore(app.filesDir.path, SafLibrary(app), Listener())
+    private val core = NotaeCore(app.filesDir.also(::repairZipLibrary).path, SafLibrary(app), Listener())
 
     /** The newest state. */
     val snapshot: StateFlow<Snapshot>

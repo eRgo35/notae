@@ -70,6 +70,10 @@ class LinkUpdateTest {
         linkStore = LinkStore(app)
         linkStore.clear()
         library.deleteRecursively()
+        create()
+    }
+
+    private fun create() {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = NotaeViewModel(app, io) as T
@@ -81,6 +85,16 @@ class LinkUpdateTest {
     fun stop() {
         store.clear()
         servers.forEach(ZipServer::stop)
+    }
+
+    /** Notae was killed while a new library replaced this one. */
+    @Test
+    fun aLibraryLeftAsideIsBackAtTheNextStart() {
+        linked(first)
+        store.clear()
+        assertTrue(library.renameTo(File(app.filesDir, "$ZIP_LIBRARY_DIR.old")))
+        create()
+        assertTrue(File(library, names.first()).isFile)
     }
 
     @Test
