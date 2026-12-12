@@ -18,6 +18,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use notae_domain::Layout;
+
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
@@ -84,6 +86,15 @@ pub struct SetChoice {
     pub preview_keys: Vec<String>,
 }
 
+/// Why a scan started by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomaticScan {
+    /// The user opened a library: a picked folder, a ZIP or a link.
+    Opened,
+    /// Notae started and opened the library it had before.
+    Restored,
+}
+
 /// Where [`UiModel::move_set_item`] moves an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetMove {
@@ -136,9 +147,12 @@ pub struct UiModel {
     /// searches since.
     library_keys: HashSet<String>,
     indexed_count: usize,
+    /// The layout of the open library, if it has one.
+    library_layout: Option<Layout>,
     latest_rescan: Option<RescanSummary>,
-    /// The scan under way started by itself (on opening the library), so it confirms only a change.
-    automatic_scan: bool,
+    /// Why the scan under way started by itself, so it confirms only a change; `None` when the
+    /// user started it.
+    automatic_scan: Option<AutomaticScan>,
     metadata_editor: Option<EditableMetadata>,
     metadata_error: Option<Failure>,
     pdf_launch_error: Option<ViewerError>,
@@ -193,8 +207,9 @@ impl UiModel {
             rows_filtered: false,
             library_keys: HashSet::new(),
             indexed_count: 0,
+            library_layout: None,
             latest_rescan: None,
-            automatic_scan: false,
+            automatic_scan: None,
             metadata_editor: None,
             metadata_error: None,
             pdf_launch_error: None,
@@ -297,6 +312,8 @@ impl UiModel {
             | StorageState::PermissionLost(_)
             | StorageState::Error(_) => None,
         };
+        // It goes with the library it came from; the new library's worker sends its own.
+        self.library_layout = None;
         *self.storage.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
@@ -334,6 +351,12 @@ impl UiModel {
     #[must_use]
     pub fn search_rows(&self) -> &[SearchRow] {
         &self.search_rows
+    }
+
+    /// The layout of the open library, if it has one.
+    #[must_use]
+    pub fn library_layout(&self) -> Option<&Layout> {
+        self.library_layout.as_ref()
     }
 
     /// Whether [`UiModel::search_rows`] hold a search's hits instead of the whole library. This
@@ -1666,7 +1689,11 @@ impl UiModel {
                 self.take_rows(&query, rows);
                 self.startup_presentation = StartupPresentation::Ready;
                 self.controller.complete_operation(summary);
-                if std::mem::take(&mut self.automatic_scan) && summary == RescanSummary::default() {
+                let mut shown = summary;
+                if self.automatic_scan == Some(AutomaticScan::Restored) {
+                    shown.package_problems = 0;
+                }
+                if self.automatic_scan.take().is_some() && shown == RescanSummary::default() {
                     self.controller.dispatch(UiEvent::AcknowledgeOperation)?;
                 }
             }
@@ -1687,6 +1714,10 @@ impl UiModel {
                 // before the whole library's rows return: checking the selection against those
                 // hits would close the details.
                 self.indexed_count = count;
+                return Ok(());
+            }
+            OperationEvent::LibraryLayout(layout) => {
+                self.library_layout = layout;
                 return Ok(());
             }
             OperationEvent::MetadataLoaded(metadata) => {
@@ -1784,15 +1815,19 @@ impl UiModel {
     /// The "Rescan" button handler. Forwards to
     /// [`AppController::dispatch`] with [`UiEvent::RequestRescan`].
     pub fn start_rescan(&mut self) -> Result<Transition, EventError> {
-        self.automatic_scan = false;
+        self.automatic_scan = None;
         self.dispatch(UiEvent::RequestRescan)
     }
 
     /// Starts the scan that opening the library runs by itself: unlike [`Self::start_rescan`],
-    /// it leaves no banner when it changed nothing.
-    pub fn start_automatic_rescan(&mut self) -> Result<Transition, EventError> {
+    /// it leaves no banner when it changed nothing. Problems in the package count as a change only
+    /// for [`AutomaticScan::Opened`], or every start would repeat them.
+    pub fn start_automatic_rescan(
+        &mut self,
+        scan: AutomaticScan,
+    ) -> Result<Transition, EventError> {
         let transition = self.dispatch(UiEvent::RequestRescan);
-        self.automatic_scan = transition.is_ok();
+        self.automatic_scan = transition.is_ok().then_some(scan);
         transition
     }
 }

@@ -28,6 +28,7 @@ fn row(c: char, title: &str) -> SearchRow {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     }
 }
 

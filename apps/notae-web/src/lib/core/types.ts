@@ -23,6 +23,7 @@ export type Snapshot = {
   rescan_enabled: boolean;
   settings: SettingsInfo;
   layout: LayoutPrefs;
+  library_layout: LibraryLayout | null;
   reordering: boolean;
   set_dialog: SetDialog | null;
   remove_item: RemoveItemConfirmation | null;
@@ -165,6 +166,7 @@ export type ScanSummary = {
   conflicts: number;
   failures: number;
   sidecar_ignored: boolean;
+  package_problems: number;
 };
 
 export type Failure =
@@ -238,7 +240,11 @@ export type Viewer = {
   overlay: Overlay | null;
   content_changed: boolean;
   modern_from_page: number | null;
+  chant_pages: PageSpan[] | null;
+  modern_pages: PageSpan[] | null;
 };
+
+export type PageSpan = { from: number; to: number };
 
 export type Overlay = { content_key: string; pages: PageOverlay[] };
 export type PageOverlay = { page: number; strokes: Stroke[]; texts: TextBox[] };
@@ -262,11 +268,14 @@ export type LayoutPrefs = {
   viewer_notation: ViewerNotation;
 };
 
+export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
+export type LibrarySection = { from: number; to: number; name: string };
+
 export type LibraryView = 'Grid' | 'List';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
-export type ViewerNotation = 'Chant' | 'Modern';
+export type ViewerNotation = 'Chant' | 'Modern' | 'All';
 export type ViewerScale =
   | { type: 'Auto' }
   | { type: 'FitPage' }
@@ -440,6 +449,7 @@ export const SNAPSHOT_KEYS = [
   'rescan_enabled',
   'settings',
   'layout',
+  'library_layout',
   'reordering',
   'set_dialog',
   'remove_item',

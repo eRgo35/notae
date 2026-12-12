@@ -1,8 +1,8 @@
 //! The `.notae/library.json` sidecar a PC tool writes next to a score library.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{Layout, PackageError, PageRanges};
+use crate::{Layout, PackageError, PageRanges, PageSets, validate_page_ranges};
 
 /// Version of the sidecar format this build reads and writes.
 pub const SIDECAR_VERSION: u32 = 1;
@@ -65,11 +65,49 @@ pub struct SidecarEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modern_from_page: Option<u32>,
     /// Pages shown in the chant view; checked with [`crate::validate_page_ranges`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "page_ranges"
+    )]
     pub chant_pages: Option<PageRanges>,
     /// Pages shown in the modern view; checked with [`crate::validate_page_ranges`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "page_ranges"
+    )]
     pub modern_pages: Option<PageRanges>,
+}
+
+impl SidecarEntry {
+    /// Both page sets, or an error when only one is given or either is empty or not valid. The
+    /// page count is not known here, so a page past the end passes.
+    pub fn page_sets(&self) -> Result<Option<PageSets>, PackageError> {
+        let (chant, modern) = match (&self.chant_pages, &self.modern_pages) {
+            (None, None) => return Ok(None),
+            (Some(chant), Some(modern)) => (chant, modern),
+            _ => {
+                return Err(PackageError::Invalid(
+                    "only one of chant_pages and modern_pages is set".to_owned(),
+                ));
+            }
+        };
+        for ranges in [chant, modern] {
+            validate_page_ranges(ranges, None)?;
+        }
+        Ok(Some(PageSets {
+            chant: chant.clone(),
+            modern: modern.clone(),
+        }))
+    }
+}
+
+/// Reads a page set that is not a list of page pairs as an empty one, which
+/// [`validate_page_ranges`] refuses, so the rest of the file still parses.
+fn page_ranges<'de, D: Deserializer<'de>>(source: D) -> Result<Option<PageRanges>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(source)?;
+    Ok(value.map(|value| serde_json::from_value(value).unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -181,5 +219,50 @@ mod tests {
         let layout = file.layout().expect("valid").expect("present");
         assert_eq!(layout.name.as_deref(), Some("Schola"));
         assert_eq!(layout.sections.len(), 1);
+    }
+
+    #[test]
+    fn page_sets_need_both_valid_sets() {
+        let sets = |chant: Option<PageRanges>, modern: Option<PageRanges>| {
+            let mut e = entry(None);
+            e.chant_pages = chant;
+            e.modern_pages = modern;
+            e.page_sets()
+        };
+        assert_eq!(sets(None, None), Ok(None));
+        assert_eq!(
+            sets(Some(vec![(1, 2), (5, 5)]), Some(vec![(3, 900)])),
+            Ok(Some(PageSets {
+                chant: vec![(1, 2), (5, 5)],
+                modern: vec![(3, 900)],
+            }))
+        );
+        for (chant, modern) in [
+            (Some(vec![(1, 2)]), None),
+            (None, Some(vec![(1, 2)])),
+            (Some(vec![(2, 1)]), Some(vec![(3, 4)])),
+            (Some(vec![(1, 2)]), Some(vec![(0, 4)])),
+            (Some(vec![(1, 2)]), Some(Vec::new())),
+        ] {
+            assert!(
+                sets(chant.clone(), modern.clone()).is_err(),
+                "{chant:?} {modern:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_malformed_page_set_leaves_the_scores_readable() {
+        for set in [r#""1-2""#, "[[-1,2]]", "[[1]]"] {
+            let json = serde_json::to_string(&entry(None))
+                .expect("serialize")
+                .replace(
+                    r#""text":null"#,
+                    &format!(r#""text":null,"chant_pages":{set},"modern_pages":[[3,4]]"#),
+                );
+            let e: SidecarEntry = serde_json::from_str(&json).expect(set);
+            let error = e.page_sets().expect_err(set).to_string();
+            assert!(error.contains("not a list of page pairs"), "{set}: {error}");
+        }
     }
 }

@@ -145,6 +145,8 @@ pub enum ViewerNotation {
     Chant,
     /// The modern notation, from the split onwards.
     Modern,
+    /// Every page of the PDF.
+    All,
 }
 
 impl ViewerNotation {
@@ -152,6 +154,7 @@ impl ViewerNotation {
         match self {
             Self::Chant => "chant",
             Self::Modern => "modern",
+            Self::All => "all",
         }
     }
 
@@ -159,6 +162,7 @@ impl ViewerNotation {
         match key {
             "chant" => Some(Self::Chant),
             "modern" => Some(Self::Modern),
+            "all" => Some(Self::All),
             _ => None,
         }
     }

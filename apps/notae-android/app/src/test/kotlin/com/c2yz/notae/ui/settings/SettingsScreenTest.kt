@@ -234,7 +234,7 @@ class SettingsScreenTest {
         compose.scrollListTo("No scan this session").assertIsDisplayed()
         compose.onNodeWithText("Number conflicts").assertDoesNotExist()
 
-        shown = settings(scan = ScanSummary(added = 3u, updated = 1u, moved = 0u, deleted = 2u, conflicts = 1u, failures = 0u, sidecarIgnored = false))
+        shown = settings(scan = ScanSummary(added = 3u, updated = 1u, moved = 0u, deleted = 2u, conflicts = 1u, failures = 0u, sidecarIgnored = false, packageProblems = 0u))
         compose.waitForIdle()
         compose.scrollListTo("3 added, 1 updated, 0 moved, 2 deleted").assertIsDisplayed()
         compose.scrollListTo("Number conflicts").assertIsDisplayed()

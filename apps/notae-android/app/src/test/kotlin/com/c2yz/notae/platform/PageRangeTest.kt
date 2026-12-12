@@ -53,6 +53,13 @@ class PageRangeTest {
     }
 
     @Test
+    fun allShowsTheWholePdf() {
+        val range = notationRange(Six(), 3, ViewerNotation.ALL)!!
+        assertEquals(6, range.pageCount)
+        assertEquals(0, range.pdfIndex(0))
+    }
+
+    @Test
     fun mapsShownIndexToPdfIndex() = runBlocking {
         val source = Six()
         notationRange(source, 3, ViewerNotation.MODERN)!!.render(1, 50)

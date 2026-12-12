@@ -45,6 +45,7 @@ export function notationRange(
   notation: ViewerNotation,
 ): { first: number; count: number } | null {
   if (modernFromPage === null || modernFromPage < 2 || modernFromPage > pageCount) return null;
+  if (notation === 'All') return { first: 0, count: pageCount };
   const split = modernFromPage - 1;
   return notation === 'Chant'
     ? { first: 0, count: split }

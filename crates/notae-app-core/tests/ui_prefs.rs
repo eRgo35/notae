@@ -279,6 +279,7 @@ fn row(composer: &str) -> SearchRow {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     }
 }
 
@@ -424,4 +425,15 @@ fn viewer_notation_round_trip_and_fallback() {
         UiPrefs::from_text("viewer_notation=junk\n").viewer_notation,
         ViewerNotation::Chant
     );
+}
+
+#[test]
+fn notation_pref_round_trips_all() {
+    let prefs = UiPrefs {
+        viewer_notation: ViewerNotation::All,
+        ..UiPrefs::default()
+    };
+    let text = prefs.to_text();
+    assert!(text.contains("viewer_notation=all"), "{text}");
+    assert_eq!(UiPrefs::from_text(&text), prefs);
 }

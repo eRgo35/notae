@@ -8,7 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use notae_domain::{
-    DomainError, IndexStatus, IndexedNote, SIDECAR_FILE, SIDECAR_THUMBNAILS, Sha256Digest,
+    DomainError, IndexStatus, IndexedNote, Layout, SIDECAR_FILE, SIDECAR_THUMBNAILS, Sha256Digest,
     SidecarEntry,
 };
 use notae_index::{
@@ -175,6 +175,7 @@ impl OperationController {
     ) -> Self {
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
+        send_stored_layout(&local, &event_tx);
         Self {
             commands: command_tx,
             events: Mutex::new(event_rx),
@@ -348,6 +349,7 @@ fn run_worker(
     cancellation: Arc<AtomicU8>,
     thumbnails: Option<ThumbnailCache>,
 ) {
+    send_stored_layout(&local, &events);
     let mut state = WorkerState::new(local, catalog, thumbnails);
     while let Ok(command) = commands.recv() {
         if !handle(&mut state, command, &events, &busy, &cancellation) {
@@ -548,6 +550,12 @@ fn run_rescan(
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
+            // Before the slow pass over the files: a process killed there leaves the new rows with
+            // their own layout.
+            let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
+            if let Err(error) = store_layout(local, layout.as_ref()) {
+                eprintln!("notae: cannot store the library layout: {error}");
+            }
             if !files.is_empty() {
                 send(
                     events,
@@ -562,6 +570,9 @@ fn run_rescan(
                 conflicts: report.conflicts().len(),
                 failures: report.failures().len() + rejected.len(),
                 sidecar_ignored,
+                package_problems: sidecar
+                    .as_ref()
+                    .map_or(0, |sidecar| sidecar.package_problems(matched.len())),
             };
             for path in rejected {
                 let reason = DomainError::InvalidRelativePath(path.clone()).to_string();
@@ -645,6 +656,7 @@ fn run_rescan(
                     // Publish the whole-library count before `Completed`, which must stay the last
                     // event of a successful rescan.
                     send_indexed_count(local, events);
+                    send(events, OperationEvent::LibraryLayout(layout));
                     OperationEvent::Completed {
                         summary,
                         query: query.to_owned(),
@@ -730,6 +742,11 @@ fn apply_sidecar_entry(
         Err(error) => return Ok((false, Some(error.to_string()))),
     };
     local.set_modern_from_page(&fingerprint.sha256(), entry.modern_from_page)?;
+    // Invalid page sets are none; the scan's summary counts them.
+    local.set_page_sets(
+        &fingerprint.sha256(),
+        entry.page_sets().ok().flatten().as_ref(),
+    )?;
     let updated = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
     let text = entry
         .text
@@ -857,6 +874,24 @@ fn project_rows(
     view_model.set_query(query.to_owned());
     view_model.set_scope(scope);
     view_model.search()
+}
+
+/// Keeps the scanned library's layout with its rows, for the next start.
+fn store_layout(local: &IndexStore, layout: Option<&Layout>) -> Result<(), UiError> {
+    let text = layout.and_then(|layout| serde_json::to_string(layout).ok());
+    Ok(local.set_library_layout(text.as_deref())?)
+}
+
+/// Publishes the layout stored with the index's rows, if any, before the worker's first rows.
+fn send_stored_layout(local: &IndexStore, events: &Sender<OperationEvent>) {
+    match local.library_layout() {
+        Ok(text) => {
+            if let Some(layout) = text.and_then(|text| serde_json::from_str(&text).ok()) {
+                send(events, OperationEvent::LibraryLayout(Some(layout)));
+            }
+        }
+        Err(error) => eprintln!("notae: cannot read the library layout: {error}"),
+    }
 }
 
 /// Publishes the whole-library size, which filtered row projections cannot provide.

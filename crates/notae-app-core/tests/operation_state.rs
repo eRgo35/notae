@@ -5,6 +5,7 @@ use notae_app_core::operations::events::OperationEvent;
 use notae_app_core::operations::rescan::OperationController;
 use notae_app_core::state::RescanPhase;
 use notae_app_core::text::StatusMessage;
+use notae_app_core::ui::AutomaticScan;
 use notae_domain::{
     IndexedNote, MetadataOrigin, NoteId, NoteMetadata, PdfFingerprint, RelativePdfPath,
     Sha256Digest,
@@ -205,6 +206,7 @@ fn worker_progress_and_completion_are_reflected_in_ui_state_and_rows() {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     }];
     model
         .apply_operation_event(OperationEvent::Completed {
@@ -252,6 +254,7 @@ fn ui_status_projects_operation_scan_summary_and_pending_rows() {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     };
     model
         .apply_operation_event(OperationEvent::SearchRows {
@@ -598,6 +601,7 @@ fn metadata_events_keep_errors_visible_and_close_after_success() {
                 missing: false,
                 set_note: None,
                 modern_from_page: None,
+                page_sets: None,
             }],
         })
         .expect("apply saved row projection");
@@ -679,6 +683,7 @@ fn names(events: &[OperationEvent]) -> Vec<&'static str> {
             OperationEvent::Progress { .. } => "progress",
             OperationEvent::FileSucceeded { .. } | OperationEvent::FileFailed { .. } => "file",
             OperationEvent::IndexedCount(_) => "indexed-count",
+            OperationEvent::LibraryLayout(_) => "layout",
             OperationEvent::Completed { .. } => "completed",
             OperationEvent::Failed { .. } => "failed",
             _ => "other",
@@ -697,8 +702,10 @@ fn completion_is_the_last_event_and_follows_the_library_count() {
             "reading-text",
             "file",
             "progress",
-            // The whole-library count is published before `Completed`, never after it.
+            // The whole-library count and the layout are published before `Completed`, never after
+            // it.
             "indexed-count",
+            "layout",
             "completed"
         ]
     );
@@ -713,7 +720,13 @@ fn empty_library_skips_the_per_file_phase() {
     let events = scan_events(Vec::new());
     assert_eq!(
         names(&events),
-        ["started", "indexing", "indexed-count", "completed"],
+        [
+            "started",
+            "indexing",
+            "indexed-count",
+            "layout",
+            "completed"
+        ],
         "no per-file phase or progress for zero files"
     );
 }
@@ -1023,6 +1036,7 @@ fn a_count_after_search_closes_keeps_the_selection_until_the_library_rows_return
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();
@@ -1083,6 +1097,7 @@ fn whole_library_rows_from_a_scan_or_an_edit_end_a_failed_search_s_filtering() {
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();
@@ -1163,6 +1178,7 @@ fn scan_progress_after_search_closes_keeps_the_selection_until_the_library_rows_
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
     };
     let (ave, barka) = (row('a', "Ave Maria"), row('b', "Barka"));
     let mut model = UiModel::new();
@@ -1246,7 +1262,9 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
     use notae_app_core::state::OperationState;
 
     let mut model = opened_library();
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, RescanSummary::default());
     assert_eq!(model.state().operation(), &OperationState::Idle);
 
@@ -1255,7 +1273,9 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
         added: 2,
         ..RescanSummary::default()
     };
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, found);
     assert_eq!(
         model.state().operation(),
@@ -1264,12 +1284,42 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
 }
 
 #[test]
+fn package_problems_come_with_the_banner_of_other_changes() {
+    use notae_app_core::operations::events::RescanSummary;
+    use notae_app_core::state::OperationState;
+
+    for found in [
+        RescanSummary {
+            added: 2,
+            package_problems: 3,
+            ..RescanSummary::default()
+        },
+        RescanSummary {
+            sidecar_ignored: true,
+            ..RescanSummary::default()
+        },
+    ] {
+        let mut model = opened_library();
+        model
+            .start_automatic_rescan(AutomaticScan::Restored)
+            .expect("start scan");
+        finish_scan(&mut model, found);
+        assert_eq!(
+            model.state().operation(),
+            &OperationState::Completed { summary: found }
+        );
+    }
+}
+
+#[test]
 fn a_scan_the_user_started_confirms_even_without_changes() {
     use notae_app_core::operations::events::RescanSummary;
     use notae_app_core::state::OperationState;
 
     let mut model = opened_library();
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, RescanSummary::default());
     model.start_rescan().expect("start scan");
     finish_scan(&mut model, RescanSummary::default());

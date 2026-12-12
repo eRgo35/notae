@@ -40,8 +40,9 @@ impl<'a> LibraryViewModel<'a> {
                 .store
                 .list_all_with_split()?
                 .into_iter()
-                .map(|(note, modern_from_page)| SearchRow {
+                .map(|(note, modern_from_page, page_sets)| SearchRow {
                     modern_from_page,
+                    page_sets,
                     ..SearchRow::from_note(note)
                 })
                 .collect());
@@ -54,6 +55,7 @@ impl<'a> LibraryViewModel<'a> {
                 let mut row = SearchRow::from_note(hit.note);
                 row.text_snippet = hit.text_snippet;
                 row.modern_from_page = hit.modern_from_page;
+                row.page_sets = hit.page_sets;
                 row
             })
             .collect())

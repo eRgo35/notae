@@ -79,4 +79,4 @@ pub use crate::reconcile::{
 };
 pub use crate::schema::{MIGRATIONS, Migration, SCHEMA_VERSION};
 pub use crate::search::{SearchHit, SearchScope};
-pub use crate::store::{IndexError, IndexStore, OcrText, ReindexOutcome};
+pub use crate::store::{IndexError, IndexStore, NoteWithSplit, OcrText, ReindexOutcome};

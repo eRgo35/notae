@@ -662,10 +662,10 @@ class LibraryScreenTest {
         shown = Fixture.library().copy(banner = Fixture.running.copy(message = StatusMessage.Indexing(20u)))
         compose.waitForIdle()
         compose.onNodeWithText("Indexing 20 PDFs…").assertIsDisplayed()
-        shown = Fixture.library().copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false))))
+        shown = Fixture.library().copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u))))
         compose.waitForIdle()
         compose.onNodeWithText("Finished: No changes").assertIsDisplayed()
-        shown = Fixture.library().copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, true))))
+        shown = Fixture.library().copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, true, 0u))))
         compose.waitForIdle()
         compose.onNodeWithText("Finished: No changes\nThe library's .notae file could not be read; scanned without it.").assertIsDisplayed()
     }
@@ -711,7 +711,7 @@ class LibraryScreenTest {
         ),
         rescanEnabled = false,
     )
-    private val done = all.copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false))), rescanEnabled = false)
+    private val done = all.copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u))), rescanEnabled = false)
     private val running = all.copy(banner = Fixture.running, rescanEnabled = false)
     private val pdfError = all.copy(pdfOpenError = PdfOpenError.NoCompatibleViewer)
     private val openSheet = { compose.onNodeWithContentDescription("More actions for Ave Maria").performClick(); Unit }
