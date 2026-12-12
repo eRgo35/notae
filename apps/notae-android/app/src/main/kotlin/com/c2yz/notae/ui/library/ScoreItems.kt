@@ -148,7 +148,9 @@ internal fun ScoreGrid(
             val inner = maxWidth - inset * 2
             val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
             // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
-            val cardHeight = Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, if (phone) Dp.Infinity else maxHeight - inset)
+            val visible = if (phone) Dp.Infinity else maxHeight - inset
+            // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
+            val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
