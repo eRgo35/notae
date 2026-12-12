@@ -20,7 +20,8 @@ async function download(page: Page, name: string): Promise<void> {
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
   await expect(page.getByRole('switch', { name: 'Keep up to date' })).toBeChecked();
   await page.getByRole('button', { name: 'Download' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(12);
+  // The download, the unpacking and the first scan: seconds on a busy disk.
+  await expect(page.getByRole('listitem')).toHaveCount(12, { timeout: 30_000 });
 }
 
 test('a typed link downloads the library and keeps it up to date', async ({ page }, info) => {
