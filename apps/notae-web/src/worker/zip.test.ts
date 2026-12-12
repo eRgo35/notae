@@ -31,7 +31,7 @@ test('reads the samples ZIP', async () => {
   const first = kept.find((e) => e.name === '01 - Adeste fideles.pdf');
   if (!first) throw new Error('no first score');
   const pdf = await readEntry(samples, first);
-  expect(pdf).toHaveLength(103744);
+  expect(pdf).toHaveLength(first.size);
   expect(text(pdf.subarray(0, 5))).toBe('%PDF-');
 });
 
