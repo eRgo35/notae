@@ -12,6 +12,7 @@ The hand-written release notes for each version live in
 ### Changed
 
 - A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
+- **Breaking:** the `notae-sidecar` PC tool is now `notae` (`apps/notae-cli`): run `notae build <folder>`. It also reads `notae.json` (library layout) and the `Strony chorałowe` and `Strony współczesne` page-set columns of `Indeks.csv` (#116).
 
 ## [0.16.0] - 2026-12-05
 

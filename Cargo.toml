@@ -8,7 +8,7 @@ members = [
     "crates/notae-index",
     "crates/notae-app-core",
     "crates/notae-web",
-    "apps/notae-sidecar",
+    "apps/notae-cli",
 ]
 
 [workspace.package]

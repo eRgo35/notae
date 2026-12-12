@@ -1,12 +1,17 @@
 [package]
-name = "notae-sidecar"
-description = "PC tool that writes the .notae/ sidecar (library.json and thumbnails) next to a score library."
+name = "notae-cli"
+description = "The notae PC tool: builds the .notae/ sidecar next to a score library."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 publish = false
 
+[[bin]]
+name = "notae"
+path = "src/main.rs"
+
 [dependencies]
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 csv = "1"
 notae-domain = { path = "../../crates/notae-domain" }
 serde = { workspace = true }

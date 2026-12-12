@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use notae_cli::{PageCounter, Renderer, Report, ToolError, read_index, run as run_with};
 use notae_domain::SidecarFile;
-use notae_sidecar::{Renderer, read_index, run};
 use sha2::{Digest, Sha256};
 
 struct FakeRenderer {
@@ -35,6 +35,32 @@ impl Renderer for FakeRenderer {
     }
 }
 
+/// Every PDF has this many pages, unless it is told otherwise; counts the PDFs it is asked about.
+struct FakePages {
+    pages: u32,
+    asked: RefCell<Vec<PathBuf>>,
+}
+
+impl FakePages {
+    fn new(pages: u32) -> Self {
+        Self {
+            pages,
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl PageCounter for FakePages {
+    fn pages(&self, pdf: &Path) -> Result<u32, String> {
+        self.asked.borrow_mut().push(pdf.to_path_buf());
+        Ok(self.pages)
+    }
+}
+
+fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError> {
+    run_with(library, renderer, &FakePages::new(4))
+}
+
 fn fixture(dir: &Path) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library");
     for entry in fs::read_dir(src).expect("read fixture") {
@@ -57,7 +83,7 @@ fn writes_library_json_from_pdfs_and_csv() {
 
     let file = load(dir.path());
     assert_eq!(file.version, 1);
-    assert!(file.generator.starts_with("notae-sidecar "));
+    assert!(file.generator.starts_with("notae "));
     let paths: Vec<_> = file.scores.iter().map(|s| s.path.as_str()).collect();
     assert_eq!(paths, ["001 - Adeste Fideles.pdf", "Plain Title.pdf"]);
 
@@ -349,5 +375,173 @@ fn csv_bad_split_is_an_error() {
     assert!(
         err.to_string().contains("Zapis współczesny od strony"),
         "{err}"
+    );
+}
+
+fn set_csv(dir: &Path, chant: &str, modern: &str, old_split: &str) {
+    let csv = format!(
+        "ID,Tytuł,Nazwa pliku,Strony chorałowe,Strony współczesne,Zapis współczesny od strony\n\
+         1,Adeste Fideles,001 - Adeste Fideles.pdf,\"{chant}\",\"{modern}\",{old_split}\n"
+    );
+    fs::write(dir.join("Indeks.csv"), csv).expect("csv");
+    fs::remove_file(dir.join("Plain Title.pdf")).expect("rm");
+}
+
+fn library_with_sets(chant: &str, modern: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    set_csv(dir.path(), chant, modern, "");
+    dir
+}
+
+#[test]
+fn layout_from_notae_json_reaches_library_json() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    fs::write(
+        dir.path().join("notae.json"),
+        r#"{"name":"Schola","scrollbar_step":10,"sections":[{"from":1,"to":99,"name":"Advent"}]}"#,
+    )
+    .expect("notae.json");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let layout = load(dir.path()).layout().expect("valid").expect("present");
+    assert_eq!(layout.name.as_deref(), Some("Schola"));
+    assert_eq!(layout.scrollbar_step, Some(10));
+    assert_eq!(layout.sections[0].name, "Advent");
+    assert_eq!(
+        notae_cli::read_layout(dir.path()).expect("read"),
+        Some(layout)
+    );
+}
+
+#[test]
+fn no_notae_json_means_no_layout() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert_eq!(load(dir.path()).layout, None);
+    assert_eq!(notae_cli::read_layout(dir.path()).expect("read"), None);
+}
+
+#[test]
+fn an_invalid_layout_is_an_error_and_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    fs::write(
+        dir.path().join("notae.json"),
+        r#"{"sections":[{"from":5,"to":9,"name":"a"},{"from":8,"to":12,"name":"b"}]}"#,
+    )
+    .expect("notae.json");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+    assert!(
+        report.errors[0].contains("notae.json"),
+        "{:?}",
+        report.errors
+    );
+    assert!(!dir.path().join(".notae").exists());
+}
+
+#[test]
+fn page_set_columns_reach_the_entry() {
+    let dir = library_with_sets("1-2,4", "3");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.chant_pages, Some(vec![(1, 2), (4, 4)]));
+    assert_eq!(e.modern_pages, Some(vec![(3, 3)]));
+    assert_eq!(e.modern_from_page, None);
+}
+
+#[test]
+fn only_scores_with_sets_are_counted() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    let pages = FakePages::new(4);
+    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    assert!(pages.asked.borrow().is_empty());
+}
+
+#[test]
+fn one_page_set_without_the_other_is_an_error() {
+    for (chant, modern, column) in [
+        ("1-2", "", "Strony współczesne"),
+        ("", "3", "Strony chorałowe"),
+    ] {
+        let dir = library_with_sets(chant, modern);
+        let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert!(
+            report.errors[0].contains("001 - Adeste Fideles.pdf"),
+            "{:?}",
+            report.errors
+        );
+        assert!(report.errors[0].contains(column), "{:?}", report.errors);
+        assert!(!dir.path().join(".notae").exists());
+    }
+}
+
+#[test]
+fn a_page_past_the_end_is_an_error() {
+    let dir = library_with_sets("1-2", "3-5");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+    assert!(
+        report.errors[0].contains("001 - Adeste Fideles.pdf"),
+        "{:?}",
+        report.errors
+    );
+    assert!(
+        report.errors[0].contains("Strony współczesne"),
+        "{:?}",
+        report.errors
+    );
+    assert!(!dir.path().join(".notae").exists());
+}
+
+#[test]
+fn old_split_column_still_works() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    let pages = FakePages::new(4);
+    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.modern_from_page, Some(3));
+    assert_eq!(e.chant_pages, None);
+    assert_eq!(e.modern_pages, None);
+    assert!(pages.asked.borrow().is_empty());
+}
+
+#[test]
+fn plain_split_sets_also_write_modern_from_page() {
+    let dir = library_with_sets("1-2", "3-4");
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.chant_pages, Some(vec![(1, 2)]));
+    assert_eq!(e.modern_pages, Some(vec![(3, 4)]));
+    assert_eq!(e.modern_from_page, Some(3));
+
+    let dir = library_with_sets("1-3", "3-4");
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.modern_pages, Some(vec![(3, 4)]));
+    assert_eq!(e.modern_from_page, None);
+}
+
+#[test]
+fn an_unchanged_library_builds_byte_identical_scores() {
+    let dir = library_with_sets("1-2,4", "3");
+    fs::write(
+        dir.path().join("notae.json"),
+        r#"{"name":"Schola","sections":[{"from":1,"to":9,"name":"A"}]}"#,
+    )
+    .expect("notae.json");
+    run(dir.path(), &FakeRenderer::new()).expect("first");
+    let first = fs::read(dir.path().join(".notae/library.json")).expect("read");
+    run(dir.path(), &FakeRenderer::new()).expect("second");
+    assert_eq!(
+        fs::read(dir.path().join(".notae/library.json")).expect("read"),
+        first
     );
 }

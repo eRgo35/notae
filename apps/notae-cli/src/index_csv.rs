@@ -3,7 +3,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use notae_domain::{PageRanges, parse_page_ranges};
+
 use crate::ToolError;
+
+const CHANT_SET: &str = "Strony chorałowe";
+const MODERN_SET: &str = "Strony współczesne";
 
 /// The catalogue fields of one `Indeks.csv` row.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -22,6 +27,10 @@ pub struct CsvRow {
     pub text: Option<String>,
     /// `Zapis współczesny od strony` column (optional), a 1-based page.
     pub modern_from_page: Option<u32>,
+    /// `Strony chorałowe` column (optional), page ranges such as `1-2,5`.
+    pub chant_pages: Option<PageRanges>,
+    /// `Strony współczesne` column (optional), page ranges such as `1-2,5`.
+    pub modern_pages: Option<PageRanges>,
 }
 
 /// Reads the catalogue, keyed by its `Nazwa pliku` column.
@@ -30,7 +39,8 @@ pub struct CsvRow {
 ///
 /// # Errors
 /// Returns an error when the file cannot be read, is not valid CSV, lacks the
-/// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number (the page must be at least 1).
+/// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number (the page must be at least 1), has a
+/// page set that is not valid page ranges, or fills in only one of `Strony chorałowe` and `Strony współczesne`.
 pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
     let ctx = || format!("reading {}", path.display());
     let bytes = std::fs::read(path).map_err(|e| ToolError::new(&ctx(), e))?;
@@ -46,6 +56,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
     let (id_col, title_col, author_col) = (column("ID"), column("Tytuł"), column("Autor"));
     let (kind_col, tags_col, text_col) = (column("Rodzaj"), column("Tagi"), column("Tekst OCR"));
     let modern_col = column("Zapis współczesny od strony");
+    let (chant_set_col, modern_set_col) = (column(CHANT_SET), column(MODERN_SET));
 
     let mut rows = HashMap::new();
     for record in reader.records() {
@@ -71,6 +82,25 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
             })?),
             None => None,
         };
+        let page_set = |col, name: &str| match trimmed(col) {
+            Some(v) => parse_page_ranges(v)
+                .map(Some)
+                .map_err(|e| ToolError::new(&ctx(), format!("bad `{name}` `{v}` for {file}: {e}"))),
+            None => Ok(None),
+        };
+        let chant_pages = page_set(chant_set_col, CHANT_SET)?;
+        let modern_pages = page_set(modern_set_col, MODERN_SET)?;
+        let missing = match (&chant_pages, &modern_pages) {
+            (Some(_), None) => Some(MODERN_SET),
+            (None, Some(_)) => Some(CHANT_SET),
+            _ => None,
+        };
+        if let Some(missing) = missing {
+            return Err(ToolError::new(
+                &ctx(),
+                format!("`{missing}` is empty for {file}; fill in both page sets or neither"),
+            ));
+        }
         let tags = field(tags_col)
             .unwrap_or("")
             .split(';')
@@ -96,6 +126,8 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
                     .filter(|t| !t.trim().is_empty())
                     .map(str::to_owned),
                 modern_from_page,
+                chant_pages,
+                modern_pages,
             },
         );
     }

@@ -1,13 +1,15 @@
-//! Writes the `.notae/` sidecar (`library.json` and thumbnails) next to a score library.
+//! The `notae` tool: writes the `.notae/` sidecar (`library.json` and thumbnails) next to a score library.
 
 mod build;
 mod index_csv;
+mod pages;
 mod thumbnails;
 
 use std::fmt;
 
-pub use build::{Report, run};
+pub use build::{Report, read_layout, run};
 pub use index_csv::{CsvRow, read_index};
+pub use pages::{PageCounter, Pdfinfo};
 pub use thumbnails::{Pdftoppm, Renderer};
 
 /// A failure that stops the tool before it can report per-file problems.

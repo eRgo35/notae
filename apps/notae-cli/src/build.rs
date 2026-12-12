@@ -5,16 +5,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use notae_domain::{
-    SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile,
-    parse_filename,
+    Layout, PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
+    SidecarEntry, SidecarFile, parse_filename, validate_page_ranges,
 };
 use sha2::{Digest, Sha256};
 
 use crate::ToolError;
 use crate::index_csv::{CsvRow, read_index};
+use crate::pages::PageCounter;
 use crate::thumbnails::Renderer;
 
 const CSV_NAME: &str = "Indeks.csv";
+const LAYOUT_NAME: &str = "notae.json";
 /// Scratch directory for new thumbnails, removed at the end of every run.
 const STAGING_DIR: &str = ".notae-staging";
 
@@ -27,14 +29,46 @@ pub struct Report {
     pub warnings: Vec<String>,
 }
 
+/// Reads `notae.json` from the library folder: `None` when there is none.
+///
+/// # Errors
+/// Returns an error when the file cannot be read, is not valid JSON, or its
+/// layout is not valid.
+pub fn read_layout(library: &Path) -> Result<Option<Layout>, ToolError> {
+    let path = library.join(LAYOUT_NAME);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(ToolError::new(&format!("reading {LAYOUT_NAME}"), e)),
+    };
+    let layout: Layout = serde_json::from_slice(&bytes)
+        .map_err(|e| ToolError::new(&format!("reading {LAYOUT_NAME}"), e))?;
+    layout
+        .validate()
+        .map_err(|e| ToolError::new(&format!("reading {LAYOUT_NAME}"), e))?;
+    Ok(Some(layout))
+}
+
 /// Writes `.notae/library.json` and the missing thumbnails for `library`.
 ///
 /// # Errors
 /// Returns an error only for failures outside the library's content, such as
 /// an unreadable folder or an unwritable `.notae/`; problems with individual
 /// files are collected in the [`Report`].
-pub fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError> {
+pub fn run(
+    library: &Path,
+    renderer: &dyn Renderer,
+    page_counter: &dyn PageCounter,
+) -> Result<Report, ToolError> {
     let mut report = Report::default();
+
+    let layout = match read_layout(library) {
+        Ok(layout) => layout,
+        Err(e) => {
+            report.errors.push(e.to_string());
+            return Ok(report);
+        }
+    };
 
     let csv_path = library.join(CSV_NAME);
     let mut rows = match read_index(&csv_path) {
@@ -57,7 +91,16 @@ pub fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError>
         if row.is_none() {
             report.warnings.push(format!("{rel}: no row in {CSV_NAME}"));
         }
-        entries.push(entry(rel, &bytes, row.as_ref()));
+        let sets = match row
+            .as_ref()
+            .and_then(|r| r.chant_pages.as_ref().zip(r.modern_pages.as_ref()))
+        {
+            Some((chant, modern)) => {
+                page_sets(rel, &full, chant, modern, page_counter, &mut report.errors)
+            }
+            None => None,
+        };
+        entries.push(entry(rel, &bytes, row.as_ref(), sets));
     }
     let mut orphans: Vec<_> = rows.keys().cloned().collect();
     orphans.sort();
@@ -90,6 +133,7 @@ pub fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError>
         &thumbs_dir,
         &staging,
         entries,
+        layout,
         renderer,
         &mut report,
     );
@@ -103,6 +147,7 @@ fn write_sidecar(
     thumbs_dir: &Path,
     staging: &Path,
     entries: Vec<SidecarEntry>,
+    layout: Option<Layout>,
     renderer: &dyn Renderer,
     report: &mut Report,
 ) -> Result<(), ToolError> {
@@ -137,9 +182,12 @@ fn write_sidecar(
     }
     let file = SidecarFile {
         version: SIDECAR_VERSION,
-        generator: format!("notae-sidecar {}", env!("CARGO_PKG_VERSION")),
+        generator: format!("notae {}", env!("CARGO_PKG_VERSION")),
         scores: entries,
-        layout: None,
+        layout: layout
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|e| ToolError::new("serializing the layout", e))?,
     };
     let mut json = serde_json::to_string_pretty(&file)
         .map_err(|e| ToolError::new("serializing library.json", e))?;
@@ -184,7 +232,46 @@ fn collect_pdfs(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), To
     Ok(())
 }
 
-fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>) -> SidecarEntry {
+/// A score's chant and modern page sets.
+type PageSets = (PageRanges, PageRanges);
+
+/// Checks both sets against the PDF's page count; a problem goes to `errors`
+/// and the score gets no sets.
+fn page_sets(
+    rel: &str,
+    pdf: &Path,
+    chant: &PageRanges,
+    modern: &PageRanges,
+    counter: &dyn PageCounter,
+    errors: &mut Vec<String>,
+) -> Option<PageSets> {
+    let count = match counter.pages(pdf) {
+        Ok(count) => count,
+        Err(e) => {
+            errors.push(format!("{rel}: {e}"));
+            return None;
+        }
+    };
+    let mut valid = true;
+    for (name, ranges) in [("Strony chorałowe", chant), ("Strony współczesne", modern)] {
+        if let Err(e) = validate_page_ranges(ranges, Some(count)) {
+            errors.push(format!("{rel}: {name}: {e} ({count} pages)"));
+            valid = false;
+        }
+    }
+    valid.then(|| (chant.clone(), modern.clone()))
+}
+
+/// The page where modern notation starts when the sets are a plain split of
+/// the PDF: chant `1-k`, modern `k+1-end`.
+fn plain_split(chant: &PageRanges, modern: &PageRanges) -> Option<u32> {
+    match (chant.as_slice(), modern.as_slice()) {
+        (&[(1, k)], &[(from, _)]) if from == k + 1 => Some(from),
+        _ => None,
+    }
+}
+
+fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) -> SidecarEntry {
     let file_name = rel.rsplit('/').next().unwrap_or(rel);
     let parsed = parse_filename(file_name);
     // A row's empty `ID` stays null; only a PDF with no row takes its file name's number.
@@ -199,6 +286,11 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>) -> SidecarEntry {
             tags.push(tag);
         }
     }
+    let modern_from_page = match &sets {
+        Some((chant, modern)) => plain_split(chant, modern),
+        None => row.modern_from_page,
+    };
+    let (chant_pages, modern_pages) = sets.unzip();
     SidecarEntry {
         path: rel.to_owned(),
         size: bytes.len() as u64,
@@ -211,9 +303,9 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>) -> SidecarEntry {
         composer: row.author,
         tags,
         text: row.text,
-        modern_from_page: row.modern_from_page,
-        chant_pages: None,
-        modern_pages: None,
+        modern_from_page,
+        chant_pages,
+        modern_pages,
     }
 }
 

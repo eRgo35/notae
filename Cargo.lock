@@ -523,6 +523,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "notae-cli"
+version = "0.16.0"
+dependencies = [
+ "clap",
+ "csv",
+ "notae-domain",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "notae-domain"
 version = "0.16.0"
 dependencies = [
@@ -539,18 +552,6 @@ dependencies = [
  "notae-domain",
  "rusqlite",
  "thiserror",
-]
-
-[[package]]
-name = "notae-sidecar"
-version = "0.16.0"
-dependencies = [
- "csv",
- "notae-domain",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
 ]
 
 [[package]]

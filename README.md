@@ -234,17 +234,21 @@ app installed until you have checked that 0.5.0 has what you need.
 A big library scans slowly on a tablet. You can prepare it on a PC instead:
 
 ```sh
-cargo run -p notae-sidecar -- <library-folder>
+cargo run -p notae-cli -- build <library-folder>
 ```
 
-The tool needs `pdftoppm` (from poppler). It reads `Indeks.csv` in the folder
+The `notae` tool needs `pdftoppm` (from poppler), and `pdfinfo` when a score has page sets. It reads `Indeks.csv` in the folder
 with the columns `ID`, `Tytuł`, `Autor`, `Rodzaj`, `Tagi` (values separated
-by `;`), `Tekst OCR`, `Zapis współczesny od strony` and `Nazwa pliku`. Only
+by `;`), `Tekst OCR`, `Strony chorałowe`, `Strony współczesne`, `Zapis współczesny od strony` and `Nazwa pliku`. Only
 `Nazwa pliku` is required; the others are optional, but a non-numeric `ID` is
 an error, and so is a `Zapis współczesny od strony` that is not a positive
 integer. `Zapis współczesny od strony` is the page where a PDF's modern
 notation starts (it becomes `modern_from_page` in `library.json`); the
-viewer's View menu then offers Notation: Chant or Modern for that PDF. It
+viewer's View menu then offers Notation: Chant or Modern for that PDF.
+`Strony chorałowe` and `Strony współczesne` give the two page sets as ranges such
+as `1-2,5` (they become `chant_pages` and `modern_pages`); fill in both or neither, and
+keep every page inside the PDF. A `notae.json` in the folder (`name`, `scrollbar_step`,
+`sections`) is copied into `library.json` as `layout`. The tool
 writes `.notae/library.json` and `.notae/thumbnails/`. A missing CSV, a row without a
 PDF, a duplicate `Nazwa pliku` or a failed thumbnail is an error: the tool
 exits with a non-zero code and writes nothing. A PDF without a row is only a
@@ -316,7 +320,7 @@ crates/
   notae-app-core/   The app logic (state, stores, browse, search, sets,
                     scans) behind a UniFFI API for the Kotlin app.
 apps/
-  notae-sidecar/    PC tool that writes the .notae/ sidecar for a library.
+  notae-cli/        The `notae` PC tool; `notae build` writes the .notae/ sidecar.
   notae-android/    The Android app (Gradle): Jetpack Compose UI and the
                     Storage Access Framework, PDF and speech platform code.
 docs/               Release procedure, engineering standards, debugging guide,
