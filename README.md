@@ -74,7 +74,8 @@ setting hands them to the viewer you already use instead.
 - Parses `<number> - <title>.pdf` file names and re-indexes incrementally by
   SHA-256 content hash, so a renamed file stays one record.
 - Reads a PDF's own text layer on-device on Android 15 (API 35) and later.
-  Scanned PDFs have no searchable text until on-device OCR exists. PDFs from
+  Scanned PDFs have no text to search until `notae ocr` adds it
+  [on a PC](#preparing-a-library-on-a-pc). PDFs from
   LilyPond's default backend with a TrueType text font carry no Unicode map, so
   letters such as ü can come out wrong in search; engrave them with
   `lilypond -dbackend=cairo`. A failing
@@ -133,8 +134,9 @@ flowchart LR
     end
 ```
 
-Notae never syncs or uploads anything. There is no on-device OCR yet;
-[ADR 0001](docs/adr/0001-on-device-ocr.md) accepts it as a manual, foreground step ([#28](https://github.com/eRgo35/notae/issues/28)), not yet built.
+Notae never syncs or uploads anything. The apps do not recognise text in scans:
+that happens on the PC, with `notae ocr`
+([ADR 0007](docs/adr/0007-notae-package.md)).
 
 ## Install
 
@@ -421,10 +423,9 @@ What comes next is in [`ROADMAP.md`](ROADMAP.md).
 - **0.7.0 is verified with host tests and screenshot tests only;** its
   animations, sharing between devices and the phone layouts have not been checked on a device or an
   emulator yet, and the Galaxy Tab S10 FE+ check is pending.
-- **No on-device OCR.** Scanned PDFs are found by file name only
-  ([#28](https://github.com/eRgo35/notae/issues/28),
-  [ADR 0001](docs/adr/0001-on-device-ocr.md)). The desktop indexer and its
-  OCR were removed in 0.5.0.
+- **No OCR on the device**, by design. The words of a scan can be searched only
+  if the library was prepared on a PC with `notae ocr`
+  ([ADR 0007](docs/adr/0007-notae-package.md)).
 - **Platforms:** Notae runs on Android phones and tablets, and the release is
   arm64 (minSdk 26). There is no desktop, iOS, Windows or macOS build.
 - **No cloud sync**, by design. Drawings are an overlay kept by Notae; they
