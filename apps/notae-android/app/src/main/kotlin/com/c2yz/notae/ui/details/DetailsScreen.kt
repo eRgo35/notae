@@ -32,9 +32,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +71,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import com.c2yz.notae.ui.components.HeightClass
@@ -448,17 +449,15 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
         Column(Modifier.testTag(DETAILS_BODY_TAG).fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             if (wide) {
                 Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    Modifier.fillMaxWidth().heightIn(min = preview * 1.3f),
                     horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                 ) {
                     PagePreview(row.thumbnail, Modifier.size(preview, preview * 1.3f), radius = 16.dp)
                     // Reading width: the details stay beside the page instead of stretching across a tablet.
-                    Column(
-                        Modifier.weight(1f, fill = false).widthIn(max = 560.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
-                    ) {
+                    // At least as tall as the page; taller when the headline, card and notes need it.
+                    Stretch(Modifier.weight(1f, fill = false).widthIn(max = 560.dp).heightIn(min = preview * 1.3f), spacing = 24.dp) {
                         Headline(row, centered = false, onAction)
-                        InfoCard(row, stretch = true, Modifier.weight(1f))
+                        InfoCard(row, stretch = true, Modifier.grows())
                         NotesCard(row, notes)
                     }
                 }
@@ -470,6 +469,43 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
                     InfoCard(row, stretch = false, Modifier.widthIn(max = 640.dp))
                     NotesCard(row, notes, Modifier.widthIn(max = 640.dp))
                 }
+            }
+        }
+    }
+}
+
+private const val GROWS = "grows"
+
+/** Marks a child of [Stretch] that takes the height the others leave over. */
+private fun Modifier.grows() = layoutId(GROWS)
+
+/**
+ * A column of full-width children, each as tall as its content. When the column has a minimum height, the children
+ * marked [grows] share what the others leave over, but none gets less than its content needs: a line is never cut.
+ * (A weight would hand a child its share even when its content is taller; the buttons' `FlowRow` also has no
+ * intrinsic height to build on.)
+ */
+@Composable
+private fun Stretch(modifier: Modifier = Modifier, spacing: Dp = 0.dp, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = spacing.roundToPx()
+        val whole = Constraints(minWidth = width, maxWidth = width)
+        val placeables = arrayOfNulls<Placeable>(measurables.size)
+        measurables.forEachIndexed { i, m -> if (m.layoutId != GROWS) placeables[i] = m.measure(whole) }
+        val growing = measurables.count { it.layoutId == GROWS }
+        val free = constraints.minHeight - placeables.sumOf { it?.height ?: 0 } - gap * (measurables.size - 1)
+        val share = if (growing == 0) 0 else free / growing
+        measurables.forEachIndexed { i, m ->
+            if (m.layoutId == GROWS) placeables[i] = m.measure(whole.copy(minHeight = maxOf(share, m.minIntrinsicHeight(width))))
+        }
+        val height = maxOf(constraints.minHeight, placeables.sumOf { it?.height ?: 0 } + gap * (placeables.size - 1))
+        layout(width, height) {
+            var y = 0
+            for (placeable in placeables) {
+                placeable ?: continue
+                placeable.placeRelative(0, y)
+                y += placeable.height + gap
             }
         }
     }
@@ -524,10 +560,8 @@ private fun InfoCard(
 ) {
     // An image-only PDF shows no status: the library does not nag about it (0.3.0's `rows.rs`).
     val status = if (row.textPending) null else statusText(row.status)
-    Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(background).padding(horizontal = 20.dp, vertical = 4.dp),
-    ) {
-        val share = if (stretch) Modifier.weight(1f) else Modifier
+    Stretch(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(background).padding(horizontal = 20.dp, vertical = 4.dp)) {
+        val share = if (stretch) Modifier.grows() else Modifier
         InfoRow(stringResource(R.string.details_title), row.title, originText(row.titleOrigin), share, stacked)
         Divider()
         InfoRow(stringResource(R.string.details_composer), row.composer.orEmpty(), originText(row.composerOrigin), share, stacked)
@@ -596,7 +630,7 @@ private fun InfoRow(label: String, value: String, note: String?, modifier: Modif
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.width(96.dp), color = c.muted, fontSize = 15.sp)
+        Text(label, Modifier.width(96.dp * LocalDensity.current.fontScale), color = c.muted, fontSize = 15.sp)
         Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(value.ifEmpty { "—" }, color = c.foreground, fontSize = 16.sp)
             note?.takeIf { it.isNotEmpty() }?.let { Text(it, color = c.muted, fontSize = 13.sp) }

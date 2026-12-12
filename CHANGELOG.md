@@ -42,6 +42,7 @@ The hand-written release notes for each version live in
 - New score numbers from the library data apply whatever their order, also when scores trade numbers. A number that another score keeps counts as a number conflict in the scan's summary instead of an unreadable file, and the score that wanted it keeps its own number and gets its title, text and thumbnail (#125).
 - A scan ends when a score with a hand-set number was replaced and its old PDF is kept elsewhere in the library: the old PDF keeps the number, the new one gets its number from the library data or its file name (#126).
 - In the add-to-set picker the unselected Note chip has a visible shape in light mode, the header stays put when you switch between Scores and Note on a phone, and the note field starts sentences with a capital (#120).
+- On a tablet in landscape the details' info card shows every line whole when the buttons take two rows or the text is large, and a label such as Kompozytor no longer breaks inside the word (#128).
 
 ## [0.16.0] - 2026-12-05
 
