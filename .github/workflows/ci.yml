@@ -116,10 +116,15 @@ jobs:
 
   web:
     name: Web gates
-    runs-on: ${{ vars.LOCAL_RUNNER == 'on' && github.event_name != 'pull_request' && fromJSON('["self-hosted","notae"]') || 'ubuntu-latest' }}
+    # Always GitHub's machines: Playwright's WebKit does not run on the maintainer's Fedora runner.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    defaults:
+      run:
+        # corepack picks pnpm from the folder it starts in; `pnpm -C` from the root would get the latest one.
+        working-directory: apps/notae-web
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -127,14 +132,10 @@ jobs:
           node-version-file: apps/notae-web/.nvmrc
       # pnpm at the version of `packageManager` in apps/notae-web/package.json.
       - run: corepack enable
-      # The maintainer's runner keeps the pnpm store itself; uploading it to GitHub only costs time.
       - name: Find the pnpm store
-        if: runner.environment == 'github-hosted'
         id: pnpm-store
-        working-directory: apps/notae-web
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
-        if: runner.environment == 'github-hosted'
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
           key: pnpm-${{ runner.os }}-${{ hashFiles('apps/notae-web/pnpm-lock.yaml') }}
@@ -143,7 +144,6 @@ jobs:
           rustup show active-toolchain
           rustup target add wasm32-unknown-unknown
       - uses: actions/cache@v6
-        if: runner.environment == 'github-hosted'
         with:
           path: |
             ~/.cargo/registry/index
@@ -155,23 +155,21 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - name: Install dependencies
-        run: pnpm -C apps/notae-web install --frozen-lockfile
-      # The system libraries (--with-deps, through apt) only on GitHub's machines: the maintainer's
-      # runner has them.
+        run: pnpm install --frozen-lockfile
       - name: Install Playwright's browsers
-        run: pnpm -C apps/notae-web exec playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium firefox webkit
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Build the wasm core
-        run: pnpm -C apps/notae-web wasm
+        run: pnpm wasm
       - name: ESLint and Prettier
-        run: pnpm -C apps/notae-web lint
+        run: pnpm lint
       - name: svelte-check
-        run: pnpm -C apps/notae-web typecheck
+        run: pnpm typecheck
       - name: Vitest in headless Chromium
-        run: pnpm -C apps/notae-web test
+        run: pnpm test
       - name: Production build
-        run: pnpm -C apps/notae-web build
+        run: pnpm build
       - name: Playwright in Chromium, Firefox and WebKit
-        run: pnpm -C apps/notae-web e2e
+        run: pnpm e2e
 
   gradle:
     name: Gradle gates
