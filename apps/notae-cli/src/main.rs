@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use notae_cli::{Pdfinfo, Pdftoppm, Report, ToolError, check, pack, run, unpack};
+use notae_cli::{Pdfinfo, Pdftoppm, Report, Tesseract, ToolError, check, ocr, pack, run, unpack};
 use notae_domain::parse_page_ranges;
 
 #[derive(Parser)]
@@ -48,6 +48,14 @@ enum Command {
         /// The new or empty folder.
         folder: PathBuf,
     },
+    /// Fill empty `Tekst OCR` cells for scores that have no text, using Tesseract.
+    Ocr {
+        /// The library folder.
+        folder: PathBuf,
+        /// Tesseract language, such as `pol` or `pol+eng`.
+        #[arg(long, default_value = "pol")]
+        lang: String,
+    },
 }
 
 fn main() -> ExitCode {
@@ -70,6 +78,9 @@ fn main() -> ExitCode {
                 ExitCode::from(1)
             }
         },
+        Command::Ocr { folder, lang } => {
+            finish(ocr(&folder, &lang, &Tesseract), "nothing was written")
+        }
         Command::Unpack { package, folder } => match unpack(&package, &folder) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -89,6 +100,9 @@ fn finish(result: Result<Report, ToolError>, on_errors: &str) -> ExitCode {
             }
             for e in &report.errors {
                 eprintln!("error: {e}");
+            }
+            for n in &report.notes {
+                eprintln!("{n}");
             }
             if report.errors.is_empty() {
                 ExitCode::SUCCESS

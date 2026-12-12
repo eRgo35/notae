@@ -42,6 +42,7 @@ pub fn pack_with(
         return Ok(Report {
             errors: vec![format!("no {SIDECAR_FILE}: run `notae build` first")],
             warnings: Vec::new(),
+            notes: Vec::new(),
         });
     }
     let report = check_with(library, fonts, pages)?;

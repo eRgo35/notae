@@ -13,6 +13,7 @@ The hand-written release notes for each version live in
 
 - Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
 - `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
+- `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
 
 ### Changed
 

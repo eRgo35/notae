@@ -27,6 +27,8 @@ pub struct Report {
     pub errors: Vec<String>,
     /// Problems that do not: the sidecar is still written.
     pub warnings: Vec<String>,
+    /// What to tell the user last, such as the next command to run.
+    pub notes: Vec<String>,
 }
 
 /// Reads `notae.json` from the library folder: `None` when there is none.
