@@ -551,6 +551,13 @@ fn run_rescan(
         }
         return;
     }
+    // A sidecar that cannot be read says nothing about the sections, so they stay, unless the index
+    // still holds another library's: then it has none of these scores.
+    let keep_layout = sidecar_ignored
+        && files
+            .iter()
+            .filter_map(PdfFile::fingerprint)
+            .any(|file| matches!(local.get_by_hash(&file.sha256()), Ok(Some(_))));
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
@@ -564,10 +571,15 @@ fn run_rescan(
             }
             // Before the slow pass over the files: a process killed there leaves the new rows with
             // their own layout.
-            let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
-            if let Err(error) = store_layout(local, layout.as_ref()) {
-                eprintln!("notae: cannot store the library layout: {error}");
-            }
+            let layout = if keep_layout {
+                stored_layout(local)
+            } else {
+                let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
+                if let Err(error) = store_layout(local, layout.as_ref()) {
+                    eprintln!("notae: cannot store the library layout: {error}");
+                }
+                layout
+            };
             // What an entry gave goes with it. A sidecar that cannot be read says nothing about
             // what the library still has.
             let kept = files
@@ -768,13 +780,13 @@ fn apply_sidecar_entry(
         Ok((metadata, _)) => metadata,
         Err(error) => return Ok((false, Some(error.to_string()))),
     };
-    local.set_modern_from_page(&fingerprint.sha256(), entry.modern_from_page)?;
-    // Invalid page sets are none; the scan's summary counts them.
+    // An invalid part is none; the scan's summary counts it.
+    local.set_modern_from_page(&fingerprint.sha256(), entry.split().ok().flatten())?;
     local.set_page_sets(
         &fingerprint.sha256(),
         entry.page_sets().ok().flatten().as_ref(),
     )?;
-    local.set_notation(&fingerprint.sha256(), entry.notation.as_ref())?;
+    local.set_notation(&fingerprint.sha256(), entry.notation().ok().flatten())?;
     let updated = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
     let text = entry
         .text
@@ -917,13 +929,18 @@ fn store_layout(local: &IndexStore, layout: Option<&Layout>) -> Result<(), UiErr
 
 /// Publishes the layout stored with the index's rows, if any, before the worker's first rows.
 fn send_stored_layout(local: &IndexStore, events: &Sender<OperationEvent>) {
+    if let Some(layout) = stored_layout(local) {
+        send(events, OperationEvent::LibraryLayout(Some(layout)));
+    }
+}
+
+fn stored_layout(local: &IndexStore) -> Option<Layout> {
     match local.library_layout() {
-        Ok(text) => {
-            if let Some(layout) = text.and_then(|text| serde_json::from_str(&text).ok()) {
-                send(events, OperationEvent::LibraryLayout(Some(layout)));
-            }
+        Ok(text) => text.and_then(|text| serde_json::from_str(&text).ok()),
+        Err(error) => {
+            eprintln!("notae: cannot read the library layout: {error}");
+            None
         }
-        Err(error) => eprintln!("notae: cannot read the library layout: {error}"),
     }
 }
 

@@ -33,7 +33,7 @@ pub enum SidecarError {
 pub struct Sidecar {
     entries: HashMap<String, SidecarEntry>,
     layout: Option<Layout>,
-    /// One for an invalid layout and one for each entry with invalid page sets.
+    /// One for an invalid layout, and one for each entry's invalid page sets, split and notation.
     problems: usize,
 }
 
@@ -60,8 +60,13 @@ impl Sidecar {
             if Sha256Digest::parse(&entry.sha256).is_err() {
                 return Err(SidecarError::BadHash { path: entry.path });
             }
-            if let Err(error) = entry.page_sets() {
-                eprintln!("notae: ignoring the page sets of {}: {error}", entry.path);
+            let parts = [
+                entry.page_sets().err(),
+                entry.split().err(),
+                entry.notation().err(),
+            ];
+            for error in parts.into_iter().flatten() {
+                eprintln!("notae: ignoring a part of {}: {error}", entry.path);
                 problems += 1;
             }
             entries.insert(entry.path.clone(), entry);

@@ -584,6 +584,17 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     fs::write(&path, value.to_string()).expect("write");
     assert!(has(&check_dir(dir.path()).errors, "past the end"));
 
+    // A notation or a split that is not one.
+    value["scores"][0]["notation"] = serde_json::json!("chant");
+    value["scores"][0]["modern_from_page"] = serde_json::json!(-1);
+    fs::write(&path, value.to_string()).expect("write");
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "\"1 - A.pdf\": notation"), "{report:?}");
+    assert!(
+        has(&report.errors, "\"1 - A.pdf\": modern_from_page"),
+        "{report:?}"
+    );
+
     // Error: unsafe names in an archive.
     let scratch = tempfile::tempdir().expect("tmp");
     let package = zip_file(

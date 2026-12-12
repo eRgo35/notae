@@ -981,6 +981,91 @@ fn an_unreadable_sidecar_keeps_the_notation() {
     );
 }
 
+/// Scans `entries` with a readable `library.json` that has sections, then `then` with an unreadable
+/// one; whether the sections are still stored, and shown.
+fn sections_after_unreadable(entries: Vec<Listed>, then: Vec<Listed>) -> (bool, bool) {
+    let library = Library::new();
+    let layout = serde_json::json!({"sections": [{"from": 1, "to": 9, "name": "Advent"}]});
+    serve_json(&library.platform, sidecar_with_layout(Vec::new(), layout));
+    library.platform.set_entries(Ok(entries));
+    library.scan();
+    serve_json(&library.platform, b"{".to_vec());
+    library.platform.set_entries(Ok(then));
+    let controller = library.controller();
+    controller.start_rescan().expect("start rescan");
+    let mut shown = false;
+    loop {
+        match controller.recv_event_timeout(Duration::from_secs(5)) {
+            Some(OperationEvent::LibraryLayout(layout)) => shown = layout.is_some(),
+            Some(OperationEvent::Completed { summary, .. }) => {
+                assert!(summary.sidecar_ignored);
+                break;
+            }
+            Some(_) => {}
+            None => panic!("rescan did not finish"),
+        }
+    }
+    let store = IndexStore::open(&library.database).expect("open index");
+    let stored = store.library_layout().expect("read layout").is_some();
+    (stored, shown)
+}
+
+#[test]
+fn an_unreadable_sidecar_keeps_the_sections() {
+    assert_eq!(
+        sections_after_unreadable(alpha_only(), alpha_only()),
+        (true, true)
+    );
+}
+
+/// Every library shares one index, so the sections stored may be those of the library before.
+#[test]
+fn an_unreadable_sidecar_of_another_library_keeps_no_sections() {
+    let other = vec![listed("2 - Beta.pdf", BETA, Some(1))];
+    assert_eq!(
+        sections_after_unreadable(alpha_only(), other),
+        (false, false)
+    );
+}
+
+#[test]
+fn an_invalid_notation_or_split_is_left_out_and_counts_as_one_problem() {
+    let library = Library::new();
+    let full: serde_json::Value =
+        serde_json::from_slice(&full_sidecar().expect("sidecar")).expect("json");
+    for (field, bad) in [
+        ("notation", serde_json::json!("chant")),
+        ("notation", serde_json::json!({"chant": 5})),
+        ("notation", serde_json::json!({})),
+        ("modern_from_page", serde_json::json!(-1)),
+        ("modern_from_page", serde_json::json!("3")),
+        ("modern_from_page", serde_json::json!(0)),
+    ] {
+        let mut value = full.clone();
+        value["scores"][0][field] = bad.clone();
+        value["scores"][0]["title"] = serde_json::json!("Adeste Fideles");
+        serve_json(&library.platform, value.to_string().into_bytes());
+        library.platform.set_entries(Ok(alpha_only()));
+        let (summary, _) = library.scan();
+
+        assert!(!summary.sidecar_ignored, "{field}: {bad}");
+        assert_eq!(summary.package_problems, 1, "{field}: {bad}");
+        let store = IndexStore::open(&library.database).expect("open index");
+        let note = note_at(&store, "1 - Alpha.pdf");
+        assert_eq!(note.title(), "Adeste Fideles");
+        let sha256 = note.fingerprint().sha256();
+        let split = store.modern_from_page(&sha256).expect("read split");
+        let notation = store.notation(&sha256).expect("read notation");
+        let expected = if field == "notation" {
+            (Some(3), None)
+        } else {
+            (None, chant_from("aa"))
+        };
+        assert_eq!((split, notation), expected, "{field}: {bad}");
+        assert!(store.page_sets(&sha256).expect("read page sets").is_some());
+    }
+}
+
 #[test]
 fn notation_drawn_again_replaces_the_old() {
     let steps = [None, chant_from("aa"), chant_from("aa"), chant_from("bb")];

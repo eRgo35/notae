@@ -240,10 +240,10 @@ Android and the web app say the same. No problem keeps the scores from opening.
 | Problem | What the user sees |
 | --- | --- |
 | An `.ntz` without `.notae/library.json`. A `.zip` or a folder without one is normal. | "Notae found no library data in this package, so titles and numbers come from the file names." |
-| A `library.json` that is not valid JSON, lacks a required field, has another `version` or a `sha256` that is not one. The whole file is ignored. | "The library's .notae file could not be read; scanned without it." |
-| An entry with no PDF of its path and size; an entry with bad page sets or only one; a bad `layout`. Each counts as one, and only that part is ignored. | "This package has 3 problems. Its scores still open." |
+| A `library.json` that is not valid JSON, lacks a required field, has another `version` or a `sha256` that is not one. The whole file is ignored; the sections, page sets and drawings from before stay. | "The library's .notae file could not be read; scanned without it." |
+| An entry with no PDF of its path and size; an entry with bad page sets or only one; a `notation` without `chant` and `modern`, or a value of the wrong type in it; a `modern_from_page` that is not a page number; a bad `layout`. Each counts as one, and only that part is ignored. | "This package has 3 problems. Its scores still open." |
 | A drawing that is listed but missing or broken. | "Line by line could not be opened", once the user switches it on; the PDF stays. |
 
-Nothing is said when a page set goes past the end of the PDF or over 10,000 pages, or when `modern_from_page` is not
-within pages 2 to the last. The viewer then shows the whole PDF, without the Notation choice. `notae check` finds a
+Nothing is said when a page set goes past the end of the PDF or over 10,000 pages, or when `modern_from_page` is 1
+or past the last page. The viewer then shows the whole PDF, without the Notation choice. `notae check` finds a
 page set past the end, so run it before you share a package.

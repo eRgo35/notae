@@ -865,6 +865,12 @@ fn check_sidecar(
                 "{path:?}: only one of chant_pages and modern_pages is set"
             )),
         }
+        for error in [entry.split().err(), entry.notation().err()]
+            .into_iter()
+            .flatten()
+        {
+            report.errors.push(format!("{path:?}: {error}"));
+        }
         if let Some((rows, sets)) = index
             && matches
             && let Some(sets) = sets.get(path)
