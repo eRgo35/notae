@@ -29,8 +29,14 @@ import kotlin.math.roundToInt
 /** The folder holding the core's PC sidecar files. */
 internal const val SIDECAR_DIR = ".notae"
 
-/** Root folders that are not scanned: the sidecar, transcription sources, original scans and other material. Matches the sidecar tool. */
-internal val SKIPPED_ROOT_DIRS = setOf(SIDECAR_DIR, "sources", "skany", "inne")
+/**
+ * Root folders that are not scanned: the sidecar, transcription sources, original scans, other material and what macOS
+ * adds to a ZIP. Matches `notae`.
+ */
+internal val SKIPPED_ROOT_DIRS = setOf(SIDECAR_DIR, "sources", "skany", "inne", "__MACOSX")
+
+/** Whether a file or folder is hidden, such as `.Trash-1000`: a scan and a ZIP import leave it out at any depth. */
+internal fun isHidden(name: String) = name.startsWith(".")
 
 /**
  * The core's [PlatformLibrary] over the Storage Access Framework. A handle is the library's tree
@@ -110,6 +116,7 @@ class SafLibrary(context: Context) : PlatformLibrary {
 
     private fun enumerateChildren(tree: Uri, parentId: String, parentPath: String, entries: MutableList<DocumentEntry>) {
         for (child in listing(tree, parentId)) {
+            if (isHidden(child.name)) continue
             if (child.isDirectory) {
                 // The sidecar folder is the core's own and the other skipped folders hold no scores.
                 if (parentPath.isEmpty() && child.name in SKIPPED_ROOT_DIRS) continue
@@ -123,6 +130,7 @@ class SafLibrary(context: Context) : PlatformLibrary {
     private fun enumerateFiles(dir: File, parentPath: String, entries: MutableList<DocumentEntry>) {
         val children = dir.listFiles() ?: throw FileNotFoundException("cannot list $dir")
         for (child in children) {
+            if (isHidden(child.name)) continue
             if (child.isDirectory) {
                 if (parentPath.isEmpty() && child.name in SKIPPED_ROOT_DIRS) continue
                 enumerateFiles(child, joinPath(parentPath, child.name), entries)

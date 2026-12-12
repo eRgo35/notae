@@ -23,6 +23,8 @@ are required.
 - `<sha256>` is the SHA-256 of the score's PDF, in lowercase hex.
 - A PDF in `sources/`, `skany/`, `inne/` or `.notae/` is not a score. This holds only in the root: `Psalmy/skany/` is a
   folder of scores.
+- A PDF whose name starts with a dot, or in a folder whose name does, such as `.Trash-1000/`, is not a score at any depth.
+  Nor is one in `__MACOSX/` in the root.
 - A PDF named `12 - Autumn Leaves.pdf` gives number 12 and the title "Autumn Leaves". Any other name is all title.
 - A PDF that is a symbolic link is not a score.
 - `notae pack` takes the scores and the parts of `.notae/` that `library.json` lists. It leaves out `Indeks.csv`,

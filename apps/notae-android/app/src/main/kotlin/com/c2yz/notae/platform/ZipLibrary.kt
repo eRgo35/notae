@@ -175,15 +175,15 @@ private fun InputStream.readNBytesCompat(into: ByteArray): Int {
 private fun isPdf(name: String) = name.endsWith(".pdf", ignoreCase = true)
 
 /**
- * PDFs and the sidecar folder; nothing hidden (a segment starting with a dot, `.notae` aside), nothing from macOS and
- * nothing in the root folders a scan skips ([SKIPPED_ROOT_DIRS]).
+ * PDFs and the sidecar folder; nothing hidden (a segment starting with a dot, `.notae` aside) and nothing in the
+ * root folders a scan skips ([SKIPPED_ROOT_DIRS]).
  */
 internal fun keep(name: String): Boolean {
     val segments = name.split('/').filter { it.isNotEmpty() }
-    if (segments.isEmpty() || segments.first() == "__MACOSX") return false
+    if (segments.isEmpty()) return false
     val sidecar = segments.first() == SIDECAR_DIR
     if (!sidecar && segments.size > 1 && segments.first() in SKIPPED_ROOT_DIRS) return false
-    val hidden = segments.drop(if (sidecar) 1 else 0).any { it.startsWith(".") }
+    val hidden = segments.drop(if (sidecar) 1 else 0).any(::isHidden)
     return !hidden && (sidecar || isPdf(segments.last()))
 }
 

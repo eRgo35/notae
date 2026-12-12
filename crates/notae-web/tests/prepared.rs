@@ -31,6 +31,12 @@ fn sample_manifest() -> String {
             file("001 - Ave.pdf", Some(SHA_A)),
             file("sub/Kyrie.PDF", Some(SHA_B)),
             file("skany/x.pdf", Some(SHA_A)),
+            file(".Trash-1000/files/x.pdf", Some(SHA_A)),
+            file("sub/.old/x.pdf", Some(SHA_A)),
+            file("sub/._Kyrie.pdf", Some(SHA_A)),
+            file("sub/.notae/x.pdf", Some(SHA_A)),
+            file("__MACOSX/x.pdf", Some(SHA_A)),
+            file("sub/__MACOSX/y.pdf", Some(SHA_A)),
             file(".notae/library.json", None),
             file("broken.pdf", None),
         ],
@@ -74,7 +80,15 @@ fn serves_the_manifest_to_the_core() {
     library.check_root(handle()).expect("the root is there");
     let entries = library.enumerate(handle()).expect("listed");
     let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
-    assert_eq!(paths, ["001 - Ave.pdf", "sub/Kyrie.PDF", "broken.pdf"]);
+    assert_eq!(
+        paths,
+        [
+            "001 - Ave.pdf",
+            "sub/Kyrie.PDF",
+            "sub/__MACOSX/y.pdf",
+            "broken.pdf"
+        ]
+    );
     assert_eq!(entries[1].display_name, "Kyrie.PDF");
     assert_eq!(entries[1].size, 10);
     assert_eq!(entries[1].modified_millis, Some(1_700_000_000_000));
