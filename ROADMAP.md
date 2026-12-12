@@ -41,7 +41,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Android: link and search fixes, scrollbar numbers and sections, notation page sets, app key
 
-0 of 22 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
+0 of 23 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
 
 - [ ] [#28](https://github.com/eRgo35/notae/issues/28) On-device OCR for image-only PDFs (manual, local)
 - [ ] [#52](https://github.com/eRgo35/notae/issues/52) Later: convert scanned schola scores into native music notation with comments
@@ -65,6 +65,7 @@ Android: link and search fixes, scrollbar numbers and sections, notation page se
 - [ ] [#122](https://github.com/eRgo35/notae/issues/122) Chips: a selected chip shows no press feedback
 - [ ] [#123](https://github.com/eRgo35/notae/issues/123) Search on a phone: the placeholder is cut off when a hardware keyboard is connected
 - [ ] [#125](https://github.com/eRgo35/notae/issues/125) Scan: renumbering scores fails when a new number is still held by another score
+- [ ] [#126](https://github.com/eRgo35/notae/issues/126) Scan: never ends when a score with a hand-set number is replaced and its old PDF is kept elsewhere
 
 ## Later
 
