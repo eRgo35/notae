@@ -19,7 +19,30 @@ use crate::thumbnails::Renderer;
 pub(crate) const CSV_NAME: &str = "Indeks.csv";
 pub(crate) const LAYOUT_NAME: &str = "notae.json";
 /// Scratch directory for new thumbnails and notation, removed at the end of every run.
-const STAGING_DIR: &str = ".notae-staging";
+pub(crate) const STAGING_DIR: &str = ".notae-staging";
+
+/// The scratch directory, removed when this goes, also in a panic.
+struct Staging(PathBuf);
+
+impl Staging {
+    /// Takes the place of what an interrupted run left.
+    fn new(library: &Path) -> Result<Self, ToolError> {
+        let dir = library.join(STAGING_DIR);
+        match fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ToolError::new(
+                &format!("removing the old {STAGING_DIR}"),
+                e,
+            )),
+            _ => Ok(Self(dir)),
+        }
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 /// What a run found. Nothing is written while `errors` is not empty.
 #[derive(Debug, Default)]
@@ -70,6 +93,7 @@ pub fn run(
     engraver: Option<&dyn Engraver>,
 ) -> Result<Report, ToolError> {
     let mut report = Report::default();
+    let staging = Staging::new(library)?;
 
     let layout = match read_layout(library) {
         Ok(layout) => layout,
@@ -141,20 +165,16 @@ pub fn run(
     // Render what is missing into a staging directory; .notae/ is not touched
     // until every render has succeeded.
     let thumbs_dir = library.join(SIDECAR_THUMBNAILS);
-    let staging = library.join(STAGING_DIR);
-    let _ = fs::remove_dir_all(&staging);
-    let outcome = write_sidecar(
+    write_sidecar(
         library,
         &thumbs_dir,
-        &staging,
+        &staging.0,
         entries,
         layout,
         renderer,
         engraver,
         &mut report,
-    );
-    let _ = fs::remove_dir_all(&staging);
-    outcome?;
+    )?;
     Ok(report)
 }
 
@@ -234,10 +254,15 @@ fn write_sidecar(
 
 /// Folders at the library root that hold no library scores: transcription
 /// sources, original scans and other material.
-pub(crate) const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
+const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
+
+/// Whether a folder at the library root holds no scores: one of [`SKIPPED_ROOT_DIRS`], or the tool's own.
+pub(crate) fn is_skipped_root(name: &str) -> bool {
+    name == SIDECAR_DIR || name == STAGING_DIR || SKIPPED_ROOT_DIRS.contains(&name)
+}
 
 /// Collects library-relative, `/`-separated paths of `*.pdf` files, skipping
-/// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root. A `*.pdf` that is a
+/// the folders of [`is_skipped_root`]. A `*.pdf` that is a
 /// symbolic link is not a score; its path goes to `links`.
 pub(crate) fn collect_pdfs(
     root: &Path,
@@ -265,7 +290,7 @@ pub(crate) fn collect_pdfs(
             continue;
         }
         if kind.is_dir() {
-            if dir == root && (name == SIDECAR_DIR || SKIPPED_ROOT_DIRS.contains(&name.as_str())) {
+            if dir == root && is_skipped_root(&name) {
                 continue;
             }
             collect_pdfs(root, &path, out, links)?;

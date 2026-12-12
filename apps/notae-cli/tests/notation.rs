@@ -171,7 +171,10 @@ fn a_lyrics_only_tex_is_skipped() {
     assert_eq!(scores(dir.path())[0].notation, None);
     assert_eq!(
         report.notes,
-        ["notation: 0 drawn, 0 unchanged, 1 without notes, 0 failed"]
+        [
+            "notation: 0 drawn, 0 unchanged, 1 without notes, 0 failed",
+            "without notes: \"1 - A.tex\"",
+        ]
     );
 }
 
@@ -423,6 +426,175 @@ fn pack_takes_the_notation_of_kept_scores() {
     let folders = fs::read_dir(copy.join(".notae/notation")).expect("list");
     assert_eq!(folders.count(), 1);
     assert!(!copy.join("sources").exists());
+}
+
+#[test]
+fn a_file_without_an_extension_counts_when_it_is_a_whole_argument() {
+    let files = [
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "\\include \"tuneb\""),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.tex", "\\gregorioscore{gr/tunec}"),
+        ("3 - C.pdf", "c"),
+        (
+            "sources/3 - C.ly",
+            "% tuneb and \"a tunec\" are only words here",
+        ),
+        ("sources/tuneb", "b"),
+        ("sources/gr/tunec", "c"),
+    ];
+    let after = |name: &str| drawn_after(&files, |dir| write(dir, &[(name, "new")]));
+    assert_eq!(after("sources/tuneb"), ["1 - A.ly"]);
+    assert_eq!(after("sources/gr/tunec"), ["2 - B.tex"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_is_followed_and_a_cycle_ends() {
+    use std::os::unix::fs::symlink;
+    let outside = tempfile::tempdir().expect("tmp");
+    write(outside.path(), &[("kyrie.ly", "old")]);
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "\\include \"gr/kyrie.ly\""),
+    ]);
+    symlink(outside.path(), dir.path().join("sources/gr")).expect("link");
+    symlink(dir.path().join("sources"), outside.path().join("back")).expect("link");
+    let engraver = FakeEngraver::default();
+    build(dir.path(), Some(&engraver));
+    assert_eq!(engraver.drawn(), ["1 - A.ly"]);
+    write(outside.path(), &[("kyrie.ly", "new")]);
+    build(dir.path(), Some(&engraver));
+    assert_eq!(engraver.drawn(), ["1 - A.ly"]);
+}
+
+#[test]
+fn pdfs_left_by_an_interrupted_run_are_not_scores() {
+    let dir = library(&[("1 - A.pdf", "a")]);
+    let left = [(".notae-staging/x.work/line-1.pdf", "half")];
+    write(dir.path(), &left);
+    let report = build(dir.path(), None);
+    assert!(report.errors.is_empty() && report.warnings.is_empty());
+    assert_eq!(scores(dir.path()).len(), 1);
+    write(dir.path(), &left);
+    let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+}
+
+/// Panics while it draws.
+struct Panics;
+
+impl Engraver for Panics {
+    fn lilypond(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+        panic!("on purpose")
+    }
+
+    fn gregorio(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+        panic!("on purpose")
+    }
+
+    fn missing(&self, _kind: Kind) -> Option<&'static str> {
+        None
+    }
+}
+
+#[test]
+fn a_panic_leaves_no_staging_folder() {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "a")]);
+    let path = dir.path().to_owned();
+    let result = std::panic::catch_unwind(|| run(&path, &Fakes, &Fakes, Some(&Panics)));
+    assert!(result.is_err());
+    assert!(!dir.path().join(".notae-staging").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_closed_stderr_does_not_stop_the_build() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Stdio};
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "a")]);
+    let bin = tempfile::tempdir().expect("tmp");
+    let programs = [
+        ("pdftoppm", "for a; do :; done; echo png > \"$a.png\""),
+        ("lilypond", "sleep 0.3; echo line > line-1.pdf"),
+        ("pdfunite", "[ \"$1\" = --version ] || cp \"$1\" \"$2\""),
+    ];
+    for (name, script) in programs {
+        let path = bin.path().join(name);
+        write(bin.path(), &[(name, &format!("#!/bin/sh\n{script}\n"))]);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let path = format!("{}:/usr/bin:/bin", bin.path().display());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_notae"))
+        .arg("build")
+        .arg(dir.path())
+        .arg("--notation")
+        .env("PATH", path)
+        // `--version` of the fake lilypond writes here, not into the crate.
+        .current_dir(bin.path())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    drop(child.stderr.take());
+    assert_eq!(child.wait().expect("wait").code(), Some(0));
+    assert!(pdf(dir.path(), "1 - A.pdf", "modern").is_file());
+    assert!(!dir.path().join(".notae-staging").exists());
+}
+
+#[test]
+fn check_warns_about_a_drawing_older_than_its_source() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "a"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+    ]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    write(dir.path(), &[("sources/2 - B.ly", "new")]);
+    let wanted = [
+        "\"2 - B.pdf\": the modern drawing is older than its source; run `notae build --notation`",
+    ];
+    let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert!(report.errors.is_empty());
+    assert_eq!(report.warnings, wanted);
+    let out = tempfile::tempdir().expect("tmp");
+    let report =
+        pack_with(dir.path(), &out.path().join("a.ntz"), &[], &Fakes, &Fakes).expect("pack");
+    assert_eq!(report.warnings, wanted);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_source_stops_nothing_and_keeps_its_drawing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "a"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+        ("sources/private/x.ly", "x"),
+    ]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    let before = scores(dir.path());
+    for (locked, named) in [
+        ("sources/1 - A.ly", "1 - A.ly"),
+        ("sources/private", "sources"),
+    ] {
+        let locked = dir.path().join(locked);
+        let mode = fs::metadata(&locked).expect("metadata").permissions();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("chmod");
+        // Root reads everything, so there is nothing to test.
+        let readable = fs::read(&locked).is_ok() || fs::read_dir(&locked).is_ok();
+        let report = build(dir.path(), None);
+        fs::set_permissions(&locked, mode).expect("chmod");
+        if readable {
+            return;
+        }
+        assert!(report.errors.is_empty());
+        assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+        assert!(report.warnings[0].contains(named), "{:?}", report.warnings);
+        assert_eq!(scores(dir.path()), before);
+    }
 }
 
 /// Needs lualatex with Gregorio and poppler: `cargo test -p notae-cli -- --ignored`.

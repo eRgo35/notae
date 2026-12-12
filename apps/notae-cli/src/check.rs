@@ -15,10 +15,11 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::build::{
-    CSV_NAME, LAYOUT_NAME, PageSets, SKIPPED_ROOT_DIRS, collect_pdfs, entry, hex, parse_layout,
+    CSV_NAME, LAYOUT_NAME, PageSets, collect_pdfs, entry, hex, is_skipped_root, parse_layout,
     plain_split, score_number,
 };
 use crate::index_csv::{CsvRow, read_index};
+use crate::notation::{SOURCES_DIR, outdated};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
 
@@ -188,6 +189,20 @@ pub(crate) fn archive_problems(archive: &mut ZipArchive<File>) -> Vec<String> {
     problems
 }
 
+/// Entries in `sources/`, in any case for file systems that ignore it. `notae build --notation`
+/// runs what is in there, so a package must not bring any.
+pub(crate) fn source_problems(archive: &ZipArchive<File>) -> Vec<String> {
+    archive
+        .file_names()
+        .filter_map(Result::ok)
+        .filter(|name| {
+            let first = name.split('/').next().unwrap_or_default();
+            first.to_lowercase() == SOURCES_DIR
+        })
+        .map(|name| format!("unsafe name {name:?}: a package must not bring {SOURCES_DIR}/"))
+        .collect()
+}
+
 /// A file that is also a folder, and names that differ only in case.
 fn name_conflicts(names: &[(String, bool)]) -> Vec<String> {
     let mut problems = Vec::new();
@@ -347,8 +362,7 @@ impl Source {
             Self::Zip { names, .. } => {
                 for name in names {
                     let first = name.split('/').next().unwrap_or_default();
-                    let skipped = name.contains('/')
-                        && (first == SIDECAR_DIR || SKIPPED_ROOT_DIRS.contains(&first));
+                    let skipped = name.contains('/') && is_skipped_root(first);
                     if !skipped && name.to_lowercase().ends_with(".pdf") {
                         pdfs.push(name.clone());
                     }
@@ -793,6 +807,9 @@ fn check_sidecar(
         }
     }
     duplicate_numbers(numbers.into_iter(), report);
+    if let Source::Dir(root) = src {
+        report.warnings.extend(outdated(root, &file.scores));
+    }
     for rel in scores
         .pdfs
         .iter()

@@ -1,11 +1,17 @@
 //! Native notation: each score drawn from its source in `sources/`, one line of music per page.
+//!
+//! Known limits: a file whose name a macro builds is not noticed when it changes; in chant, rules
+//! and colours set between paragraphs, and narrow lines that are not a chant's first, may look
+//! different from the PDF.
 
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry, SidecarFile};
 use sha2::{Digest, Sha256};
@@ -16,8 +22,13 @@ use crate::{Report, ToolError};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
 const DRAWING_VERSION: &str = "1";
+/// How long one run of a program may take: a source can hold a loop that never ends.
+const LIMIT: Duration = Duration::from_secs(5 * 60);
 /// The folder of transcription sources, relative to the library root.
-const SOURCES_DIR: &str = "sources";
+pub(crate) const SOURCES_DIR: &str = "sources";
+
+/// What a build does about a source it cannot read.
+const KEPT: &str = "drawings that need it stay as they are";
 
 /// A kind of native notation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,13 +90,16 @@ impl Engraver for Programs {
             fs::copy(source, work.join("source.ly")).map_err(|e| e.to_string())?;
             fs::write(work.join("notae-lines.ly"), include_str!("modern-lines.ly"))
                 .map_err(|e| e.to_string())?;
-            run(program("lilypond", work)
-                .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
-                .arg("-dinclude-settings=notae-lines.ly")
-                .arg("-dseparate-page-formats=pdf")
-                .arg("-I")
-                .arg(sources)
-                .args(["-o", "source", "source.ly"]))?;
+            run(
+                program("lilypond", work)
+                    .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
+                    .arg("-dinclude-settings=notae-lines.ly")
+                    .arg("-dseparate-page-formats=pdf")
+                    .arg("-I")
+                    .arg(sources)
+                    .args(["-o", "source", "source.ly"]),
+                LIMIT,
+            )?;
             let lines: Vec<String> = (1..)
                 .map(|n| format!("line-{n}.pdf"))
                 .take_while(|name| work.join(name).is_file())
@@ -93,7 +107,7 @@ impl Engraver for Programs {
             if lines.is_empty() {
                 return Err("lilypond wrote no lines".to_owned());
             }
-            run(program("pdfunite", work).args(lines).arg("all.pdf"))?;
+            run(program("pdfunite", work).args(lines).arg("all.pdf"), LIMIT)?;
             fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
             Ok(())
         })
@@ -112,9 +126,12 @@ impl Engraver for Programs {
             // Until the references settle, at most three times.
             let mut before = None;
             for _ in 0..3 {
-                run(program("lualatex", work)
-                    .args(["-interaction=nonstopmode", "-halt-on-error"])
-                    .args(["-shell-escape", "-jobname=notae-out", CHANT_HOOKS]))?;
+                run(
+                    program("lualatex", work)
+                        .args(["-interaction=nonstopmode", "-halt-on-error"])
+                        .args(["-shell-restricted", "-jobname=notae-out", CHANT_HOOKS]),
+                    LIMIT,
+                )?;
                 let references = ["aux", "gaux"]
                     .map(|extension| fs::read(work.join(format!("notae-out.{extension}"))).ok());
                 if before.as_ref() == Some(&references) {
@@ -171,18 +188,75 @@ fn program(name: &str, work: &Path) -> Command {
     command
 }
 
-fn run(command: &mut Command) -> Result<(), String> {
+/// Runs a [`program`] for at most `limit`. Its output goes to a file, so it never waits for a reader.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a PC tool that starts programs is never built for wasm32"
+)]
+fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     let name = command.get_program().to_string_lossy().into_owned();
-    let output = command
-        .output()
+    let work = command.get_current_dir().unwrap_or(Path::new("."));
+    let output = work.join("notae-output.txt");
+    let file = File::create(&output).map_err(|e| e.to_string())?;
+    let errors = file.try_clone().map_err(|e| e.to_string())?;
+    let started = Instant::now();
+    let mut child = command
+        .stdout(file)
+        .stderr(errors)
+        .spawn()
         .map_err(|e| format!("cannot run {name}: {e}"))?;
-    if output.status.success() {
+    let status = loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if started.elapsed() >= limit {
+            stop(&mut child);
+            let seconds = limit.as_secs_f32();
+            return Err(format!(
+                "{name} was stopped: it did not end in {seconds} seconds"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if status.success() {
         return Ok(());
     }
-    let text = [output.stdout, output.stderr].concat();
+    let text = fs::read(&output).map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&text);
-    let why = useful_line(&text).map_or_else(|| output.status.to_string(), one_line);
+    if text.contains("Unable to find gregorio executable") {
+        return Err(
+            "TeX could not run gregorio: it must be in shell_escape_commands in texmf.cnf and have GregorioTeX's version"
+                .to_owned(),
+        );
+    }
+    let why = useful_line(&text).map_or_else(|| status.to_string(), one_line);
     Err(format!("{name} failed: {why}"))
+}
+
+/// Kills a program and what it started, such as the gregorio of a lualatex. The latter is found
+/// in `/proc`, so only on Linux. A process group would reach it everywhere, but then Ctrl-C would
+/// stop `notae` alone and leave the programs running.
+fn stop(child: &mut Child) {
+    let below = started_by(child.id());
+    let _ = child.kill();
+    for pid in below {
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.wait();
+}
+
+/// The processes `pid` started, and those they started.
+fn started_by(pid: u32) -> Vec<u32> {
+    let list = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default();
+    let mut all = Vec::new();
+    for child in list.split_whitespace().filter_map(|pid| pid.parse().ok()) {
+        all.push(child);
+        all.extend(started_by(child));
+    }
+    all
 }
 
 /// The line of a program's output that says what went wrong: its first error, or else the line
@@ -197,17 +271,16 @@ fn useful_line(output: &str) -> Option<&str> {
         .or_else(|| lines().next_back())
 }
 
-/// Copies the files and folders in `from` into the folder `to`.
+/// Copies the files below `from`, also those in linked folders, into the folder `to`.
 fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
-    for item in fs::read_dir(from)? {
-        let item = item?;
-        let target = to.join(item.file_name());
-        if item.file_type()?.is_dir() {
-            fs::create_dir(&target)?;
-            copy_folder(&item.path(), &target)?;
-        } else if item.path().is_file() {
-            fs::copy(item.path(), target)?;
+    let mut files = Vec::new();
+    list_files(from, Path::new(""), &mut Vec::new(), &mut files)?;
+    for file in files {
+        let target = to.join(&file);
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder)?;
         }
+        fs::copy(from.join(&file), target)?;
     }
     Ok(())
 }
@@ -223,10 +296,18 @@ impl Sources {
         let dir = library.join(SOURCES_DIR);
         let mut files = Vec::new();
         if dir.is_dir() {
-            list_files(&dir, "", &mut files)
+            list_files(&dir, Path::new(""), &mut Vec::new(), &mut files)
                 .map_err(|e| ToolError::new(&format!("listing {SOURCES_DIR}"), e))?;
         }
-        Ok(Self { dir, files })
+        // A source cannot name a file whose name is not UTF-8.
+        let names = files.iter().filter_map(|file| {
+            let parts: Option<Vec<&str>> = file.iter().map(|part| part.to_str()).collect();
+            Some(parts?.join("/"))
+        });
+        Ok(Self {
+            files: names.collect(),
+            dir,
+        })
     }
 
     fn read(&self, file: &str) -> Result<Vec<u8>, ToolError> {
@@ -252,8 +333,16 @@ impl Sources {
         Ok(false)
     }
 
+    /// The digest of what a source is drawn from, or `None` when it has no notes.
+    fn drawn_from(&self, source: &str, kind: Kind) -> Result<Option<String>, ToolError> {
+        if kind == Kind::Chant && !self.is_chant(source)? {
+            return Ok(None);
+        }
+        self.digest(source).map(Some)
+    }
+
     /// The SHA-256 of all that a source is drawn from: the source, the shared styles (`.ily` and
-    /// `.sty`), and every file whose stem one of these names, directly or through another.
+    /// `.sty`), and every file one of these names, directly or through another.
     /// A stem that only looks like a name costs a drawing that was not needed.
     fn digest(&self, source: &str) -> Result<String, ToolError> {
         let shared = |f: &&String| f.ends_with(".ily") || f.ends_with(".sty");
@@ -269,7 +358,7 @@ impl Sources {
             waiting.extend(
                 self.files
                     .iter()
-                    .filter(|f| !taken.contains_key(f.as_str()) && text.contains(stem(f)))
+                    .filter(|f| !taken.contains_key(f.as_str()) && names_file(&text, f))
                     .map(|f| &**f),
             );
             taken.insert(file, bytes);
@@ -286,21 +375,43 @@ impl Sources {
     }
 }
 
-/// Lists the files below `dir` that a source can include. One whose name is not UTF-8 is left out,
-/// and so is one without an extension: a `Makefile` names every chant and would tie them together.
-fn list_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+/// Lists the files below `dir`, by their path in it. A linked folder is followed, as LilyPond
+/// does, unless it is one of those `above`, which it is in.
+fn list_files(
+    dir: &Path,
+    prefix: &Path,
+    above: &mut Vec<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let real = fs::canonicalize(dir)?;
+    if above.contains(&real) {
+        return Ok(());
+    }
+    above.push(real);
     for item in fs::read_dir(dir)? {
         let item = item?;
-        let name = item.file_name();
-        let Some(name) = name.to_str() else { continue };
-        let path = format!("{prefix}{name}");
-        if item.file_type()?.is_dir() {
-            list_files(&item.path(), &format!("{path}/"), out)?;
-        } else if Path::new(name).extension().is_some() && item.path().is_file() {
+        let path = prefix.join(item.file_name());
+        if item.path().is_dir() {
+            list_files(&item.path(), &path, above, out)?;
+        } else if item.path().is_file() {
             out.push(path);
         }
     }
+    above.pop();
     Ok(())
+}
+
+/// Whether a source's text names this file: by its stem, or, for a file without an extension, by
+/// its whole name as an argument (`"name"`, `{name}`, `{folder/name}`). The word alone is not
+/// enough there: "the Makefile" in a comment would tie every chant to every other.
+fn names_file(text: &str, file: &str) -> bool {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    if Path::new(name).extension().is_some() {
+        return text.contains(stem(file));
+    }
+    text.match_indices(name).any(|(at, _)| {
+        text[..at].ends_with(['"', '{', '/']) && text[at + name.len()..].starts_with(['"', '}'])
+    })
 }
 
 /// A file's name without its folders and its last extension.
@@ -359,12 +470,24 @@ pub(crate) fn draw(
     engraver: Option<&dyn Engraver>,
     report: &mut Report,
 ) -> Result<Vec<(PathBuf, PathBuf)>, ToolError> {
-    let sources = Sources::open(library)?;
-    let listed = listed_notation(library);
+    let mut listed = listed_notation(library);
+    listed.retain(|(sha256, kind), _| target(library, sha256, *kind).is_file());
+    let sources = match Sources::open(library) {
+        Ok(sources) => sources,
+        Err(e) if engraver.is_none() => {
+            report.warnings.push(format!("{e}; {KEPT}"));
+            set_notation(entries, &listed);
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(e),
+    };
     // By the PDF's hash, as the files are: two equal PDFs share their drawings.
     let mut current: BTreeMap<(String, Kind), String> = BTreeMap::new();
     let mut jobs: Vec<Job> = Vec::new();
-    let mut without_notes = 0;
+    let mut without_notes: Vec<String> = Vec::new();
+    // Each once, though a shared style that cannot be read is in the way of every score.
+    let mut unreadable: BTreeSet<String> = BTreeSet::new();
+    let mut not_drawn = 0;
     for entry in entries.iter() {
         for kind in Kind::ALL {
             let source = format!("{}.{}", stem(&entry.path), kind.extension());
@@ -376,12 +499,22 @@ pub(crate) fn draw(
             if known || !sources.files.contains(&source) {
                 continue;
             }
-            if kind == Kind::Chant && !sources.is_chant(&source)? {
-                without_notes += 1;
-                continue;
-            }
-            let digest = sources.digest(&source)?;
-            if listed.get(&key) == Some(&digest) && target(library, &entry.sha256, kind).is_file() {
+            let digest = match sources.drawn_from(&source, kind) {
+                Ok(Some(digest)) => digest,
+                Ok(None) => {
+                    without_notes.push(format!("{source:?}"));
+                    continue;
+                }
+                Err(e) => {
+                    unreadable.insert(format!("{e}; {KEPT}"));
+                    not_drawn += 1;
+                    if let Some(digest) = listed.remove(&key) {
+                        current.insert(key, digest);
+                    }
+                    continue;
+                }
+            };
+            if listed.get(&key) == Some(&digest) {
                 current.insert(key, digest);
                 continue;
             }
@@ -395,6 +528,8 @@ pub(crate) fn draw(
             });
         }
     }
+
+    report.warnings.extend(unreadable);
 
     let mut staged = Vec::new();
     if let Some(engraver) = engraver {
@@ -427,12 +562,24 @@ pub(crate) fn draw(
             }
         }
         report.notes.push(format!(
-            "notation: {} drawn, {unchanged} unchanged, {without_notes} without notes, {} failed",
+            "notation: {} drawn, {unchanged} unchanged, {} without notes, {} failed",
             staged.len(),
-            jobs.len() - staged.len()
+            without_notes.len(),
+            jobs.len() - staged.len() + not_drawn
         ));
+        if !without_notes.is_empty() {
+            report
+                .notes
+                .push(format!("without notes: {}", without_notes.join(", ")));
+        }
     }
 
+    set_notation(entries, &current);
+    Ok(staged)
+}
+
+/// Lists in each entry the drawings it has.
+fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind), String>) {
     for entry in entries {
         let drawn = |kind| current.get(&(entry.sha256.clone(), kind)).cloned();
         let notation = Notation {
@@ -441,7 +588,37 @@ pub(crate) fn draw(
         };
         entry.notation = (notation != Notation::default()).then_some(notation);
     }
-    Ok(staged)
+}
+
+/// Warnings about the listed drawings that are older than their source in `sources/`.
+pub(crate) fn outdated(library: &Path, scores: &[SidecarEntry]) -> Vec<String> {
+    let sources = match Sources::open(library) {
+        Ok(sources) => sources,
+        Err(e) => return vec![one_line(&e.to_string())],
+    };
+    let mut warnings = Vec::new();
+    for entry in scores {
+        let notation = entry.notation.clone().unwrap_or_default();
+        for (kind, digest) in Kind::ALL.into_iter().zip([notation.chant, notation.modern]) {
+            let source = format!("{}.{}", stem(&entry.path), kind.extension());
+            if digest.is_none() || !sources.files.contains(&source) {
+                continue;
+            }
+            let warning = match sources.digest(&source) {
+                Ok(now) if Some(&now) == digest.as_ref() => continue,
+                Ok(_) => format!(
+                    "{:?}: the {} drawing is older than its source; run `notae build --notation`",
+                    entry.path,
+                    kind.name()
+                ),
+                Err(e) => one_line(&e.to_string()),
+            };
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+    }
+    warnings
 }
 
 /// Draws the jobs on all cores and returns their results in the order of the jobs.
@@ -459,7 +636,9 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
                     let result = draw_one(job, engraver);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     done.insert(i, result);
-                    eprintln!(
+                    // Nobody may be reading: `notae build … 2>&1 | head`.
+                    let _ = writeln!(
+                        std::io::stderr(),
                         "[{}/{}] {:?} {}",
                         done.len(),
                         jobs.len(),
@@ -542,6 +721,80 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs a shell script in `dir` for at most `limit`.
+    #[cfg(unix)]
+    fn sh(dir: &Path, script: &str, limit: Duration) -> Result<(), String> {
+        run(program("sh", dir).args(["-c", script]), limit)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::disallowed_methods, reason = "tests read the native clock")]
+    fn a_program_that_never_ends_is_stopped_with_what_it_started() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let started = Instant::now();
+        let error = sh(
+            dir.path(),
+            "sleep 60 & echo $! > pid; while :; do echo noise; done",
+            Duration::from_millis(500),
+        )
+        .expect_err("stopped");
+        assert_eq!(error, "sh was stopped: it did not end in 0.5 seconds");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        if cfg!(target_os = "linux") {
+            let pid = fs::read_to_string(dir.path().join("pid")).expect("pid");
+            let stat = format!("/proc/{}/stat", pid.trim());
+            // Gone, or dead and waiting for its new parent to notice.
+            let alive = || fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z "));
+            while alive() && started.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(!alive(), "the program it started is still running");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn much_output_does_not_block_a_program() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let script = "i=0; while [ $i -lt 30000 ]; do echo 0123456789; i=$((i+1)); done";
+        let limit = Duration::from_secs(60);
+        assert_eq!(sh(dir.path(), script, limit), Ok(()));
+        let error = sh(
+            dir.path(),
+            &format!("{script}; echo last >&2; exit 3"),
+            limit,
+        );
+        assert_eq!(error, Err("sh failed: last".to_owned()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_gregorio_that_tex_may_not_run_is_named() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let script = "echo 'Unable to find gregorio executable.'; echo l.9 x; exit 1";
+        let error = sh(dir.path(), script, Duration::from_secs(60)).expect_err("fails");
+        assert!(error.contains("shell_escape_commands"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_copied_with_its_files() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = |name: &str| dir.path().join(name);
+        for folder in ["from", "outside", "to"] {
+            fs::create_dir(path(folder)).expect("mkdir");
+        }
+        fs::write(path("outside/x.gabc"), "x").expect("write");
+        std::os::unix::fs::symlink(path("outside"), path("from/gabc")).expect("link");
+        std::os::unix::fs::symlink(path("from"), path("outside/back")).expect("link");
+        copy_folder(&path("from"), &path("to")).expect("copy");
+        assert_eq!(fs::read(path("to/gabc/x.gabc")).expect("file"), b"x");
+        assert!(!path("to/gabc/back").exists());
+        let copied = fs::symlink_metadata(path("to/gabc")).expect("metadata");
+        assert!(copied.is_dir(), "a folder of its own, not the link");
+    }
 
     #[test]
     fn the_first_error_is_the_useful_line() {
