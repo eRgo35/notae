@@ -72,7 +72,8 @@ async function installStorage(): Promise<void> {
       await install_storage();
       return;
     } catch (error) {
-      const busy = String(error).includes('NoModificationAllowedError');
+      // Chromium and Firefox say the first, WebKit the second.
+      const busy = /NoModificationAllowedError|InvalidStateError/.test(String(error));
       if (!busy || Date.now() >= deadline) throw error;
       if (!toldBusy) post({ type: 'storageBusy' });
       toldBusy = true;

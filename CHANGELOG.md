@@ -38,6 +38,7 @@ The hand-written release notes for each version live in
 - Dragging a scrollbar to its end reaches the end of the list, also in one fast move, and the list no longer shakes when the thumb moves slowly (#111).
 - Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
 - On a narrow window the search field keeps its placeholder and hides the Ctrl K hint, also with a hardware keyboard (#123).
+- In Safari the web app no longer stops with an error when it is reloaded quickly or taken over by another tab while the old page still closes its files; it waits for them (#80).
 - A selected chip shows a pressed state in light and dark (#122).
 - A bottom sheet's drag handle stands out from the sheet by at least 3:1 in light and dark (#121).
 - New score numbers from the library data apply whatever their order, also when scores trade numbers. A number that another score keeps counts as a number conflict in the scan's summary instead of an unreadable file, and the score that wanted it keeps its own number and gets its title, text and thumbnail (#125).
