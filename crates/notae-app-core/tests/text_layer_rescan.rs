@@ -145,6 +145,82 @@ fn text_layer_failure_is_visible_as_ocr_incomplete() {
     );
 }
 
+/// LilyPond's Cairo backend maps its music font into the private use area (#96): U+E0FE, U+E0D6.
+const NOTATION: &str =
+    "Mund \u{E0FE}und\u{E0D6}Hände \u{F0001} Zażółć gęślą jaźń, Müller\u{10FFFD}";
+
+#[test]
+fn private_use_symbols_are_dropped_without_joining_words() {
+    let outcome = classify_text_layer(Ok(Some(NOTATION.to_owned())), false);
+
+    assert_eq!(outcome.status, IndexStatus::Ready);
+    assert_eq!(
+        outcome.text.as_deref(),
+        Some("Mund und Hände Zażółć gęślą jaźń, Müller")
+    );
+}
+
+#[test]
+fn text_layer_of_only_private_use_symbols_counts_as_no_text() {
+    let symbols = Ok(Some(" \u{E0FE} \u{E0D6}\u{F8FF}\u{E000} ".to_owned()));
+
+    let outcome = classify_text_layer(symbols.clone(), false);
+    assert_eq!(outcome.status, IndexStatus::OcrPending);
+    assert_eq!(outcome.text, None);
+    let outcome = classify_text_layer(symbols, true);
+    assert_eq!(outcome.status, IndexStatus::Ready);
+    assert_eq!(outcome.text, None);
+}
+
+#[test]
+fn ordinary_text_is_unchanged_by_symbol_cleaning() {
+    let text = "Zażółć gęślą jaźń, Müller Crüger \u{2019}Ä\u{D7FF}\u{F900}";
+    let outcome = classify_text_layer(Ok(Some(text.to_owned())), false);
+
+    assert_eq!(outcome.text.as_deref(), Some(text));
+    assert_eq!(
+        document(Some("Crüger ü")).extract_text().map(str::as_bytes),
+        Some("Crüger ü".as_bytes())
+    );
+}
+
+#[test]
+fn android_document_drops_private_use_symbols() {
+    assert_eq!(
+        document(Some(NOTATION)).extract_text(),
+        Some("Mund und Hände Zażółć gęślą jaźń, Müller")
+    );
+    assert_eq!(document(Some("\u{E0FE}\u{E0D6}")).extract_text(), None);
+}
+
+#[test]
+fn rescan_indexes_text_layer_without_private_use_symbols() {
+    let directory = tempfile::tempdir().expect("temporary database directory");
+    let database = directory.path().join("index.sqlite");
+    let file = readable_pdf("13 - Nun danket.pdf", b"%PDF-1.4\nnotation");
+    drop(IndexStore::open(&database).expect("create test index"));
+
+    let controller = OperationController::new(
+        IndexStore::open(&database).expect("open index"),
+        Box::new(TextCatalog {
+            file: file.clone(),
+            extracted: Ok(Some(NOTATION.to_owned())),
+        }),
+    )
+    .expect("start test worker");
+    let rows = wait_for_scan(&controller);
+
+    assert_eq!(rows.len(), 1);
+    drop(controller);
+    let store = IndexStore::open(&database).expect("reopen index");
+    let hash = file.fingerprint().expect("fingerprint").sha256();
+    let stored = store
+        .ocr_text(&hash)
+        .expect("read text")
+        .expect("text stored");
+    assert_eq!(stored.text(), "Mund und Hände Zażółć gęślą jaźń, Müller");
+}
+
 fn readable_pdf(path: &str, bytes: &[u8]) -> PdfFile {
     PdfFile::new(
         RelativePdfPath::new(path).expect("valid library-relative path"),

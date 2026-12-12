@@ -13,6 +13,10 @@ The hand-written release notes for each version live in
 
 - A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
 
+### Fixed
+
+- Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
+
 ## [0.16.0] - 2026-12-05
 
 Notae 0.16.0 switches a chant score between chant and modern notation and

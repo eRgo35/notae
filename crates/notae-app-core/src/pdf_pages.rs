@@ -51,7 +51,7 @@ impl AndroidPdfDocument {
         metadata.text_layer = metadata
             .text_layer
             .take()
-            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|text| searchable_text(&text))
             .filter(|text| !text.is_empty());
         Ok(Self { metadata })
     }
@@ -74,6 +74,20 @@ pub struct PdfTextOutcome {
     pub failure: Option<PdfError>,
 }
 
+/// Collapses whitespace and drops private-use characters, which a PDF's own text layer uses for
+/// music-font glyphs (LilyPond's Cairo backend, #96) and which show as boxes in snippets. Each one
+/// acts as a space, so words on either side stay apart.
+fn searchable_text(text: &str) -> String {
+    text.split(|c: char| c.is_whitespace() || is_private_use(c))
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn is_private_use(c: char) -> bool {
+    matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}')
+}
+
 /// Maps local PDF text extraction to an index status without discarding stored OCR text.
 #[must_use]
 pub fn classify_text_layer(
@@ -82,7 +96,7 @@ pub fn classify_text_layer(
 ) -> PdfTextOutcome {
     match extracted {
         Ok(Some(text)) => {
-            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let text = searchable_text(&text);
             if !text.is_empty() {
                 return PdfTextOutcome {
                     status: IndexStatus::Ready,
