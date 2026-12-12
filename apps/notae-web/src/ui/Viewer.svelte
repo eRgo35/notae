@@ -207,8 +207,8 @@
   /** The line being read, from 0, and the piece and notation it belongs to: another starts at its first line. */
   let read = $state.raw({ key: '', line: 0 });
   const lineKey = $derived(`${piece}|${layout.viewer_notation}`);
-  /** A sentence over the bottom of the pages, gone after a moment. */
-  let cue = $state('');
+  /** A sentence over the bottom of the pages, gone after a moment. Each is a new object, so the same one again counts. */
+  let cue = $state.raw<{ text: string } | null>(null);
 
   $effect(() => {
     if (!linesOn || linesPath === null) return;
@@ -218,7 +218,7 @@
       (file) => (lines = file),
       () => {
         linesOn = false;
-        cue = t('viewer_lines_failed');
+        cue = { text: t('viewer_lines_failed') };
       },
     );
     return () => {
@@ -228,8 +228,8 @@
   });
 
   $effect(() => {
-    if (cue === '') return;
-    const timer = setTimeout(() => (cue = ''), CUE_MILLIS);
+    if (cue === null) return;
+    const timer = setTimeout(() => (cue = null), CUE_MILLIS);
     return () => clearTimeout(timer);
   });
 
@@ -492,7 +492,9 @@
         </div>
       {/if}
     {/if}
-    <p class="cue" role="status">{cue}</p>
+    <p class="cue" role="status">
+      {#key cue}{#if cue !== null}<span>{cue.text}</span>{/if}{/key}
+    </p>
   </div>
 </main>
 
@@ -730,9 +732,53 @@
     cursor: pointer;
   }
   .switch input {
-    width: 24px;
-    height: 24px;
-    accent-color: var(--accent);
+    appearance: none;
+    box-sizing: border-box;
+    flex: none;
+    display: flex;
+    align-items: center;
+    width: 52px;
+    height: 32px;
+    margin: 0;
+    padding: 0 6px;
+    border: 2px solid var(--text-muted);
+    border-radius: 16px;
+    background: var(--field);
+    cursor: pointer;
+  }
+  .switch input::before {
+    content: '';
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .switch input:checked {
+    justify-content: flex-end;
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .switch input:checked::before {
+    background: var(--on-accent);
+  }
+  /* Forced colours drop backgrounds, and with them the knob: the switch picks its system colours. */
+  @media (forced-colors: active) {
+    .switch input {
+      forced-color-adjust: none;
+      border-color: CanvasText;
+      background: Canvas;
+      outline-color: CanvasText;
+    }
+    .switch input::before {
+      background: CanvasText;
+    }
+    .switch input:checked {
+      border-color: Highlight;
+      background: Highlight;
+    }
+    .switch input:checked::before {
+      background: HighlightText;
+    }
   }
   .choice {
     display: flex;

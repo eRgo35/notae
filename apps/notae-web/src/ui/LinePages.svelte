@@ -20,7 +20,7 @@
     sizes: { w: number; h: number }[];
     /** The line to open at, from 0. */
     start: number;
-    /** The line being read: the first in the window. */
+    /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
     /** A turn past the last line (1) or before the first (-1). */
     onBeyond: (by: number) => void;
@@ -46,11 +46,16 @@
     // A scroll event may still come once the view is gone.
     if (!list) return;
     const top = list.scrollTop;
-    const lines = [...list.children] as HTMLElement[];
-    line = Math.max(
-      0,
-      lines.findIndex((at) => at.offsetTop + at.offsetHeight > top + 1),
-    );
+    // The last line that starts at the window's top or above, halving: a file may have hundreds.
+    let first = 0;
+    let last = list.children.length - 1;
+    while (first < last) {
+      const middle = Math.ceil((first + last) / 2);
+      if ((list.children[middle] as HTMLElement).offsetTop <= top + 1) first = middle;
+      else last = middle - 1;
+    }
+    if (first === line) return;
+    line = first;
     onLine(line);
   }
 

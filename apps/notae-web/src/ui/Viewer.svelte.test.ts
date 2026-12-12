@@ -3,9 +3,11 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import golden from '../lib/core/golden-library.json';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { Action, LayoutPrefs, Snapshot, Viewer as ViewerState } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
 import '../look.css';
+import LinePages from './LinePages.svelte';
 import Viewer from './Viewer.svelte';
 
 const CHANT = '.notae/notation/aa/chant.pdf';
@@ -373,4 +375,71 @@ test('the line being read stays when the window turns and when the view comes ba
   await toggle();
   await onLines();
   await vi.waitFor(() => expect(top()).toBe(20));
+});
+
+test('scrolling tells the line only when it changes, without measuring every line', async () => {
+  const told: number[] = [];
+  const target = document.body.appendChild(document.createElement('div'));
+  target.style.cssText = 'position: relative; height: 600px';
+  shown = mount(LinePages, {
+    target,
+    props: {
+      doc: fake(CHANT, 500, 520, 78) as unknown as PDFDocumentProxy,
+      sizes: Array.from({ length: 500 }, () => ({ w: 520, h: 78 })),
+      start: 0,
+      onLine: (line: number) => void told.push(line),
+      onBeyond: () => {},
+    },
+  });
+  await vi.waitFor(() => expect(labels()).toHaveLength(500));
+  await settled();
+  const list = scroller();
+  const scrollTo = async (top: number) => {
+    const scrolled = new Promise((resolve) =>
+      list.addEventListener('scroll', resolve, { once: true }),
+    );
+    list.scrollTop = top;
+    await scrolled;
+  };
+  const lineTop = (line: number) => (list.children[line] as HTMLElement).offsetTop;
+  const within = lineTop(300);
+  const last = list.scrollHeight;
+
+  const measured = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get');
+  await scrollTo(10);
+  await scrollTo(20);
+  expect(told).toEqual([]);
+  await scrollTo(within);
+  await scrollTo(within + 10);
+  await scrollTo(within + 20);
+  expect(told).toEqual([300]);
+  await scrollTo(0);
+  expect(told).toEqual([300, 0]);
+  expect(measured.mock.calls.length).toBeLessThan(100);
+  measured.mockRestore();
+  await scrollTo(last);
+  expect(told.at(-1)).toBeGreaterThan(490);
+});
+
+test('the same failure again is said again, and stays its whole time', async () => {
+  show();
+  await onPage(1);
+  hold = (path) => {
+    if (path === CHANT) throw new Error('not found');
+  };
+  const said: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const node of records.flatMap((record) => [...record.addedNodes]))
+      if (node.textContent) said.push(node.textContent);
+  });
+  observer.observe(document.querySelector('.cue')!, { childList: true });
+  await toggle();
+  await vi.waitFor(() => expect(text('.cue')).not.toBe(''));
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  const again = performance.now();
+  await toggle();
+  await vi.waitFor(() => expect(text('.cue')).toBe(''), { timeout: 4000, interval: 20 });
+  observer.disconnect();
+  expect(performance.now() - again).toBeGreaterThan(1750);
+  expect(said).toEqual(Array(2).fill('Line by line could not be opened'));
 });
