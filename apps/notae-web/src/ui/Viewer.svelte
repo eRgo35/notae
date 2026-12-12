@@ -731,55 +731,6 @@
     padding: 0 var(--space-m);
     cursor: pointer;
   }
-  .switch input {
-    appearance: none;
-    box-sizing: border-box;
-    flex: none;
-    display: flex;
-    align-items: center;
-    width: 52px;
-    height: 32px;
-    margin: 0;
-    padding: 0 6px;
-    border: 2px solid var(--text-muted);
-    border-radius: 16px;
-    background: var(--field);
-    cursor: pointer;
-  }
-  .switch input::before {
-    content: '';
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--text-muted);
-  }
-  .switch input:checked {
-    justify-content: flex-end;
-    border-color: var(--accent);
-    background: var(--accent);
-  }
-  .switch input:checked::before {
-    background: var(--on-accent);
-  }
-  /* Forced colours drop backgrounds, and with them the knob: the switch picks its system colours. */
-  @media (forced-colors: active) {
-    .switch input {
-      forced-color-adjust: none;
-      border-color: CanvasText;
-      background: Canvas;
-      outline-color: CanvasText;
-    }
-    .switch input::before {
-      background: CanvasText;
-    }
-    .switch input:checked {
-      border-color: Highlight;
-      background: Highlight;
-    }
-    .switch input:checked::before {
-      background: HighlightText;
-    }
-  }
   .choice {
     display: flex;
     align-items: center;

@@ -159,6 +159,78 @@ button.icon {
   cursor: pointer;
 }
 
+/* A switch; the label around it makes the target 48 px high. */
+input[role='switch'] {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  padding: 0 6px;
+  border: 2px solid var(--text-muted);
+  border-radius: 16px;
+  background: var(--field);
+  cursor: pointer;
+}
+input[role='switch']::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+input[role='switch']:checked {
+  justify-content: flex-end;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[role='switch']:checked::before {
+  background: var(--on-accent);
+}
+/* Forced colours drop backgrounds, and with them the knob: the switch picks its system colours. */
+@media (forced-colors: active) {
+  input[role='switch'] {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    outline-color: CanvasText;
+  }
+  input[role='switch']::before {
+    background: CanvasText;
+  }
+  input[role='switch']:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  input[role='switch']:checked::before {
+    background: HighlightText;
+  }
+}
+
+/* The picked pill, search scope and score show it by their background: in forced colours, by the system's highlight.
+   Filled buttons and dialogs get an edge there. */
+@media (forced-colors: active) {
+  button.primary,
+  dialog {
+    border: 1px solid;
+  }
+  .pill[aria-pressed='true'],
+  .chip[aria-pressed='true'],
+  .row[aria-current='true'] {
+    forced-color-adjust: none;
+    --accent: Highlight;
+    --accent-soft: Highlight;
+    --on-accent: HighlightText;
+    --text: HighlightText;
+    --text-muted: HighlightText;
+    --error: HighlightText;
+    outline-color: CanvasText;
+  }
+}
+
 /* A screen's bar: Back or the title, then its buttons. */
 .bar {
   display: flex;
