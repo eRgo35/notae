@@ -210,8 +210,13 @@ input[role='switch']:checked::before {
   }
 }
 
-/* The picked pill, search scope and score show it by their background: in forced colours, by the system's highlight. */
+/* The picked pill, search scope and score show it by their background: in forced colours, by the system's highlight.
+   Filled buttons and dialogs get an edge there. */
 @media (forced-colors: active) {
+  button.primary,
+  dialog {
+    border: 1px solid;
+  }
   .pill[aria-pressed='true'],
   .chip[aria-pressed='true'],
   .row[aria-current='true'] {
