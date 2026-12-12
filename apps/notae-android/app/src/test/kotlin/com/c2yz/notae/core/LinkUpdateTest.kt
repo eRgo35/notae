@@ -17,9 +17,6 @@ import com.c2yz.notae.platform.ZipServer
 import com.c2yz.notae.platform.bytes
 import com.c2yz.notae.platform.zipOf
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -35,6 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowNetworkInfo
+import org.robolectric.shadows.ShadowPausedLooper
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -503,12 +501,7 @@ class LinkUpdateTest {
         val waiting = model.link.value?.result == LinkResult.WAITING
         model.dispatch(Action.CloseViewer)
         awaitSnapshot("the viewer closed") { it.viewer == null }
-        val deadline = System.nanoTime() + TIMEOUT_MS * 1_000_000
-        while (waiting && io.pending == 0) {
-            check(System.nanoTime() < deadline) { "timed out waiting for the update to start" }
-            Thread.sleep(1)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
+        if (waiting) awaitMain("the update to start") { io.pending > 0 }
     }
 
     /** Runs the view model's IO work and the main looper until neither has anything left. */
@@ -519,20 +512,34 @@ class LinkUpdateTest {
     }
 
     /**
-     * Waits for a snapshot satisfying [done]. The core pushes them from its own threads; the main looper runs after each,
-     * so the view model's own reaction to a snapshot (an update applied, a rescan sent) happens on the way.
+     * Waits for a snapshot satisfying [done]. The core pushes them from its own threads; the view model's own reaction to
+     * one (an update applied, a rescan sent) runs on the main looper on the way.
      */
-    private fun awaitSnapshot(what: String, done: (Snapshot) -> Boolean): Snapshot = runBlocking {
-        withTimeoutOrNull(TIMEOUT_MS) {
-            var found: Snapshot? = null
-            while (found == null) {
-                val seen = model.snapshot.value.revision
-                shadowOf(Looper.getMainLooper()).idle()
-                found = model.snapshot.value.takeIf(done) ?: model.snapshot.first { it.revision > seen }.let { null }
-            }
-            found
+    private fun awaitSnapshot(what: String, done: (Snapshot) -> Boolean): Snapshot {
+        var shown = model.snapshot.value
+        awaitMain(what) {
+            shown = model.snapshot.value
+            done(shown)
         }
-    } ?: throw AssertionError("timed out waiting for $what; last snapshot: ${model.snapshot.value}")
+        return shown
+    }
+
+    /**
+     * Runs the main looper until [done]. It waits for the looper's next task, not for the next snapshot: a snapshot is
+     * readable a moment before the view model's collector is posted, and a wait for a newer one would keep this thread
+     * from ever running that collector. Every snapshot posts it, so none is missed.
+     */
+    private fun awaitMain(what: String, done: () -> Boolean) {
+        val main = shadowOf(Looper.getMainLooper()) as ShadowPausedLooper
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS)
+        main.idle()
+        while (!done()) {
+            val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (left <= 0) throw AssertionError("timed out waiting for $what; last snapshot: ${model.snapshot.value}")
+            main.poll(left)
+            main.idle()
+        }
+    }
 
     private fun awaitRows(what: String, done: (List<String>) -> Boolean) =
         awaitSnapshot(what) { snapshot -> done(snapshot.rows.map { it.relativePath }) }
