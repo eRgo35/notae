@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +26,7 @@ import com.c2yz.notae.ui.settings.AboutInfo
 import com.c2yz.notae.ui.settings.LicensesScreen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +73,28 @@ class ShortWindowTest {
         compose.setContent { NotaeTheme { LibraryScreen(Fixture.library(), {}) } }
 
         // The card reads as its title (the title itself is hidden from TalkBack): the whole card, title and padding included.
+        compose.onNodeWithContentDescription("Agnus Dei").assertInsideWindow(compose)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xhdpi", fontScale = 1.3f)
+    fun a_whole_card_is_visible_at_large_text() = scoreTitleIsVisible()
+
+    @Test
+    fun a_whole_card_is_visible_in_a_set() {
+        compose.setContent { NotaeTheme { LibraryScreen(Fixture.palmSunday(), {}) } }
+
+        compose.onNodeWithContentDescription("2. Kyrie eleison").assertInsideWindow(compose)
+    }
+
+    /** The title's second line must not cost a large phone on its side a fifth, narrower column. */
+    @Test
+    @Config(qualifiers = "w932dp-h430dp-xhdpi")
+    fun a_large_phone_on_its_side_shows_four_whole_cards() {
+        compose.setContent { NotaeTheme { LibraryScreen(Fixture.library(), {}) } }
+
+        val tops = compose.onAllNodesWithContentDescription("More actions for", substring = true).fetchSemanticsNodes().map { it.positionInRoot.y }
+        assertEquals("$tops", 4, tops.count { it == tops.first() })
         compose.onNodeWithContentDescription("Agnus Dei").assertInsideWindow(compose)
     }
 

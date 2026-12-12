@@ -310,6 +310,32 @@ class LibraryScreenTest {
     @Test
     fun dragging_the_list_thumb_shows_the_top_rows_number() = bubbleFollowsTheDrag(LibraryView.LIST, LIST_TAG)
 
+    /** At large text the bubble is taller than the thumb: at either end it stops with the thumb at the track's edge. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun the_bubble_stays_within_the_track() {
+        show(numbered.withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, (-100).dp)
+        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG)
+        assertTrue(bubble.getBoundsInRoot().height > thumb.getBoundsInRoot().height)
+        assertEquals(thumb.getBoundsInRoot().top.value, bubble.getBoundsInRoot().top.value, 0.5f)
+
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
+        compose.waitForIdle()
+        assertEquals(thumb.getBoundsInRoot().bottom.value, bubble.getBoundsInRoot().bottom.value, 0.5f)
+    }
+
+    @Test
+    fun a_cancelled_drag_hides_the_bubble() {
+        show(numbered.withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, 200.dp)
+        compose.onNodeWithTag(SCROLL_BUBBLE_TAG).assertIsDisplayed()
+
+        thumb.performTouchInput { cancel() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SCROLL_BUBBLE_TAG).assertDoesNotExist()
+    }
+
     @Test
     fun scores_without_numbers_show_no_bubble() {
         show(Fixture.library().withView(LibraryView.LIST))

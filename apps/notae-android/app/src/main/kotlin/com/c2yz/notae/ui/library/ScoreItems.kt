@@ -97,14 +97,14 @@ private val MIN_SHORT_CELL = 140.dp
 /** A phone's card width: a grid with room for three cards at least this wide shows three, not two huge ones. */
 private val THREE_COLUMN_CELL = 140.dp
 
-/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT]. */
+/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]. */
 private const val SCORE_CARD_ASPECT = 1.3f
 
-/**
- * A score card's height beyond its page: 0.3.0's 64 dp for a one-line title and the subtitle, and 19 dp for the title's
- * second line (one line of 16 sp text).
- */
-private val SCORE_CARD_TEXT = 83.dp
+/** 0.3.0's room under the page for a one-line title and the subtitle. */
+private val SCORE_CARD_TEXT = 64.dp
+
+/** The title's second line (16 sp text). It makes the cards taller, but never adds a column, which would shrink the pages. */
+private val TITLE_SECOND_LINE = 19.dp
 
 /**
  * A grid's columns: as many cells of at least [minCell] as fit [inner] width, [gap] apart; then, while a card
@@ -147,7 +147,8 @@ internal fun ScoreGrid(
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
             val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
-            val cardHeight = Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT, maxHeight - inset)
+            // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
+            val cardHeight = Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, if (phone) Dp.Infinity else maxHeight - inset)
             val state = rememberLazyGridState()
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
@@ -176,7 +177,8 @@ internal fun ScoreGrid(
                     }
                 }
             }
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp)) { scrollLabel(entries, it) }
+            // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { scrollLabel(entries, it) }
         }
     }
 }
@@ -221,7 +223,7 @@ internal fun ScoreList(
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp)) { scrollLabel(entries, it) }
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { scrollLabel(entries, it) }
     }
 }
 
@@ -236,8 +238,8 @@ internal fun SetEntry.key(): String = when (this) {
  * without a number, or a set's note, takes the nearest number above it; with none above there is no label.
  */
 internal fun scrollLabel(entries: List<SetEntry>, index: Int, step: Int = 10): String? =
-    entries.take(index + 1).asReversed()
-        .firstNotNullOfOrNull { (it as? SetEntry.Piece)?.row?.number?.toLongOrNull() }
+    (minOf(index, entries.lastIndex) downTo 0)
+        .firstNotNullOfOrNull { (entries[it] as? SetEntry.Piece)?.row?.number?.toLongOrNull() }
         ?.let { (it / step * step).toString() }
 
 /** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */

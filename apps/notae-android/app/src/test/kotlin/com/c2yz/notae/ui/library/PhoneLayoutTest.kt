@@ -39,10 +39,12 @@ import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.Selection
+import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
+import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -108,6 +110,41 @@ class PhoneLayoutTest {
         val top = grid.getBoundsInRoot().top
         val folded = start - 199.68.dp
         assertTrue("the grid stopped at $top, between $folded and $start", abs((top - start).value) < 1f || abs((top - folded).value) < 1f)
+    }
+
+    /** The short window's height limit is not for a phone in portrait, whose grid grows while the title folds. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_card_keeps_its_full_height_while_the_title_folds() {
+        show(Fixture.library())
+        val card = { compose.onNodeWithContentDescription("Agnus Dei").fetchSemanticsNode().size }
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        val start = grid.getBoundsInRoot().top
+        val before = card()
+        // 1.3 times its width plus 83 dp, at 2 px to the dp.
+        assertEquals(before.width * 1.3f + 83 * 2, before.height.toFloat(), 1f)
+
+        grid.performTouchInput { swipe(center, center - Offset(0f, 100.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+
+        assertTrue("the title folded", grid.getBoundsInRoot().top < start)
+        assertEquals(before, card())
+    }
+
+    /** In a set the scrollbar ends above the floating button, so neither its thumb nor the bubble goes under it. */
+    @Test
+    fun the_scroll_bubble_clears_the_floating_button() {
+        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}") }
+        show(Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
+        val thumb = compose.onNodeWithContentDescription("Scroll position")
+        thumb.performTouchInput { down(center) }
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
+        compose.waitForIdle()
+
+        val button = compose.onNodeWithText("Add").getBoundsInRoot().top
+        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG).getBoundsInRoot().bottom
+        assertTrue("the bubble ends at $bubble, the button starts at $button", bubble <= button)
     }
 
     @Test
