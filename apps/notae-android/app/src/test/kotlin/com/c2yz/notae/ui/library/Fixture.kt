@@ -4,6 +4,8 @@ import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.ComposerEntry
 import com.c2yz.notae.core.Edited
 import com.c2yz.notae.core.LayoutPrefs
+import com.c2yz.notae.core.LibraryLayout
+import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.OpenScoresIn
 import com.c2yz.notae.core.PositionOf
@@ -125,6 +127,14 @@ object Fixture {
         ),
         rows = rows,
         rescanEnabled = true,
+    )
+
+    /** All scores numbered, with a package's sections named [names]: two scores in the first, the rest in the second but the last two. */
+    fun sectioned(vararg names: String = arrayOf("Adwent", "Boże Narodzenie")): Snapshot = library().copy(
+        rows = rows.mapIndexed { index, row ->
+            row.copy(number = if (index < 2) "${101 + index}" else if (index < 18) "${305 + index}" else null)
+        },
+        libraryLayout = LibraryLayout(10u, listOf(LibrarySection(100u, 199u, names[0]), LibrarySection(300u, 399u, names[1]))),
     )
 
     const val FRIDAY_NAME = "Wielki Piatek - liturgia Meki Panskiej z adoracja krzyza i procesja do Grobu Panskiego"

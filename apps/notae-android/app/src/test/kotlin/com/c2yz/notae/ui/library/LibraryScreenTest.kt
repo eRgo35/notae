@@ -835,6 +835,7 @@ class LibraryScreenTest {
         rescanEnabled = false,
     )
     private val done = all.copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u))), rescanEnabled = false)
+    private val problems = all.copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(20u, 0u, 0u, 0u, 0u, 0u, false, 3u))), rescanEnabled = false)
     private val running = all.copy(banner = Fixture.running, rescanEnabled = false)
     private val pdfError = all.copy(pdfOpenError = PdfOpenError.NoCompatibleViewer)
     private val openSheet = { compose.onNodeWithContentDescription("More actions for Ave Maria").performClick(); Unit }
@@ -850,6 +851,16 @@ class LibraryScreenTest {
     @Test fun shot_scroll_bubble_light() = shot("library-scroll-bubble", numbered, landscape = true, dark = false) { dragThumb(GRID_TAG, 200.dp) }
 
     @Test fun shot_scroll_bubble_dark() = shot("library-scroll-bubble", numbered, landscape = true, dark = true) { dragThumb(GRID_TAG, 200.dp) }
+
+    @Test fun shot_sections_grid_light() = shot("library-sections-grid", Fixture.sectioned(), landscape = true, dark = false)
+
+    @Test fun shot_sections_grid_dark() = shot("library-sections-grid", Fixture.sectioned(), landscape = true, dark = true)
+
+    @Test fun shot_sections_list_light() = shot("library-sections-list", Fixture.sectioned().withView(LibraryView.LIST), landscape = true, dark = false)
+
+    @Test fun shot_sections_bubble_light() = shot("library-sections-bubble", Fixture.sectioned(), landscape = true, dark = false) { dragThumb(GRID_TAG, 200.dp) }
+
+    @Test fun shot_banner_problems_light() = shot("banner-problems", problems, landscape = true, dark = false)
 
     @Test fun shot_all_list_landscape_light() = shot("library-all-list", allList, landscape = true, dark = false)
 
