@@ -22,12 +22,12 @@
     <p class="message">{t('setup_reconnect_body', setup.folder)}</p>
   {:else}
     <h1>{t('setup_welcome_title')}</h1>
-    <p class="message">{t('setup_intro')}</p>
+    <p class="message">{t('web_setup_intro')}</p>
   {/if}
   <ul class="features">
     <li>
-      <strong>{t('setup_feature_files')}</strong>
-      <span>{t('setup_feature_files_detail')}</span>
+      <strong>{t('web_setup_files')}</strong>
+      <span>{t('web_setup_files_detail')}</span>
     </li>
     <li>
       <strong>{t('setup_feature_search')}</strong>
