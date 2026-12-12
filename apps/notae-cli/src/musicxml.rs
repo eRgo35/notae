@@ -1,10 +1,12 @@
-//! MusicXML from anywhere: the score out of the file, and nothing in it that could run as code.
+//! MusicXML from anywhere: the score out of the file, if nothing in it looks like code.
 //!
 //! `musicxml2ly` copies some texts of a score into its LilyPond file unquoted, so a score can bring
 //! Scheme code, and it gives some numbers to Python's `eval`. [`read`] therefore looks at the
 //! score before the conversion and [`check_converted`] at the LilyPond file after it. Both let
-//! through only what is known, from the source of `musicxml2ly` 2.26.0.
+//! through only what is known, from the source of `musicxml2ly` 2.26.0. Neither relies on the
+//! other: that this file reads LilyPond exactly as LilyPond does cannot be proven.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -15,8 +17,8 @@ use zip::ZipArchive;
 use crate::build::hex;
 use crate::check::{MAX_METADATA, one_line};
 
-/// The score in a MusicXML file, which is compressed if its extension is `.mxl`, once it is known
-/// that `musicxml2ly` runs nothing in it.
+/// The score in a MusicXML file, which is compressed if its extension is `.mxl`, if it passes
+/// [`check_score`].
 pub(crate) fn read(source: &Path) -> Result<String, String> {
     let file = File::open(source).map_err(|e| e.to_string())?;
     let compressed = source
@@ -69,10 +71,9 @@ fn first_rootfile(container: &str) -> Option<String> {
     Some(name.replace("&amp;", "&"))
 }
 
-/// Refuses a score with something other than a number where `musicxml2ly` runs the text as Python:
-/// in `<alter>`, `<root-alter>` and the like. This reads the XML as text, so it also refuses what
-/// could make the text differ from what the parser of `musicxml2ly` sees: another encoding and
-/// entities of its own.
+/// Refuses a score that brings more than plain values to the places where `musicxml2ly` takes them
+/// as they are: as Python code, or into its LilyPond file without quoting them. Texts that it
+/// quotes, such as titles and lyrics, can hold anything.
 fn check_score(score: &str) -> Result<(), String> {
     let start = score.trim_start_matches('\u{feff}');
     let declared = start.strip_prefix("<?xml").and_then(|s| s.split_once("?>"));
@@ -85,34 +86,173 @@ fn check_score(score: &str) -> Result<(), String> {
     if !utf8 || score.contains('\0') {
         return Err(NOT_UTF8.to_owned());
     }
-    // Each tag starts a piece, with the text after it.
-    let mut pieces = score.split('<').skip(1).peekable();
-    while let Some(piece) = pieces.next() {
-        if piece.starts_with("score-timewise") {
+    let mut header = HashMap::new();
+    let mut rest = score;
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at..];
+        if rest.starts_with("<score-timewise") {
             return Err("a score-timewise file: export it as score-partwise".to_owned());
         }
-        let name_end = piece.find([' ', '\t', '\r', '\n', '>', '/']);
-        let name = &piece[..name_end.unwrap_or(piece.len())];
-        let safe = if name.ends_with("alter") {
-            let (tag, text) = piece.split_once('>').unwrap_or((piece, ""));
-            let text = text.trim();
-            // No `'` and a whole number of `"` pairs: the tag does end at that `>`. An attribute
-            // with a `_` could replace the text in `musicxml2ly`.
-            !tag.contains(['\'', '_'])
-                && tag.matches('"').count() % 2 == 0
-                && !text.is_empty()
-                && text
-                    .chars()
-                    .all(|c| matches!(c, '0'..='9' | '+' | '-' | '.'))
-                && pieces.peek().is_some_and(|next| next.starts_with('/'))
-        } else {
-            !name.starts_with("!ENTITY")
-        };
-        if !safe {
-            return Err(refused(&format!("<{piece}")));
-        }
+        let length = not_an_element(rest).or_else(|| element(rest, &mut header));
+        rest = &rest[length.ok_or_else(|| refused(rest))?..];
     }
     Ok(())
+}
+
+/// The length of the end of an element, or of what can stand between elements.
+fn not_an_element(text: &str) -> Option<usize> {
+    if text.starts_with("<!DOCTYPE") {
+        let mut quote = None;
+        for (at, c) in text.char_indices() {
+            match c {
+                '"' | '\'' if quote.is_none() => quote = Some(c),
+                _ if quote.is_some() => quote = quote.filter(|quote| *quote != c),
+                '>' => return Some(at + 1),
+                // Definitions of its own, such as entities.
+                '[' => return None,
+                _ => {}
+            }
+        }
+        return None;
+    }
+    [
+        ("</", ">"),
+        ("<!--", "-->"),
+        ("<![CDATA[", "]]>"),
+        ("<?", "?>"),
+    ]
+    .into_iter()
+    .find_map(|(start, end)| Some((start, text.strip_prefix(start)?.split_once(end)?, end)))
+    .map(|(start, (inside, _), end)| start.len() + inside.len() + end.len())
+}
+
+/// The length of the start of an element, if its attributes and its text are safe. `header` has
+/// the texts for the title page so far, and whether there is a `"` in them.
+fn element(text: &str, header: &mut HashMap<(String, String), bool>) -> Option<usize> {
+    const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+    let mut at = text.find(|c| SPACE.contains(&c) || matches!(c, '/' | '>'))?;
+    let name = &text[1..at];
+    if !name.starts_with(char::is_alphabetic) {
+        return None;
+    }
+    let mut kind = String::new();
+    let content = loop {
+        let rest = text[at..].trim_start_matches(SPACE);
+        at = text.len() - rest.len();
+        if rest.starts_with("/>") {
+            break Some("");
+        }
+        if let Some(rest) = rest.strip_prefix('>') {
+            at += 1;
+            break rest
+                .find('<')
+                .filter(|end| rest[*end..].starts_with("</"))
+                .map(|end| &rest[..end]);
+        }
+        let (attribute, rest) = rest.split_once('=')?;
+        let rest = rest.trim_start_matches(SPACE);
+        let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+        let (value, rest) = rest[1..].split_once(quote)?;
+        at = text.len() - rest.len();
+        let value = resolve(&value.replace(SPACE, " "))?;
+        let attribute = attribute.trim_end_matches(SPACE);
+        if !is_safe_attribute(attribute, &value) {
+            return None;
+        }
+        if attribute == "type" {
+            kind = value;
+        }
+    };
+    // `None` for anything but text, where it must be safe.
+    let content = || resolve(content?);
+    let is_safe = match name {
+        // Python code for `musicxml2ly`.
+        _ if name.ends_with("alter") => is_number(content()?.trim()),
+        "figure-number" | "staff" | "string" => {
+            let number = content()?;
+            number.trim().is_empty() || is_number(number.trim())
+        }
+        "mode" => content()?.trim().chars().all(char::is_alphabetic),
+        "other-dynamics" | "pluck" => content()?
+            .chars()
+            .all(|c| c.is_alphanumeric() || " .,-'".contains(c)),
+        // Not from MusicXML, but `musicxml2ly` takes it for its own.
+        "lilypond-markup" => false,
+        // It puts a backslash before each `"`, but not before a backslash.
+        "miscellaneous-field" => !content()?.contains('\\'),
+        // It takes the `"` out of a text of more than one line, with those that close its strings,
+        // and it joins the texts of elements with the same name and type.
+        "work-title"
+        | "work-number"
+        | "movement-title"
+        | "movement-number"
+        | "rights"
+        | "creator"
+        | "software"
+        | "encoding-date"
+        | "encoder"
+        | "encoding-description"
+        | "source" => {
+            let content = content()?;
+            let quote = content.contains('"');
+            if name != "creator" {
+                kind.clear();
+            }
+            let before = header.insert((name.to_owned(), kind), quote);
+            !(quote && content.contains(['\n', '\r'])) && before.is_none_or(|b| !b && !quote)
+        }
+        _ => true,
+    };
+    is_safe.then_some(at)
+}
+
+fn is_safe_attribute(name: &str, value: &str) -> bool {
+    let colour = |digits: &str| {
+        matches!(digits.len(), 6 | 8) && digits.chars().all(|c| c.is_ascii_hexdigit())
+    };
+    match name {
+        // It would replace what `musicxml2ly` knows of the element, such as its text.
+        _ if name.contains('_') => false,
+        "tempo" => value.is_empty() || is_number(value),
+        "line-end" => value.chars().all(char::is_alphabetic),
+        // Never in the LilyPond file, and honest with brackets in them.
+        "font-family" | "name" | "source" | "text" | "xlink:href" | "xlink:title" => true,
+        _ => {
+            value.strip_prefix('#').is_some_and(colour)
+                || !value.contains(|c: char| c.is_control() || "\\\"(){}%$#".contains(c))
+        }
+    }
+}
+
+fn is_number(text: &str) -> bool {
+    let digits = |c| matches!(c, '0'..='9' | '+' | '-' | '.');
+    text.chars().all(digits) && text.parse::<f64>().is_ok()
+}
+
+/// A text with its references resolved, or `None` for one to an entity of the file's own.
+fn resolve(text: &str) -> Option<String> {
+    let mut parts = text.split('&');
+    let mut resolved = parts.next()?.to_owned();
+    for part in parts {
+        let (name, rest) = part.split_once(';')?;
+        resolved.push(match name {
+            "amp" => '&',
+            "apos" => '\'',
+            "gt" => '>',
+            "lt" => '<',
+            "quot" => '"',
+            _ => {
+                let code = name.strip_prefix('#')?;
+                let code = match code.strip_prefix('x') {
+                    Some(hex) => u32::from_str_radix(hex, 16),
+                    None => code.parse(),
+                };
+                char::from_u32(code.ok()?)?
+            }
+        });
+        resolved.push_str(rest);
+    }
+    Some(resolved)
 }
 
 /// Refuses a LilyPond file from `musicxml2ly` with anything in it, outside strings and comments,
@@ -122,8 +262,10 @@ pub(crate) fn check_converted(lilypond: &str) -> Result<(), String> {
     if let Some(at) = lilypond.find('\r') {
         return Err(refused(&lilypond[at..]));
     }
-    let mut rest = lilypond;
+    let mut rest = after_version(lilypond);
     let mut before = '\n';
+    let mut in_script = false;
+    let mut defined = Vec::new();
     while let Some(first) = rest.chars().next() {
         let length = match first {
             '"' => string(rest),
@@ -132,9 +274,22 @@ pub(crate) fn check_converted(lilypond: &str) -> Result<(), String> {
                 Some(rest.find('\n').unwrap_or(rest.len()))
             }
             '%' | '$' => None,
-            '#' if rest.starts_with(MARKUP_SCRIPT_END) => Some(MARKUP_SCRIPT_END.len()),
-            '#' => expression(&rest[1..], 0).map(|length| 1 + length),
-            '\\' => command(rest),
+            // One is not inside another.
+            '#' if !in_script && rest.starts_with(MARKUP_SCRIPT) => {
+                in_script = true;
+                Some(MARKUP_SCRIPT.len())
+            }
+            '#' if in_script && rest.starts_with(MARKUP_SCRIPT_END) => {
+                in_script = false;
+                Some(MARKUP_SCRIPT_END.len())
+            }
+            '#' => {
+                defined.extend(defined_dynamic(lilypond, lilypond.len() - rest.len()));
+                expression(&rest[1..], 0).map(|length| 1 + length)
+            }
+            // Where a dynamic stands, it can be one that the file defines.
+            '\\' if matches!(before, '-' | '^' | '_') => command(rest, &defined),
+            '\\' => command(rest, &[]),
             _ => Some(first.len_utf8()),
         };
         let Some(length) = length else {
@@ -144,6 +299,27 @@ pub(crate) fn check_converted(lilypond: &str) -> Result<(), String> {
         rest = &rest[length..];
     }
     Ok(())
+}
+
+/// The text after the version, if it starts as `musicxml2ly` starts a file. After `\version`
+/// LilyPond reads strings and comments in another way, so nothing else with it is known.
+fn after_version(lilypond: &str) -> &str {
+    lilypond
+        .strip_prefix("\\version \"")
+        .and_then(|rest| rest.split_once("\"\n"))
+        .filter(|(version, _)| version.chars().all(|c| matches!(c, '0'..='9' | '.')))
+        .map_or(lilypond, |(_, rest)| rest)
+}
+
+/// The name in `dolce = #(make-dynamic-script "dolce")`, with the `#` at `at`.
+fn defined_dynamic(lilypond: &str, at: usize) -> Option<&str> {
+    let start = lilypond[..at].rfind('\n').map_or(0, |end| end + 1);
+    let line = lilypond[start..].lines().next()?;
+    let (name, _) = line.split_once(" = ")?;
+    let known = name.chars().all(char::is_alphabetic)
+        && !NOT_DYNAMICS.contains(&name)
+        && line == format!("{name} = #(make-dynamic-script \"{name}\")");
+    known.then_some(name)
 }
 
 fn refused(rest: &str) -> String {
@@ -172,8 +348,8 @@ fn string(text: &str) -> Option<usize> {
     None
 }
 
-/// A command, such as `\clef`, or a symbol, such as `\(`.
-fn command(text: &str) -> Option<usize> {
+/// A command, such as `\clef`, one of these `dynamics`, or a symbol, such as `\(`.
+fn command(text: &str, dynamics: &[&str]) -> Option<usize> {
     let name = &text[1..];
     if name.starts_with('"') {
         let length = string(name)?;
@@ -200,7 +376,8 @@ fn command(text: &str) -> Option<usize> {
         // Its own variables for voices, lyrics and accordion registers.
         || name.starts_with("Part")
         || name.starts_with("accReg")
-        || is_dynamic(name);
+        || is_dynamic(name)
+        || dynamics.contains(&name);
     known.then_some(1 + length)
 }
 
@@ -221,7 +398,6 @@ fn expression(text: &str, depth: usize) -> Option<usize> {
     match text.chars().next()? {
         '"' => string(text),
         '\'' | '`' => data(&text[1..], depth + 1).map(|length| 1 + length),
-        '(' if text.starts_with(MARKUP_SCRIPT) => Some(MARKUP_SCRIPT.len()),
         '(' => call(text, depth).or_else(|| definition(text)),
         _ => {
             let token = token(text);
@@ -312,8 +488,21 @@ fn definition(text: &str) -> Option<usize> {
 }
 
 /// A dynamic with words around it. What follows is LilyPond again, up to [`MARKUP_SCRIPT_END`].
-const MARKUP_SCRIPT: &str = "(make-dynamic-script #{";
+const MARKUP_SCRIPT: &str = "#(make-dynamic-script #{";
 const MARKUP_SCRIPT_END: &str = "#})";
+
+/// Names that LilyPond takes for its own commands even where the file defines them, and that read
+/// a file or run code, or change how the text after them is read.
+const NOT_DYNAMICS: [&str; 8] = [
+    "epsfile",
+    "image",
+    "include",
+    "maininput",
+    "postscript",
+    "sourcefileline",
+    "sourcefilename",
+    "version",
+];
 
 /// The functions that `musicxml2ly` calls. They only make a value from their arguments.
 const FUNCTIONS: [&str; 10] = [
@@ -356,7 +545,7 @@ const NAMES: [&str; 20] = [
 /// The LilyPond commands that `musicxml2ly` writes with the options Notae gives it, outside
 /// [`DEFINITIONS`]. None reads a file, runs code or names an output file.
 const COMMANDS: &str = r"
-    version pointAndClickOff header layout context score new with set unset override once omit undo
+    pointAndClickOff header layout context score new with set unset override once omit undo
     tweak offset etc consists change Score PianoStaff Staff Voice
     markup mark textMark textEndMark lyricmode lyricsto chordmode drummode figuremode notemode
     abs-fontsize bold box center-column char circle coda column combine concat dynamic ellipse
@@ -411,6 +600,8 @@ const DEFINITIONS: [&str; 19] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notation::{Engraver, Programs};
+    use crate::pages::{PageCounter, Pdfinfo};
     use std::io::Write;
 
     const REFUSED: &str = "has something Notae does not draw safely: ";
@@ -432,6 +623,8 @@ mod tests {
             "#(make-edge-height 'up 'none) \\translate #(cons -0.5 0)",
             "sfpp = #(make-dynamic-script \"sfpp\")\nc4-\\sfpp\\mf",
             "\"p dolce\" =\n#(make-dynamic-script #{\n  \\markup { \\dynamic \"p\" \"#})\" \"dolce\" }\n#})\nc-\\\"p dolce\"",
+            "\\version \"2.26.1\"\nc",
+            "dolce = #(make-dynamic-script \"dolce\")\nc4-\\dolce d^\\dolce",
             "Cresc = #(make-music 'CrescendoEvent 'span-direction START\n                                     'span-type 'text)\n",
             "\\PartPOneVoiceOne \\accRegHMM \\arpeggioXX \\with-color \"#123456\"",
         ] {
@@ -466,6 +659,39 @@ mod tests {
             ("", "#\"not closed"),
             ("", "\"not closed"),
             ("a = #(make-dynamic-script #{ c ", "#} (exit))"),
+            (
+                "a = #(make-dynamic-script #{ c ",
+                "#(make-dynamic-script #{ c #}) #})",
+            ),
+            ("", "#})"),
+            (
+                "\"x\" = ",
+                "#(make-dynamic-script \"\"(make-dynamic-script #{ 1 ) #}) (mkdir (quote x))\"\")",
+            ),
+            ("", "#(cons 1 (make-dynamic-script #{ 1 ) #}) (exit))"),
+            // After it, LilyPond reads strings and comments in another way.
+            ("la ", "\\version %#(mkdir (quote x))\n"),
+            ("la_", "\\version \"2.26.0\\\" #(mkdir (quote x)) \""),
+            ("\\version \"2.26.0\"\n", "\\version \"2.26.0\"\n"),
+            ("", "\\version \"2.26.0\" #(exit)"),
+            ("", "\\version \"2\\\" #(exit) \"\n"),
+            // A name is known only once it is defined, and only where a dynamic stands.
+            ("c4-", "\\dolce\ndolce = #(make-dynamic-script \"dolce\")"),
+            ("dolce = #(make-dynamic-script \"dolce\")\n", "\\dolce"),
+            ("dolce = #(make-dynamic-script \"forte\")\nc4-", "\\dolce"),
+            ("x dolce = #(make-dynamic-script \"dolce\")\nc4-", "\\dolce"),
+            (
+                "include = #(make-dynamic-script \"include\")\nc4-",
+                "\\include \"x\"",
+            ),
+            (
+                "version = #(make-dynamic-script \"version\")\nc4-",
+                "\\version \"x\"",
+            ),
+            (
+                "epsfile = #(make-dynamic-script \"epsfile\")\n\\markup -",
+                "\\epsfile #X #1 \"x\"",
+            ),
             // Strings and comments end where LilyPond ends them.
             ("\"a\\\\\" ", "#(exit)"),
             ("% comment\n", "#(exit)"),
@@ -541,6 +767,69 @@ mod tests {
         assert!(error.contains("score-timewise"), "{error}");
     }
 
+    #[test]
+    fn what_musicxml2ly_copies_as_it_is_holds_no_code() {
+        for score in [
+            "<!DOCTYPE a PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://x/a.dtd\"><a/>",
+            "<a><!-- <sound tempo=\"(\"/> --><![CDATA[<b c=\"(\">]]><?x y=\"(\"?></a>",
+            "<sound tempo=\"120.5\"/><sound tempo = '96' /><sound dynamics=\"80\" tempo=\"\"/>",
+            "<other-dynamics>più dolce, mf-p. 2 l&apos;istesso</other-dynamics><other-dynamics/>",
+            "<words color=\"#FF0000\" font-family=\"Edwin (Roman)\" default-y=\"-40.5\">(a) {b} \"c\\ #$%</words>",
+            "<credit-words color='#80FF0000'\n  xml:lang=\"pl\">x</credit-words>",
+            "<kind text=\"7(#9)\">dominant</kind><lyric name=\"verse (1)\"/>",
+            "<opus xlink:href=\"a%20(b).musicxml\" xlink:title=\"a (b)\"/><image source=\"a (1).png\"/>",
+            "<work-title>Pieśń \"Nad\" (op. 5) \\ #1</work-title><rights>(c) 100%\nA {B}</rights>",
+            "<creator type=\"composer\">J. \"A\" B</creator><creator type=\"lyricist\">C</creator>",
+            "<miscellaneous-field name=\"description\">a \"b\" (c)\nd</miscellaneous-field>",
+            "<mode>minor</mode><string>2</string><staff> 1 </staff><figure-number>6</figure-number>",
+            "<figure-number/><mode></mode><pluck>p</pluck><bracket line-end=\"up\"/>",
+        ] {
+            assert_eq!(check_score(score), Ok(()), "{score}");
+        }
+        for score in [
+            "<other-dynamics>(exit)</other-dynamics>",
+            "<other-dynamics>a&#x23;b</other-dynamics>",
+            "<other-dynamics>a\nb</other-dynamics>",
+            "<other-dynamics>a<b>(exit)</b></other-dynamics>",
+            "<other-dynamics _data=\"exit\">a</other-dynamics>",
+            "<sound tempo=\"120 }\"/>",
+            "<sound tempo='1&#10;2'/>",
+            "<words id=\"a&#10;b\">x</words>",
+            "<words id=\"a&quot;b\">x</words>",
+            "<words id='a\"b'>x</words>",
+            "<words id=\"a&#40;b\">x</words>",
+            "<words id=\"a&#x5C;b\">x</words>",
+            "<words id=\"a}b\">x</words>",
+            "<words id=\"a%b\">x</words>",
+            "<words id=\"a$b\">x</words>",
+            "<words color=\"#FF\">x</words>",
+            "<words color=\"#FF0000 #f\">x</words>",
+            "<words x=\">\" id=\"(\">x</words>",
+            "<words id=\"&other;\">x</words>",
+            "<words id=\"a",
+            "<bracket line-end=\"up;\"/>",
+            "<mode>major \\x</mode>",
+            "<string>1 c</string>",
+            "<staff>1\"</staff>",
+            "<figure-number>6 #f</figure-number>",
+            "<pluck>p\" #f</pluck>",
+            "<lilypond-markup>x</lilypond-markup>",
+            "<miscellaneous-field name=\"description\">a\\\" #f</miscellaneous-field>",
+            "<work-title>a\"\n#f</work-title>",
+            "<work-title>a&quot;&#10;#f</work-title>",
+            "<rights>a\"</rights><rights>#f</rights>",
+            "<creator type=\"composer\">#f</creator><creator type='composer'>a\"</creator>",
+            // A score needs no definitions of its own.
+            "<!DOCTYPE a [<!ATTLIST root-alter _data CDATA 'exit()'>]><a/>",
+            "<!--> <![CDATA[ --><string>1 c</string><!-- ]]> -->",
+            "<?> <![CDATA[ ?><string>1 c</string><!-- ]]> -->",
+            "<!DOCTYPE a SYSTEM \"x><!--\" [<!ATTLIST b c CDATA 'd'>]><a/><!-- -->",
+        ] {
+            let error = check_score(score).expect_err(score);
+            assert!(error.starts_with(REFUSED), "{score}: {error}");
+        }
+    }
+
     /// Reads an archive with these files.
     fn read_mxl(files: &[(&str, &[u8])]) -> Result<String, String> {
         let dir = tempfile::tempdir().expect("tmp");
@@ -580,5 +869,155 @@ mod tests {
         let path = dir.path().join("a.musicxml");
         std::fs::write(&path, &much).expect("write");
         assert_eq!(read(&path), over);
+    }
+
+    /// A score of one bar, with `before` before its note and `inside` in the notations of it.
+    fn bar(title: &str, before: &str, inside: &str) -> String {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><score-partwise version=\"4.0\">\
+             <work><work-title>{title}</work-title></work><part-list><score-part id=\"P1\">\
+             <part-name>S</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\">\
+             <attributes><divisions>1</divisions></attributes>{before}<note><pitch><step>G</step>\
+             <octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type>\
+             <notations>{inside}</notations></note></measure></part></score-partwise>"
+        )
+    }
+
+    fn dynamics(text: &str) -> String {
+        format!(
+            "<direction><direction-type><dynamics><other-dynamics>{text}</other-dynamics>\
+             </dynamics></direction-type></direction>"
+        )
+    }
+
+    /// Needs LilyPond: `cargo test -p notae-cli -- --ignored`.
+    #[test]
+    #[ignore = "runs musicxml2ly and LilyPond"]
+    fn code_in_real_musicxml_does_not_run() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let hit = dir.path().join("hit");
+        let scheme = format!("(mkdir (symbol->string (quote {})))", hit.display());
+        let python = format!("__import__('os').mkdir('{}')", hit.display());
+        let chord = |alter: &str| {
+            format!(
+                "<harmony><root><root-step>C</root-step>{alter}</root><kind>major</kind></harmony>"
+            )
+        };
+        // So long that the line is wrapped and the rest leaves the comment.
+        let tempo = |rest: &str| format!("<sound tempo=\"{}&#10;{rest}\"/>", "1".repeat(50));
+        let before = |text: String| bar("T", &text, "");
+        let payloads = [
+            ("dynamics", before(dynamics(&scheme))),
+            (
+                "dynamics in dynamics",
+                before(dynamics(&format!(
+                    "(make-dynamic-script #{{ 1 ) #}}) {scheme}"
+                ))),
+            ),
+            (
+                "alter",
+                before(chord(&format!("<root-alter>{python}</root-alter>"))),
+            ),
+            (
+                "alter attribute",
+                before(chord(&format!(
+                    "<root-alter _data=\"{python}\">1</root-alter>"
+                ))),
+            ),
+            ("closes a string", bar(&format!("a\"\n #{scheme}"), "", "")),
+            ("leaves a comment", before(tempo(&format!("#{scheme}")))),
+            (
+                "a comment after version",
+                before(tempo(&format!(
+                    "\\score {{ \\new Lyrics \\lyricmode {{ la \\version %#{scheme}&#10; }} }}"
+                ))),
+            ),
+            (
+                "a string after version",
+                before(tempo(&format!(
+                    "\\score {{ \\new Lyrics \\lyricmode {{ la_\\version &quot;2.26.0\\&quot; \
+                     #{scheme} &quot; }} }}"
+                ))),
+            ),
+            (
+                "mode",
+                before(format!(
+                    "<attributes><key><fifths>0</fifths><mode>major #{scheme}</mode></key>\
+                     </attributes>"
+                )),
+            ),
+            (
+                "part name",
+                before(format!(
+                    "<print><part-name-display><lilypond-markup>\"S\" #{scheme}\
+                     </lilypond-markup></part-name-display></print>"
+                )),
+            ),
+        ];
+        let source = dir.path().join("a.musicxml");
+        let converted = dir.path().join("a.ly");
+        for (name, score) in payloads {
+            std::fs::write(&source, &score).expect("write");
+            let run = |program: &str, args: &[&str]| {
+                std::process::Command::new(program)
+                    .args(args)
+                    .current_dir(dir.path())
+                    .output()
+                    .expect("runs");
+            };
+            // Without Notae's checks it does run.
+            run("musicxml2ly", &["--npl", "-o", "a.ly", "a.musicxml"]);
+            let python = hit.exists();
+            if !python {
+                run("lilypond", &["-s", "-o", "a", "a.ly"]);
+            }
+            assert!(hit.exists(), "{name}: the payload does nothing");
+            std::fs::remove_dir(&hit).expect("remove");
+
+            // Each check stops it without the other. Python code runs before the second.
+            let error = check_score(&score).expect_err(name);
+            assert!(error.starts_with(REFUSED), "{name}: {error}");
+            if !python {
+                let text = std::fs::read_to_string(&converted).expect("read");
+                let error = check_converted(&text).expect_err(name);
+                assert!(error.starts_with(REFUSED), "{name}: {error}");
+            }
+
+            let out = dir.path().join("out.pdf");
+            let error = Programs.musicxml(&source, &out).expect_err(name);
+            assert!(error.starts_with(REFUSED), "{name}: {error}");
+            assert!(!hit.exists(), "{name}: it ran");
+            assert!(!out.exists(), "{name}");
+        }
+    }
+
+    /// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
+    #[test]
+    #[ignore = "runs musicxml2ly and LilyPond"]
+    fn what_musicxml2ly_defines_itself_still_draws() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let words = |kind: &str, text: &str| {
+            format!("<direction><direction-type>{kind}{text}</direction-type></direction>")
+        };
+        let before = [
+            words("<rehearsal enclosure=\"square\">", "A</rehearsal>"),
+            words(
+                "<words>",
+                "più </words></direction-type><direction-type><dynamics><f/></dynamics>",
+            ),
+            dynamics("sfpp"),
+            dynamics("dolce"),
+            words("<words>", "#(exit) 100% \\include \"x\" $5</words>"),
+            words("<bracket type=\"start\" line-end=\"up\" number=\"1\"/>", ""),
+        ]
+        .concat();
+        let inside = "<ornaments><trill-mark/><accidental-mark>flat</accidental-mark></ornaments>\
+            <technical><fingering>1</fingering><fingering substitution=\"yes\">2</fingering></technical>\
+            <technical><harmonic/></technical><articulations><accent/></articulations><fermata/>";
+        let source = dir.path().join("a.musicxml");
+        std::fs::write(&source, bar("C# %{ \\\\", &before, inside)).expect("write");
+        let out = dir.path().join("out.pdf");
+        Programs.musicxml(&source, &out).expect("draws");
+        assert_eq!(Pdfinfo.pages(&out), Ok(2));
     }
 }
