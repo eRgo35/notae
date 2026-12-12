@@ -58,6 +58,8 @@ Android: link and search fixes, scrollbar numbers and sections, notation page se
 - [ ] [#117](https://github.com/eRgo35/notae/issues/117) Library link: an update applied under the last scan's banner is never rescanned
 - [ ] [#120](https://github.com/eRgo35/notae/issues/120) Add-to-set picker: the Note chip is invisible in light mode, the header jumps, and the note field does not capitalise
 - [ ] [#121](https://github.com/eRgo35/notae/issues/121) Bottom sheets: the drag handle is almost invisible in dark mode
+- [ ] [#122](https://github.com/eRgo35/notae/issues/122) Chips: a selected chip shows no press feedback
+- [ ] [#123](https://github.com/eRgo35/notae/issues/123) Search on a phone: the placeholder is cut off when a hardware keyboard is connected
 
 ## Later
 
