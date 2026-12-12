@@ -367,14 +367,17 @@
 
   function pick(l: ViewerLayout, p: ViewerPages, s: ViewerScale): void {
     menu?.close();
+    stored = { l, p, s };
     send({ type: 'SetViewerLook', layout: l, pages: p, scale: s });
   }
 
-  const stored = $derived({
+  // Only this menu changes the look. Its own copy, not the snapshot's: a second choice made before
+  // the core answers the first would send the old values back.
+  let stored = untrack(() => ({
     l: layout.viewer_layout,
     p: layout.viewer_pages,
     s: layout.viewer_scale,
-  });
+  }));
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 

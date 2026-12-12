@@ -42,6 +42,7 @@ The hand-written release notes for each version live in
 - In the web app, closing a score returns to the library or Search where it was scrolled, and with the details beside the library the opened score stays in view when the grid loses columns (#80).
 - The web app's Welcome screen no longer offers to pick a folder: it speaks of a ZIP or .ntz file, and says Notae keeps a copy in the browser and nothing is uploaded (#80).
 - In the web app's grid a long title breaks at a syllable with a hyphen where the browser knows the language's hyphenation, and anywhere only when a word still does not fit (#80).
+- In the web app's View menu a second choice made right after the first no longer undoes it (#80).
 - A selected chip shows a pressed state in light and dark (#122).
 - A bottom sheet's drag handle stands out from the sheet by at least 3:1 in light and dark (#121).
 - New score numbers from the library data apply whatever their order, also when scores trade numbers. A number that another score keeps counts as a number conflict in the scan's summary instead of an unreadable file, and the score that wanted it keeps its own number and gets its title, text and thumbnail (#125).
