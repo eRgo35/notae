@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,14 @@ fun ActionSheet(
     spacing: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) = ModalSurface(dialogLabel, onDismiss, bottomSheet = true, cardWidth = 640.dp, modifier = modifier, padding = padding, spacing = spacing, content = content)
+
+/** A bottom sheet's drag handle: a 32 by 4 dp bar in the muted colour, 3:1 or better against the sheet in light and dark. */
+@Composable
+fun SheetHandle(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), Alignment.Center) {
+        Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(NotaeTheme.colors.muted))
+    }
+}
 
 /** 0.3.0's `SheetAction`: a 56 dp row (above the 48 dp target) with a 24 dp icon, 20 spacing and a 16 sp label. */
 @Composable

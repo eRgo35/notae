@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.SheetAction
@@ -140,9 +141,7 @@ internal fun NoteActionsSheet(note: SetEntry.Note, onDismiss: () -> Unit, onEdit
         padding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         spacing = 0.dp,
     ) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), Alignment.Center) {
-            Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
-        }
+        SheetHandle(Modifier.padding(bottom = 8.dp))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

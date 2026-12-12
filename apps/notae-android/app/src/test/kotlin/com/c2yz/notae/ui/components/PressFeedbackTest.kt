@@ -68,6 +68,42 @@ class PressFeedbackTest {
     }
 
     @Test
+    fun a_selected_chip_changes_its_fill_while_pressed_in_light() {
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = false) { Box(Modifier.background(Tokens.light.background)) { Chip("Titles", selected = true, onClick = {}) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Titles").fillAt(8.dp)
+        assertEquals(Tokens.light.accent, idle)
+        assertNotEquals(idle, pressed)
+    }
+
+    @Test
+    fun a_selected_chip_changes_its_fill_while_pressed_in_dark() {
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = true) { Box(Modifier.background(Tokens.dark.background)) { Chip("Titles", selected = true, onClick = {}) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Titles").fillAt(8.dp)
+        assertEquals(Tokens.dark.accent, idle)
+        assertNotEquals(idle, pressed)
+    }
+
+    @Test
+    fun an_unselected_chip_on_a_dialog_is_not_the_dialogs_own_colour() {
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = false) { Box(Modifier.background(Tokens.light.dialog)) { Chip("Note", selected = false, onClick = {}, onDialog = true) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Note").fillAt(8.dp)
+        assertNotEquals(Tokens.light.dialog, idle)
+        assertNotEquals(idle, pressed)
+    }
+
+    @Test
     fun the_composer_chip_fills_with_the_field_colour_while_pressed() {
         compose.setContent {
             density = LocalDensity.current
