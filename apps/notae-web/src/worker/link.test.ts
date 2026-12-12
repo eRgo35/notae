@@ -1,7 +1,7 @@
 // The link against scripts/zip-server.mjs, which Vitest's globalSetup starts on port 8787.
 import { afterEach, expect, test, vi } from 'vitest';
 import { MemoryDir } from './dir';
-import { unpackZip } from './library';
+import { applyPatch, unpackZip } from './library';
 import {
   checkLinkIncremental,
   DOWNLOAD_FILE,
@@ -9,6 +9,7 @@ import {
   KEY_HOSTS,
   linkAddress,
   LinkError,
+  linkFile,
   linkName,
   PATCH_DIR,
   shouldCheck,
@@ -104,6 +105,12 @@ test('a typed link becomes an https address; others are refused', () => {
   expect(linkAddress('ftp://example.com/a.zip')).toBeNull();
   expect(linkAddress('')).toBeNull();
   expect(linkAddress(`${base}/a.zip`)).toBe(`${base}/a.zip`);
+});
+
+test("a link's file is its last path part", () => {
+  expect(linkFile('https://files.c2yz.com/schola/Nuty%20scholi.ntz?dl=1')).toBe('Nuty scholi.ntz');
+  expect(linkFile('https://czyz.icu/nutki/')).toBe('nutki');
+  expect(linkFile('https://example.com?f=a.ntz')).toBe('');
 });
 
 test('a link is named after its file, or its host', () => {
@@ -301,6 +308,38 @@ test('added and removed scores and a changed sidecar', async () => {
   expect(new TextDecoder().decode((await dir.read(`${PATCH_DIR}/.notae/library.json`))!)).toBe(
     '{"version":1,"x":2}',
   );
+});
+
+test('a patch brings new and changed native notation and drops the old', async () => {
+  const file = (sha: string, name: string) => `.notae/notation/${sha.repeat(64)}/${name}.pdf`;
+  const old = [
+    { name: file('a', 'chant'), data: 'old chant' },
+    { name: file('b', 'modern'), data: 'gone' },
+  ];
+  const entries = scores(6);
+  const { name, url, dir, manifest, state } = await library([...entries, ...old]);
+  await put(
+    name,
+    await makeZip([
+      ...entries,
+      { name: file('a', 'chant'), data: 'new chant' },
+      { name: file('a', 'modern'), data: 'modern' },
+    ]),
+  );
+  const patch = await checkLinkIncremental(url, state, manifest, dir, noop);
+  if (patch.kind !== 'patched') throw new Error(patch.kind);
+  const next = await applyPatch(patch, manifest, dir, async () => {});
+  const read = async (path: string) => {
+    const bytes = await dir.read(`${next.dir}/${path}`);
+    return bytes === null ? null : new TextDecoder().decode(bytes);
+  };
+  expect(await read(file('a', 'chant'))).toBe('new chant');
+  expect(await read(file('a', 'modern'))).toBe('modern');
+  expect(await read(file('b', 'modern'))).toBeNull();
+  expect(next.files.filter((f) => f.path.startsWith('.notae/')).map((f) => f.sha256)).toEqual([
+    null,
+    null,
+  ]);
 });
 
 test('a server without ranges falls back to a full download', async () => {

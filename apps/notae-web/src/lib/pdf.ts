@@ -43,12 +43,25 @@ export async function openScore(dir: string, relativePath: string): Promise<PDFD
   return openPdf(new Uint8Array(await file.arrayBuffer()));
 }
 
-/** Each page's size in PDF points (1/72 inch), as shown: turned by its /Rotate. */
+/** How many pages are asked for at once. */
+const SIZES_AT_ONCE = 100;
+
+/**
+ * Each page's size in PDF points (1/72 inch), as shown: turned by its /Rotate. Asked for in groups: for the 500 lines of
+ * a long notation file that is several times faster than one after the other, and a very long PDF does not flood pdf.js.
+ */
 export async function pageSizes(doc: PDFDocumentProxy): Promise<{ w: number; h: number }[]> {
   const sizes: { w: number; h: number }[] = [];
-  for (let number = 1; number <= doc.numPages; number++) {
-    const viewport = (await doc.getPage(number)).getViewport({ scale: 1 });
-    sizes.push({ w: viewport.width, h: viewport.height });
+  while (sizes.length < doc.numPages) {
+    const from = sizes.length + 1;
+    const group = Array.from(
+      { length: Math.min(SIZES_AT_ONCE, doc.numPages - sizes.length) },
+      async (_, index) => {
+        const viewport = (await doc.getPage(from + index)).getViewport({ scale: 1 });
+        return { w: viewport.width, h: viewport.height };
+      },
+    );
+    sizes.push(...(await Promise.all(group)));
   }
   return sizes;
 }

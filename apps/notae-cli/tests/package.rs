@@ -918,19 +918,45 @@ fn only_chant_and_modern_pdfs_come_from_a_notation_folder() {
     );
     let out = tempfile::tempdir().expect("tmp");
     let path = out.path().join("a.ntz");
+    let packed = || {
+        let report = pack_to(dir.path(), &path, &[]);
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let names = entries(&path).into_iter();
+        names.filter(|n| n.contains("notation")).collect::<Vec<_>>()
+    };
+    assert!(packed().is_empty(), "library.json lists none");
+    let chant = format!("{folder}/chant.pdf");
+    let modern = format!("{folder}/modern.pdf");
+    sidecar_edit(dir.path(), |json| {
+        json["scores"][0]["notation"] = serde_json::json!({ "modern": "ab" });
+    });
+    assert_eq!(packed(), std::slice::from_ref(&modern));
+    sidecar_edit(dir.path(), |json| {
+        json["scores"][0]["notation"] = serde_json::json!({ "chant": "ab", "modern": "ab" });
+    });
+    assert_eq!(packed(), [chant, modern]);
+}
+
+#[test]
+fn a_package_never_brings_sources() {
+    let dir = tempfile::tempdir().expect("tmp");
+    for name in ["sources/1 - A.tex", "Sources/gr/x.ly", "sources/"] {
+        let zip = zip_file(
+            dir.path(),
+            "a.ntz",
+            &zip_of(&[("1 - A.pdf", b"a"), (name, b"")]),
+        );
+        let folder = dir.path().join("lib");
+        let error = unpack(&zip, &folder).expect_err(name).to_string();
+        assert!(error.contains(&format!("{name:?}")), "{error}");
+        assert!(!folder.exists(), "{name}");
+    }
+    // So pack does not write one that unpack refuses.
+    let dir = built(&[("Sources/1 - A.pdf", "a")]);
+    let path = dir.path().join("a.ntz");
     let report = pack_to(dir.path(), &path, &[]);
-    assert!(report.errors.is_empty(), "{:?}", report.errors);
-    let notation: Vec<_> = entries(&path)
-        .into_iter()
-        .filter(|n| n.contains("notation"))
-        .collect();
-    assert_eq!(
-        notation,
-        [
-            format!("{folder}/chant.pdf"),
-            format!("{folder}/modern.pdf")
-        ]
-    );
+    assert!(has(&report.errors, "Sources/1 - A.pdf"), "{report:?}");
+    assert!(!path.exists());
 }
 
 #[test]

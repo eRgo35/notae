@@ -16,8 +16,11 @@ The hand-written release notes for each version live in
 - The viewer shows each notation's own pages when the library gives them (`Strony chorałowe`, `Strony współczesne`), also when the two overlap, and the View menu's Notation choice gains **All pages** (#114).
 - When the library's package gives sections, All scores and a composer's scores get a heading above each, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step. Previous and Next in the details, and the web app's list, follow the same order (#112).
 - Notae opens `.ntz` packages as it does ZIP files, from the device or a link. The scan's banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it; its scores still open. The web app takes `.ntz` files too (#116).
-- `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again (#115).
 - **Line by line** in the View menu shows a score that has native notation in the library as one scrolling column of lines as wide as the screen, with zoom, in the chosen notation. It is off until you switch it on; drawings stay with the PDF (#115).
+- `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings any (#115).
+- The web app's viewer shows each notation's own pages too, and its View menu has **All pages** (#80).
+- The web app's library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
+- The web app's viewer has **Line by line** too: a score's native notation as one scrolling column, without zoom (#80).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
 
 ### Changed

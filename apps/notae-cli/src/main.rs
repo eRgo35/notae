@@ -1,5 +1,6 @@
 //! `notae <command>`: the PC tool for a score library.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -27,7 +28,8 @@ enum Command {
     Build {
         /// The library folder.
         folder: PathBuf,
-        /// Also draw the scores line by line from `sources/`, with LilyPond and Gregorio.
+        /// Also draw the scores line by line from `sources/`, with LilyPond and Gregorio. This runs
+        /// the code in `sources/` (LaTeX and LilyPond), so use it only with sources you trust.
         #[arg(long)]
         notation: bool,
     },
@@ -106,24 +108,29 @@ fn finish(result: Result<Report, ToolError>, on_errors: &str) -> ExitCode {
     match result {
         Ok(report) => {
             for w in &report.warnings {
-                eprintln!("warning: {w}");
+                say(format_args!("warning: {w}"));
             }
             for e in &report.errors {
-                eprintln!("error: {e}");
+                say(format_args!("error: {e}"));
             }
             for n in &report.notes {
-                eprintln!("{n}");
+                say(format_args!("{n}"));
             }
             if report.errors.is_empty() {
                 ExitCode::SUCCESS
             } else {
-                eprintln!("{on_errors}");
+                say(format_args!("{on_errors}"));
                 ExitCode::from(1)
             }
         }
         Err(e) => {
-            eprintln!("error: {e}");
+            say(format_args!("error: {e}"));
             ExitCode::from(1)
         }
     }
+}
+
+/// Prints a line to stderr, where nobody may be reading: `notae build … 2>&1 | head`.
+fn say(line: std::fmt::Arguments) {
+    let _ = writeln!(std::io::stderr(), "{line}");
 }
