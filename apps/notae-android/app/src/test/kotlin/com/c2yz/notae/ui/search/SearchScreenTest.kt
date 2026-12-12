@@ -9,6 +9,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import com.c2yz.notae.ui.components.SearchField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
@@ -238,6 +241,34 @@ class SearchScreenTest {
         show(search("lyrics", results).copy(banner = Fixture.running))
 
         compose.onNodeWithText("Scanning library…").assertIsDisplayed()
+    }
+
+    private fun hintedField() {
+        compose.setContent {
+            val keyboard = Configuration(LocalConfiguration.current).apply {
+                this.keyboard = Configuration.KEYBOARD_QWERTY
+                hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
+            }
+            CompositionLocalProvider(LocalConfiguration provides keyboard) {
+                NotaeTheme { SearchField("", {}, "Szukaj w tytułach, kompozytorach i tekstach", remember { FocusRequester() }) }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_narrow_window_with_a_keyboard_keeps_the_placeholder_and_drops_the_ctrl_k_hint() {
+        hintedField()
+
+        compose.onNodeWithText("Ctrl K").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_wide_window_with_a_keyboard_shows_the_ctrl_k_hint() {
+        hintedField()
+
+        compose.onNodeWithText("Ctrl K").assertIsDisplayed()
     }
 
     private fun text(): String = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
