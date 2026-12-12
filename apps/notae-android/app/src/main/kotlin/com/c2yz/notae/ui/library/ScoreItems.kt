@@ -212,12 +212,12 @@ internal fun ScoreGrid(
 /**
  * A grid card's height: [ratio] times its cell's width plus [extra], taken as the card is measured, so it changes in the
  * same frame as its width rather than a composition later. A card taller than [visible] shrinks to it, so a short window
- * shows it whole, but keeps at least a square above its [extra]: in a window shorter still it scrolls.
+ * shows it whole, but keeps at least half its width above its [extra]: in a window shorter still it scrolls.
  */
 internal fun Modifier.cellHeight(ratio: Float, extra: Dp, visible: Dp = Dp.Infinity): Modifier = layout { measurable, constraints ->
     val width = constraints.maxWidth
     val text = extra.roundToPx()
-    val height = minOf(width * ratio + text, maxOf(width.toFloat() + text, visible.toPx())).roundToInt()
+    val height = minOf(width * ratio + text, maxOf(width / 2f + text, visible.toPx())).roundToInt()
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
