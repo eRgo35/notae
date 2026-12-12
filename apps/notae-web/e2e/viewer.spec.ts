@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './fixtures';
 import { writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
-import { SAMPLES_PATH } from './samples';
+import { SAMPLES_PATH, withLibraryData } from './samples';
 
 /** A PDF of [count] A4 pages, each a grey box, with no text. */
 function pdfOfPages(count: number): Uint8Array {
@@ -35,6 +35,18 @@ const drawn = (page: Page) =>
   page.evaluate(
     () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
   );
+
+/** The number in the PDF of the one page on screen, by where pdfOfPages drew its box; null with no box drawn. */
+const shownPage = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    if (canvas === null || canvas.width === 0) return null;
+    const { width, height } = canvas;
+    const column = canvas.getContext('2d')?.getImageData(width >> 1, 0, 1, height).data ?? [];
+    let below = 0;
+    while (below < height && column[(height - 1 - below) * 4] === 255) below++;
+    return below === height ? null : Math.round(((below / height) * 842 - 100) / 60) + 1;
+  });
 
 /**
  * Counts in `window.notaePdf` the pdf.js workers made and ended, one per open document, and the
@@ -197,4 +209,58 @@ test('a score closed while it opens leaves no pdf.js worker behind', async ({ pa
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
   await expect.poll(async () => (await pdfCounts(page)).ended, { timeout: 10_000 }).toBe(made + 1);
+});
+
+test('each notation shows its own pages, and All pages the whole score', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  const zip = test.info().outputPath('sets.zip');
+  // Out of order, page 2 in both, and page 4 in neither.
+  const entry = {
+    chant_pages: [
+      [5, 5],
+      [1, 2],
+    ],
+    modern_pages: [[2, 3]],
+  };
+  // Its set goes past the end: the whole score shows, with no choice.
+  const broken = { chant_pages: [[1, 2]], modern_pages: [[3, 9]] };
+  const scores = [
+    { name: '1 - Sets.pdf', data: pdfOfPages(5), entry: { number: 1, ...entry } },
+    { name: '2 - Broken.pdf', data: pdfOfPages(6), entry: { number: 2, ...broken } },
+  ];
+  writeFileSync(zip, await makeZip(await withLibraryData(scores)));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.getByRole('listitem').first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByText('Chant · 1 / 3')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(5);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('Chant · 2 / 3')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(1);
+
+  const pick = async (notation: string) => {
+    await page.getByRole('button', { name: 'Page layout and size' }).click();
+    await page.getByRole('button', { name: notation }).click();
+  };
+  await pick('Modern');
+  await expect(page.getByText('Modern · 1 / 2')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(2);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => shownPage(page)).toBe(3);
+  // The last page of the set: there is no next piece.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('Modern · 2 / 2')).toBeVisible();
+
+  await pick('All pages');
+  await expect(page.getByText('All pages · 1 / 5')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(1);
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Next score' }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByText('1 / 6', { exact: true })).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(1);
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await expect(page.getByRole('button', { name: 'All pages' })).toHaveCount(0);
 });

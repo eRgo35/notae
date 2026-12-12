@@ -1,5 +1,7 @@
-// The sample library the e2e tests import, and smaller versions of it.
+// The sample library the e2e tests import, smaller versions of it, and packages with library data.
 import { readFileSync } from 'node:fs';
+import { sha256 } from '../src/worker/library';
+import type { TestEntry } from '../src/worker/zip-test-helpers';
 
 export const SAMPLES_PATH = '../../docs/store/notae-samples.zip';
 export const SAMPLES = readFileSync(SAMPLES_PATH);
@@ -34,4 +36,27 @@ export function withoutLast(zip: Uint8Array, count: number): Uint8Array {
   record.setUint32(12, cd.length, true);
   record.setUint32(16, dataEnd, true);
   return out;
+}
+
+/** A score and what its entry in the library data says besides its path, size and hash. */
+export type PackageScore = { name: string; data: Uint8Array; entry?: Record<string, unknown> };
+
+/** [scores] and the `.notae/library.json` that describes them, as `notae build` writes it, with [layout]. */
+export async function withLibraryData(
+  scores: PackageScore[],
+  layout?: Record<string, unknown>,
+): Promise<TestEntry[]> {
+  const entries = await Promise.all(
+    scores.map(async ({ name, data, entry }) => ({
+      path: name,
+      size: data.length,
+      sha256: await sha256(data),
+      ...entry,
+    })),
+  );
+  const library = { version: 1, generator: 'e2e', scores: entries, layout };
+  return [
+    ...scores.map(({ name, data }) => ({ name, data })),
+    { name: '.notae/library.json', data: JSON.stringify(library) },
+  ];
 }

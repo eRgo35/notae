@@ -4,8 +4,8 @@
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
   // opens the next piece, and before the first the previous one at its last page. A chant score
-  // with a valid split shows only the part in the stored notation. Back and Escape close it through
-  // the core (installBack).
+  // with valid page sets or a valid split shows only the pages of the stored notation. Back and
+  // Escape close it through the core (installBack).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -13,12 +13,14 @@
     LayoutPrefs,
     Viewer,
     ViewerLayout,
+    ViewerNotation,
     ViewerPages,
     ViewerScale,
   } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { openScore, pageSizes } from '../lib/pdf';
-  import { notationRange, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
+  import type { StringKey } from '../lib/strings.gen';
+  import { notationPages, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
   import Icon from './Icon.svelte';
   import PageCanvas from './PageCanvas.svelte';
 
@@ -42,6 +44,13 @@
   /** The View menu's percentages, as on Android. */
   const PERCENTS = [50, 75, 100, 125, 150, 200];
 
+  /** The notations' names in the View menu and the bar. */
+  const NOTATIONS: Record<ViewerNotation, StringKey> = {
+    Chant: 'viewer_view_notation_chant',
+    Modern: 'viewer_view_notation_modern',
+    All: 'viewer_view_notation_all',
+  };
+
   type Opened = { path: string; doc: PDFDocumentProxy; sizes: { w: number; h: number }[] };
 
   let opened = $state.raw<Opened | null>(null);
@@ -58,7 +67,7 @@
   let viewButton = $state<HTMLButtonElement>();
   /** The first page on screen, from 0 within the part shown. */
   let page = $state(0);
-  /** The piece, notation and split the page above belongs to; the pages show only once it is set. */
+  /** The piece, notation and page sets the page above belongs to; the pages show only once it is set. */
   let shownKey = $state<string | null>(null);
   /** Turning back from a piece's first page opens the previous piece at its last page. */
   let openAtEnd = false;
@@ -98,11 +107,9 @@
 
   const loaded = $derived(opened !== null && opened.path === path);
   const sizes = $derived(loaded ? (opened?.sizes ?? []) : []);
-  const range = $derived(
-    notationRange(sizes.length, viewer.modern_from_page, layout.viewer_notation),
-  );
-  const first = $derived(range?.first ?? 0);
-  const count = $derived(range?.count ?? sizes.length);
+  /** The PDF's pages in the stored notation, or null for the whole score. */
+  const part = $derived(notationPages(sizes.length, viewer, layout.viewer_notation));
+  const count = $derived(part?.length ?? sizes.length);
   const looked = $derived(
     resolveLook(layout.viewer_layout, layout.viewer_pages, layout.viewer_scale, {
       width: innerWidth,
@@ -130,10 +137,10 @@
   );
   // The piece on screen: the set item (a set may hold the same score twice), else the score.
   const pieceKey = $derived(
-    `${viewer.row.item_id ?? viewer.row.note_key}|${layout.viewer_notation}|${viewer.modern_from_page}`,
+    `${viewer.row.item_id ?? viewer.row.note_key}|${layout.viewer_notation}|${JSON.stringify([viewer.chant_pages, viewer.modern_pages, viewer.modern_from_page])}`,
   );
 
-  // A new piece, notation or split starts at its first page, or its last after turning back.
+  // A new piece, notation or page set starts at its first page, or its last after turning back.
   $effect(() => {
     const key = pieceKey;
     const ready = loaded;
@@ -157,10 +164,13 @@
   // The keyboard goes to the viewer when it opens.
   $effect(() => region?.focus());
 
+  /** The index in the PDF of page [index] of the part shown. */
+  const pdfIndex = (index: number) => part?.[index] ?? index;
+
   /** The CSS size of page [index] of the part shown. */
   function sizeOf(index: number): { w: number; h: number } {
     const sides = look.twoPages ? 2 : 1;
-    const points = sizes[first + index] ?? { w: 595, h: 842 };
+    const points = sizes[pdfIndex(index)] ?? { w: 595, h: 842 };
     // A scroll's own scrollbar, where the system shows one, takes from the width.
     const across = look.scroll && scrollWidth > 0 ? scrollWidth : areaWidth;
     const area = { w: across - GAP * (sides - 1), h: areaHeight };
@@ -264,15 +274,7 @@
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 
-  const notationLabel = $derived(
-    range === null
-      ? null
-      : t(
-          layout.viewer_notation === 'Modern'
-            ? 'viewer_view_notation_modern'
-            : 'viewer_view_notation_chant',
-        ),
-  );
+  const notationLabel = $derived(part === null ? null : t(NOTATIONS[layout.viewer_notation]));
   const where = $derived(
     [
       viewer.set_name !== null && viewer.set_position !== null
@@ -364,7 +366,7 @@
                   {@const size = sizeOf(index)}
                   <PageCanvas
                     {doc}
-                    number={first + index + 1}
+                    number={pdfIndex(index) + 1}
                     w={size.w}
                     h={size.h}
                     label={t('viewer_page_description', index + 1, count)}
@@ -383,7 +385,7 @@
               {@const size = sizeOf(index)}
               <PageCanvas
                 {doc}
-                number={first + index + 1}
+                number={pdfIndex(index) + 1}
                 w={size.w}
                 h={size.h}
                 label={t('viewer_page_description', index + 1, count)}
@@ -408,7 +410,7 @@
     <section aria-labelledby="view-notation">
       <h2 id="view-notation">{t('viewer_view_notation')}</h2>
       <div class="pills">
-        {#each ['Chant', 'Modern'] as const as notation (notation)}
+        {#each ['Chant', 'Modern', 'All'] as const as notation (notation)}
           <button
             type="button"
             class="pill"
@@ -418,7 +420,7 @@
               send({ type: 'SetViewerNotation', notation });
             }}
           >
-            {t(notation === 'Chant' ? 'viewer_view_notation_chant' : 'viewer_view_notation_modern')}
+            {t(NOTATIONS[notation])}
           </button>
         {/each}
       </div>
