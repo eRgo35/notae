@@ -132,7 +132,7 @@ gh variable set LOCAL_RUNNER --body on
 ```
 
 - Jobs go to it only for pushes to `main`, tags and manual runs, and only while the repository variable
-  `LOCAL_RUNNER` is `on` (`ci.yml`, `release.yml`). Pull requests always run on GitHub's machines.
+  `LOCAL_RUNNER` is `on` (`ci.yml`, `release.yml`). Pull requests and the web job always run on GitHub's machines.
 - The repository requires approval before any outside contributor's pull request runs a workflow, since a pull
   request can change the workflow it runs.
 - When the machine is off, `gh variable set LOCAL_RUNNER --body off` sends everything back to GitHub; jobs queued
