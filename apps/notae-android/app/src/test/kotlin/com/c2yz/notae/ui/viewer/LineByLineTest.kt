@@ -362,6 +362,46 @@ class LineByLineTest {
         assertPdf(3)
     }
 
+    /** With no page sets and no split, every notation shows the same whole PDF. */
+    @Test
+    fun anotherNotationInNotesKeepsThePdfPage() {
+        show(Fixture.viewer().withNotes())
+        repeat(2) { press(Key.PageDown) }
+        toggle()
+        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        assertLines()
+        toggle()
+        assertPdf(3)
+    }
+
+    @Test
+    fun anotherNotationInNotesKeepsThePdfPageAcrossARotation() {
+        val restoration = StateRestorationTester(compose)
+        show(Fixture.viewer().withNotes(), restoration)
+        repeat(2) { press(Key.PageDown) }
+        toggle()
+        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        assertLines()
+        restoration.emulateSavedInstanceStateRestore()
+        assertLines()
+        toggle()
+        assertPdf(3)
+    }
+
+    @Test
+    fun anotherNotationInNotesStartsASplitScoreAgain() {
+        show(Fixture.viewer().copy(modernFromPage = 4u).withNotes())
+        repeat(2) { press(Key.PageDown) }
+        compose.onNodeWithContentDescription("Page 3 of 3").assertIsDisplayed()
+        toggle()
+        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        toggle()
+        compose.onNodeWithContentDescription("Page 1 of 3").assertIsDisplayed()
+    }
+
     @Test
     fun theViewIsKeptAcrossARotation() {
         val restoration = StateRestorationTester(compose)
