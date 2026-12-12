@@ -273,6 +273,8 @@
     if (importDialog === undefined) return;
     if (importState !== null && !importDialog.open) importDialog.showModal();
     if (importState === null && importDialog.open) importDialog.close();
+    // The dialog opened without a button, so the keyboard is on the dialog itself until its first one, Close, comes.
+    if (!importRunning(importState)) importDialog.querySelector('button')?.focus();
   });
 
   async function runEffect(effect: Effect): Promise<void> {

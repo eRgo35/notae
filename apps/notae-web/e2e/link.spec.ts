@@ -81,6 +81,7 @@ test('a link the server refuses offers to try again', async ({ page }) => {
   await expect(
     page.getByText('The server did not send the ZIP. Check the link and try again.'),
   ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(
     page.getByText('The server did not send the ZIP. Check the link and try again.'),

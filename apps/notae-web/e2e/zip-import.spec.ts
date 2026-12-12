@@ -15,6 +15,7 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
   await expect(page.getByText('This file is not a ZIP.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
@@ -80,6 +81,7 @@ test('an .ntz without library data says so, and its scores open', async ({ page 
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles(ntz);
   await expect(page.getByText(NO_LIBRARY_DATA)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(12);
