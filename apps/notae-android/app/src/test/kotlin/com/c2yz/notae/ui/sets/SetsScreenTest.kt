@@ -283,6 +283,30 @@ class SetsScreenTest {
     }
 
     @Test
+    fun the_picker_note_starts_its_sentences_in_capitals() {
+        show(Fixture.palmSunday().copy(addPicker = AddPicker("", emptyList(), 0u)))
+
+        compose.onNodeWithText("Text note").performClick()
+        compose.waitForIdle()
+
+        assertEquals(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, compose.editorInfo(view).inputType and CAPS)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun the_picker_header_stays_put_between_its_tabs_on_a_phone() {
+        show(Fixture.palmSunday().copy(addPicker = AddPicker("", emptyList(), 0u)))
+
+        val pieces = compose.onNodeWithText("Pieces").fetchSemanticsNode().positionInRoot
+        val note = compose.onNodeWithText("Text note").fetchSemanticsNode().positionInRoot
+        compose.onNodeWithText("Text note").performClick()
+        compose.waitForIdle()
+
+        assertEquals(pieces, compose.onNodeWithText("Pieces").fetchSemanticsNode().positionInRoot)
+        assertEquals(note, compose.onNodeWithText("Text note").fetchSemanticsNode().positionInRoot)
+    }
+
+    @Test
     fun picker_search_and_done_dispatch() {
         val picker = AddPicker("", listOf(PickerRow("key-1", "Alleluja", null, null, false, false, null)), 0u)
         show(Fixture.palmSunday().copy(addPicker = picker))
