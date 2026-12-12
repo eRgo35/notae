@@ -6,10 +6,11 @@ use std::ops::Range;
 use std::path::Path;
 use std::process::Command;
 
-use crate::ToolError;
-use crate::build::{CSV_NAME, Report, collect_pdfs};
+use crate::build::{CSV_NAME, Report, collect_pdfs, require_index};
+use crate::doctor::{PDFTOPPM, PDFTOTEXT, TESSERACT};
 use crate::index_csv::read_index;
 use crate::pack::create_temp;
+use crate::{ToolError, say};
 
 /// Why a PDF could not be read.
 #[derive(Debug)]
@@ -53,7 +54,7 @@ pub struct Tesseract;
 
 impl PageReader for Tesseract {
     fn check_lang(&self, lang: &str) -> Result<(), String> {
-        let out = run("tesseract", Command::new("tesseract").arg("--list-langs"))
+        let out = run(TESSERACT.name, TESSERACT.command().arg("--list-langs"))
             .map_err(|e| e.to_string())?;
         let installed: Vec<&str> = out.lines().map(str::trim).collect();
         match lang.split('+').find(|l| !installed.contains(l)) {
@@ -63,15 +64,16 @@ impl PageReader for Tesseract {
     }
 
     fn has_text(&self, pdf: &Path) -> Result<bool, ReadError> {
-        let out = run("pdftotext", Command::new("pdftotext").arg(pdf).arg("-"))?;
+        let out = run(PDFTOTEXT.name, PDFTOTEXT.command().arg(pdf).arg("-"))?;
         Ok(!out.trim().is_empty())
     }
 
     fn text(&self, pdf: &Path, lang: &str) -> Result<String, ReadError> {
         let pages = Scratch::new().map_err(ReadError::Failed)?;
         run(
-            "pdftoppm",
-            Command::new("pdftoppm")
+            PDFTOPPM.name,
+            PDFTOPPM
+                .command()
                 .args(["-r", "300", "-png"])
                 .arg(pdf)
                 .arg(pages.0.join("page")),
@@ -84,8 +86,9 @@ impl PageReader for Tesseract {
         let mut text = Vec::new();
         for (i, image) in images.iter().enumerate() {
             let page = run(
-                "tesseract",
-                Command::new("tesseract")
+                TESSERACT.name,
+                TESSERACT
+                    .command()
                     .arg(image)
                     .arg("stdout")
                     .args(["-l", lang]),
@@ -122,14 +125,14 @@ fn run(program: &str, command: &mut Command) -> Result<String, ReadError> {
     }
 }
 
-/// A scratch folder for page images, removed when dropped.
-struct Scratch(std::path::PathBuf);
+/// A new folder for temporary files, removed when dropped.
+pub(crate) struct Scratch(pub(crate) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let serial = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("notae-ocr-{}-{serial}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notae-{}-{serial}", std::process::id()));
         fs::create_dir(&dir).map_err(|e| format!("cannot create a temporary folder: {e}"))?;
         Ok(Self(dir))
     }
@@ -149,6 +152,7 @@ impl Drop for Scratch {
 /// Returns an error when the index is missing or lacks the column, the language is not installed,
 /// or the index changed during the run or cannot be written.
 pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report, ToolError> {
+    require_index(library)?;
     let mut report = Report::default();
     let csv_path = library.join(CSV_NAME);
     let reading = |e| ToolError::new(&format!("reading {CSV_NAME}"), e);
@@ -178,7 +182,7 @@ pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report
     let mut edits = Vec::new();
     for (i, (pdf, cell)) in todo.iter().enumerate() {
         let full = library.join(pdf);
-        eprintln!("[{}/{}] {pdf}", i + 1, todo.len());
+        say(format_args!("[{}/{}] {pdf}", i + 1, todo.len()));
         match reader.has_text(&full) {
             Ok(false) => {}
             Ok(true) => continue,

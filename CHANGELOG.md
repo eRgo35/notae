@@ -21,7 +21,9 @@ The hand-written release notes for each version live in
 - The web app's viewer shows each notation's own pages too, and its View menu has **All pages** (#80).
 - The web app's library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
 - The web app's viewer has **Line by line** too: a score's native notation as one scrolling column, without zoom (#80).
+- `notae build --notation` also draws MusicXML, such as MuseScore and Audiveris export: a `.musicxml` or `.mxl` file in `sources/` is converted with LilyPond's `musicxml2ly` and drawn as modern notation. Page size and line breaks are LilyPond's, not those of the export. If a score also has a `.ly` file, that one is drawn (#52).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
+- `notae` works from the library folder like cargo: the folder of `build`, `check`, `pack` and `ocr` defaults to the current one, and `pack` without `-o` writes `<folder name>.ntz` there. New commands: `init` writes `Indeks.csv` and `notae.json` for a folder of PDFs, `info` describes a library or package, `doctor` lists the external programs and who needs them, and `clean` removes what `build` writes (#116).
 
 ### Changed
 

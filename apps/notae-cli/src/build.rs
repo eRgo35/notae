@@ -21,6 +21,54 @@ pub(crate) const LAYOUT_NAME: &str = "notae.json";
 /// Scratch directory for new thumbnails and notation, removed at the end of every run.
 pub(crate) const STAGING_DIR: &str = ".notae-staging";
 
+/// Fails for a folder that has no `Indeks.csv`, `notae.json`, `.notae/` or PDF: it is no library.
+pub(crate) fn require_library(folder: &Path) -> Result<(), ToolError> {
+    let has = |name: &&str| fs::symlink_metadata(folder.join(name)).is_ok();
+    if [CSV_NAME, LAYOUT_NAME, SIDECAR_DIR].iter().any(has) {
+        return Ok(());
+    }
+    if has_pdf(folder, true) {
+        return Ok(());
+    }
+    Err(no_library(folder, "is not a library"))
+}
+
+/// Whether [`collect_pdfs`] would find a score, as far as the folders can be read.
+fn has_pdf(dir: &Path, is_root: bool) -> bool {
+    let items = fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut folders = Vec::new();
+    for item in items {
+        let name = item.file_name().to_string_lossy().into_owned();
+        match item.file_type() {
+            Ok(kind) if kind.is_file() && name.to_lowercase().ends_with(".pdf") => return true,
+            Ok(kind) if kind.is_dir() && !(is_root && is_skipped_root(&name)) => {
+                folders.push(item.path());
+            }
+            _ => {}
+        }
+    }
+    folders.iter().any(|folder| has_pdf(folder, false))
+}
+
+/// Fails for a folder that has no `Indeks.csv`.
+pub(crate) fn require_index(folder: &Path) -> Result<(), ToolError> {
+    if fs::symlink_metadata(folder.join(CSV_NAME)).is_ok() {
+        return Ok(());
+    }
+    Err(no_library(folder, &format!("has no {CSV_NAME}")))
+}
+
+/// Names the folder in full, as it is often the current one, and says how to start a library.
+pub(crate) fn no_library(folder: &Path, why: &str) -> ToolError {
+    match fs::canonicalize(folder) {
+        Ok(full) => ToolError(format!(
+            "{} {why}; run `notae init` there to start one",
+            full.display()
+        )),
+        Err(e) => ToolError::new(&folder.display().to_string(), e),
+    }
+}
+
 /// The scratch directory, removed when this goes, also in a panic.
 struct Staging(PathBuf);
 
@@ -93,6 +141,10 @@ pub fn run(
     engraver: Option<&dyn Engraver>,
 ) -> Result<Report, ToolError> {
     let mut report = Report::default();
+    if let Err(e) = require_index(library) {
+        report.errors.push(e.to_string());
+        return Ok(report);
+    }
     let staging = Staging::new(library)?;
 
     let layout = match read_layout(library) {
@@ -361,6 +413,11 @@ pub(crate) fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Whether `name` is written like the output of [`hex`] for a SHA-256.
+pub(crate) fn is_sha256(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// What `build` writes for one score, given its size, hash, catalogue row and page sets.
 pub(crate) fn entry(
     rel: &str,
@@ -409,10 +466,8 @@ fn remove_stale_thumbnails(dir: &Path, wanted: &BTreeSet<&str>) -> Result<(), To
         let Some(hash) = name.strip_suffix(".png") else {
             continue;
         };
-        let is_hash =
-            hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let is_file = item.file_type().map(|t| t.is_file()).unwrap_or(false);
-        if is_hash && is_file && !wanted.contains(hash) {
+        if is_sha256(hash) && is_file && !wanted.contains(hash) {
             fs::remove_file(item.path())
                 .map_err(|e| ToolError::new("removing a stale thumbnail", e))?;
         }

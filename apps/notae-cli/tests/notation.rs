@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use notae_cli::{
-    Engraver, FontChecker, FontsError, Kind, PageCounter, Programs, Renderer, Report, check_with,
+    Engraver, FontChecker, FontsError, Format, PageCounter, Programs, Renderer, Report, check_with,
     pack_with, run, unpack,
 };
 use notae_domain::{Notation, SidecarEntry, SidecarFile};
@@ -62,11 +62,15 @@ impl Engraver for FakeEngraver {
         self.draw("lilypond", source, out)
     }
 
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
+        self.draw("musicxml", source, out)
+    }
+
     fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
         self.draw("gregorio", source, out)
     }
 
-    fn missing(&self, _kind: Kind) -> Option<&'static str> {
+    fn missing(&self, _format: Format) -> Option<&'static str> {
         self.missing
     }
 }
@@ -489,11 +493,15 @@ impl Engraver for Panics {
         panic!("on purpose")
     }
 
+    fn musicxml(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+        panic!("on purpose")
+    }
+
     fn gregorio(&self, _source: &Path, _out: &Path) -> Result<(), String> {
         panic!("on purpose")
     }
 
-    fn missing(&self, _kind: Kind) -> Option<&'static str> {
+    fn missing(&self, _format: Format) -> Option<&'static str> {
         None
     }
 }
@@ -597,6 +605,107 @@ fn an_unreadable_source_stops_nothing_and_keeps_its_drawing() {
     }
 }
 
+#[test]
+fn musicxml_draws_modern_notation() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.musicxml", "plain"),
+        ("sub/2 - B.pdf", "b"),
+        ("sources/2 - B.MXL", "compressed"),
+        ("3 - C.pdf", "c"),
+        ("sources/3 - C.xml", "not taken"),
+    ]);
+    let engraver = FakeEngraver::default();
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(
+        report.notes.last().map(String::as_str),
+        Some("notation: 2 drawn, 0 unchanged, 0 without notes, 0 failed")
+    );
+    for (score, drawn) in [
+        ("1 - A.pdf", "musicxml: plain"),
+        ("sub/2 - B.pdf", "musicxml: compressed"),
+    ] {
+        let file = pdf(dir.path(), score, "modern");
+        assert_eq!(fs::read_to_string(file).expect("pdf"), drawn);
+        let notation = notation(dir.path(), score);
+        assert!(notation.modern.is_some() && notation.chant.is_none());
+    }
+    assert_eq!(notation(dir.path(), "3 - C.pdf"), Notation::default());
+    assert_eq!(engraver.drawn(), ["1 - A.musicxml", "2 - B.MXL"]);
+    build(dir.path(), Some(&engraver));
+    assert!(engraver.drawn().is_empty());
+}
+
+#[test]
+fn ly_wins_over_musicxml() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "a"),
+        ("sources/1 - A.MusicXML", "a"),
+        ("sources/1 - A.mxl", "a"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.musicxml", "b"),
+        ("sources/2 - B.mxl", "b"),
+    ]);
+    let engraver = FakeEngraver::default();
+    let report = build(dir.path(), Some(&engraver));
+    assert_eq!(engraver.drawn(), ["1 - A.ly", "2 - B.musicxml"]);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    assert_eq!(
+        report.notes.last().map(String::as_str),
+        Some(
+            "not used, as the score has a better source: \
+             \"1 - A.MusicXML\", \"1 - A.mxl\", \"2 - B.mxl\""
+        )
+    );
+}
+
+#[test]
+fn a_changed_musicxml_is_drawn_again() {
+    let files = [
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.musicxml", "first, other"),
+        ("sources/style.ily", "style"),
+        ("sources/other.ly", "other"),
+    ];
+    let change = |name: &'static str| move |dir: &Path| write(dir, &[(name, "new")]);
+    assert_eq!(
+        drawn_after(&files, change("sources/1 - A.musicxml")),
+        ["1 - A.musicxml"]
+    );
+    assert!(drawn_after(&files, change("sources/style.ily")).is_empty());
+    assert!(drawn_after(&files, change("sources/other.ly")).is_empty());
+
+    let dir = library(&files);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    write(dir.path(), &[("sources/1 - A.musicxml", "new")]);
+    let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert_eq!(
+        report.warnings,
+        [
+            "\"1 - A.pdf\": the modern drawing is older than its source; run `notae build --notation`"
+        ]
+    );
+}
+
+#[test]
+fn a_broken_musicxml_is_a_warning() {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.mxl", "a")]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    let old = pdf(dir.path(), "1 - A.pdf", "modern");
+    assert!(old.is_file());
+    write(dir.path(), &[("sources/1 - A.mxl", "broken")]);
+    let report = build(dir.path(), Some(&FakeEngraver::default()));
+    assert!(report.errors.is_empty());
+    assert_eq!(
+        report.warnings,
+        ["\"1 - A.pdf\": the modern notation was not drawn: boom"]
+    );
+    assert!(!old.exists());
+    assert_eq!(scores(dir.path())[0].notation, None);
+}
+
 /// Needs lualatex with Gregorio and poppler: `cargo test -p notae-cli -- --ignored`.
 #[test]
 #[ignore = "runs LuaLaTeX and Gregorio"]
@@ -644,6 +753,20 @@ fn renders_a_real_chant_line_by_line() {
     assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 3);
 }
 
+/// The width of each page in points.
+fn widths(pdf: &Path) -> Vec<f64> {
+    let info = std::process::Command::new("pdfinfo")
+        .args(["-f", "1", "-l", "99"])
+        .arg(pdf)
+        .output()
+        .expect("pdfinfo");
+    String::from_utf8_lossy(&info.stdout)
+        .lines()
+        .filter(|line| line.starts_with("Page ") && line.contains("size:"))
+        .filter_map(|line| line.split_whitespace().nth(3)?.parse().ok())
+        .collect()
+}
+
 /// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
 #[test]
 #[ignore = "runs LilyPond"]
@@ -664,18 +787,94 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
     let out = dir.path().join("modern.pdf");
     Programs.lilypond(&source, &out).expect("draws");
 
-    let info = std::process::Command::new("pdfinfo")
-        .args(["-f", "1", "-l", "99"])
-        .arg(&out)
-        .output()
-        .expect("pdfinfo");
-    let info = String::from_utf8_lossy(&info.stdout).into_owned();
-    let widths: Vec<&str> = info
-        .lines()
-        .filter(|line| line.starts_with("Page ") && line.contains("size:"))
-        .filter_map(|line| line.split_whitespace().nth(3))
-        .collect();
-    assert_eq!(widths.len(), 4, "{info}");
-    assert!(widths.iter().all(|w| *w == widths[0]), "{info}");
+    let widths = widths(&out);
+    assert_eq!(widths.len(), 4, "{widths:?}");
+    assert!(widths.iter().all(|w| *w == widths[0]), "{widths:?}");
     assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 2);
+}
+
+const MELODY: &str = include_str!("fixtures/musicxml/melody.musicxml");
+const PIANO: &str = include_str!("fixtures/musicxml/piano.musicxml");
+
+/// A compressed MusicXML file, as MuseScore writes it.
+fn mxl(score: &str) -> Vec<u8> {
+    use std::io::Write;
+    let container = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><container><rootfiles>\
+        <rootfile full-path=\"score.xml\"/></rootfiles></container>";
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in [("META-INF/container.xml", container), ("score.xml", score)] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .expect("entry");
+        zip.write_all(text.as_bytes()).expect("write");
+    }
+    zip.finish().expect("zip").into_inner()
+}
+
+/// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs musicxml2ly and LilyPond"]
+fn renders_real_musicxml_at_the_width_of_the_other_scores() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let out = dir.path().join("modern.pdf");
+    let text = || {
+        let output = std::process::Command::new("pdftotext")
+            .arg(&out)
+            .arg("-")
+            .output()
+            .expect("pdftotext");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    // The lines must not depend on the paper the file was laid out for.
+    let small_paper = MELODY.replace("<page-width>1200", "<page-width>700");
+    assert_ne!(small_paper, MELODY);
+    for (name, score, pages, words) in [
+        (
+            "1 - It's, (ą)!.musicxml",
+            small_paper.into_bytes(),
+            4,
+            [
+                "Żółty księżyc",
+                "Łucja Święcicka",
+                "źdźbła",
+                "płaszcz",
+                "zmę",
+                "Em",
+            ]
+            .as_slice(),
+        ),
+        (
+            "2.MXL",
+            mxl(PIANO),
+            2,
+            &["Mała etiuda", "Józef Gąska", "Fortepian"],
+        ),
+    ] {
+        let source = dir.path().join(name);
+        fs::write(&source, score).expect("write");
+        Programs.musicxml(&source, &out).expect("draws");
+        let widths = widths(&out);
+        assert_eq!(widths.len(), pages, "{name}: {widths:?}");
+        assert!(widths.iter().all(|w| *w == widths[0]), "{name}: {widths:?}");
+        assert!((500.0..560.0).contains(&widths[0]), "{name}: {widths:?}");
+        let text = text();
+        for word in words {
+            assert!(text.contains(word), "{name}: no {word:?} in {text}");
+        }
+        fs::remove_file(&source).expect("remove");
+        fs::remove_file(&out).expect("remove");
+    }
+    for (name, content) in [
+        ("empty.musicxml", ""),
+        ("cut.musicxml", &MELODY[..2000]),
+        ("no-music.musicxml", "<score-timewise/>"),
+        ("plain.mxl", MELODY),
+    ] {
+        let source = dir.path().join(name);
+        fs::write(&source, content).expect("write");
+        let error = Programs.musicxml(&source, &out).expect_err(name);
+        assert!(error.contains("musicxml2ly failed"), "{name}: {error}");
+        assert!(!out.exists(), "{name}");
+        fs::remove_file(&source).expect("remove");
+    }
+    assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 0);
 }

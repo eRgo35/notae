@@ -1,7 +1,8 @@
 //! Counting the pages of a PDF.
 
 use std::path::Path;
-use std::process::Command;
+
+use crate::doctor::PDFINFO;
 
 /// Counts the pages of a PDF.
 pub trait PageCounter {
@@ -17,7 +18,8 @@ pub struct Pdfinfo;
 
 impl PageCounter for Pdfinfo {
     fn pages(&self, pdf: &Path) -> Result<u32, String> {
-        let output = Command::new("pdfinfo")
+        let output = PDFINFO
+            .command()
             .arg(pdf)
             .output()
             .map_err(|e| format!("cannot run pdfinfo: {e}"))?;

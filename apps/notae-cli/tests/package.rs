@@ -940,7 +940,14 @@ fn only_chant_and_modern_pdfs_come_from_a_notation_folder() {
 #[test]
 fn a_package_never_brings_sources() {
     let dir = tempfile::tempdir().expect("tmp");
-    for name in ["sources/1 - A.tex", "Sources/gr/x.ly", "sources/"] {
+    for name in [
+        "sources/1 - A.tex",
+        "Sources/gr/x.ly",
+        "sources/",
+        "sources./x.ly",
+        "SOURCES . ./x.ly",
+        "sources ",
+    ] {
         let zip = zip_file(
             dir.path(),
             "a.ntz",
