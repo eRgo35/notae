@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +58,9 @@ import kotlin.math.roundToInt
 
 internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
 
+/** An offset in pixels into the last item that is taller than any; the list stops at its end. */
+private const val PAST_THE_END = 1_000_000
+
 /** The scrollbar's label: the library section at the top of the window and a score number there, either of which can be missing. */
 data class ScrollLabel(val section: String?, val number: String?) {
     val text: String get() = listOfNotNull(section, number).joinToString(" · ")
@@ -74,7 +78,7 @@ fun Scrollbar(
     visible: Int,
     total: Int,
     scrolling: Boolean,
-    onScrollTo: suspend (Int) -> Unit,
+    onScrollTo: suspend (item: Int, offset: Int) -> Unit,
     modifier: Modifier = Modifier,
     label: ((first: Int) -> ScrollLabel?)? = null,
 ) {
@@ -99,13 +103,17 @@ fun Scrollbar(
     val fraction = (first.toFloat() / range).coerceIn(0f, 1f)
     val currentFraction by rememberUpdatedState(fraction)
     val currentRange by rememberUpdatedState(range)
+    val currentTotal by rememberUpdatedState(total)
     // As wide as the content, so the label's bubble knows its room; only the thumb takes touches.
     BoxWithConstraints(modifier.fillMaxSize()) {
         val thumb = (maxHeight * (visible.toFloat() / total)).coerceAtLeast(48.dp).coerceAtMost(maxHeight)
         val travel = maxHeight - thumb
         val travelPx = with(LocalDensity.current) { travel.toPx() }
         val currentTravelPx by rememberUpdatedState(travelPx)
-        var dragY by remember { mutableFloatStateOf(0f) }
+        // Where the finger holds the thumb, as a fraction of the track: pixels would lose the end as the thumb's height changes.
+        var dragged by remember { mutableFloatStateOf(0f) }
+        // Held through a drag: the items on screen vary in number, and a range following them would shake the list.
+        var dragRange by remember { mutableIntStateOf(0) }
         Box(
             Modifier
                 .align(Alignment.TopEnd)
@@ -125,15 +133,20 @@ fun Scrollbar(
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     dragging = true
-                                    dragY = currentTravelPx * currentFraction
+                                    dragged = currentFraction
+                                    dragRange = currentRange
                                 },
                                 onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                             ) { change, delta ->
                                 change.consume()
-                                dragY = (dragY + delta).coerceIn(0f, currentTravelPx)
-                                val target = (dragY / currentTravelPx * currentRange).roundToInt()
-                                scope.launch { onScrollTo(target) }
+                                // At the end the range is exact, so the way back up starts where the list stands.
+                                if (dragged == 1f) dragRange = currentRange
+                                dragged = (dragged + delta / currentTravelPx).coerceIn(0f, 1f)
+                                // Items partly on screen count as visible, so the range can fall short of the end: go to the last item's foot.
+                                val end = dragged == 1f
+                                val item = if (end) currentTotal - 1 else (dragged * dragRange).roundToInt()
+                                scope.launch { onScrollTo(item, if (end) PAST_THE_END else 0) }
                             }
                         }
                     } else {

@@ -345,7 +345,7 @@ internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((fi
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
 }
 
 @Composable
@@ -353,7 +353,7 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((fi
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
 }
 
 /**
