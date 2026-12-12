@@ -146,7 +146,16 @@ test('closing the score leaves the library where it was, with the details beside
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollTop))
     .toBeLessThan(scrolledWith);
-  const beside = await page.evaluate(() => document.documentElement.scrollTop);
+  // WebKit scrolls on for a moment after the wheel: the place counts once it rests.
+  const beside = await page.evaluate(async () => {
+    const root = document.documentElement;
+    let last = -1;
+    while (root.scrollTop !== last) {
+      last = root.scrollTop;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return last;
+  });
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -192,7 +201,10 @@ test('scroll mode keeps canvases only near the screen', async ({ page }) => {
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   expect(await drawn(page)).toBeLessThanOrEqual(4);
 
-  await page.getByRole('img', { name: 'Page 7 of 10' }).scrollIntoViewIfNeeded();
+  // Going from two pages to one builds the list anew, which may take the page found first away.
+  await expect(() =>
+    page.getByRole('img', { name: 'Page 7 of 10' }).scrollIntoViewIfNeeded({ timeout: 1_000 }),
+  ).toPass();
   await expect(page.getByText('7 / 10')).toBeVisible();
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   expect(await drawn(page)).toBeLessThanOrEqual(4);
