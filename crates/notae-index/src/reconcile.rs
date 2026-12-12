@@ -598,15 +598,10 @@ impl RescanPlan {
     /// later rescan derives it from the new name and the conflict either
     /// disappears or moves to whichever file still claims it.
     ///
-    /// A record whose ID the user set by hand is left exactly as it is: the
-    /// write that follows is refused by the store's unique-ID constraint and
-    /// reported as a [`FileFailureReason::Store`], which is the honest outcome
-    /// for an edit Notae must not discard.
+    /// An ID the user set by hand is withheld only when the other record has the
+    /// same one by hand, which the index cannot hold.
     fn withhold_id(&mut self, path: &RelativePdfPath) {
         self.edit_note_at(path, |note| {
-            if note.metadata().provenance().is_manual(MetadataField::Id) {
-                return note;
-            }
             with_id(&note, None, MetadataOrigin::FilenameDerived)
         });
     }
@@ -871,9 +866,11 @@ impl Reconciler {
         // same on every rescan instead of following the catalog's traversal.
         let mut ordered: Vec<&PdfFile> = files.iter().collect();
         ordered.sort_by(|left, right| left.path.cmp(&right.path));
+        // A path listed twice is one file.
+        ordered.dedup_by(|left, right| left.path == right.path);
 
         let mut claimed: HashMap<Sha256Digest, RelativePdfPath> = HashMap::new();
-        for file in ordered {
+        for file in &ordered {
             if FileFailureReason::for_condition(&file.condition).is_some() {
                 // What the catalog saw for this path, so nothing downstream may
                 // replace the condition it produced with a conflict marker.
@@ -923,6 +920,27 @@ impl Reconciler {
             {
                 plan.observed.push(record.clone());
                 plan.conditioned.insert(failure.path.clone());
+            }
+        }
+
+        // The content is the score's identity, so a hand-set number goes with
+        // it: new bytes at a path whose old content is now elsewhere take the
+        // number of their own name.
+        let left: HashSet<RelativePdfPath> =
+            plan.moves.iter().map(|item| item.from.clone()).collect();
+        for file in ordered.iter().filter(|file| left.contains(&file.path)) {
+            if let Some(update) = plan
+                .updates
+                .iter_mut()
+                .find(|update| update.note.path() == &file.path)
+                && update
+                    .note
+                    .metadata()
+                    .provenance()
+                    .is_manual(MetadataField::Id)
+                && let Ok(parsed) = parse_note_filename(&file.filename)
+            {
+                update.note = with_id(&update.note, parsed.id(), MetadataOrigin::FilenameDerived);
             }
         }
 
@@ -1062,13 +1080,14 @@ impl RescanPlan {
     ///
     /// For a contested ID, exactly one record keeps it, chosen in this order:
     ///
-    /// 1. **The record that already held the ID in the index.** If some
+    /// 1. **The record whose ID the user set by hand.**
+    /// 2. **The record that already held the ID in the index.** If some
     ///    candidate is the very record the store filed under this ID — matched
     ///    by path or by content hash, so it is still recognised after a rename
     ///    or a content change — that record keeps it, whatever its path sorts
     ///    to. A newcomer, a duplicate copy, or a file whose bytes changed never
     ///    takes the ID away from the record that was indexed first.
-    /// 2. **Otherwise the smallest library-relative path.** When no candidate
+    /// 3. **Otherwise the smallest library-relative path.** When no candidate
     ///    was indexed under this ID the ID is genuinely up for grabs, and the
     ///    two files that happen to parse to it are indistinguishable to the
     ///    index. Choosing by path makes the choice the same on every rescan
@@ -1083,25 +1102,26 @@ impl RescanPlan {
     /// makes both user-facing ways out of a collision work: rename or delete
     /// the newcomer and its ID leaves the contested number with nobody else
     /// claiming it, or give it a number by hand and its ID becomes
-    /// [`MetadataOrigin::Manual`], which a filename refresh may not overwrite —
-    /// and a record whose ID is manual is never withheld, so the write cannot
-    /// be refused.
+    /// [`MetadataOrigin::Manual`], which a filename refresh may not overwrite.
     ///
     /// The loser is *not* dropped: it keeps its record and is written with no
     /// ID at all, so the user's PDF stays visible and editable in the library
     /// while the collision is unresolved. Both sides are marked
     /// [`IndexStatus::DuplicateIdConflict`], so neither looks like a healthy
-    /// record. Each round takes one ID out of contention, so the loop
-    /// terminates.
+    /// record. Each round takes the ID of one record, so there are never more
+    /// rounds than records.
     fn resolve_conflicts(&mut self, held: &HashMap<NoteId, StoredClaim>) {
-        loop {
+        for _ in 0..self.notes().count() {
             // Ordered by the ownership rule, so the validator — which names the
             // first record it sees for an ID as the keeper and the next as the
             // loser — agrees with it.
             let mut candidates: Vec<&IndexedNote> = self.notes().collect();
+            let by_hand =
+                |note: &IndexedNote| note.metadata().provenance().is_manual(MetadataField::Id);
             candidates.sort_by(|left, right| {
-                rank(left, held)
-                    .cmp(&rank(right, held))
+                by_hand(right)
+                    .cmp(&by_hand(left))
+                    .then_with(|| rank(left, held).cmp(&rank(right, held)))
                     .then_with(|| left.path().cmp(right.path()))
             });
 
@@ -1456,5 +1476,36 @@ fn unconflicted(status: IndexStatus) -> IndexStatus {
         | IndexStatus::OcrIncomplete
         | IndexStatus::Stale
         | IndexStatus::ImportMismatch => status,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The index cannot hold this state, so the plan is built by hand.
+    #[test]
+    fn two_scores_with_one_hand_set_number_end_the_resolution() {
+        let added = |path: &str, seed: u8| {
+            let mut metadata = notae_domain::NoteMetadata::new("Title", None, []).expect("title");
+            metadata.set_id(Some(NoteId::new(20)));
+            PlannedAddition {
+                note: IndexedNote::new(
+                    RelativePdfPath::new(path).expect("path"),
+                    PdfFingerprint::new(Sha256Digest::from_bytes([seed; 32]), 1, None),
+                    metadata,
+                ),
+            }
+        };
+        let mut plan = RescanPlan {
+            additions: vec![added("a.pdf", 1), added("b.pdf", 2)],
+            ..RescanPlan::default()
+        };
+
+        plan.resolve_conflicts(&HashMap::new());
+
+        let ids: Vec<_> = plan.notes().map(IndexedNote::id).collect();
+        assert_eq!(ids, [Some(NoteId::new(20)), None]);
+        assert_eq!(plan.conflicts().len(), 1);
     }
 }

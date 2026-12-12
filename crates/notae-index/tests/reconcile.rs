@@ -1704,3 +1704,69 @@ fn a_new_pdf_named_after_the_number_of_an_overwritten_one_is_indexed() {
     assert_eq!(id_at(&store, "20 - D.pdf"), Some(20));
     let _ = std::fs::remove_file(&database);
 }
+
+/// Gives the record at `relative` the number `id` and the title `title` by hand.
+fn edit_by_hand(store: &IndexStore, relative: &str, id: u32, title: &str) {
+    let notes = store.list_all().expect("list");
+    let note = notes.iter().find(|note| note.path() == &path(relative));
+    let note = note.expect("indexed");
+    let mut metadata = note.metadata().clone();
+    metadata.set_id(Some(NoteId::new(id)));
+    metadata.set_title(title).expect("valid title");
+    let edited = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
+    store.upsert_note(&edited).expect("edit");
+}
+
+#[test]
+fn a_replaced_pdf_kept_elsewhere_takes_its_hand_set_number_along() {
+    for (numbers, replacement) in [(&[][..], 8), (&[("08 - L.pdf", 30)][..], 30)] {
+        let (mut store, database) = open("replaced");
+        scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+        edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+
+        let after = [file("08 - L.pdf", 2), file("old/08 - L.pdf", 1)];
+        for _ in 0..2 {
+            let report = scan(&mut store, &after, numbers);
+
+            assert!(report.failures().is_empty() && report.conflicts().is_empty());
+            assert_eq!(id_at(&store, "08 - L.pdf"), Some(replacement));
+            let kept = store.get_by_hash(&digest(1)).expect("read");
+            let kept = kept.expect("still indexed");
+            assert_eq!(kept.path(), &path("old/08 - L.pdf"));
+            assert_eq!(kept.id(), Some(NoteId::new(20)));
+            assert_eq!(kept.title(), "By hand");
+            assert!(kept.metadata().provenance().is_manual(MetadataField::Id));
+        }
+        let _ = std::fs::remove_file(&database);
+    }
+}
+
+#[test]
+fn a_hand_set_number_beats_the_same_number_in_a_file_name() {
+    let (mut store, database) = open("replaced-same-name");
+    scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+    edit_by_hand(&store, "08 - L.pdf", 8, "By hand");
+
+    let after = [file("08 - L.pdf", 2), file("old/08 - L.pdf", 1)];
+    for _ in 0..2 {
+        let report = scan(&mut store, &after, &[]);
+        assert_eq!(report.conflicts().len(), 1);
+        assert_eq!(id_at(&store, "old/08 - L.pdf"), Some(8));
+        assert_eq!(id_at(&store, "08 - L.pdf"), None);
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_path_listed_twice_is_one_file() {
+    let (mut store, database) = open("listed-twice");
+    scan(&mut store, &[file("08 - A.pdf", 1)], &[]);
+    let twice = file("08 - B.pdf", 2);
+    let after = [file("08 - A.pdf", 1), twice.clone(), twice.clone(), twice];
+    let report = scan(&mut store, &after, &[]);
+
+    assert!(report.failures().is_empty());
+    assert_eq!(report.additions().len(), 1);
+    assert_eq!(report.conflicts().len(), 1);
+    let _ = std::fs::remove_file(&database);
+}
