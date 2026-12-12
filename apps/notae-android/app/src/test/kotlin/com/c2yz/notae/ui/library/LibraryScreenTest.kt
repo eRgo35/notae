@@ -6,10 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
@@ -30,6 +32,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
@@ -40,6 +44,7 @@ import com.c2yz.notae.core.Subtitle
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.robolectric.RuntimeEnvironment
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -52,6 +57,7 @@ import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
+import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -250,6 +256,67 @@ class LibraryScreenTest {
         compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
 
         compose.onNodeWithText("Open score").assertIsDisplayed()
+    }
+
+    /** 200 scores numbered from 1, the last twenty without a number. */
+    private val numbered = List(200) { Fixture.row(it, "Title $it").copy(number = if (it < 180) "${it + 1}" else null) }
+        .let { Fixture.library().copy(rows = it) }
+
+    private val thumb get() = compose.onNodeWithContentDescription("Scroll position")
+
+    /** Wakes the scrollbar with a short slow scroll that stops between two rows, then drags its thumb by [distance], still down. */
+    private fun dragThumb(tag: String, distance: Dp) {
+        compose.onNodeWithTag(tag).performTouchInput { swipe(center, center - Offset(0f, 60.dp.toPx()), 1_000) }
+        compose.onNodeWithTag(SCROLL_BUBBLE_TAG).assertDoesNotExist()
+        thumb.performTouchInput { down(center) }
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, distance.toPx() / 10)) } }
+        compose.waitForIdle()
+    }
+
+    private fun thumbLabel() = thumb.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    private fun bubbleFollowsTheDrag(view: LibraryView, tag: String) {
+        show(numbered.withView(view))
+        dragThumb(tag, 200.dp)
+
+        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG)
+        bubble.assertIsDisplayed()
+        val first = bubble.getBoundsInRoot()
+        val label = thumbLabel()!!.toInt()
+        assertTrue("a round number from the middle: $label", label % 10 == 0 && label in 30..150)
+        assertTrue("beside the thumb: $first, ${thumb.getBoundsInRoot()}", first.right <= thumb.getBoundsInRoot().left)
+
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 10.dp.toPx())) } }
+        compose.waitForIdle()
+        assertTrue("the bubble moves down", bubble.getBoundsInRoot().top > first.top)
+        assertTrue("the label grows", thumbLabel()!!.toInt() > label)
+
+        // To the end, where the scores have no number: the last number above them, 180.
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
+        compose.waitForIdle()
+        bubble.assertIsDisplayed()
+        assertEquals("180", thumbLabel())
+
+        thumb.performTouchInput { up() }
+        compose.waitForIdle()
+        bubble.assertDoesNotExist()
+        // TalkBack still reads where the list stands.
+        assertEquals("180", thumbLabel())
+    }
+
+    @Test
+    fun dragging_the_grid_thumb_shows_the_top_rows_number() = bubbleFollowsTheDrag(LibraryView.GRID, GRID_TAG)
+
+    @Test
+    fun dragging_the_list_thumb_shows_the_top_rows_number() = bubbleFollowsTheDrag(LibraryView.LIST, LIST_TAG)
+
+    @Test
+    fun scores_without_numbers_show_no_bubble() {
+        show(Fixture.library().withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, 100.dp)
+
+        compose.onNodeWithTag(SCROLL_BUBBLE_TAG).assertDoesNotExist()
+        assertEquals(null, thumbLabel())
     }
 
     @Test
@@ -630,6 +697,10 @@ class LibraryScreenTest {
     @Test fun shot_all_grid_portrait_light() = shot("library-all-grid", all, landscape = false, dark = false)
 
     @Test fun shot_all_grid_portrait_dark() = shot("library-all-grid", all, landscape = false, dark = true)
+
+    @Test fun shot_scroll_bubble_light() = shot("library-scroll-bubble", numbered, landscape = true, dark = false) { dragThumb(GRID_TAG, 200.dp) }
+
+    @Test fun shot_scroll_bubble_dark() = shot("library-scroll-bubble", numbered, landscape = true, dark = true) { dragThumb(GRID_TAG, 200.dp) }
 
     @Test fun shot_all_list_landscape_light() = shot("library-all-list", allList, landscape = true, dark = false)
 

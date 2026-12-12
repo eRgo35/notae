@@ -176,7 +176,7 @@ internal fun ScoreGrid(
                     }
                 }
             }
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp))
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp)) { scrollLabel(entries, it) }
         }
     }
 }
@@ -221,7 +221,7 @@ internal fun ScoreList(
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp)) { scrollLabel(entries, it) }
     }
 }
 
@@ -231,21 +231,30 @@ internal fun SetEntry.key(): String = when (this) {
     is SetEntry.Note -> itemId
 }
 
+/**
+ * The scrollbar's label with [index] at the top: its score's number rounded down to a [step], as 130 for 137. A score
+ * without a number, or a set's note, takes the nearest number above it; with none above there is no label.
+ */
+internal fun scrollLabel(entries: List<SetEntry>, index: Int, step: Int = 10): String? =
+    entries.take(index + 1).asReversed()
+        .firstNotNullOfOrNull { (it as? SetEntry.Piece)?.row?.number?.toLongOrNull() }
+        ?.let { (it / step * step).toString() }
+
 /** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */
 @Composable
-internal fun GridScrollbar(state: LazyGridState, modifier: Modifier) {
+internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
 }
 
 @Composable
-internal fun ListScrollbar(state: LazyListState, modifier: Modifier) {
+internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
 }
 
 /**
