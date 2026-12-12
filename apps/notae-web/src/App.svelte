@@ -43,6 +43,9 @@
   let libraryDir = $state<string | null>(null);
   /** Stops the back-fill that runs, if any. */
   let backfill: AbortController | null = null;
+  /** Where the page was scrolled when a score opened: the library or Search under it is gone until it closes. */
+  let placeBeforeViewer = 0;
+  const viewerOpen = $derived(snapshot?.viewer != null);
 
   setupPdfjs();
 
@@ -268,6 +271,17 @@
     importDialog?.close();
     downloadLink(url, keepUpdated);
   }
+
+  // Before the screens change, so the page is still the library's; after, the page is rebuilt and put back.
+  $effect.pre(() => {
+    if (viewerOpen) placeBeforeViewer = window.scrollY;
+  });
+
+  $effect(() => {
+    if (viewerOpen || placeBeforeViewer === 0) return;
+    window.scrollTo(0, placeBeforeViewer);
+    placeBeforeViewer = 0;
+  });
 
   $effect(() => {
     if (importDialog === undefined) return;
