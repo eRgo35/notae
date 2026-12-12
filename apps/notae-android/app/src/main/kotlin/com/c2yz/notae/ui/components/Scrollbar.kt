@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,14 +28,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.theme.Tokens
@@ -42,10 +50,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
+
 /**
  * 0.3.0's `Scrollbar` for a lazy grid or list: a thin thumb on the right edge of a 48 dp track that shows while the
  * content scrolls or the thumb is dragged and fades 1.2 s later. Dragging it scrolls to the matching item
- * ([onScrollTo]). Positions are in items: [first] visible of [total], [visible] on screen.
+ * ([onScrollTo]). Positions are in items: [first] visible of [total], [visible] on screen. A [label] for the first
+ * visible item shows in a bubble beside the thumb while it is dragged, and TalkBack reads it as the thumb's state.
  */
 @Composable
 fun Scrollbar(
@@ -55,6 +66,7 @@ fun Scrollbar(
     scrolling: Boolean,
     onScrollTo: suspend (Int) -> Unit,
     modifier: Modifier = Modifier,
+    label: ((first: Int) -> String?)? = null,
 ) {
     if (total <= visible || visible <= 0) return
     val c = NotaeTheme.colors
@@ -70,14 +82,17 @@ fun Scrollbar(
         }
     }
     val shown = active || dragging
-    val label = stringResource(R.string.scroll_position)
+    val name = stringResource(R.string.scroll_position)
+    val text = label?.invoke(first)
     val range = total - visible
     val fraction = (first.toFloat() / range).coerceIn(0f, 1f)
     val currentFraction by rememberUpdatedState(fraction)
+    val currentRange by rememberUpdatedState(range)
     BoxWithConstraints(modifier.width(48.dp).fillMaxHeight()) {
         val thumb = (maxHeight * (visible.toFloat() / total)).coerceAtLeast(48.dp).coerceAtMost(maxHeight)
         val travel = maxHeight - thumb
         val travelPx = with(LocalDensity.current) { travel.toPx() }
+        val currentTravelPx by rememberUpdatedState(travelPx)
         var dragY by remember { mutableFloatStateOf(0f) }
         Box(
             Modifier
@@ -85,24 +100,26 @@ fun Scrollbar(
                 .width(48.dp)
                 .height(thumb)
                 .semantics {
-                    contentDescription = label
+                    contentDescription = name
+                    if (text != null) stateDescription = text
                     progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                 }
                 // Hidden, the thumb takes no touches, so the ⋮ buttons beneath it stay tappable (0.3.0's `enabled: root.shown`).
                 .then(
                     if (shown && travelPx > 0f) {
-                        Modifier.pointerInput(travelPx, range) {
+                        // Not keyed by the travel or the range: both change with the items on screen, and a restart would drop the drag.
+                        Modifier.pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     dragging = true
-                                    dragY = travelPx * currentFraction
+                                    dragY = currentTravelPx * currentFraction
                                 },
                                 onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                             ) { change, delta ->
                                 change.consume()
-                                dragY = (dragY + delta).coerceIn(0f, travelPx)
-                                val target = (dragY / travelPx * range).roundToInt()
+                                dragY = (dragY + delta).coerceIn(0f, currentTravelPx)
+                                val target = (dragY / currentTravelPx * currentRange).roundToInt()
                                 scope.launch { onScrollTo(target) }
                             }
                         }
@@ -124,5 +141,27 @@ fun Scrollbar(
                     .background(if (dragging) c.accent else c.muted),
             )
         }
+        if (dragging && text != null) {
+            ScrollBubble(
+                text,
+                // Outside the track, clear of the thumb and the finger on it, centred on the thumb within the track's height.
+                Modifier.layout { measurable, constraints ->
+                    val bubble = measurable.measure(Constraints())
+                    val centred = travelPx * fraction + (thumb.toPx() - bubble.height) / 2
+                    layout(0, 0) { bubble.place(-bubble.width, centred.roundToInt().coerceIn(0, maxOf(0, constraints.maxHeight - bubble.height))) }
+                },
+            )
+        }
+    }
+}
+
+/** The dragged thumb's label on an accent pill. It takes no touches, and TalkBack reads the thumb's state instead. */
+@Composable
+private fun ScrollBubble(text: String, modifier: Modifier) {
+    val c = NotaeTheme.colors
+    Box(
+        modifier.testTag(SCROLL_BUBBLE_TAG).clip(CircleShape).background(c.accent).padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Text(text, Modifier.clearAndSetSemantics { }, color = c.onAccent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

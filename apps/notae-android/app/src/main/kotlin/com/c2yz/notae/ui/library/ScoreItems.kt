@@ -97,6 +97,15 @@ private val MIN_SHORT_CELL = 140.dp
 /** A phone's card width: a grid with room for three cards at least this wide shows three, not two huge ones. */
 private val THREE_COLUMN_CELL = 140.dp
 
+/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]. */
+private const val SCORE_CARD_ASPECT = 1.3f
+
+/** 0.3.0's room under the page for a one-line title and the subtitle. */
+private val SCORE_CARD_TEXT = 64.dp
+
+/** The title's second line (16 sp text). It makes the cards taller, but never adds a column, which would shrink the pages. */
+private val TITLE_SECOND_LINE = 19.dp
+
 /**
  * A grid's columns: as many cells of at least [minCell] as fit [inner] width, [gap] apart; then, while a card
  * ([aspect] times as tall as wide plus [extra] for its text) would be taller than [visibleHeight], one more column,
@@ -115,7 +124,7 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
 
 /**
  * 0.3.0's `ScoreGrid` in its card: 20 dp inset, columns of at least 176 dp with 16 dp gaps, 20 dp between rows, and
- * cards 1.3 times as tall as wide plus 64 dp for the text. Inside a set its text notes are tinted cards in their place.
+ * cards 1.3 times as tall as wide plus 83 dp for the text, or as tall as a short window shows whole. Inside a set its text notes are tinted cards in their place.
  * Keyed by the selection id, or a note's item id.
  */
 @Composable
@@ -137,7 +146,11 @@ internal fun ScoreGrid(
             val inset = if (narrow) 12.dp else 20.dp
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
-            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, 1.3f, 64.dp, phone)
+            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
+            // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
+            val visible = if (phone) Dp.Infinity else maxHeight - inset
+            // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
+            val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
@@ -156,27 +169,31 @@ internal fun ScoreGrid(
                             when (entry) {
                                 is SetEntry.Piece -> {
                                     val row = entry.row
-                                    ScoreCard(row, { onOpen(row) }, { onMore(row) }, Modifier.cellHeight(1.3f, 64.dp), selected = row.selectionId == selectedId) {
+                                    ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId) {
                                         menu(row)
                                     }
                                 }
-                                is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, Modifier.cellHeight(1.3f, 64.dp))
+                                is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, cardHeight)
                             }
                         }
                     }
                 }
             }
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp))
+            // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { scrollLabel(entries, it) }
         }
     }
 }
 
 /**
  * A grid card's height: [ratio] times its cell's width plus [extra], taken as the card is measured, so it changes in the
- * same frame as its width rather than a composition later.
+ * same frame as its width rather than a composition later. A card taller than [visible] shrinks to it, so a short window
+ * shows it whole, but keeps at least a square above its [extra]: in a window shorter still it scrolls.
  */
-internal fun Modifier.cellHeight(ratio: Float, extra: Dp): Modifier = layout { measurable, constraints ->
-    val height = (constraints.maxWidth * ratio + extra.roundToPx()).roundToInt()
+internal fun Modifier.cellHeight(ratio: Float, extra: Dp, visible: Dp = Dp.Infinity): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val text = extra.roundToPx()
+    val height = minOf(width * ratio + text, maxOf(width.toFloat() + text, visible.toPx())).roundToInt()
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
@@ -208,7 +225,7 @@ internal fun ScoreList(
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { scrollLabel(entries, it) }
     }
 }
 
@@ -218,21 +235,30 @@ internal fun SetEntry.key(): String = when (this) {
     is SetEntry.Note -> itemId
 }
 
+/**
+ * The scrollbar's label with [index] at the top: its score's number rounded down to a [step], as 130 for 137. A score
+ * without a number, or a set's note, takes the nearest number above it; with none above there is no label.
+ */
+internal fun scrollLabel(entries: List<SetEntry>, index: Int, step: Int = 10): String? =
+    (minOf(index, entries.lastIndex) downTo 0)
+        .firstNotNullOfOrNull { (entries[it] as? SetEntry.Piece)?.row?.number?.toLongOrNull() }
+        ?.let { (it / step * step).toString() }
+
 /** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */
 @Composable
-internal fun GridScrollbar(state: LazyGridState, modifier: Modifier) {
+internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
 }
 
 @Composable
-internal fun ListScrollbar(state: LazyListState, modifier: Modifier) {
+internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
 }
 
 /**
