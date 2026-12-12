@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -192,6 +194,7 @@ internal fun AddPickerDialog(picker: AddPicker, onAction: (Action) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A phone gives the picker the whole screen, its list taking what the tabs, field and footer leave.
         val compact = maxWidth < COMPACT_WIDTH
+        val edge = if (compact) 20.dp else 24.dp
         val listHeight = if (compact) maxOf(144.dp, maxHeight - 260.dp) else maxOf(144.dp, minOf(432.dp, maxHeight - 340.dp))
         ModalSurface(
             stringResource(R.string.picker_dialog),
@@ -199,18 +202,19 @@ internal fun AddPickerDialog(picker: AddPicker, onAction: (Action) -> Unit) {
             bottomSheet = false,
             cardWidth = 720.dp,
             modifier = Modifier.closeOnEscape(close).focusRequester(dialog).focusable(),
-            padding = if (noteTab) DIALOG_PADDING else PaddingValues(if (compact) 20.dp else 24.dp),
+            // Both tabs start at the same place, so the header does not move; the note tab's buttons carry the bottom edge.
+            padding = PaddingValues(edge, edge, edge, if (noteTab) DIALOG_PADDING.calculateBottomPadding() else edge),
             spacing = if (compact) 16.dp else 20.dp,
             fullScreen = compact,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (compact) IconButton(stringResource(R.string.dismiss), painterResource(R.drawable.ic_close), close)
-                Chip(stringResource(R.string.picker_title), !noteTab, { noteTab = false })
-                Chip(stringResource(R.string.note_tab), noteTab, { noteTab = true })
+                Chip(stringResource(R.string.picker_title), !noteTab, { noteTab = false }, onDialog = true)
+                Chip(stringResource(R.string.note_tab), noteTab, { noteTab = true }, onDialog = true)
             }
             if (noteTab) {
                 Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 56.dp).height(listHeight + 72.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextField(note, { note = it }, stringResource(R.string.note_field), Modifier.focusRequester(noteField), multiLine = true, minLines = NOTE_LINES)
+                    TextField(note, { note = it }, stringResource(R.string.note_field), Modifier.focusRequester(noteField), multiLine = true, minLines = NOTE_LINES, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                     Text(stringResource(R.string.note_added_at_end), color = c.muted, fontSize = 14.sp)
                 }
                 DialogButtons(

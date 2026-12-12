@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -23,6 +24,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.theme.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +67,49 @@ class PressFeedbackTest {
         val (idle, pressed) = compose.onNodeWithText("Titles").fillAt(8.dp)
         assertEquals(Tokens.light.card, idle)
         assertEquals(Tokens.light.field, pressed)
+    }
+
+    @Test
+    fun a_selected_chip_changes_its_fill_while_pressed_in_light() {
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = false) { Box(Modifier.background(Tokens.light.background)) { Chip("Titles", selected = true, onClick = {}) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Titles").fillAt(8.dp)
+        assertEquals(Tokens.light.accent, idle)
+        assertNotEquals(idle, pressed)
+    }
+
+    @Test
+    fun a_selected_chip_changes_its_fill_while_pressed_in_dark() {
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = true) { Box(Modifier.background(Tokens.dark.background)) { Chip("Titles", selected = true, onClick = {}) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Titles").fillAt(8.dp)
+        assertEquals(Tokens.dark.accent, idle)
+        assertNotEquals(idle, pressed)
+    }
+
+    @Test
+    fun an_unselected_chip_stands_out_on_a_light_dialog() = checkChipOnDialog(dark = false)
+
+    @Test
+    fun an_unselected_chip_stands_out_on_a_dark_dialog() = checkChipOnDialog(dark = true)
+
+    private fun checkChipOnDialog(dark: Boolean) {
+        val dialog = (if (dark) Tokens.dark else Tokens.light).dialog
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme(dark = dark) { Box(Modifier.background(dialog)) { Chip("Note", selected = false, onClick = {}, onDialog = true) } }
+        }
+
+        val (idle, pressed) = compose.onNodeWithText("Note").fillAt(8.dp)
+        val (low, high) = listOf(idle.luminance(), dialog.luminance()).sorted()
+        assertTrue("the chip has a visible shape", (high + 0.05f) / (low + 0.05f) >= 1.15f)
+        assertNotEquals(idle, pressed)
     }
 
     @Test

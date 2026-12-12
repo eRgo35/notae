@@ -91,7 +91,9 @@ fun SearchField(
     val keyboard = LocalSoftwareKeyboardController.current
     val configuration = LocalConfiguration.current
     val hardwareKeyboard = configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
-        configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO &&
+        // On a narrow window the placeholder wins the room.
+        configuration.screenWidthDp >= COMPACT_WIDTH.value
     val empty = value.text.isEmpty() && value.composition == null
     Box(
         modifier

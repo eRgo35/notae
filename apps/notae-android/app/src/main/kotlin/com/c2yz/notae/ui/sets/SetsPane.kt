@@ -71,6 +71,7 @@ import com.c2yz.notae.core.SetCard
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
@@ -236,9 +237,7 @@ internal fun SetActionsSheet(card: SetCard, onDismiss: () -> Unit, onAction: (Ac
         padding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp),
         spacing = 0.dp,
     ) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), Alignment.Center) {
-            Box(Modifier.size(32.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.divider))
-        }
+        SheetHandle(Modifier.padding(bottom = 8.dp))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

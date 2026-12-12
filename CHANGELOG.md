@@ -25,6 +25,10 @@ The hand-written release notes for each version live in
 - Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits the window (#94).
 - A scrollbar drag that starts between two rows no longer stops at once (#111).
 - Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
+- On a narrow window the search field keeps its placeholder and hides the Ctrl K hint, also with a hardware keyboard (#123).
+- A selected chip shows a pressed state in light and dark (#122).
+- A bottom sheet's drag handle stands out from the sheet by at least 3:1 in light and dark (#121).
+- In the add-to-set picker the unselected Note chip has a visible shape in light mode, the header stays put when you switch between Scores and Note on a phone, and the note field starts sentences with a capital (#120).
 
 ## [0.16.0] - 2026-12-05
 
