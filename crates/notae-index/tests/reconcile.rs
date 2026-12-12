@@ -1573,3 +1573,49 @@ fn unchanged_record_takes_the_new_modified_time() {
     );
     let _ = std::fs::remove_file(&database);
 }
+
+#[test]
+fn files_that_trade_the_numbers_in_their_names_trade_ids() {
+    let (mut store, database) = open("trade");
+    let before = [file("08 - Lobe.pdf", 1), file("12 - Puer.pdf", 2)];
+    let plan = Reconciler::plan(&store, &before).expect("plan");
+    Reconciler::apply(plan, &mut store).expect("apply");
+
+    let after = [file("12 - Lobe.pdf", 1), file("08 - Puer.pdf", 2)];
+    let plan = Reconciler::plan(&store, &after).expect("plan");
+    let report = Reconciler::apply(plan, &mut store).expect("apply");
+
+    assert!(report.failures().is_empty(), "{:?}", report.failures());
+    assert_eq!(report.moves().len(), 2);
+    for (id, seed) in [(12, 1), (8, 2)] {
+        let note = store.get_by_id(NoteId::new(id)).expect("read");
+        assert_eq!(note.expect("held").fingerprint().sha256(), digest(seed));
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_refused_renumbering_takes_no_number_away() {
+    let (store, database) = open("refused");
+    for (relative, seed, id) in [("a.pdf", 1, 1), ("b.pdf", 2, 2), ("c.pdf", 3, 3)] {
+        let note = note(relative, seed, Some(NoteId::new(id)), "Title");
+        store.upsert_note(&note).expect("insert");
+    }
+    // 1 and 2 trade places, but the first also wants what `c.pdf` holds.
+    let wanted = [
+        note("a.pdf", 1, Some(NoteId::new(3)), "Title"),
+        note("b.pdf", 2, Some(NoteId::new(1)), "Title"),
+    ];
+    store
+        .reindex_notes(&wanted.iter().collect::<Vec<_>>())
+        .expect_err("3 is taken");
+
+    let ids: Vec<_> = store
+        .list_all()
+        .expect("list")
+        .iter()
+        .map(IndexedNote::id)
+        .collect();
+    assert_eq!(ids, [1, 2, 3].map(|id| Some(NoteId::new(id))));
+    let _ = std::fs::remove_file(&database);
+}

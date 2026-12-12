@@ -66,9 +66,16 @@
 //! same state on every rescan. `RescanPlan::resolve_conflicts` states the rule
 //! in full.
 //!
+//! # Numbers from the library data
+//!
+//! [`Reconciler::plan_with_numbers`] also takes the numbers the PC sidecar gives, and plans all of
+//! them at once, before conflicts are resolved: a number another record gives up in the same
+//! rescan is free. A number that stays taken is reported as a [`DuplicateIdConflict`] too, but the
+//! record that wanted it keeps the number it has, so neither record is marked.
+//!
 //! See [`crate::provenance`] for how manual edits are preserved.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use notae_domain::{
     FilenameError, IndexStatus, IndexedNote, MetadataField, MetadataOrigin, NoteId, ParsedFilename,
@@ -334,6 +341,9 @@ impl FileFailure {
 /// [`conflicting`](Self::conflicting) is indexed with no ID at all until the
 /// user decides. Keeping the indexed record, editing the newcomer's number, and
 /// deleting or renaming one of the files are all the user's decisions.
+///
+/// When it is the library data that gives [`conflicting`](Self::conflicting) the
+/// number, that record keeps the number it has and neither record is marked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DuplicateIdConflict {
     id: NoteId,
@@ -354,7 +364,7 @@ impl DuplicateIdConflict {
         &self.existing
     }
 
-    /// The path whose record was indexed without the contested ID.
+    /// The path whose record does not get the contested ID.
     #[must_use]
     pub const fn conflicting(&self) -> &RelativePdfPath {
         &self.conflicting
@@ -597,11 +607,109 @@ impl RescanPlan {
             if note.metadata().provenance().is_manual(MetadataField::Id) {
                 return note;
             }
-            let mut metadata = note.metadata().clone();
-            metadata.assign_id(None, MetadataOrigin::FilenameDerived);
-            IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata)
-                .with_status(note.status())
+            with_id(&note, None, MetadataOrigin::FilenameDerived)
         });
+    }
+
+    /// Every record the index will hold once the plan is applied.
+    ///
+    /// A record whose file the catalog could not use is included even when it
+    /// needs no write of its own: it still holds an ID, so excluding it would
+    /// let a newcomer claim that ID and hide the collision.
+    fn notes(&self) -> impl Iterator<Item = &IndexedNote> {
+        self.unchanged
+            .iter()
+            .map(UnchangedFile::note)
+            .chain(self.updates.iter().map(PlannedUpdate::note))
+            .chain(self.moves.iter().map(PlannedMove::note))
+            .chain(self.additions.iter().map(PlannedAddition::note))
+            .chain(self.observed.iter())
+    }
+
+    /// Gives each record the number `numbers` has for its path, unless its
+    /// number was set by hand.
+    ///
+    /// A number is free when nobody has it or its holder gets another one
+    /// here. One that stays taken is reported as a conflict, and the record
+    /// that wanted it keeps the number it has, which may in turn be what
+    /// another record wants. Of several records that want one number, the one
+    /// that has it keeps it, else the smallest path gets it.
+    fn assign_numbers(
+        &mut self,
+        numbers: &HashMap<RelativePdfPath, NoteId>,
+        held: &HashMap<NoteId, StoredClaim>,
+    ) {
+        // By path: the number each record has, if any, and the one it wants.
+        let mut moving: BTreeMap<RelativePdfPath, (Option<NoteId>, NoteId)> = self
+            .notes()
+            .filter(|note| !note.metadata().provenance().is_manual(MetadataField::Id))
+            .filter_map(|note| {
+                let wanted = *numbers.get(note.path())?;
+                (note.id() != Some(wanted)).then(|| (note.path().clone(), (note.id(), wanted)))
+            })
+            .collect();
+        if moving.is_empty() {
+            return;
+        }
+
+        // The numbers of records that keep theirs.
+        let mut taken: HashMap<NoteId, RelativePdfPath> = self
+            .notes()
+            .filter(|note| !moving.contains_key(note.path()))
+            .filter_map(|note| Some((note.id()?, note.path().clone())))
+            .collect();
+        // A file that failed keeps its stored record, and its number, without being in the plan.
+        let paths: HashSet<_> = self.notes().map(IndexedNote::path).collect();
+        let contents: HashSet<_> = self
+            .notes()
+            .map(|note| note.fingerprint().sha256())
+            .collect();
+        for (id, claim) in held {
+            if !paths.contains(&claim.path)
+                && !contents.contains(&claim.fingerprint)
+                && self.present.binary_search(&claim.path).is_ok()
+            {
+                taken.entry(*id).or_insert_with(|| claim.path.clone());
+            }
+        }
+        let mut claims: HashMap<NoteId, RelativePdfPath> = HashMap::new();
+        for (path, (_, wanted)) in &moving {
+            claims.entry(*wanted).or_insert_with(|| path.clone());
+        }
+
+        let mut blocked: Vec<RelativePdfPath> = moving
+            .iter()
+            .filter(|(path, (_, wanted))| {
+                taken.contains_key(wanted) || claims.get(wanted) != Some(*path)
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        let mut refused = BTreeMap::new();
+        while let Some(path) = blocked.pop() {
+            let Some((current, wanted)) = moving.remove(&path) else {
+                continue;
+            };
+            if let Some(current) = current {
+                blocked.extend(claims.get(&current).cloned());
+                taken.entry(current).or_insert_with(|| path.clone());
+            }
+            refused.insert(path, wanted);
+        }
+
+        for (path, id) in refused {
+            if let Some(existing) = taken.get(&id).or_else(|| claims.get(&id)) {
+                self.conflicts.push(DuplicateIdConflict {
+                    id,
+                    existing: existing.clone(),
+                    conflicting: path,
+                });
+            }
+        }
+        for (path, (_, id)) in &moving {
+            self.edit_note_at(path, |note| {
+                with_id(&note, Some(*id), MetadataOrigin::PcImported)
+            });
+        }
     }
 
     /// Replaces the planned record filed at `path` with `edit`'s result.
@@ -741,6 +849,19 @@ impl Reconciler {
     /// Returns [`ReconcileError`] when the index cannot be read. A file whose
     /// metadata cannot be derived becomes a [`FileFailure`] instead.
     pub fn plan(existing: &IndexStore, files: &[PdfFile]) -> Result<RescanPlan, ReconcileError> {
+        Self::plan_with_numbers(existing, files, &HashMap::new())
+    }
+
+    /// Like [`Reconciler::plan`], with the number the library data gives each
+    /// path in `numbers`. The outcome does not depend on the order of `files`.
+    ///
+    /// # Errors
+    /// Fails as [`Reconciler::plan`] does.
+    pub fn plan_with_numbers(
+        existing: &IndexStore,
+        files: &[PdfFile],
+        numbers: &HashMap<RelativePdfPath, NoteId>,
+    ) -> Result<RescanPlan, ReconcileError> {
         let mut by_path: HashMap<RelativePdfPath, IndexedNote> = HashMap::new();
         let mut by_hash: HashMap<Sha256Digest, IndexedNote> = HashMap::new();
         // Which record each note ID belongs to *today*. Read before anything is
@@ -832,6 +953,7 @@ impl Reconciler {
             .map(|path| PlannedDeletion { path })
             .collect();
 
+        plan.assign_numbers(numbers, &held);
         plan.resolve_conflicts(&held);
         plan.discard_writes_that_change_nothing(&by_path);
         Ok(plan)
@@ -840,11 +962,13 @@ impl Reconciler {
     /// Performs a plan against the store.
     ///
     /// Deletions come first, so a new file may take the note ID of a record
-    /// whose file is gone; they keep every path still on disk. Writes then
-    /// happen in one order — additions, then updates, then moves — and a
-    /// write the store refuses becomes a [`FileFailure`] in the report rather
-    /// than aborting the rest, so one record the database rejects cannot
-    /// strand the remainder of the rescan.
+    /// whose file is gone; they keep every path still on disk. The records the
+    /// index already has are then written together, so they may trade note IDs
+    /// and a rescan that dies leaves each with its old or its new one, and
+    /// additions follow. If the store refuses them together, each is written
+    /// alone, and a write the store refuses becomes a [`FileFailure`] in the
+    /// report rather than aborting the rest, so one record the database rejects
+    /// cannot strand the remainder of the rescan.
     ///
     /// # Errors
     /// Returns [`ReconcileError`] when the index cannot be read for the
@@ -885,6 +1009,13 @@ impl Reconciler {
             report.deletions = deletions;
         }
 
+        let known: Vec<&IndexedNote> = updates
+            .iter()
+            .map(PlannedUpdate::note)
+            .chain(moves.iter().map(PlannedMove::note))
+            .collect();
+        let written = store.reindex_notes(&known).is_ok();
+
         for addition in &additions {
             if write(store, addition.note(), &mut report.failures) {
                 report.additions.push(PlannedAddition {
@@ -893,7 +1024,7 @@ impl Reconciler {
             }
         }
         for update in &updates {
-            if write(store, update.note(), &mut report.failures) {
+            if written || write(store, update.note(), &mut report.failures) {
                 report.updates.push(PlannedUpdate {
                     note: update.note.clone(),
                     previous: update.previous.clone(),
@@ -901,7 +1032,7 @@ impl Reconciler {
             }
         }
         for moved in &moves {
-            if write(store, moved.note(), &mut report.failures) {
+            if written || write(store, moved.note(), &mut report.failures) {
                 report.moves.push(PlannedMove {
                     note: moved.note.clone(),
                     from: moved.from.clone(),
@@ -986,22 +1117,10 @@ impl RescanPlan {
     /// terminates.
     fn resolve_conflicts(&mut self, held: &HashMap<NoteId, StoredClaim>) {
         loop {
-            // Every record the index will hold once the plan is applied. They
-            // are ordered by the ownership rule, so the validator — which names
-            // the first record it sees for an ID as the keeper and the next as
-            // the loser — agrees with it. A record whose file the catalog could
-            // not use is included even when it needs no write of its own: it
-            // still holds an ID, so excluding it would let a newcomer claim
-            // that ID and hide the collision.
-            let mut candidates: Vec<&IndexedNote> = self
-                .unchanged
-                .iter()
-                .map(UnchangedFile::note)
-                .chain(self.updates.iter().map(PlannedUpdate::note))
-                .chain(self.moves.iter().map(PlannedMove::note))
-                .chain(self.additions.iter().map(PlannedAddition::note))
-                .chain(self.observed.iter())
-                .collect();
+            // Ordered by the ownership rule, so the validator — which names the
+            // first record it sees for an ID as the keeper and the next as the
+            // loser — agrees with it.
+            let mut candidates: Vec<&IndexedNote> = self.notes().collect();
             candidates.sort_by(|left, right| {
                 rank(left, held)
                     .cmp(&rank(right, held))
@@ -1051,6 +1170,14 @@ impl RescanPlan {
         });
         self.unchanged.extend(reused);
     }
+}
+
+/// `note` with another note ID.
+fn with_id(note: &IndexedNote, id: Option<NoteId>, origin: MetadataOrigin) -> IndexedNote {
+    let mut metadata = note.metadata().clone();
+    metadata.assign_id(id, origin);
+    IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata)
+        .with_status(note.status())
 }
 
 /// Writes one planned record, recording a refusal instead of propagating it.

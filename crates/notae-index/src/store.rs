@@ -352,6 +352,32 @@ impl IndexStore {
         Ok(outcome)
     }
 
+    /// Records `notes` as [`IndexStore::reindex_note`] does, all of them or none, so that they may
+    /// trade their note IDs among themselves in any order.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`IndexStore::reindex_note`] does, and then every record keeps what it had.
+    pub fn reindex_notes(&self, notes: &[&IndexedNote]) -> Result<(), IndexError> {
+        let transaction = self.conn.unchecked_transaction()?;
+        for note in notes {
+            // Every record released here is written or dropped below: `write_note` finds it by
+            // the same two keys.
+            transaction.execute(
+                "UPDATE notes SET note_id = NULL WHERE path = ?1 OR sha256 = ?2",
+                params![
+                    note.path().to_string(),
+                    note.fingerprint().sha256().to_string()
+                ],
+            )?;
+        }
+        for note in notes {
+            write_note(&transaction, note, None)?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Replaces the OCR text of the record with the given content hash.
     ///
     /// # Errors

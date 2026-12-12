@@ -34,6 +34,7 @@ The hand-written release notes for each version live in
 - On a narrow window the search field keeps its placeholder and hides the Ctrl K hint, also with a hardware keyboard (#123).
 - A selected chip shows a pressed state in light and dark (#122).
 - A bottom sheet's drag handle stands out from the sheet by at least 3:1 in light and dark (#121).
+- New score numbers from the library data apply whatever their order, also when scores trade numbers. A number that another score keeps counts as a number conflict in the scan's summary instead of an unreadable file, and the score that wanted it keeps its own number and gets its title, text and thumbnail (#125).
 - In the add-to-set picker the unselected Note chip has a visible shape in light mode, the header stays put when you switch between Scores and Note on a phone, and the note field starts sentences with a capital (#120).
 
 ## [0.16.0] - 2026-12-05

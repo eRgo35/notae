@@ -18,8 +18,8 @@ use notae_app_core::text::Failure;
 use notae_app_core::thumbnails::ThumbnailCache;
 use notae_app_core::ui::metadata_editor::EditableMetadata;
 use notae_domain::{
-    IndexStatus, IndexedNote, Notation, PageSets, RelativePdfPath, SIDECAR_FILE, SIDECAR_VERSION,
-    SidecarEntry, SidecarFile,
+    IndexStatus, IndexedNote, MetadataField, Notation, PageSets, RelativePdfPath, SIDECAR_FILE,
+    SIDECAR_VERSION, SidecarEntry, SidecarFile,
 };
 use notae_index::IndexStore;
 
@@ -1014,4 +1014,277 @@ fn the_layout_is_stored_with_the_rows_before_the_texts_are_read() {
             .is_some_and(|text| text.contains("Advent")),
         "{layout:?}"
     );
+}
+
+/// A score of a renumbering test: its path, its bytes and its number in `library.json`, or `None`
+/// when `library.json` does not name it.
+type Numbered<'a> = (&'a str, &'a [u8], Option<u32>);
+
+/// Serves `scores` as the library, listed in the given order.
+fn serve_numbers(library: &Library, scores: &[Numbered<'_>]) {
+    let entries = scores.iter().filter_map(|(path, bytes, number)| {
+        let mut entry = sidecar_entry(path, bytes);
+        entry.number = Some((*number)?);
+        entry.title = Some(format!("Title of {path}"));
+        Some(entry)
+    });
+    serve_json(&library.platform, sidecar(entries.collect()));
+    let files = scores
+        .iter()
+        .map(|(path, bytes, _)| listed(path, bytes, Some(1)));
+    library.platform.set_entries(Ok(files.collect()));
+}
+
+fn scan_numbers(library: &Library, scores: &[Numbered<'_>]) -> (RescanSummary, Vec<String>) {
+    serve_numbers(library, scores);
+    library.scan()
+}
+
+/// The number the index holds for each of `scores`, in that order.
+fn numbers(library: &Library, scores: &[Numbered<'_>]) -> Vec<Option<u32>> {
+    let store = IndexStore::open(&library.database).expect("open index");
+    scores
+        .iter()
+        .map(|(path, ..)| note_at(&store, path).id().map(|id| id.get()))
+        .collect()
+}
+
+/// The number `library.json` gives each of `scores`.
+fn given(scores: &[Numbered<'_>]) -> Vec<Option<u32>> {
+    scores.iter().map(|(_, _, number)| *number).collect()
+}
+
+/// Scans each of `steps` in turn, listed forwards and then, in another library, backwards; each
+/// scan must end with the numbers of `library.json` and no failure or conflict.
+fn assert_numbers_apply(steps: &[&[Numbered<'_>]]) {
+    for backwards in [false, true] {
+        let library = Library::new();
+        for step in steps {
+            let mut step = step.to_vec();
+            if backwards {
+                step.reverse();
+            }
+            let (summary, _) = scan_numbers(&library, &step);
+            assert_eq!(numbers(&library, &step), given(&step), "{step:?}");
+            assert_eq!((summary.failures, summary.conflicts), (0, 0), "{step:?}");
+            // The search index has the new numbers too.
+            let store = IndexStore::open(&library.database).expect("open index");
+            for (path, _, number) in &step {
+                let number = number.expect("every score has an entry").to_string();
+                let hits = store.search(&number, 10).expect("search");
+                assert!(hits.iter().any(|hit| hit.note.path().as_str() == *path));
+                assert_eq!(note_at(&store, path).status(), IndexStatus::Ready);
+            }
+        }
+    }
+}
+
+const LOBE: &str = "08 - Lobe den Herren.pdf";
+const PUER: &str = "12 - Puer natus in Bethlehem.pdf";
+const GAUDETE: &str = "15 - Gaudete.pdf";
+
+#[test]
+fn a_chain_of_new_numbers_applies_on_a_first_import() {
+    assert_numbers_apply(&[&[(LOBE, ALPHA, Some(12)), (PUER, BETA, Some(700))]]);
+}
+
+#[test]
+fn swapped_numbers_apply_on_an_update() {
+    assert_numbers_apply(&[
+        &[(LOBE, ALPHA, Some(8)), (PUER, BETA, Some(12))],
+        &[(LOBE, ALPHA, Some(12)), (PUER, BETA, Some(8))],
+    ]);
+}
+
+#[test]
+fn a_cycle_of_three_numbers_applies() {
+    let cycle: &[Numbered<'_>] = &[
+        (LOBE, ALPHA, Some(12)),
+        (PUER, BETA, Some(15)),
+        (GAUDETE, GAMMA, Some(8)),
+    ];
+    assert_numbers_apply(&[cycle]);
+    assert_numbers_apply(&[
+        &[
+            (LOBE, ALPHA, Some(8)),
+            (PUER, BETA, Some(12)),
+            (GAUDETE, GAMMA, Some(15)),
+        ],
+        cycle,
+    ]);
+}
+
+#[test]
+fn a_new_score_named_after_a_number_given_away_takes_its_own() {
+    assert_numbers_apply(&[
+        &[(LOBE, ALPHA, Some(12))],
+        &[(LOBE, ALPHA, Some(12)), (PUER, BETA, Some(700))],
+    ]);
+}
+
+#[test]
+fn files_named_with_one_number_take_the_numbers_of_the_library() {
+    assert_numbers_apply(&[&[(LOBE, ALPHA, Some(8)), ("08 - Other.pdf", BETA, Some(9))]]);
+}
+
+/// What a number conflict must not cost the score at `path`: its title, text and thumbnail.
+fn assert_rest_of_entry_applied(library: &Library, path: &str, bytes: &[u8]) {
+    let store = IndexStore::open(&library.database).expect("open index");
+    let note = note_at(&store, path);
+    assert_eq!(note.title(), format!("Title of {path}"));
+    let text = store.ocr_text(&note.fingerprint().sha256()).expect("text");
+    assert_eq!(
+        text.map(|text| text.text().to_owned()),
+        Some(format!("sidecar text of {path}"))
+    );
+    let thumbnail = format!("{}.png", sha256_hex(bytes));
+    assert!(library.thumbnails.join(thumbnail).exists());
+}
+
+#[test]
+fn a_number_given_twice_goes_to_one_score_and_the_other_keeps_its_own() {
+    for backwards in [false, true] {
+        let library = Library::new();
+        let mut twice = vec![(LOBE, ALPHA, Some(5)), (PUER, BETA, Some(5))];
+        let mut kept = vec![Some(5), Some(12)];
+        if backwards {
+            twice.reverse();
+            kept.reverse();
+        }
+        let (summary, _) = scan_numbers(&library, &twice);
+        assert_eq!(numbers(&library, &twice), kept);
+        assert_eq!((summary.failures, summary.conflicts), (0, 1));
+        assert_rest_of_entry_applied(&library, LOBE, ALPHA);
+        assert_rest_of_entry_applied(&library, PUER, BETA);
+
+        // Still reported on the next scan, which reads no PDF.
+        let (summary, calls) = scan_numbers(&library, &twice);
+        assert_eq!(numbers(&library, &twice), kept);
+        assert_eq!((summary.failures, summary.conflicts), (0, 1));
+        assert_eq!(count(&calls, "hash") + count(&calls, "text"), 0);
+
+        // The waiting number applies once it is free, though its own entry did not change.
+        let resolved = [(LOBE, ALPHA, Some(6)), (PUER, BETA, Some(5))];
+        let (summary, _) = scan_numbers(&library, &resolved);
+        assert_eq!(numbers(&library, &resolved), given(&resolved));
+        assert_eq!(summary.conflicts, 0);
+    }
+}
+
+#[test]
+fn two_files_and_entries_with_one_number_keep_their_texts() {
+    let library = Library::new();
+    let other = "08 - Other.pdf";
+    let scores = [(LOBE, ALPHA, Some(8)), (other, BETA, Some(8))];
+    let (summary, _) = scan_numbers(&library, &scores);
+
+    assert_eq!(numbers(&library, &scores), [Some(8), None]);
+    assert_eq!((summary.failures, summary.conflicts), (0, 1));
+    assert_rest_of_entry_applied(&library, LOBE, ALPHA);
+    assert_rest_of_entry_applied(&library, other, BETA);
+    let store = IndexStore::open(&library.database).expect("open index");
+    for path in [LOBE, other] {
+        assert_eq!(
+            note_at(&store, path).status(),
+            IndexStatus::DuplicateIdConflict
+        );
+    }
+}
+
+#[test]
+fn a_number_in_the_file_name_of_a_score_outside_the_library_data_stays() {
+    let library = Library::new();
+    // Gaudete wants the number that Lobe den Herren cannot leave.
+    let scores = [
+        (GAUDETE, GAMMA, Some(8)),
+        (LOBE, ALPHA, Some(12)),
+        (PUER, BETA, None),
+    ];
+    let (summary, _) = scan_numbers(&library, &scores);
+
+    assert_eq!(numbers(&library, &scores), [Some(15), Some(8), Some(12)]);
+    assert_eq!((summary.failures, summary.conflicts), (0, 2));
+    assert_rest_of_entry_applied(&library, LOBE, ALPHA);
+}
+
+#[test]
+fn a_number_set_by_hand_stays_in_the_way() {
+    let library = Library::new();
+    let before = [(LOBE, ALPHA, Some(8)), (PUER, BETA, Some(12))];
+    scan_numbers(&library, &before);
+    library.save_metadata(EditableMetadata {
+        note_key: sha256_hex(BETA),
+        id: "20".to_owned(),
+        title: format!("Title of {PUER}"),
+        composer_or_artist: String::new(),
+        tags: Vec::new(),
+    });
+
+    let after = [(LOBE, ALPHA, Some(20)), (PUER, BETA, Some(8))];
+    let (summary, _) = scan_numbers(&library, &after);
+
+    assert_eq!(numbers(&library, &after), [Some(8), Some(20)]);
+    assert_eq!((summary.failures, summary.conflicts), (0, 1));
+    assert_rest_of_entry_applied(&library, LOBE, ALPHA);
+    let store = IndexStore::open(&library.database).expect("open index");
+    let by_hand = note_at(&store, PUER);
+    assert!(by_hand.metadata().provenance().is_manual(MetadataField::Id));
+    assert_eq!(by_hand.status(), IndexStatus::Ready);
+}
+
+fn wait_for_call(library: &Library, method: &str, calls: usize) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while count(&library.platform.calls(), method) <= calls {
+        assert!(std::time::Instant::now() < deadline, "no {method} call");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_scan_cancelled_in_the_middle_keeps_every_number_and_the_next_one_applies_them() {
+    let library = Library::new();
+    let before = [(LOBE, ALPHA, Some(8)), (PUER, BETA, Some(12))];
+    scan_numbers(&library, &before);
+
+    // A new score without an entry is hashed, where the scan is held and cancelled.
+    let after = [
+        (LOBE, ALPHA, Some(12)),
+        (PUER, BETA, Some(8)),
+        (GAUDETE, GAMMA, None),
+    ];
+    serve_numbers(&library, &after);
+    let release = library.platform.hold_hash();
+    library.controller().start_rescan().expect("start rescan");
+    wait_for_call(&library, "hash", 0);
+    library.controller().cancel().expect("cancel");
+    drop(release);
+    assert!(matches!(library.last_event(), OperationEvent::Canceled));
+    assert_eq!(numbers(&library, &before), given(&before));
+
+    let (summary, _) = scan_numbers(&library, &after);
+    assert_eq!(numbers(&library, &after), [Some(12), Some(8), Some(15)]);
+    assert_eq!((summary.failures, summary.conflicts), (0, 0));
+}
+
+#[test]
+fn every_new_number_is_stored_before_the_texts_are_read() {
+    let library = Library::new();
+    let before = [(LOBE, ALPHA, Some(8)), (PUER, BETA, Some(12))];
+    scan_numbers(&library, &before);
+
+    let after = [
+        (GAUDETE, GAMMA, None),
+        (LOBE, ALPHA, Some(12)),
+        (PUER, BETA, Some(8)),
+    ];
+    serve_numbers(&library, &after);
+    let release = library.platform.hold_text();
+    library.controller().start_rescan().expect("start rescan");
+    wait_for_call(&library, "text", 0);
+    // What a process killed here leaves behind.
+    let held = numbers(&library, &after);
+    drop(release);
+    library.last_event();
+
+    assert_eq!(held, [Some(15), Some(12), Some(8)]);
 }
