@@ -1,7 +1,8 @@
 //! Rendering the first page of a PDF to a PNG.
 
 use std::path::Path;
-use std::process::Command;
+
+use crate::doctor::PDFTOPPM;
 
 /// Renders the first page of a PDF to a PNG file.
 pub trait Renderer {
@@ -19,7 +20,8 @@ impl Renderer for Pdftoppm {
     fn render(&self, pdf: &Path, out_png: &Path) -> Result<(), String> {
         // 400 px is the app's THUMBNAIL_WIDTH_PX (crates/notae-app-core/src/thumbnails.rs and
         // the Kotlin SafLibrary constant of the same name); keep the three in step.
-        let output = Command::new("pdftoppm")
+        let output = PDFTOPPM
+            .command()
             .args([
                 "-png",
                 "-f",

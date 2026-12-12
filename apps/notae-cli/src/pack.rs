@@ -11,13 +11,28 @@ use zip::read::ZipFile;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
-use crate::build::hex;
+use crate::build::{hex, require_library};
 use crate::check::{
     FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, source_problems,
 };
 use crate::notation::SOURCES_DIR;
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
+
+/// The package `notae pack` writes when it is given no name: the library folder's, in the current folder.
+///
+/// # Errors
+/// Returns an error when the folder cannot be found or has no name.
+pub fn default_output(library: &Path) -> Result<PathBuf, ToolError> {
+    let ctx = library.display().to_string();
+    let full = fs::canonicalize(library).map_err(|e| ToolError::new(&ctx, e))?;
+    let mut name = full
+        .file_name()
+        .ok_or_else(|| ToolError::new(&ctx, "has no name; name the package with -o"))?
+        .to_owned();
+    name.push(".ntz");
+    Ok(name.into())
+}
 
 /// Checks `library`, then writes the package to `out`, leaving out the scores numbered in `exclude`.
 ///
@@ -41,6 +56,7 @@ pub fn pack_with(
 ) -> Result<Report, ToolError> {
     let ctx = "packing";
     let root = fs::canonicalize(library).map_err(|e| ToolError::new(ctx, e))?;
+    require_library(library)?;
     check_output(&root, out)?;
     if !library.join(SIDECAR_FILE).is_file() {
         return Ok(Report {

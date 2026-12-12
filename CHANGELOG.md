@@ -15,6 +15,7 @@ The hand-written release notes for each version live in
 - `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
 - `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings any (#115).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
+- `notae` works from the library folder like cargo: the folder of `build`, `check`, `pack` and `ocr` defaults to the current one, and `pack` without `-o` writes `<folder name>.ntz` there. New commands: `init` writes `Indeks.csv` and `notae.json` for a folder of PDFs, `info` describes a library or package, `doctor` lists the external programs and who needs them, and `clean` removes what `build` writes (#116).
 
 ### Changed
 

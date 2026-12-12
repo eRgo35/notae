@@ -1,0 +1,486 @@
+//! Tests of the commands that start, describe and clean a library, and of the folder they use.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use notae_cli::{
+    Engraver, FontChecker, FontsError, Kind, PageCounter, PageReader, ReadError, Renderer, Report,
+    check_with, clean, info, init, ocr, pack, read_index, run,
+};
+
+/// Stands for every external program; a PDF has four pages and good fonts.
+struct Fakes;
+
+impl Renderer for Fakes {
+    fn render(&self, _pdf: &Path, out_png: &Path) -> Result<(), String> {
+        fs::write(out_png, b"png").map_err(|e| e.to_string())
+    }
+}
+
+impl PageCounter for Fakes {
+    fn pages(&self, _pdf: &Path) -> Result<u32, String> {
+        Ok(4)
+    }
+}
+
+impl FontChecker for Fakes {
+    fn without_unicode(&self, _pdf: &Path) -> Result<Vec<String>, FontsError> {
+        Ok(Vec::new())
+    }
+}
+
+impl Engraver for Fakes {
+    fn lilypond(&self, _source: &Path, out: &Path) -> Result<(), String> {
+        fs::write(out, b"lines").map_err(|e| e.to_string())
+    }
+
+    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
+        self.lilypond(source, out)
+    }
+
+    fn missing(&self, _kind: Kind) -> Option<&'static str> {
+        None
+    }
+}
+
+/// Reads the same text from every PDF.
+impl PageReader for Fakes {
+    fn check_lang(&self, _lang: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn has_text(&self, _pdf: &Path) -> Result<bool, ReadError> {
+        Ok(false)
+    }
+
+    fn text(&self, _pdf: &Path, _lang: &str) -> Result<String, ReadError> {
+        Ok("Ave, Maria".to_owned())
+    }
+}
+
+/// Three scores: two in a section, one with text, one with a source to draw.
+const INDEX: &str = "ID,Tytuł,Nazwa pliku,Tekst OCR\n\
+    301,A,301 - A.pdf,tekst\n302,B,302 - B.pdf,\n7,C,inne pieśni/7 - C.pdf,\n";
+const LAYOUT: &str = r#"{"name":"Schola","sections":[{"from":300,"to":399,"name":"Adwent"},{"from":400,"to":499,"name":"Post"}]}"#;
+const LIBRARY: [(&str, &str); 6] = [
+    ("301 - A.pdf", "aaa"),
+    ("302 - B.pdf", "bbb"),
+    ("inne pieśni/7 - C.pdf", "cccc"),
+    ("sources/301 - A.ly", "ly"),
+    ("Indeks.csv", INDEX),
+    ("notae.json", LAYOUT),
+];
+
+fn write(dir: &Path, files: &[(&str, &str)]) {
+    for (name, content) in files {
+        let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("mkdir");
+        }
+        fs::write(path, content).expect("write");
+    }
+}
+
+fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tmp");
+    write(dir.path(), files);
+    dir
+}
+
+fn build(dir: &Path) -> Report {
+    run(dir, &Fakes, &Fakes, Some(&Fakes)).expect("build")
+}
+
+fn check(source: &Path) -> Report {
+    check_with(source, &Fakes, &Fakes).expect("check")
+}
+
+/// [`LIBRARY`], built.
+fn built() -> tempfile::TempDir {
+    let dir = folder(&LIBRARY);
+    assert!(build(dir.path()).errors.is_empty());
+    dir
+}
+
+/// Every file below `dir` with its content.
+fn tree(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    for item in fs::read_dir(dir).expect("list") {
+        let path = item.expect("item").path();
+        let name = path
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        if path.is_dir() {
+            files.insert(format!("{name}/"), Vec::new());
+            for (below, content) in tree(&path) {
+                files.insert(format!("{name}/{below}"), content);
+            }
+        } else {
+            files.insert(name, fs::read(&path).expect("read"));
+        }
+    }
+    files
+}
+
+/// Runs the tool in `dir` with no external programs: its exit code, stdout and stderr.
+fn notae(dir: &Path, args: &[&str]) -> (Option<i32>, String, String) {
+    let no_programs = tempfile::tempdir().expect("tmp");
+    notae_with(dir, args, no_programs.path())
+}
+
+fn notae_with(dir: &Path, args: &[&str], programs: &Path) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_notae"))
+        .args(args)
+        .current_dir(dir)
+        .env("PATH", programs)
+        .output()
+        .expect("run notae");
+    let text = |bytes| String::from_utf8_lossy(bytes).into_owned();
+    (
+        output.status.code(),
+        text(&output.stdout),
+        text(&output.stderr),
+    )
+}
+
+#[test]
+fn build_outside_a_library_points_to_init() {
+    for command in ["build", "check", "pack", "ocr", "info", "clean"] {
+        let dir = folder(&[("notes.txt", "x")]);
+        let before = tree(dir.path());
+        let (code, _, stderr) = notae(dir.path(), &[command]);
+        assert_eq!(code, Some(1), "{command}: {stderr}");
+        let errors: Vec<_> = stderr.lines().filter(|l| l.starts_with("error")).collect();
+        assert_eq!(errors.len(), 1, "{command}: {stderr}");
+        let name = fs::canonicalize(dir.path()).expect("path");
+        assert!(
+            errors[0].contains(&name.display().to_string()),
+            "{command}: {stderr}"
+        );
+        assert!(errors[0].contains("notae init"), "{command}: {stderr}");
+        assert_eq!(tree(dir.path()), before, "{command}");
+    }
+}
+
+#[test]
+fn build_without_an_index_points_to_init() {
+    let dir = folder(&[("1 - A.pdf", "a")]);
+    let report = build(dir.path());
+    assert_eq!(report.errors.len(), 1);
+    assert!(report.errors[0].contains("no Indeks.csv"), "{report:?}");
+    assert!(report.errors[0].contains("notae init"), "{report:?}");
+}
+
+#[test]
+fn every_command_works_in_the_current_folder() {
+    let dir = folder(&[]);
+    for command in ["init", "build", "check", "pack", "ocr", "info", "clean"] {
+        let (code, _, stderr) = notae(dir.path(), &[command]);
+        assert_eq!(code, Some(0), "{command}: {stderr}");
+    }
+    assert!(!dir.path().join(".notae").exists(), "cleaned");
+}
+
+#[test]
+fn the_help_lists_every_command_and_ends_with_an_example() {
+    let dir = folder(&[]);
+    let (code, help, _) = notae(dir.path(), &["--help"]);
+    assert_eq!(code, Some(0));
+    for command in [
+        "init", "build", "check", "pack", "unpack", "ocr", "info", "doctor", "clean",
+    ] {
+        let line = |l: &&str| l.trim_start().starts_with(&format!("{command} "));
+        assert_eq!(help.lines().filter(line).count(), 1, "{command}: {help}");
+    }
+    assert!(
+        help.trim_end().ends_with("  cd my-library\n  notae build"),
+        "{help}"
+    );
+}
+
+#[test]
+fn pack_names_the_package_after_the_folder() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let library = dir.path().join("Moja schola 1.2");
+    write(&library, &LIBRARY);
+    build(&library);
+
+    // In the library itself, twice: the first package is no part of the second.
+    let package = library.join("Moja schola 1.2.ntz");
+    let (code, _, stderr) = notae(&library, &["pack"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let first = fs::read(&package).expect("package");
+    assert_eq!(check(&library).errors, Vec::<String>::new());
+    assert_eq!(check(&library).warnings, Vec::<String>::new());
+    let (code, _, stderr) = notae(&library, &["pack"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(fs::read(&package).expect("package"), first);
+
+    // From elsewhere: in the current folder.
+    let elsewhere = folder(&[]);
+    let path = library.display().to_string();
+    let (code, _, stderr) = notae(elsewhere.path(), &["pack", &path]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let there = elsewhere.path().join("Moja schola 1.2.ntz");
+    assert_eq!(fs::read(there).expect("package"), first);
+}
+
+#[test]
+fn init_then_build_then_check_is_clean() {
+    let dir = folder(&[
+        ("001 - Ave, \"Maria\".pdf", "a"),
+        ("pieśni/012 - Bóg.PDF", "b"),
+        ("bez numeru.pdf", "c"),
+        ("=2+3.pdf", "d"),
+        // The same number again, which `build` would refuse.
+        ("pieśni/1 - Inna.pdf", "e"),
+        ("sources/99 - Not a score.pdf", "f"),
+    ]);
+    let report = init(dir.path()).expect("init");
+    assert_eq!(report.warnings.len(), 1, "{report:?}");
+    assert!(report.warnings[0].contains("number 1 "), "{report:?}");
+
+    let csv = fs::read_to_string(dir.path().join("Indeks.csv")).expect("csv");
+    assert_eq!(
+        csv,
+        "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Zapis współczesny od strony,Strony chorałowe,Strony współczesne\n\
+         1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,,,\n\
+         ,2+3,,,,=2+3.pdf,,,,\n\
+         ,bez numeru,,,,bez numeru.pdf,,,,\n\
+         12,Bóg,,,,pieśni/012 - Bóg.PDF,,,,\n\
+         ,Inna,,,,pieśni/1 - Inna.pdf,,,,\n"
+    );
+    let layout = notae_cli::read_layout(dir.path())
+        .expect("valid")
+        .expect("there");
+    let name = fs::canonicalize(dir.path()).expect("path");
+    let name = name.file_name().expect("name").to_string_lossy();
+    assert_eq!(layout.name.as_deref(), Some(&*name));
+    assert_eq!(layout.scrollbar_step, Some(10));
+    assert!(layout.sections.is_empty());
+
+    for report in [build(dir.path()), check(dir.path())] {
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(report.warnings.is_empty(), "{report:?}");
+    }
+}
+
+#[test]
+fn ocr_fills_an_index_that_init_made() {
+    let dir = folder(&[("1 - A.pdf", "a")]);
+    init(dir.path()).expect("init");
+    ocr(dir.path(), "pol", &Fakes).expect("ocr");
+    let rows = read_index(&dir.path().join("Indeks.csv")).expect("valid");
+    assert_eq!(rows["1 - A.pdf"].text.as_deref(), Some("Ave, Maria"));
+    assert_eq!(rows["1 - A.pdf"].id, Some(1));
+}
+
+#[test]
+fn init_leaves_out_a_name_the_index_cannot_hold() {
+    // Cells are trimmed when read, so this row would name a file that is not there.
+    let dir = folder(&[(" 1 - A.pdf", "a")]);
+    let report = init(dir.path()).expect("init");
+    assert!(report.warnings[0].contains("\" 1 - A.pdf\""), "{report:?}");
+    assert!(build(dir.path()).errors.is_empty());
+}
+
+#[test]
+fn init_never_changes_existing_files() {
+    for existing in ["Indeks.csv", "notae.json"] {
+        let dir = folder(&[("1 - A.pdf", "a"), (existing, "mine\r\n")]);
+        let report = init(dir.path()).expect("init");
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|n| n.contains(existing) && n.contains("exists")),
+            "{report:?}"
+        );
+        let kept = fs::read(dir.path().join(existing)).expect("kept");
+        assert_eq!(kept, b"mine\r\n");
+        assert!(dir.path().join("Indeks.csv").is_file());
+        assert!(dir.path().join("notae.json").is_file());
+        let before = tree(dir.path());
+        init(dir.path()).expect("again");
+        assert_eq!(tree(dir.path()), before);
+    }
+}
+
+/// The line of `info` under this label, without the label.
+fn line<'a>(text: &'a str, label: &str) -> &'a str {
+    text.lines()
+        .find_map(|line| line.strip_prefix(label))
+        .unwrap_or_else(|| panic!("no {label} in:\n{text}"))
+        .trim()
+}
+
+#[test]
+fn info_counts_match_the_library() {
+    let dir = built();
+    let before = tree(dir.path());
+    let text = info(dir.path(), &Fakes).expect("info");
+    assert_eq!(line(&text, "Name"), "Schola");
+    assert_eq!(line(&text, "Scores"), "3 (0.0 kB of PDFs)");
+    assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
+    assert!(text.contains(" 400-499 Post: 0\n"), "{text}");
+    assert!(text.contains(" outside them: 1\n"), "{text}");
+    assert!(
+        line(&text, "OCR text").starts_with("empty for 2 "),
+        "{text}"
+    );
+    assert_eq!(line(&text, "Drawings"), "0 chant, 1 modern");
+    assert_eq!(line(&text, ".notae/"), "up to date");
+    assert_eq!(tree(dir.path()), before, "reads only");
+}
+
+#[test]
+fn info_says_when_the_sidecar_is_old_or_missing() {
+    let edits: [fn(&Path); 4] = [
+        |dir| write(dir, &[("Indeks.csv", &INDEX.replace("301,A", "301,Z"))]),
+        |dir| write(dir, &[("302 - B.pdf", "new")]),
+        |dir| fs::remove_dir_all(dir.join(".notae/thumbnails")).expect("rm"),
+        |dir| fs::remove_file(dir.join("notae.json")).expect("rm"),
+    ];
+    for (i, edit) in edits.iter().enumerate() {
+        let dir = built();
+        edit(dir.path());
+        let text = info(dir.path(), &Fakes).expect("info");
+        assert!(
+            line(&text, ".notae/").starts_with("not up to date"),
+            "{i}: {text}"
+        );
+    }
+    let dir = folder(&LIBRARY);
+    let text = info(dir.path(), &Fakes).expect("info");
+    assert!(line(&text, ".notae/").starts_with("missing"), "{text}");
+    assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
+}
+
+#[test]
+fn info_reads_a_package() {
+    let dir = built();
+    let out = folder(&[]);
+    let package = out.path().join("a.ntz");
+    assert!(
+        pack(dir.path(), &package, &[])
+            .expect("pack")
+            .errors
+            .is_empty()
+    );
+    let text = info(&package, &Fakes).expect("info");
+    assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
+    assert_eq!(text, info(dir.path(), &Fakes).expect("info"));
+}
+
+#[test]
+fn info_refuses_an_unsafe_package() {
+    let dir = folder(&[]);
+    let package = dir.path().join("a.ntz");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&package).expect("create"));
+    zip.start_file("../a.pdf", zip::write::SimpleFileOptions::default())
+        .expect("start");
+    zip.finish().expect("finish");
+    let error = info(&package, &Fakes).expect_err("unsafe").to_string();
+    assert!(error.contains("unsafe name"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn doctor_names_a_missing_program_and_its_commands() {
+    let dir = folder(&[]);
+    let (code, text, _) = notae(dir.path(), &["doctor"]);
+    assert_eq!(code, Some(1), "build always needs pdftoppm");
+    for (program, command) in [
+        ("pdftoppm", "build"),
+        ("pdfinfo", "page sets"),
+        ("pdffonts", "check"),
+        ("pdftotext", "ocr"),
+        ("tesseract", "ocr"),
+        ("lilypond", "build --notation"),
+        ("lualatex", "build --notation"),
+        ("gregorio", "build --notation"),
+        ("pdfunite", "build --notation"),
+    ] {
+        let line = line(&text, program);
+        assert!(line.starts_with("not found"), "{text}");
+        assert!(line.contains(command), "{text}");
+    }
+
+    // A shell answers `-v` too; the others may be missing.
+    std::os::unix::fs::symlink("/bin/sh", dir.path().join("pdftoppm")).expect("link");
+    let (code, text, _) = notae_with(dir.path(), &["doctor"], dir.path());
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!line(&text, "pdftoppm").contains("not found"), "{text}");
+    assert!(line(&text, "lilypond").starts_with("not found"), "{text}");
+}
+
+#[test]
+fn clean_then_build_gives_the_same_library() {
+    let dir = folder(&LIBRARY);
+    let originals = tree(dir.path());
+    build(dir.path());
+    let library = tree(dir.path());
+    write(dir.path(), &[(".notae-staging/work/left.png", "png")]);
+    let report = clean(dir.path()).expect("clean");
+    assert_eq!(tree(dir.path()), originals);
+    assert!(
+        report.notes.iter().any(|n| n.contains("kB")),
+        "says how much it freed: {report:?}"
+    );
+    build(dir.path());
+    assert_eq!(tree(dir.path()), library);
+    clean(dir.path()).expect("clean");
+    let report = clean(dir.path()).expect("nothing left to clean");
+    assert_eq!(report.notes, ["Nothing to remove."]);
+}
+
+#[cfg(unix)]
+#[test]
+fn clean_leaves_links_and_unknown_files() {
+    use std::os::unix::fs::symlink;
+    let hash = "a".repeat(64);
+    let outside = folder(&[
+        ("library.json", "theirs"),
+        (&format!("{hash}.png"), "theirs"),
+        (&format!("{hash}/modern.pdf"), "theirs"),
+    ]);
+    let theirs = tree(outside.path());
+
+    // `.notae` itself, or the staging folder, is a link: refused.
+    for link in [".notae", ".notae-staging"] {
+        let dir = folder(&LIBRARY);
+        symlink(outside.path(), dir.path().join(link)).expect("link");
+        let error = clean(dir.path()).expect_err("refused").to_string();
+        assert!(error.contains(link), "{error}");
+        assert!(fs::symlink_metadata(dir.path().join(link)).is_ok());
+        assert_eq!(tree(outside.path()), theirs);
+    }
+
+    // Links and unknown files inside it stay, and so does what holds them.
+    let dir = folder(&LIBRARY);
+    run(dir.path(), &Fakes, &Fakes, None).expect("build");
+    let notae = dir.path().join(".notae");
+    symlink(outside.path(), notae.join("notation")).expect("link");
+    let linked = notae.join(format!("thumbnails/{hash}.png"));
+    symlink(outside.path().join("library.json"), &linked).expect("link");
+    write(
+        &notae,
+        &[("thumbnails/mine.png", "mine"), ("notes.txt", "mine")],
+    );
+    let report = clean(dir.path()).expect("clean");
+    assert_eq!(tree(outside.path()), theirs);
+    assert!(fs::symlink_metadata(notae.join("notation")).is_ok());
+    assert!(fs::symlink_metadata(&linked).is_ok());
+    assert_eq!(fs::read(notae.join("notes.txt")).expect("mine"), b"mine");
+    let left = fs::read_dir(notae.join("thumbnails")).expect("list");
+    assert_eq!(left.count(), 2, "only mine.png and the link");
+    assert!(!notae.join("library.json").exists());
+    assert!(
+        report.notes.iter().any(|n| n.contains("stays")),
+        "{report:?}"
+    );
+}

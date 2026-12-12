@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry, SidecarFile};
 use sha2::{Digest, Sha256};
 
-use crate::build::hex;
+use crate::build::{hex, is_sha256};
 use crate::check::{NOTATION_FILES, one_line};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, PDFUNITE};
 use crate::{Report, ToolError, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
@@ -90,7 +91,7 @@ impl Engraver for Programs {
             fs::write(work.join("notae-lines.ly"), include_str!("modern-lines.ly"))
                 .map_err(|e| e.to_string())?;
             run(
-                program("lilypond", work)
+                program(LILYPOND.name, work)
                     .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
                     .arg("-dinclude-settings=notae-lines.ly")
                     .arg("-dseparate-page-formats=pdf")
@@ -106,7 +107,10 @@ impl Engraver for Programs {
             if lines.is_empty() {
                 return Err("lilypond wrote no lines".to_owned());
             }
-            run(program("pdfunite", work).args(lines).arg("all.pdf"), LIMIT)?;
+            run(
+                program(PDFUNITE.name, work).args(lines).arg("all.pdf"),
+                LIMIT,
+            )?;
             fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
             Ok(())
         })
@@ -126,7 +130,7 @@ impl Engraver for Programs {
             let mut before = None;
             for _ in 0..3 {
                 run(
-                    program("lualatex", work)
+                    program(LUALATEX.name, work)
                         .args(["-interaction=nonstopmode", "-halt-on-error"])
                         .args(["-shell-restricted", "-jobname=notae-out", CHANT_HOOKS]),
                     LIMIT,
@@ -146,16 +150,18 @@ impl Engraver for Programs {
 
     fn missing(&self, kind: Kind) -> Option<&'static str> {
         let programs = match kind {
-            Kind::Chant => ["lualatex", "gregorio"],
-            Kind::Modern => ["lilypond", "pdfunite"],
+            Kind::Chant => [LUALATEX, GREGORIO],
+            Kind::Modern => [LILYPOND, PDFUNITE],
         };
-        programs.into_iter().find(|program| {
-            let started = Command::new(program)
+        let missing = programs.into_iter().find(|program| {
+            let started = program
+                .command()
                 .arg("--version")
                 .stdin(Stdio::null())
                 .output();
             started.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-        })
+        });
+        missing.map(|program| program.name)
     }
 }
 
@@ -188,34 +194,22 @@ fn program(name: &str, work: &Path) -> Command {
 }
 
 /// Runs a [`program`] for at most `limit`. Its output goes to a file, so it never waits for a reader.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a PC tool that starts programs is never built for wasm32"
-)]
 fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let work = command.get_current_dir().unwrap_or(Path::new("."));
     let output = work.join("notae-output.txt");
     let file = File::create(&output).map_err(|e| e.to_string())?;
     let errors = file.try_clone().map_err(|e| e.to_string())?;
-    let started = Instant::now();
     let mut child = command
         .stdout(file)
         .stderr(errors)
         .spawn()
         .map_err(|e| format!("cannot run {name}: {e}"))?;
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
-        }
-        if started.elapsed() >= limit {
-            stop(&mut child);
-            let seconds = limit.as_secs_f32();
-            return Err(format!(
-                "{name} was stopped: it did not end in {seconds} seconds"
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let Some(status) = wait(&mut child, limit)? else {
+        let seconds = limit.as_secs_f32();
+        return Err(format!(
+            "{name} was stopped: it did not end in {seconds} seconds"
+        ));
     };
     if status.success() {
         return Ok(());
@@ -230,6 +224,25 @@ fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     }
     let why = useful_line(&text).map_or_else(|| status.to_string(), one_line);
     Err(format!("{name} failed: {why}"))
+}
+
+/// Waits for a program to end, or stops it after `limit` and returns `None`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a PC tool that starts programs is never built for wasm32"
+)]
+pub(crate) fn wait(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Ok(Some(status));
+        }
+        if started.elapsed() >= limit {
+            stop(child);
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Kills a program and what it started, such as the gregorio of a lualatex. The latter is found
@@ -690,9 +703,7 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
     for item in list {
         let item = item.map_err(|e| ToolError::new(ctx, e))?;
         let name = item.file_name().to_string_lossy().into_owned();
-        let is_hash =
-            name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        if !is_hash || !item.file_type().is_ok_and(|t| t.is_dir()) {
+        if !is_sha256(&name) || !item.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
         let notation = scores
