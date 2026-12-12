@@ -8,8 +8,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use notae_domain::{
-    DomainError, IndexStatus, IndexedNote, Layout, SIDECAR_FILE, SIDECAR_THUMBNAILS, Sha256Digest,
-    SidecarEntry,
+    DomainError, IndexStatus, IndexedNote, Layout, NoteId, SIDECAR_FILE, SIDECAR_THUMBNAILS,
+    Sha256Digest, SidecarEntry,
 };
 use notae_index::{
     CatalogError, IndexStore, OcrText, PdfFile, Reconciler, SearchScope, refresh_from_sidecar,
@@ -503,7 +503,11 @@ fn run_rescan(
         return;
     }
 
-    let plan = match Reconciler::plan(local, &files) {
+    let numbers = matched
+        .iter()
+        .filter_map(|(path, entry)| Some((path.clone(), NoteId::new(entry.number?))))
+        .collect();
+    let plan = match Reconciler::plan_with_numbers(local, &files, &numbers) {
         Ok(plan) => plan,
         Err(error) => {
             cancellation.store(CANCEL_CLOSED, Ordering::Release);
@@ -550,6 +554,14 @@ fn run_rescan(
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
+            for conflict in report.conflicts() {
+                eprintln!(
+                    "notae: number {} stays with {}, {} also wants it",
+                    conflict.id(),
+                    conflict.existing(),
+                    conflict.conflicting()
+                );
+            }
             // Before the slow pass over the files: a process killed there leaves the new rows with
             // their own layout.
             let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
@@ -729,8 +741,10 @@ fn read_sidecar(catalog: &dyn LibraryCatalog) -> Result<(Option<Sidecar>, bool),
 /// Applies a sidecar entry's metadata and text to the note of `file`.
 ///
 /// Returns whether the entry was written, and the reason the file failed, if it did: a value the
-/// metadata rejects, or the PDF's own text layer failing when the entry has no text. A note in a
-/// note-number conflict is left alone, so the entry applies once the conflict is resolved.
+/// metadata rejects, or the PDF's own text layer failing when the entry has no text. The plan
+/// already gave the note the entry's number, unless another score has it: the note then keeps its
+/// own and every scan tries again. A note marked as a note-number conflict stays marked, and the
+/// entry applies again once the conflict is resolved.
 fn apply_sidecar_entry(
     local: &IndexStore,
     catalog: &dyn LibraryCatalog,
@@ -743,10 +757,14 @@ fn apply_sidecar_entry(
     let Some(note) = local.get_by_hash(&fingerprint.sha256())? else {
         return Ok((false, None));
     };
-    if note.status() == IndexStatus::DuplicateIdConflict {
-        return Ok((false, None));
-    }
-    let metadata = match refresh_from_sidecar(note.metadata(), entry) {
+    let conflict = note.status() == IndexStatus::DuplicateIdConflict;
+    let described = SidecarEntry {
+        number: entry
+            .number
+            .filter(|number| !conflict && note.id() == Some(NoteId::new(*number))),
+        ..entry.clone()
+    };
+    let metadata = match refresh_from_sidecar(note.metadata(), &described) {
         Ok((metadata, _)) => metadata,
         Err(error) => return Ok((false, Some(error.to_string()))),
     };
@@ -764,7 +782,12 @@ fn apply_sidecar_entry(
         .map(OcrText::new)
         .filter(|text| !text.text().is_empty());
     if let Some(text) = text {
-        local.reindex_note_with_ocr(&updated.with_status(IndexStatus::Ready), Some(&text))?;
+        let status = if conflict {
+            IndexStatus::DuplicateIdConflict
+        } else {
+            IndexStatus::Ready
+        };
+        local.reindex_note_with_ocr(&updated.with_status(status), Some(&text))?;
         Ok((true, None))
     } else {
         local.reindex_note(&updated.with_status(note.status()))?;
