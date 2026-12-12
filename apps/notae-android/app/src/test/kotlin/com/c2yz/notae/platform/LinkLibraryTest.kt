@@ -396,6 +396,12 @@ class LinkLibraryTest {
     }
 
     @Test
+    fun ntzSuffixIsDroppedFromTheLibraryName() {
+        assertEquals("schola", linkName("https://c2yz.com/schola.ntz"))
+        assertEquals("schola", linkName("https://c2yz.com/schola.NTZ?dl=1"))
+    }
+
+    @Test
     fun onlyHttpsAddressesAreAccepted() {
         assertEquals("https://czyz.icu/nutki", linkAddress("czyz.icu/nutki"))
         assertEquals("https://c2yz.com/schola.zip", linkAddress(" https://c2yz.com/schola.zip "))

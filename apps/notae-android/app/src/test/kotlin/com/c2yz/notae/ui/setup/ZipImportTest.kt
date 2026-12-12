@@ -159,6 +159,14 @@ class ZipImportTest {
     }
 
     @Test
+    fun a_package_without_a_sidecar_says_what_is_missing_until_closed() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.NoSidecar)) } }
+        compose.onNodeWithText("Notae found no library data in this package, so titles and numbers come from the file names.").assertExists()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals(listOf("dismiss"), calls)
+    }
+
+    @Test
     fun the_welcome_screen_offers_a_zip() {
         compose.setContent {
             NotaeTheme { WelcomeScreen(com.c2yz.notae.core.SetupScreen.Unconfigured, importAvailable = false, onAction = {}, zip = imports()) }

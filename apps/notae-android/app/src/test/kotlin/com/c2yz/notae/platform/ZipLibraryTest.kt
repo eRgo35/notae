@@ -165,4 +165,13 @@ class ZipLibraryTest {
         assertTrue(routesToZipImport("blob", byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)))
         assertFalse(routesToZipImport("Mass.notae-set", notZip))
     }
+
+    @Test
+    fun ntzRoutesToZipImport() {
+        val notZip = "{\"a\":1}".toByteArray()
+
+        assertTrue(routesToZipImport("schola.ntz", notZip))
+        assertTrue(routesToZipImport("SCHOLA.NTZ", notZip))
+        assertFalse(routesToZipImport("ntz", notZip))
+    }
 }

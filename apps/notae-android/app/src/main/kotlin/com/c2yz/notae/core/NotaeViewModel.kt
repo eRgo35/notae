@@ -24,11 +24,13 @@ import com.c2yz.notae.platform.downloadLink
 import com.c2yz.notae.platform.linkName
 import com.c2yz.notae.platform.needsImport
 import com.c2yz.notae.platform.shouldCheck
+import com.c2yz.notae.platform.sidecarWarning
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.platform.removeZipLibrary
 import com.c2yz.notae.platform.retryPending
 import com.c2yz.notae.platform.unpackZipLibrary
+import com.c2yz.notae.platform.withoutZipSuffix
 import com.c2yz.notae.platform.zipLibraryHandle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -172,10 +174,10 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         val app = getApplication<Application>()
         viewModelScope.launch(io) {
             zipState.value = try {
-                unpackZipLibrary({ app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("cannot read $uri") }, app.filesDir)
+                val library = unpackZipLibrary({ app.contentResolver.openInputStream(uri) ?: throw FileNotFoundException("cannot read $uri") }, app.filesDir)
                 rescanOwed.set(false)
-                core.libraryRootPicked(name.removeSuffix(".zip").removeSuffix(".ZIP").ifEmpty { name }, zipLibraryHandle(app.filesDir))
-                null
+                core.libraryRootPicked(withoutZipSuffix(name).ifEmpty { name }, zipLibraryHandle(app.filesDir))
+                sidecarWarning(name, library)
             } catch (error: ZipImportException) {
                 Log.w(TAG, "ZIP import failed: ${error.message}")
                 ZipImport.Failed(error.reason, error.message)
@@ -206,7 +208,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                 val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT, appKey = BuildConfig.LIBRARY_KEY, onProgress = { read, total -> zipState.value = ZipImport.Downloading(name, read, total) }) as? Download.Fetched
                     ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
                 zipState.value = ZipImport.Unpacking(name)
-                unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
+                val library = unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
                 rescanOwed.set(false)
                 core.libraryRootPicked(name, zipLibraryHandle(app.filesDir))
                 val now = System.currentTimeMillis()
@@ -218,7 +220,7 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                 } else {
                     stopUpdating()
                 }
-                null
+                sidecarWarning(Uri.parse(url).lastPathSegment.orEmpty(), library)
             } catch (error: LinkException) {
                 Log.w(TAG, "link download failed: ${error.message}")
                 ZipImport.LinkFailed(error.reason, url, keepUpdated)

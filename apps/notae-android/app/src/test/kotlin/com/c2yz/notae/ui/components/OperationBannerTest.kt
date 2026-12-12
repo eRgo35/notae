@@ -14,6 +14,7 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.IndexFailure
+import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -132,6 +133,36 @@ class OperationBannerTest {
         compose.onNodeWithText("Choose folder").assertDoesNotExist()
         compose.onNodeWithText("Dismiss").assertIsDisplayed()
     }
+
+    private fun finished(problems: UInt) = Banner(
+        StatusMessage.Finished(ScanSummary(120u, 0u, 0u, 0u, 0u, 0u, sidecarIgnored = false, packageProblems = problems)),
+        busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = true,
+    )
+
+    private fun problemLines(vararg texts: Pair<UInt, String>) {
+        var problems by mutableStateOf(0u)
+        compose.setContent { NotaeTheme { OperationBanner(finished(problems), {}) } }
+        for ((count, text) in texts) {
+            problems = count
+            compose.waitForIdle()
+            compose.onNodeWithText(text).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theProblemsOfAPackageAreALineUnderTheSummary() = problemLines(
+        0u to "Finished: 120 added",
+        1u to "Finished: 120 added\nThis package has 1 problem. Its scores still open.",
+        3u to "Finished: 120 added\nThis package has 3 problems. Its scores still open.",
+    )
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun theProblemLineHasEveryPolishForm() = problemLines(
+        1u to "Zakończono: dodano: 120\nTa paczka ma 1 problem. Utwory nadal się otwierają.",
+        3u to "Zakończono: dodano: 120\nTa paczka ma 3 problemy. Utwory nadal się otwierają.",
+        5u to "Zakończono: dodano: 120\nTa paczka ma 5 problemów. Utwory nadal się otwierają.",
+    )
 
     private fun failed(failure: Failure) =
         Banner(StatusMessage.Failed(failure), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)

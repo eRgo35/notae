@@ -125,8 +125,20 @@ private fun unpackInto(open: () -> InputStream, dir: File, charset: Charset, usa
 fun isZipHead(head: ByteArray): Boolean =
     head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte()
 
-/** A file named `.zip` or starting as a ZIP does is a ZIP of scores, so a damaged one fails as "not a ZIP", not as a sets file. */
-fun routesToZipImport(name: String, head: ByteArray): Boolean = name.endsWith(".zip", ignoreCase = true) || isZipHead(head)
+private val ZIP_SUFFIX = Regex("\\.(zip|ntz)$", RegexOption.IGNORE_CASE)
+
+/** A file named `.zip` or `.ntz`, or starting as a ZIP does, is a ZIP of scores, so a damaged one fails as "not a ZIP", not as a sets file. */
+fun routesToZipImport(name: String, head: ByteArray): Boolean = ZIP_SUFFIX.containsMatchIn(name) || isZipHead(head)
+
+/** The library's name from its file's [name]: without `.zip` or `.ntz`. */
+fun withoutZipSuffix(name: String): String = name.replace(ZIP_SUFFIX, "")
+
+/**
+ * What to say once the file called [name] is unpacked into [library]: a Notae package (`.ntz`) has the sidecar's
+ * `library.json` where a scan looks for it, so one without it gets [ZipImport.NoSidecar]. A plain ZIP needs none.
+ */
+fun sidecarWarning(name: String, library: File): ZipImport? =
+    ZipImport.NoSidecar.takeIf { name.endsWith(".ntz", ignoreCase = true) && !File(library, "$SIDECAR_DIR/library.json").isFile }
 
 private fun InputStream.readNBytesCompat(into: ByteArray): Int {
     var total = 0
@@ -165,6 +177,9 @@ sealed interface ZipImport {
 
     /** The link could not be downloaded; the library is as it was. */
     data class LinkFailed(val reason: LinkException.Reason, val url: String, val keepUpdated: Boolean) : ZipImport
+
+    /** The scores are in, but the `.ntz` they came from has no sidecar that Notae can read. */
+    data object NoSidecar : ZipImport
 
     /** The import stopped; the library is as it was. [detail] is the platform's message. */
     data class Failed(val reason: ZipImportException.Reason, val detail: String?) : ZipImport

@@ -12,6 +12,7 @@ import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.platform.LinkStore
 import com.c2yz.notae.platform.ZIP_LIBRARY_DIR
+import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipServer
 import com.c2yz.notae.platform.bytes
 import com.c2yz.notae.platform.zipOf
@@ -220,6 +221,49 @@ class LinkUpdateTest {
 
         // Its first scan's summary stays until the user dismisses it.
         assertEquals(opened.banner, model.snapshot.value.banner)
+    }
+
+    @Test
+    fun anNtzWithoutASidecarWarns() {
+        chosen("schola.ntz", first)
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        // Nothing is refused, and the library is named without the suffix.
+        awaitRows("the imported library") { it.containsAll(names) }
+        assertEquals("schola", model.snapshot.value.settings.libraryName)
+
+        model.dismissZip()
+        assertNull(model.zipImport.value)
+    }
+
+    @Test
+    fun anNtzLinkWithoutASidecarWarns() {
+        val server = ZipServer(first).also { servers += it }
+        model.downloadLink("${server.url}/schola.ntz?dl=1", keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        assertEquals(LinkResult.UP_TO_DATE, model.link.value?.result)
+        awaitRows("the imported library") { it.containsAll(names) }
+    }
+
+    @Test
+    fun anNtzWithASidecarDoesNot() {
+        chosen("schola.ntz", zipOf(names[0] to score(0), ".notae/library.json" to "{\"version\":1,\"scores\":[]}".toByteArray()))
+        assertNull(model.zipImport.value)
+    }
+
+    @Test
+    fun aPlainZipWithoutASidecarDoesNot() {
+        chosen("schola.zip", first)
+        assertNull(model.zipImport.value)
+    }
+
+    /** Imports [zip] as a file called [name]. */
+    private fun chosen(name: String, zip: ByteArray) {
+        val uri = Uri.parse("content://downloads/$name")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { zip.inputStream() }
+        model.zipChosen(name, uri)
+        settle()
     }
 
     @Test
