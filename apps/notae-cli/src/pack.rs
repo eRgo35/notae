@@ -11,7 +11,9 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::build::hex;
-use crate::check::{FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared};
+use crate::check::{
+    FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, source_problems,
+};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
 
@@ -84,9 +86,11 @@ pub fn pack_with(
             );
         }
         let folder = format!("{SIDECAR_NOTATION}/{}", entry.sha256);
-        for name in NOTATION_FILES {
+        let listed = entry.notation.clone().unwrap_or_default();
+        for (drawn_from, name) in [listed.chant, listed.modern].iter().zip(NOTATION_FILES) {
             let notation = format!("{folder}/{name}");
-            if is_regular_folder(&library.join(&folder))
+            if drawn_from.is_some()
+                && is_regular_folder(&library.join(&folder))
                 && is_regular_file(&library.join(&notation))
             {
                 files.insert(
@@ -191,7 +195,8 @@ fn write_package(
     let result = write_entries(file, files, library_json).and_then(|()| {
         let written = File::open(&temp).map_err(|e| e.to_string())?;
         let mut archive = ZipArchive::new(written).map_err(|e| e.to_string())?;
-        let problems = archive_problems(&mut archive);
+        let mut problems = archive_problems(&mut archive);
+        problems.extend(source_problems(&archive));
         if problems.is_empty() {
             fs::rename(&temp, out).map_err(|e| e.to_string())?;
         }
@@ -301,7 +306,10 @@ pub fn unpack(package: &Path, folder: &Path) -> Result<(), ToolError> {
     let ctx = format!("unpacking {}", package.display());
     let file = File::open(package).map_err(|e| ToolError::new(&ctx, e))?;
     let mut archive = ZipArchive::new(file).map_err(|e| ToolError::new(&ctx, e))?;
-    let problems = archive_problems(&mut archive);
+    let mut problems = archive_problems(&mut archive);
+    if problems.is_empty() {
+        problems = source_problems(&archive);
+    }
     if !problems.is_empty() {
         return Err(ToolError::new(&ctx, problems.join("; ")));
     }
