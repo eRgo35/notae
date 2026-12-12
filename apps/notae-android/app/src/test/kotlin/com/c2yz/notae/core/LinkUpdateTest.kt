@@ -428,9 +428,20 @@ class LinkUpdateTest {
         settle()
     }
 
+    /**
+     * Closes the score and, when an update waits for that, returns once its apply is queued: the core's thread shows the
+     * snapshot a moment before it wakes the view model's collector, so an idle main looper alone does not mean it ran.
+     */
     private fun closeScore() {
+        val waiting = model.link.value?.result == LinkResult.WAITING
         model.dispatch(Action.CloseViewer)
         awaitSnapshot("the viewer closed") { it.viewer == null }
+        val deadline = System.nanoTime() + TIMEOUT_MS * 1_000_000
+        while (waiting && io.pending == 0) {
+            check(System.nanoTime() < deadline) { "timed out waiting for the update to start" }
+            Thread.sleep(1)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     /** Runs the view model's IO work and the main looper until neither has anything left. */
