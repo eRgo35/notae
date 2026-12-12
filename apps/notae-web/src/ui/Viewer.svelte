@@ -3,7 +3,8 @@
   // the title, where the reader is, the View menu, the set's Previous and Next piece, and Library;
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
-  // opens the next piece, and before the first the previous one at its last page. A chant score
+  // opens the next piece, and before the first the previous one at its last page. The browser's
+  // scroll keys move a scrolled view without a click on it. A chant score
   // with valid page sets or a valid split shows only the pages of the stored notation. A score
   // with native notation can show that line by line instead (the View menu's switch, off for every
   // score at first); when its file cannot be opened the PDF stays. Back and Escape close the viewer
@@ -46,6 +47,10 @@
   const GAP = 8;
   /** The View menu's percentages, as on Android. */
   const PERCENTS = [50, 75, 100, 125, 150, 200];
+
+  /** What an arrow key scrolls by, in CSS pixels, and Space, as a part of the window: as browsers do. */
+  const ARROW_STEP = 40;
+  const SPACE_STEP = 0.875;
 
   /** How long the cue stays, as on Android. */
   const CUE_MILLIS = 1800;
@@ -323,9 +328,32 @@
     )
       return;
     const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
-    if (by === undefined) return;
+    if (by !== undefined) {
+      event.preventDefault();
+      turn(by);
+    } else if (event.key !== ' ' || !(target instanceof Element && target.closest('button'))) {
+      scrollByKey(event);
+    }
+  }
+
+  /**
+   * The browser's own scroll keys, for the lines or the scrolled pages. A browser gives them only to what has the focus;
+   * moving that there would take a screen reader away from the button just used.
+   */
+  function scrollByKey(event: KeyboardEvent): void {
+    const list = lines !== null ? linePages?.column() : scroller;
+    if (!list) return;
+    const { scrollTop, clientHeight, scrollHeight } = list;
+    const top = {
+      ArrowDown: scrollTop + ARROW_STEP,
+      ArrowUp: scrollTop - ARROW_STEP,
+      ' ': scrollTop + (event.shiftKey ? -SPACE_STEP : SPACE_STEP) * clientHeight,
+      Home: 0,
+      End: scrollHeight,
+    }[event.key];
+    if (top === undefined) return;
     event.preventDefault();
-    turn(by);
+    list.scrollTo({ top });
   }
 
   /** Opens the View menu under its button, at the window's end edge. */
@@ -432,7 +460,7 @@
     </button>
   </header>
 
-  <!-- Taps on the outer thirds turn the pages; the keyboard turns them with the arrows and Page Up/Down (keyDown). -->
+  <!-- Taps on the outer thirds turn the pages; the keyboard turns and scrolls them (keyDown). -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="area" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onclick={tapped}>
     {#if failed}

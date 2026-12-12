@@ -327,3 +327,72 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   await expect(page.getByText('1 / 6')).toBeVisible();
   await expect.poll(() => shownPage(page)).toBe(1);
 });
+
+test('the keyboard scrolls the pages and the lines without a click on them', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 240 });
+  const data = pdfOfPages(5);
+  const entry = { notation: { modern: 'a' } };
+  const lines = readFileSync('e2e/lines.pdf');
+  const zip = test.info().outputPath('keys.ntz');
+  writeFileSync(
+    zip,
+    await makeZip([
+      ...(await withLibraryData([{ name: 'Keys.pdf', data, entry }])),
+      { name: `.notae/notation/${await sha256(data)}/modern.pdf`, data: lines },
+    ]),
+  );
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.getByRole('listitem').first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  const menu = page.getByRole('button', { name: 'Page layout and size' });
+  const top = () =>
+    page.evaluate(() => {
+      const list = document.querySelector('.lines, .scroll') as HTMLElement;
+      return { at: Math.round(list.scrollTop), end: list.scrollHeight - list.clientHeight };
+    });
+  const at = async () => (await top()).at;
+  const press = (key: string) => page.keyboard.press(key);
+
+  const scrolls = async () => {
+    // As after picking with the keyboard: the View button has the focus.
+    await menu.focus();
+    await press('ArrowDown');
+    await expect.poll(at).toBe(40);
+    await press('ArrowDown');
+    await expect.poll(at).toBe(80);
+    await press('ArrowUp');
+    await expect.poll(at).toBe(40);
+    await press('End');
+    const { end } = await top();
+    await expect.poll(async () => Math.abs((await at()) - end)).toBeLessThan(2);
+    await press('Home');
+    await expect.poll(at).toBe(0);
+
+    // A focused button keeps Space: the menu opens, and keeps its arrows.
+    await press('Space');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await press('ArrowDown');
+    await press('End');
+    expect(await at()).toBe(0);
+    await press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // With the focus nowhere Space scrolls by most of the window, and with Shift back.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await press('Space');
+    await expect.poll(at).toBeGreaterThan(80);
+    await press('Shift+Space');
+    await expect.poll(at).toBe(0);
+  };
+
+  await menu.click();
+  await page.getByRole('button', { name: 'Scroll' }).click();
+  await expect(page.locator('.scroll')).toBeVisible();
+  await scrolls();
+
+  await menu.click();
+  await page.getByRole('switch', { name: 'Line by line' }).click();
+  await expect(page.getByRole('img', { name: 'Line 1 of 5' })).toBeVisible();
+  await scrolls();
+});
