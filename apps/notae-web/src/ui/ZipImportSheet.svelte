@@ -80,6 +80,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-m);
+    cursor: pointer;
   }
   .switch > span {
     display: grid;
@@ -88,11 +89,6 @@
   .switch small {
     color: var(--text-muted);
     font-size: 0.875rem;
-  }
-  .switch input {
-    width: 24px;
-    height: 24px;
-    accent-color: var(--accent);
   }
   button:disabled {
     opacity: 0.5;
