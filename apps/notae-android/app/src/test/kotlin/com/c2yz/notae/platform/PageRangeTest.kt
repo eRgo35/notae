@@ -130,4 +130,24 @@ class PageRangeTest {
             }
         }
     }
+
+    @Test
+    fun aPageSetOverTheLimitShowsAllPages() {
+        val valid = listOf(span(1, 2))
+        // Each range is within the PDF; only their number is too large.
+        for (long in listOf(List(10_001) { span(1, 1) }, List(1_000_000) { span(1, 6) })) {
+            for (notation in ViewerNotation.entries) {
+                assertNull("chant of ${long.size} ranges", notationPages(Six(), sets(long, valid), notation))
+                assertNull("modern of ${long.size} ranges", notationPages(Six(), sets(valid, long), notation))
+            }
+        }
+    }
+
+    @Test
+    fun aPageSetAtTheLimitShows() {
+        val longest = List(2_000) { span(2, 6) }
+        val viewer = sets(longest, longest)
+        assertEquals(10_000, notationPages(Six(), viewer, ViewerNotation.CHANT)!!.pageCount)
+        assertEquals(10_000, notationPages(Six(), viewer, ViewerNotation.MODERN)!!.pageCount)
+    }
 }

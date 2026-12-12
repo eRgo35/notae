@@ -84,9 +84,10 @@ private val MENU_EDGE_MARGIN = 48.dp
 /**
  * The viewer's View menu, anchored to its button in this box: Notation (a Chant | Modern | All pages toggle; only
  * with [notation] set, a chant score with valid page sets or a valid split), Layout (Pages / Scroll), On screen
- * (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and [notation] mark the current choice; once pinched, [livePercent] heads
- * the scale group and no scale is marked. A Notation pick dispatches [onNotation]; any other pick dispatches [onPick]
- * with the picked group changed and the other two as [stored]; either closes the menu.
+ * (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and [notation] mark the current
+ * choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Notation pick dispatches
+ * [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other two as [stored]; either
+ * closes the menu.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,

@@ -54,19 +54,25 @@ class PageRange(val source: PageSource, private val indices: List<Int>) : PageSo
     override fun close() = source.close()
 }
 
+/** The most pages a page set may show, repeats counted: a package's ranges must not fill the memory. */
+private const val MAX_SET_PAGES = 10_000L
+
 /**
  * The pages of [source] that [viewer]'s score shows in [notation]: those of its page sets, or with no sets the chant
  * before the page where the modern notation starts and the modern notation from it; All is every page. Null, so the
- * whole score is shown with no choice, when it has neither, a set goes past the end of the PDF, or the split is not
- * within pages 2 to the last.
+ * whole score is shown with no choice, when it has neither, a set goes past the end of the PDF or over
+ * [MAX_SET_PAGES], or the split is not within pages 2 to the last.
  */
 fun notationPages(source: PageSource, viewer: Viewer, notation: ViewerNotation): PageRange? {
     val all = List(source.pageCount) { it }
     val chantSet = viewer.chantPages
     val modernSet = viewer.modernPages
     val (chant, modern) = if (chantSet != null && modernSet != null) {
-        // Before the spans are expanded: one may reach the largest UInt.
-        if ((chantSet + modernSet).any { it.to > all.size.toUInt() }) return null
+        // Before the spans are expanded: one may reach the largest UInt, and a set may repeat them without end.
+        val valid = listOf(chantSet, modernSet).all { set ->
+            set.all { it.to <= all.size.toUInt() } && set.sumOf { it.to.toLong() - it.from.toLong() + 1 } <= MAX_SET_PAGES
+        }
+        if (!valid) return null
         pdfIndices(chantSet) to pdfIndices(modernSet)
     } else {
         val split = (viewer.modernFromPage?.toInt() ?: return null) - 1
