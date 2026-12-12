@@ -7,6 +7,7 @@ mod filename;
 mod identity;
 mod metadata;
 mod ordering;
+mod package;
 mod sidecar;
 mod status;
 mod text;
@@ -19,6 +20,9 @@ pub use metadata::{
     DomainError, FieldProvenance, IndexedNote, MetadataField, MetadataOrigin, NoteMetadata,
 };
 pub use ordering::{DuplicateId, compare_library_order, validate_unique_ids};
+pub use package::{
+    Layout, PackageError, PageRanges, Section, parse_page_ranges, validate_page_ranges,
+};
 pub use sidecar::{
     SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile,
 };

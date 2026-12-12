@@ -2891,11 +2891,14 @@ fn serve_ave_sidecar(platform: &FakePlatform, title: &str, modern_from_page: Opt
         tags: Vec::new(),
         text: Some("Ave maria gratia plena".to_owned()),
         modern_from_page,
+        chant_pages: None,
+        modern_pages: None,
     };
     let file = serde_json::to_vec(&SidecarFile {
         version: SIDECAR_VERSION,
         generator: "test".to_owned(),
         scores: vec![entry],
+        layout: None,
     })
     .expect("sidecar serializes");
     platform.set_files(std::iter::once((SIDECAR_FILE.to_owned(), file)).collect());

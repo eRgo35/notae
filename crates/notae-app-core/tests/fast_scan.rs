@@ -170,6 +170,8 @@ fn sidecar_entry(path: &str, bytes: &[u8]) -> SidecarEntry {
         tags: Vec::new(),
         text: Some(format!("sidecar text of {path}")),
         modern_from_page: None,
+        chant_pages: None,
+        modern_pages: None,
     }
 }
 
@@ -178,6 +180,7 @@ fn sidecar(entries: Vec<SidecarEntry>) -> Vec<u8> {
         version: SIDECAR_VERSION,
         generator: "test".to_owned(),
         scores: entries,
+        layout: None,
     })
     .expect("sidecar serializes")
 }

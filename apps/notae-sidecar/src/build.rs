@@ -139,6 +139,7 @@ fn write_sidecar(
         version: SIDECAR_VERSION,
         generator: format!("notae-sidecar {}", env!("CARGO_PKG_VERSION")),
         scores: entries,
+        layout: None,
     };
     let mut json = serde_json::to_string_pretty(&file)
         .map_err(|e| ToolError::new("serializing library.json", e))?;
@@ -211,6 +212,8 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>) -> SidecarEntry {
         tags,
         text: row.text,
         modern_from_page: row.modern_from_page,
+        chant_pages: None,
+        modern_pages: None,
     }
 }
 

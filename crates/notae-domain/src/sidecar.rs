@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::{Layout, PackageError, PageRanges};
+
 /// Version of the sidecar format this build reads and writes.
 pub const SIDECAR_VERSION: u32 = 1;
 /// Sidecar directory, relative to the library root.
@@ -20,6 +22,23 @@ pub struct SidecarFile {
     pub generator: String,
     /// One entry per score, sorted by path.
     pub scores: Vec<SidecarEntry>,
+    /// Library layout, kept raw so a malformed one cannot stop the scores from
+    /// parsing; read it with [`SidecarFile::layout`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<serde_json::Value>,
+}
+
+impl SidecarFile {
+    /// The library layout, or an error when the stored value is not a valid one.
+    pub fn layout(&self) -> Result<Option<Layout>, PackageError> {
+        let Some(value) = &self.layout else {
+            return Ok(None);
+        };
+        let layout: Layout = serde_json::from_value(value.clone())
+            .map_err(|e| PackageError::Invalid(format!("layout: {e}")))?;
+        layout.validate()?;
+        Ok(Some(layout))
+    }
 }
 
 /// Metadata the PC tool computed for one score.
@@ -45,6 +64,12 @@ pub struct SidecarEntry {
     /// 1-based page where the modern notation starts, when the score has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modern_from_page: Option<u32>,
+    /// Pages shown in the chant view; checked with [`crate::validate_page_ranges`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chant_pages: Option<PageRanges>,
+    /// Pages shown in the modern view; checked with [`crate::validate_page_ranges`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modern_pages: Option<PageRanges>,
 }
 
 #[cfg(test)]
@@ -92,6 +117,8 @@ mod tests {
             tags: Vec::new(),
             text: None,
             modern_from_page,
+            chant_pages: None,
+            modern_pages: None,
         }
     }
 
@@ -106,5 +133,53 @@ mod tests {
         let json = serde_json::to_string(&entry(Some(3))).expect("serialize");
         let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
         assert_eq!(again.modern_from_page, Some(3));
+    }
+
+    #[test]
+    fn reads_a_0_16_library() {
+        let file: SidecarFile = serde_json::from_str(EXAMPLE).expect("parse");
+        assert_eq!(file.layout, None);
+        assert_eq!(file.layout(), Ok(None));
+        assert_eq!(file.scores[0].chant_pages, None);
+        assert_eq!(file.scores[0].modern_pages, None);
+        let json = serde_json::to_string(&file).expect("serialize");
+        assert!(!json.contains("layout"), "{json}");
+    }
+
+    #[test]
+    fn entry_without_sets_omits_the_fields() {
+        let json = serde_json::to_string(&entry(Some(3))).expect("serialize");
+        assert!(!json.contains("pages\""), "{json}");
+        // 0.16.0 wrote exactly this, and its digest depends on the bytes.
+        let sha = "00".repeat(32);
+        assert_eq!(
+            json,
+            format!(
+                r#"{{"path":"a.pdf","size":1,"sha256":"{sha}","number":null,"title":null,"composer":null,"tags":[],"text":null,"modern_from_page":3}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn page_sets_round_trip_as_pairs() {
+        let mut e = entry(None);
+        e.chant_pages = Some(vec![(1, 2), (5, 5)]);
+        e.modern_pages = Some(vec![(3, 4)]);
+        let json = serde_json::to_string(&e).expect("serialize");
+        assert!(json.contains(r#""chant_pages":[[1,2],[5,5]]"#), "{json}");
+        let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
+        assert_eq!(again, e);
+    }
+
+    #[test]
+    fn a_malformed_layout_leaves_the_scores_readable() {
+        let json = r#"{"version":1,"generator":"g","layout":{"sections":"nope"},"scores":[]}"#;
+        let file: SidecarFile = serde_json::from_str(json).expect("parse");
+        assert!(file.layout().is_err());
+        let json = r#"{"version":1,"generator":"g","layout":{"name":"Schola","future":1,"sections":[{"from":1,"to":9,"name":"A"}]},"scores":[]}"#;
+        let file: SidecarFile = serde_json::from_str(json).expect("parse");
+        let layout = file.layout().expect("valid").expect("present");
+        assert_eq!(layout.name.as_deref(), Some("Schola"));
+        assert_eq!(layout.sections.len(), 1);
     }
 }
