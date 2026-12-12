@@ -23,7 +23,7 @@ pub use doctor::doctor;
 pub use index_csv::{CsvRow, read_index};
 pub use info::info;
 pub use init::init;
-pub use notation::{Engraver, Kind, Programs};
+pub use notation::{Engraver, Format, Programs};
 pub use ocr::{PageReader, ReadError, Tesseract, ocr};
 pub use pack::{default_output, pack, pack_with, unpack};
 pub use pages::{PageCounter, Pdfinfo};

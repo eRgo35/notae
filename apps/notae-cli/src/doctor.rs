@@ -32,7 +32,7 @@ impl Program {
     }
 }
 
-const PROGRAMS: [Program; 9] = [
+const PROGRAMS: [Program; 10] = [
     Program {
         always: true,
         ..Program::new("pdftoppm", "-v", "build, ocr")
@@ -49,6 +49,7 @@ const PROGRAMS: [Program; 9] = [
     Program::new("pdfunite", "-v", "build --notation (modern)"),
     Program::new("lualatex", "--version", "build --notation (chant)"),
     Program::new("gregorio", "--version", "build --notation (chant)"),
+    Program::new("musicxml2ly", "--version", "build --notation (MusicXML)"),
 ];
 
 pub(crate) const PDFTOPPM: &Program = &PROGRAMS[0];
@@ -60,6 +61,7 @@ pub(crate) const LILYPOND: &Program = &PROGRAMS[5];
 pub(crate) const PDFUNITE: &Program = &PROGRAMS[6];
 pub(crate) const LUALATEX: &Program = &PROGRAMS[7];
 pub(crate) const GREGORIO: &Program = &PROGRAMS[8];
+pub(crate) const MUSICXML2LY: &Program = &PROGRAMS[9];
 
 /// How long a program may take to say its version.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -100,7 +102,7 @@ fn report(programs: &[Program], limit: Duration) -> (String, bool) {
     let width = width.unwrap_or_default();
     let text = lines
         .iter()
-        .map(|(name, state, needed_by)| format!("{name:<11}{state:<width$}  {needed_by}\n"))
+        .map(|(name, state, needed_by)| format!("{name:<12}{state:<width$}  {needed_by}\n"))
         .collect();
     (text, can_build)
 }
@@ -147,8 +149,16 @@ mod tests {
     #[test]
     fn each_constant_is_the_program_it_is_named_after() {
         let names = [
-            PDFTOPPM, PDFINFO, PDFFONTS, PDFTOTEXT, TESSERACT, LILYPOND, PDFUNITE, LUALATEX,
+            PDFTOPPM,
+            PDFINFO,
+            PDFFONTS,
+            PDFTOTEXT,
+            TESSERACT,
+            LILYPOND,
+            PDFUNITE,
+            LUALATEX,
             GREGORIO,
+            MUSICXML2LY,
         ]
         .map(|program| program.name);
         assert_eq!(
@@ -162,7 +172,8 @@ mod tests {
                 "lilypond",
                 "pdfunite",
                 "lualatex",
-                "gregorio"
+                "gregorio",
+                "musicxml2ly"
             ]
         );
         assert_eq!(names.len(), PROGRAMS.len());
@@ -206,7 +217,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(can_build);
         let wanted =
-            ["a", "b", "c", "d", "e", "f"].map(|by| format!("sleep      does not answer  {by}\n"));
+            ["a", "b", "c", "d", "e", "f"].map(|by| format!("sleep       does not answer  {by}\n"));
         assert_eq!(text, wanted.concat());
     }
 }

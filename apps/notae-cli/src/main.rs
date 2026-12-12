@@ -36,8 +36,8 @@ enum Command {
         /// The library folder.
         #[arg(default_value = ".")]
         folder: PathBuf,
-        /// Also draw the scores line by line from `sources/`, with LilyPond and Gregorio. This runs
-        /// the code in `sources/` (LaTeX and LilyPond), so use it only with sources you trust.
+        /// Also draw the scores line by line from `sources/` (LilyPond, MusicXML, or LaTeX with
+        /// Gregorio). This runs the code in `sources/`, so use it only with sources you trust.
         #[arg(long)]
         notation: bool,
     },

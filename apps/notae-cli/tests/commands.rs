@@ -6,8 +6,8 @@ use std::path::Path;
 use std::process::Command;
 
 use notae_cli::{
-    Engraver, FontChecker, FontsError, Kind, PageCounter, PageReader, ReadError, Renderer, Report,
-    check_with, clean, info, init, ocr, pack, read_index, run,
+    Engraver, FontChecker, FontsError, Format, PageCounter, PageReader, ReadError, Renderer,
+    Report, check_with, clean, info, init, ocr, pack, read_index, run,
 };
 
 /// Stands for every external program; a PDF has four pages and good fonts.
@@ -36,11 +36,15 @@ impl Engraver for Fakes {
         fs::write(out, b"lines").map_err(|e| e.to_string())
     }
 
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
+        self.lilypond(source, out)
+    }
+
     fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
         self.lilypond(source, out)
     }
 
-    fn missing(&self, _kind: Kind) -> Option<&'static str> {
+    fn missing(&self, _format: Format) -> Option<&'static str> {
         None
     }
 }
@@ -542,6 +546,7 @@ fn doctor_names_a_missing_program_and_its_commands() {
         ("pdftotext", "ocr"),
         ("tesseract", "ocr"),
         ("lilypond", "build --notation"),
+        ("musicxml2ly", "build --notation (MusicXML)"),
         ("lualatex", "build --notation"),
         ("gregorio", "build --notation"),
         ("pdfunite", "build --notation"),
@@ -557,6 +562,82 @@ fn doctor_names_a_missing_program_and_its_commands() {
     assert_eq!(code, Some(0), "{text}");
     assert!(!line(&text, "pdftoppm").contains("not found"), "{text}");
     assert!(line(&text, "lilypond").starts_with("not found"), "{text}");
+}
+
+/// A folder of shell scripts that stand for the external programs.
+#[cfg(unix)]
+fn programs(scripts: &[(&str, &str)]) -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("tmp");
+    for (name, script) in scripts {
+        let path = dir.path().join(name);
+        fs::write(&path, format!("#!/bin/sh\nPATH=/usr/bin:/bin\n{script}\n")).expect("write");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    dir
+}
+
+/// `pdftoppm` for the thumbnails, and a LilyPond and a `pdfunite` that pass their input on.
+#[cfg(unix)]
+const DRAWING: [(&str, &str); 3] = [
+    ("pdftoppm", "for out; do :; done; echo png > \"$out.png\""),
+    (
+        "lilypond",
+        "[ \"$1\" = --version ] || cp source.ly line-1.pdf",
+    ),
+    (
+        "pdfunite",
+        "[ \"$1\" = --version ] || cp line-1.pdf all.pdf",
+    ),
+];
+
+#[cfg(unix)]
+#[test]
+fn musicxml2ly_is_named_only_when_a_score_needs_it() {
+    let dir = folder(&LIBRARY);
+    let programs = programs(&DRAWING);
+    let build = || notae_with(dir.path(), &["build", "--notation"], programs.path());
+    let (code, _, text) = build();
+    assert_eq!(code, Some(0), "{text}");
+    write(dir.path(), &[("sources/302 - B.MusicXML", "xml")]);
+    let (code, _, text) = build();
+    assert_eq!(code, Some(1), "{text}");
+    let wanted = "musicxml2ly is not installed; --notation needs it";
+    assert_eq!(text.matches("is not installed").count(), 1, "{text}");
+    assert!(text.contains(wanted), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
+    let dir = folder(&LIBRARY);
+    write(
+        dir.path(),
+        &[
+            ("sources/302 - B.MXL", "good"),
+            ("sources/7 - C.musicxml", "bad"),
+        ],
+    );
+    let sources = tree(&dir.path().join("sources"));
+    // Takes the last argument as its input. Writes a file and ends well in any case.
+    let convert = "[ \"$1\" = --version ] && exit\nfor in; do :; done\ncp \"$in\" source.ly\n\
+        echo \"from $in\" >> source.ly\n\
+        grep -q bad \"$in\" && echo 'musicxml2ly: error: bad note' >&2\nexit 0";
+    let mut scripts = DRAWING.to_vec();
+    scripts.push(("musicxml2ly", convert));
+    let programs = programs(&scripts);
+    let (code, _, text) = notae_with(dir.path(), &["build", "--notation"], programs.path());
+    assert_eq!(code, Some(0), "{text}");
+    let wanted = "\"inne pieśni/7 - C.pdf\": the modern notation was not drawn: \
+        musicxml2ly failed: musicxml2ly: error: bad note";
+    assert!(text.contains(wanted), "{text}");
+    let drawn = tree(&dir.path().join(".notae/notation"));
+    assert_eq!(drawn.len(), 4, "two files in their folders: {drawn:?}");
+    assert!(
+        drawn.values().any(|pdf| pdf == b"goodfrom score.mxl\n"),
+        "{drawn:?}"
+    );
+    assert_eq!(tree(&dir.path().join("sources")), sources);
 }
 
 #[test]
