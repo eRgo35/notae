@@ -14,6 +14,7 @@ The hand-written release notes for each version live in
 - Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
 - `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
 - The viewer shows each notation's own pages when the library gives them (`Strony chorałowe`, `Strony współczesne`), also when the two overlap, and the View menu's Notation choice gains **All pages** (#114).
+- When the library's package gives sections, All scores and a composer's scores get a heading above each, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step (#112).
 
 ### Changed
 

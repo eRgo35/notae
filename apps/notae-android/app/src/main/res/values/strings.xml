@@ -64,6 +64,8 @@
     <string name="section_recent">Recent</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_sets">Sets</string>
+    <!-- The heading over the scores outside every section of the library's package. -->
+    <string name="section_other">Other</string>
     <string name="library_composers">Composers</string>
     <plurals name="library_scores">
         <item quantity="one">%d score</item>

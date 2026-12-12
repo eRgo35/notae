@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -31,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -50,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.LibraryLayout
+import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.SetEntry
@@ -343,6 +348,124 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(SCROLL_BUBBLE_TAG).assertDoesNotExist()
         assertEquals(null, thumbLabel())
+    }
+
+    private fun numbered(vararg numbers: Int?) =
+        numbers.mapIndexed { index, number -> Fixture.row(index, "Title $number").copy(number = number?.toString()) }
+
+    private val christmas = LibraryLayout(scrollbarStep = 10u, sections = listOf(LibrarySection(100u, 199u, "Adwent"), LibrarySection(300u, 399u, "Boże Narodzenie")))
+
+    /** Three Advent scores, two for Christmas, one between the sections and one without a number. */
+    private val sectioned = Fixture.library().copy(rows = numbered(101, 102, 103, 250, 310, 311, null), libraryLayout = christmas)
+
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+
+    private fun heading(name: String) = compose.onNode(hasText(name) and isHeading)
+
+    private fun headingCount(name: String) = compose.onAllNodes(hasText(name) and isHeading).fetchSemanticsNodes().size
+
+    private fun scroll(tag: String, text: String) = compose.onNodeWithTag(tag).performScrollToNode(hasText(text) and isHeading)
+
+    @Test
+    fun headingsSplitTheGridAndTheList() {
+        show(sectioned)
+        for ((view, tag) in listOf(LibraryView.GRID to GRID_TAG, LibraryView.LIST to LIST_TAG)) {
+            shown = sectioned.withView(view)
+            compose.waitForIdle()
+            scroll(tag, "Adwent")
+            val area = compose.onNodeWithTag(tag).getBoundsInRoot()
+            val advent = heading("Adwent").getBoundsInRoot()
+            assertTrue("$view: across the whole width: $advent in $area", advent.width > area.width * 0.9f)
+            val score = compose.onNodeWithContentDescription("More actions for Title 101").getBoundsInRoot()
+            assertTrue("$view: above its scores: $advent, $score", advent.bottom <= score.top)
+            scroll(tag, "Boże Narodzenie")
+            heading("Boże Narodzenie").assertIsDisplayed()
+            scroll(tag, "Other")
+            heading("Other").assertIsDisplayed()
+        }
+    }
+
+    /** All scores and a composer's are sorted by number; Recent and Favorites, newest first, and a set are not. */
+    @Test
+    fun noHeadingsInSearchSetsOrWithoutALayout() {
+        show(sectioned)
+        for (key in listOf("all", "composer:bach")) {
+            shown = sectioned.copy(sectionKey = key)
+            compose.waitForIdle()
+            assertEquals(key, 1, headingCount("Adwent"))
+        }
+        val set = sectioned.copy(sectionKey = "set:palm", setEntries = sectioned.rows.map { SetEntry.Piece(it) })
+        val without = listOf(
+            sectioned.copy(sectionKey = "recent"),
+            sectioned.copy(sectionKey = "favorites"),
+            set,
+            sectioned.copy(libraryLayout = null),
+            sectioned.copy(libraryLayout = christmas.copy(sections = emptyList())),
+            sectioned.copy(rows = numbered(1, 2, null)),
+        )
+        for (snapshot in without + without.map { it.withView(LibraryView.LIST) }) {
+            shown = snapshot
+            compose.waitForIdle()
+            assertEquals(snapshot.sectionKey, 0, headingCount("Adwent") + headingCount("Other"))
+        }
+        shown = null
+        compose.waitForIdle()
+    }
+
+    /** A library at its top stays there when a package brings sections: the first heading is not left above the window. */
+    @Test
+    fun theFirstHeadingShowsWhenTheSectionsArrive() {
+        show(sectioned.copy(libraryLayout = null))
+        for (view in listOf(LibraryView.GRID, LibraryView.LIST)) {
+            shown = sectioned.copy(libraryLayout = null).withView(view)
+            compose.waitForIdle()
+            shown = sectioned.withView(view)
+            compose.waitForIdle()
+            heading("Adwent").assertIsDisplayed()
+        }
+    }
+
+    /** Sixty scores of five sections; the list then has 65 items. */
+    private val sixty = Fixture.library().copy(
+        rows = numbered(*Array(60) { (it / 12 + 1) * 100 + it % 12 }),
+        libraryLayout = LibraryLayout(1u, List(5) { LibrarySection((it * 100 + 100).toUInt(), (it * 100 + 199).toUInt(), "Dział ${it + 1}") }),
+    )
+
+    @Test
+    fun scrollbarTargetsCountHeadings() {
+        show(sixty.withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, 1000.dp)
+
+        // The thumb's end is the list's end: the last of 65 items, not the 60th.
+        compose.onNodeWithContentDescription("More actions for Title 511").assertIsDisplayed()
+        thumb.performTouchInput { up() }
+
+        // A heading at the top stands for its first score.
+        compose.onNodeWithTag(LIST_TAG).performScrollToIndex(2 * 13)
+        compose.waitForIdle()
+        assertEquals("Dział 3 · 300", thumbLabel())
+    }
+
+    @Test
+    fun withoutHeadingsTheBubbleShowsOnlyTheNumberInTheLibrarysStep() {
+        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "149") }
+        show(Fixture.library().copy(sectionKey = "recent", rows = rows, libraryLayout = christmas.copy(scrollbarStep = 25u)).withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, 100.dp)
+        assertEquals("125", thumbLabel())
+    }
+
+    /** A long section name gives way to its number, and the bubble stays in the window. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun aLongSectionNameKeepsTheBubbleInTheWindow() {
+        val long = sixty.libraryLayout!!.let { layout -> layout.copy(sections = layout.sections.map { it.copy(name = LONG_SECTION) }) }
+        show(sixty.copy(libraryLayout = long).withView(LibraryView.LIST))
+        dragThumb(LIST_TAG, 100.dp)
+        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG).getUnclippedBoundsInRoot()
+        val list = compose.onNodeWithTag(LIST_TAG).getBoundsInRoot()
+        assertTrue("$bubble in $list", bubble.left >= list.left && bubble.right <= thumb.getBoundsInRoot().left)
+        // It takes the room there is for the name.
+        assertTrue("$bubble in $list", bubble.width > list.width / 2)
     }
 
     @Test
@@ -798,6 +921,8 @@ class LibraryScreenTest {
 
     private fun Snapshot.withView(view: LibraryView) = copy(layout = layout.copy(libraryView = view))
 }
+
+private const val LONG_SECTION = "Okres Wielkiego Postu i Triduum Paschalne"
 
 /** Frames to watch a grid take new columns over. */
 private const val SNAP_FRAMES = 4

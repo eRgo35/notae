@@ -63,6 +63,7 @@
     <string name="section_recent">Ostatnie</string>
     <string name="section_favorites">Ulubione</string>
     <string name="section_sets">Zestawy</string>
+    <string name="section_other">Pozostałe</string>
     <string name="library_composers">Kompozytorzy</string>
     <plurals name="library_scores">
         <item quantity="one">%d utwór</item>
