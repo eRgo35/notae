@@ -172,6 +172,7 @@ fn sidecar_entry(path: &str, bytes: &[u8]) -> SidecarEntry {
         modern_from_page: None,
         chant_pages: None,
         modern_pages: None,
+        notation: None,
     }
 }
 
@@ -729,6 +730,7 @@ fn entry_with_sets(
     SidecarEntry {
         chant_pages: chant,
         modern_pages: modern,
+        notation: None,
         ..sidecar_entry("1 - Alpha.pdf", ALPHA)
     }
 }

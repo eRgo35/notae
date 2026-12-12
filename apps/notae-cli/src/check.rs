@@ -8,8 +8,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use notae_domain::{
-    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry,
-    SidecarFile, validate_page_ranges,
+    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
+    SidecarEntry, SidecarFile, validate_page_ranges,
 };
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
@@ -32,7 +32,7 @@ pub(crate) const MAX_ENTRY: u64 = 1 << 30;
 pub(crate) const MAX_TOTAL: u64 = 8 << 30;
 
 /// Text from a program on one line, with no control characters.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect::<String>()
@@ -674,20 +674,20 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
     for dir in [
         SIDECAR_DIR.to_owned(),
         SIDECAR_THUMBNAILS.to_owned(),
-        format!("{SIDECAR_DIR}/notation"),
+        SIDECAR_NOTATION.to_owned(),
     ] {
         if src.is_symlink(&dir) {
             report.errors.push(format!("{dir} is a symbolic link"));
         }
     }
     for entry in &file.scores {
-        let folder = format!("{SIDECAR_DIR}/notation/{}", entry.sha256);
+        let folder = format!("{SIDECAR_NOTATION}/{}", entry.sha256);
         if src.is_symlink(&folder) {
             add(&mut report.errors, format!("{folder} is a symbolic link"));
         }
         let mut packed = vec![format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256)];
         for name in NOTATION_FILES {
-            packed.push(format!("{SIDECAR_DIR}/notation/{}/{name}", entry.sha256));
+            packed.push(format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256));
         }
         for path in packed {
             if src.is_symlink(&path) {
@@ -760,6 +760,19 @@ fn check_sidecar(
         {
             report.warnings.push(format!("{path:?}: no thumbnail"));
         }
+        let notation = entry.notation.clone().unwrap_or_default();
+        for (drawn_from, name) in [notation.chant, notation.modern]
+            .into_iter()
+            .zip(NOTATION_FILES)
+        {
+            if drawn_from.is_some()
+                && !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256))
+            {
+                report
+                    .warnings
+                    .push(format!("{path:?}: no {name} notation"));
+            }
+        }
         match (&entry.chant_pages, &entry.modern_pages) {
             (Some(chant), Some(modern)) => {
                 check_sets(src, path, chant, modern, pages, scores, report);
@@ -797,14 +810,18 @@ fn check_sidecar(
     }
 }
 
-/// What `build` would write now for a score whose bytes are the ones listed.
+/// What `build` would write now for a score whose bytes are the ones listed. Its notation is
+/// taken as listed: an archive has no sources to compare it with.
 fn entry_now(
     path: &str,
     listed: &SidecarEntry,
     row: Option<&CsvRow>,
     sets: Option<PageSets>,
 ) -> SidecarEntry {
-    entry(path, listed.size, listed.sha256.clone(), row, sets)
+    SidecarEntry {
+        notation: listed.notation.clone(),
+        ..entry(path, listed.size, listed.sha256.clone(), row, sets)
+    }
 }
 
 /// The page count of a score, asked of the counter once.

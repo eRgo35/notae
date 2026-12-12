@@ -12,12 +12,13 @@ use sha2::{Digest, Sha256};
 
 use crate::ToolError;
 use crate::index_csv::{CsvRow, read_index};
+use crate::notation::{self, Engraver};
 use crate::pages::PageCounter;
 use crate::thumbnails::Renderer;
 
 pub(crate) const CSV_NAME: &str = "Indeks.csv";
 pub(crate) const LAYOUT_NAME: &str = "notae.json";
-/// Scratch directory for new thumbnails, removed at the end of every run.
+/// Scratch directory for new thumbnails and notation, removed at the end of every run.
 const STAGING_DIR: &str = ".notae-staging";
 
 /// What a run found. Nothing is written while `errors` is not empty.
@@ -54,7 +55,9 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, ToolError> {
     Ok(layout)
 }
 
-/// Writes `.notae/library.json` and the missing thumbnails for `library`.
+/// Writes `.notae/library.json` and the missing thumbnails for `library`. With an `engraver` it
+/// also draws the native notation that is missing or out of date; without one, files that are
+/// still current are kept.
 ///
 /// # Errors
 /// Returns an error only for failures outside the library's content, such as
@@ -64,6 +67,7 @@ pub fn run(
     library: &Path,
     renderer: &dyn Renderer,
     page_counter: &dyn PageCounter,
+    engraver: Option<&dyn Engraver>,
 ) -> Result<Report, ToolError> {
     let mut report = Report::default();
 
@@ -146,6 +150,7 @@ pub fn run(
         entries,
         layout,
         renderer,
+        engraver,
         &mut report,
     );
     let _ = fs::remove_dir_all(&staging);
@@ -153,13 +158,15 @@ pub fn run(
     Ok(report)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_sidecar(
     library: &Path,
     thumbs_dir: &Path,
     staging: &Path,
-    entries: Vec<SidecarEntry>,
+    mut entries: Vec<SidecarEntry>,
     layout: Option<Layout>,
     renderer: &dyn Renderer,
+    engraver: Option<&dyn Engraver>,
     report: &mut Report,
 ) -> Result<(), ToolError> {
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -183,13 +190,25 @@ fn write_sidecar(
             Err(e) => report.errors.push(format!("{}: {e}", entry.path)),
         }
     }
+    if report.errors.is_empty() {
+        staged.extend(notation::draw(
+            library,
+            staging,
+            &mut entries,
+            engraver,
+            report,
+        )?);
+    }
     if !report.errors.is_empty() {
         return Ok(());
     }
 
     fs::create_dir_all(thumbs_dir).map_err(|e| ToolError::new("creating .notae", e))?;
     for (temp, target) in &staged {
-        fs::rename(temp, target).map_err(|e| ToolError::new("moving a thumbnail", e))?;
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder).map_err(|e| ToolError::new("creating .notae", e))?;
+        }
+        fs::rename(temp, target).map_err(|e| ToolError::new("moving a new file", e))?;
     }
     let file = SidecarFile {
         version: SIDECAR_VERSION,
@@ -209,7 +228,8 @@ fn write_sidecar(
     fs::rename(&tmp, &target).map_err(|e| ToolError::new("replacing library.json", e))?;
     // Only once library.json no longer refers to them.
     let wanted: BTreeSet<&str> = file.scores.iter().map(|e| e.sha256.as_str()).collect();
-    remove_stale_thumbnails(thumbs_dir, &wanted)
+    remove_stale_thumbnails(thumbs_dir, &wanted)?;
+    notation::remove_stale(library, &file.scores)
 }
 
 /// Folders at the library root that hold no library scores: transcription
@@ -350,6 +370,7 @@ pub(crate) fn entry(
         modern_from_page,
         chant_pages,
         modern_pages,
+        notation: None,
     }
 }
 

@@ -236,6 +236,7 @@ mod tests {
             modern_from_page: None,
             chant_pages: None,
             modern_pages: None,
+            notation: None,
         }
     }
 

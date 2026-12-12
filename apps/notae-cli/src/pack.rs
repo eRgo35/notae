@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
-use notae_domain::{SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SidecarFile};
+use notae_domain::{SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SidecarFile};
 use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
@@ -83,7 +83,7 @@ pub fn pack_with(
                 },
             );
         }
-        let folder = format!("{SIDECAR_DIR}/notation/{}", entry.sha256);
+        let folder = format!("{SIDECAR_NOTATION}/{}", entry.sha256);
         for name in NOTATION_FILES {
             let notation = format!("{folder}/{name}");
             if is_regular_folder(&library.join(&folder))

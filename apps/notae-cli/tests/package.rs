@@ -84,7 +84,7 @@ fn built(files: &[(&str, &str)]) -> tempfile::TempDir {
         }
         write(dir.path(), &[("Indeks.csv", &csv)]);
     }
-    let report = run(dir.path(), &FakeRenderer, &FakePages(4)).expect("build");
+    let report = run(dir.path(), &FakeRenderer, &FakePages(4), None).expect("build");
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     dir
 }

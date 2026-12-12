@@ -2897,6 +2897,7 @@ fn ave_entry(title: &str, modern_from_page: Option<u32>) -> SidecarEntry {
         modern_from_page,
         chant_pages: None,
         modern_pages: None,
+        notation: None,
     }
 }
 

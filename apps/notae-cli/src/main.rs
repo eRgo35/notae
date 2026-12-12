@@ -4,7 +4,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use notae_cli::{Pdfinfo, Pdftoppm, Report, Tesseract, ToolError, check, ocr, pack, run, unpack};
+use notae_cli::{
+    Engraver, Pdfinfo, Pdftoppm, Programs, Report, Tesseract, ToolError, check, ocr, pack, run,
+    unpack,
+};
 use notae_domain::parse_page_ranges;
 
 #[derive(Parser)]
@@ -24,6 +27,9 @@ enum Command {
     Build {
         /// The library folder.
         folder: PathBuf,
+        /// Also draw the scores line by line from `sources/`, with LilyPond and Gregorio.
+        #[arg(long)]
+        notation: bool,
     },
     /// Validate a library folder, `.zip` or `.ntz`; changes nothing.
     Check {
@@ -60,8 +66,12 @@ enum Command {
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Build { folder } => {
-            finish(run(&folder, &Pdftoppm, &Pdfinfo), "nothing was written")
+        Command::Build { folder, notation } => {
+            let engraver = notation.then_some(&Programs as &dyn Engraver);
+            finish(
+                run(&folder, &Pdftoppm, &Pdfinfo, engraver),
+                "nothing was written",
+            )
         }
         Command::Check { source } => finish(check(&source), "the package has errors"),
         Command::Pack {
