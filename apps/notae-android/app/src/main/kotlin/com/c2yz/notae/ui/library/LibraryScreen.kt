@@ -584,6 +584,10 @@ private fun ColumnScope.Content(
     val sets = snapshot.sectionKey == "sets"
     // A phone's floating Add button covers the foot of an open set's items: they scroll up clear of it.
     val fabRoom = windowChrome() == Chrome.BOTTOM_BAR && snapshot.sectionKey.startsWith(SET_PREFIX)
+    // All scores and a composer's come sorted by number; Recent and Favorites come newest first, a set in its own order.
+    val byNumber = snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith("composer:")
+    val sections = snapshot.libraryLayout?.sections?.takeIf { byNumber }.orEmpty()
+    val step = snapshot.libraryLayout?.scrollbarStep?.toInt() ?: 10
     val mode = when {
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
@@ -602,8 +606,8 @@ private fun ColumnScope.Content(
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom)
+            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step)
+            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step)
         }
     }
 }

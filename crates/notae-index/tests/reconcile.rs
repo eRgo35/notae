@@ -1573,3 +1573,243 @@ fn unchanged_record_takes_the_new_modified_time() {
     );
     let _ = std::fs::remove_file(&database);
 }
+
+#[test]
+fn files_that_trade_the_numbers_in_their_names_trade_ids() {
+    let (mut store, database) = open("trade");
+    let before = [file("08 - Lobe.pdf", 1), file("12 - Puer.pdf", 2)];
+    let plan = Reconciler::plan(&store, &before).expect("plan");
+    Reconciler::apply(plan, &mut store).expect("apply");
+
+    let after = [file("12 - Lobe.pdf", 1), file("08 - Puer.pdf", 2)];
+    let plan = Reconciler::plan(&store, &after).expect("plan");
+    let report = Reconciler::apply(plan, &mut store).expect("apply");
+
+    assert!(report.failures().is_empty(), "{:?}", report.failures());
+    assert_eq!(report.moves().len(), 2);
+    for (id, seed) in [(12, 1), (8, 2)] {
+        let note = store.get_by_id(NoteId::new(id)).expect("read");
+        assert_eq!(note.expect("held").fingerprint().sha256(), digest(seed));
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_refused_renumbering_takes_no_number_away() {
+    let (store, database) = open("refused");
+    for (relative, seed, id) in [("a.pdf", 1, 1), ("b.pdf", 2, 2), ("c.pdf", 3, 3)] {
+        let note = note(relative, seed, Some(NoteId::new(id)), "Title");
+        store.upsert_note(&note).expect("insert");
+    }
+    // 1 and 2 trade places, but the first also wants what `c.pdf` holds.
+    let wanted = [
+        note("a.pdf", 1, Some(NoteId::new(3)), "Title"),
+        note("b.pdf", 2, Some(NoteId::new(1)), "Title"),
+    ];
+    store
+        .reindex_notes(&wanted.iter().collect::<Vec<_>>())
+        .expect_err("3 is taken");
+
+    let ids: Vec<_> = store
+        .list_all()
+        .expect("list")
+        .iter()
+        .map(IndexedNote::id)
+        .collect();
+    assert_eq!(ids, [1, 2, 3].map(|id| Some(NoteId::new(id))));
+    let _ = std::fs::remove_file(&database);
+}
+
+fn scan(
+    store: &mut IndexStore,
+    files: &[PdfFile],
+    numbers: &[(&str, u32)],
+) -> notae_index::RescanReport {
+    let numbers = numbers
+        .iter()
+        .map(|(relative, id)| (path(relative), NoteId::new(*id)))
+        .collect();
+    let plan = Reconciler::plan_with_numbers(store, files, &numbers).expect("plan");
+    Reconciler::apply(plan, store).expect("apply")
+}
+
+/// The note ID of the record at `relative`, which must be indexed.
+fn id_at(store: &IndexStore, relative: &str) -> Option<u32> {
+    let notes = store.list_all().expect("list");
+    let note = notes.iter().find(|note| note.path() == &path(relative));
+    note.expect("indexed").id().map(NoteId::get)
+}
+
+/// `20 - D.pdf` was overwritten with a copy of `10 - E.pdf`: its old record stays, with its number.
+fn store_with_an_overwritten_pdf(label: &str) -> (IndexStore, PathBuf) {
+    let (mut store, database) = open(label);
+    let before = [
+        file("08 - L.pdf", 1),
+        file("12 - P.pdf", 2),
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 4),
+        file("40 - M.pdf", 5),
+    ];
+    let report = scan(
+        &mut store,
+        &before,
+        &[("08 - L.pdf", 8), ("12 - P.pdf", 12)],
+    );
+    assert!(report.failures().is_empty());
+    (store, database)
+}
+
+#[test]
+fn a_clash_with_an_overwritten_pdf_does_not_block_a_swap() {
+    let (mut store, database) = store_with_an_overwritten_pdf("clash-swap");
+    let after = [
+        file("08 - L.pdf", 1),
+        file("12 - P.pdf", 2),
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 3),
+        file("20 - M.pdf", 5),
+    ];
+    for _ in 0..2 {
+        let report = scan(&mut store, &after, &[("08 - L.pdf", 12), ("12 - P.pdf", 8)]);
+
+        let failed: Vec<_> = report
+            .failures()
+            .iter()
+            .map(|f| f.path().as_str())
+            .collect();
+        assert_eq!(failed, ["20 - D.pdf"], "only the copy is reported");
+        assert_eq!(report.conflicts().len(), 1);
+        assert_eq!(report.conflicts()[0].existing(), &path("20 - D.pdf"));
+        assert_eq!(id_at(&store, "08 - L.pdf"), Some(12));
+        assert_eq!(id_at(&store, "12 - P.pdf"), Some(8));
+        assert_eq!(id_at(&store, "20 - D.pdf"), Some(20));
+        assert_eq!(id_at(&store, "20 - M.pdf"), None);
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_new_pdf_named_after_the_number_of_an_overwritten_one_is_indexed() {
+    let (mut store, database) = store_with_an_overwritten_pdf("clash-new");
+    let after = [
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 3),
+        file("20 - New.pdf", 6),
+    ];
+    let report = scan(&mut store, &after, &[]);
+
+    assert_eq!(report.failures().len(), 1, "only the copy is reported");
+    assert_eq!(report.conflicts().len(), 1);
+    assert_eq!(id_at(&store, "20 - New.pdf"), None);
+    assert_eq!(id_at(&store, "20 - D.pdf"), Some(20));
+    let _ = std::fs::remove_file(&database);
+}
+
+/// Gives the record at `relative` the number `id` and the title `title` by hand.
+fn edit_by_hand(store: &IndexStore, relative: &str, id: u32, title: &str) {
+    let notes = store.list_all().expect("list");
+    let note = notes.iter().find(|note| note.path() == &path(relative));
+    let note = note.expect("indexed");
+    let mut metadata = note.metadata().clone();
+    metadata.set_id(Some(NoteId::new(id)));
+    metadata.set_title(title).expect("valid title");
+    let edited = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
+    store.upsert_note(&edited).expect("edit");
+}
+
+#[test]
+fn a_replaced_pdf_kept_elsewhere_takes_its_hand_set_number_along() {
+    for (numbers, replacement) in [(&[][..], 8), (&[("08 - L.pdf", 30)][..], 30)] {
+        let (mut store, database) = open("replaced");
+        scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+        edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+
+        let after = [file("08 - L.pdf", 2), file("old/08 - L.pdf", 1)];
+        for _ in 0..2 {
+            let report = scan(&mut store, &after, numbers);
+
+            assert!(report.failures().is_empty() && report.conflicts().is_empty());
+            assert_eq!(id_at(&store, "08 - L.pdf"), Some(replacement));
+            let kept = store.get_by_hash(&digest(1)).expect("read");
+            let kept = kept.expect("still indexed");
+            assert_eq!(kept.path(), &path("old/08 - L.pdf"));
+            assert_eq!(kept.id(), Some(NoteId::new(20)));
+            assert_eq!(kept.title(), "By hand");
+            assert!(kept.metadata().provenance().is_manual(MetadataField::Id));
+        }
+        let _ = std::fs::remove_file(&database);
+    }
+}
+
+#[test]
+fn a_hand_set_number_beats_the_same_number_in_a_file_name() {
+    let (mut store, database) = open("replaced-same-name");
+    scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+    edit_by_hand(&store, "08 - L.pdf", 8, "By hand");
+
+    let after = [file("08 - L.pdf", 2), file("old/08 - L.pdf", 1)];
+    for _ in 0..2 {
+        let report = scan(&mut store, &after, &[]);
+        assert_eq!(report.conflicts().len(), 1);
+        assert_eq!(id_at(&store, "old/08 - L.pdf"), Some(8));
+        assert_eq!(id_at(&store, "08 - L.pdf"), None);
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_path_listed_twice_is_one_file() {
+    let (mut store, database) = open("listed-twice");
+    scan(&mut store, &[file("08 - A.pdf", 1)], &[]);
+    let twice = file("08 - B.pdf", 2);
+    let after = [file("08 - A.pdf", 1), twice.clone(), twice.clone(), twice];
+    let report = scan(&mut store, &after, &[]);
+
+    assert!(report.failures().is_empty());
+    assert_eq!(report.additions().len(), 1);
+    assert_eq!(report.conflicts().len(), 1);
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_hand_set_number_moves_away_from_a_file_already_stored_as_unusable() {
+    for condition in [FileCondition::Unreadable, FileCondition::InvalidPdf] {
+        let (mut store, database) = open("unusable");
+        scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+        edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+        let broken = PdfFile::from_path_with_condition(path("08 - L.pdf"), condition);
+        scan(&mut store, std::slice::from_ref(&broken), &[]);
+
+        let after = [broken, file("old/08 - L.pdf", 1)];
+        for _ in 0..2 {
+            let report = scan(&mut store, &after, &[]);
+
+            assert!(report.conflicts().is_empty(), "{:?}", report.conflicts());
+            let kept = only_note(&store);
+            assert_eq!(kept.path(), &path("old/08 - L.pdf"));
+            assert_eq!(kept.id(), Some(NoteId::new(20)));
+            assert!(kept.metadata().provenance().is_manual(MetadataField::Id));
+        }
+        let _ = std::fs::remove_file(&database);
+    }
+}
+
+#[test]
+fn a_file_that_breaks_as_its_score_moves_claims_no_number() {
+    let (mut store, database) = open("breaks");
+    scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+    edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+
+    // The broken file has no record any more, so a new score may take 8.
+    let after = [
+        PdfFile::from_path_with_condition(path("08 - L.pdf"), FileCondition::Unreadable),
+        file("old/08 - L.pdf", 1),
+        file("08 - New.pdf", 2),
+    ];
+    let report = scan(&mut store, &after, &[]);
+
+    assert!(report.conflicts().is_empty(), "{:?}", report.conflicts());
+    assert_eq!(id_at(&store, "old/08 - L.pdf"), Some(20));
+    assert_eq!(id_at(&store, "08 - New.pdf"), Some(8));
+    let _ = std::fs::remove_file(&database);
+}

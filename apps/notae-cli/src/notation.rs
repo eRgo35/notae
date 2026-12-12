@@ -1,0 +1,969 @@
+//! Native notation: each score drawn from its source in `sources/`, one line of music per page.
+//!
+//! Known limits: a file whose name a macro builds is not noticed when it changes; in chant, rules
+//! and colours set between paragraphs, and narrow lines that are not a chant's first, may look
+//! different from the PDF.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry, SidecarFile};
+use sha2::{Digest, Sha256};
+
+use crate::build::{hex, is_sha256};
+use crate::check::{NOTATION_FILES, one_line};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFUNITE};
+use crate::{Report, ToolError, musicxml, say};
+
+/// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
+const DRAWING_VERSION: &str = "1";
+/// How long one run of a program may take: a source can hold a loop that never ends.
+const LIMIT: Duration = Duration::from_secs(5 * 60);
+/// The folder of transcription sources, relative to the library root.
+pub(crate) const SOURCES_DIR: &str = "sources";
+
+/// What a build does about a source it cannot read.
+const KEPT: &str = "drawings that need it stay as they are";
+
+/// A kind of native notation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    /// Square notation, drawn from a `.tex` file that uses Gregorio.
+    Chant,
+    /// Modern notation, drawn from a `.ly` or a MusicXML file.
+    Modern,
+}
+
+impl Kind {
+    const ALL: [Self; 2] = [Self::Chant, Self::Modern];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Chant => "chant",
+            Self::Modern => "modern",
+        }
+    }
+
+    /// The extensions of its sources and what they are written in, the best source first.
+    fn extensions(self) -> &'static [(&'static str, Format)] {
+        match self {
+            Self::Chant => &[("tex", Format::Gregorio)],
+            Self::Modern => &[
+                ("ly", Format::LilyPond),
+                ("musicxml", Format::MusicXml),
+                ("mxl", Format::MusicXml),
+            ],
+        }
+    }
+}
+
+/// What a source is written in, and so the programs that draw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// LaTeX that uses Gregorio: `.tex`.
+    Gregorio,
+    /// LilyPond: `.ly`.
+    LilyPond,
+    /// MusicXML: `.musicxml`, or `.mxl` when compressed, in any letter case.
+    MusicXml,
+}
+
+impl Format {
+    const ALL: [Self; 3] = [Self::Gregorio, Self::LilyPond, Self::MusicXml];
+}
+
+/// Draws a score's source as a PDF with one line of music per page.
+pub trait Engraver: Sync {
+    /// Draws the LilyPond file `source` to exactly `out`; its folder is the search path.
+    ///
+    /// # Errors
+    /// Returns a message describing why drawing failed.
+    fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String>;
+
+    /// Draws the MusicXML file `source`, which is compressed if its extension is `.mxl`, to
+    /// exactly `out`.
+    ///
+    /// # Errors
+    /// Returns a message describing why drawing failed.
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String>;
+
+    /// Draws the LaTeX file `source`, which uses Gregorio, to exactly `out`; its folder is the search path.
+    ///
+    /// # Errors
+    /// Returns a message describing why drawing failed.
+    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String>;
+
+    /// Names a program that drawing this format needs and that is not installed.
+    fn missing(&self, format: Format) -> Option<&'static str>;
+}
+
+/// The real engraver: LilyPond with `musicxml2ly` and `pdfunite`, and LuaLaTeX with Gregorio.
+pub struct Programs;
+
+/// Loads the cutting function and makes it the page builder's output, without touching the
+/// source: a 400 pt line on a page so high that nearly every score fits on one. The PDF gets no
+/// `/ID`, which would depend on the folder.
+const CHANT_HOOKS: &str = r"\pdfvariable suppressoptionalinfo 512 \AddToHook{begindocument/before}{\RequirePackage{geometry}\geometry{papersize={420pt,16000pt},margin=10pt}}\AddToHook{begindocument/end}{\directlua{dofile('notae-lines.lua')}\output={\directlua{notae_cut()}\setbox255\box255 \deadcycles0 }}\input{notae-source.tex}";
+
+/// Added to `modern-lines.ly` for MusicXML, which comes without the paper and the breaks it was
+/// laid out for: lines as wide as in the maintainer's own LilyPond scores, and words
+/// and hyphens that do not run together.
+const MUSICXML_SETTINGS: &str = r"
+\paper { line-width = 177\mm }
+\layout {
+  \context {
+    \Lyrics
+    \override LyricSpace.minimum-distance = #1.2
+    \override LyricHyphen.minimum-distance = #1.2
+  }
+}
+";
+
+impl Engraver for Programs {
+    fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String> {
+        in_work_folder(source, out, |sources, work| {
+            // Nothing of the file's name reaches LilyPond.
+            fs::copy(source, work.join("source.ly")).map_err(|e| e.to_string())?;
+            draw_lines(sources, work, "", out)
+        })
+    }
+
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
+        in_work_folder(source, out, |sources, work| {
+            let score = musicxml::read(source)?;
+            fs::write(work.join("score.musicxml"), score).map_err(|e| e.to_string())?;
+            let printed = run(
+                program(MUSICXML2LY.name, work)
+                    .args(["--no-page-layout", "--loglevel=ERROR"])
+                    .args(["-o", "source.ly", "score.musicxml"]),
+                LIMIT,
+            )?;
+            // It can end well after an error.
+            if let Some(error) = printed.lines().find(|line| line.contains("error:")) {
+                return Err(format!("musicxml2ly failed: {}", one_line(error)));
+            }
+            let converted = fs::read_to_string(work.join("source.ly"))
+                .map_err(|e| format!("reading what musicxml2ly wrote: {e}"))?;
+            musicxml::check_converted(&converted)?;
+            draw_lines(sources, work, MUSICXML_SETTINGS, out)
+        })
+    }
+
+    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
+        in_work_folder(source, out, |sources, work| {
+            // Gregorio writes its compiled files beside the chants, so it gets a copy of them.
+            copy_folder(sources, work).map_err(|e| format!("copying the sources: {e}"))?;
+            fs::copy(source, work.join("notae-source.tex")).map_err(|e| e.to_string())?;
+            fs::write(
+                work.join("notae-lines.lua"),
+                include_str!("chant-lines.lua"),
+            )
+            .map_err(|e| e.to_string())?;
+            // Until the references settle, at most three times.
+            let mut before = None;
+            for _ in 0..3 {
+                run(
+                    program(LUALATEX.name, work)
+                        .args(["-interaction=nonstopmode", "-halt-on-error"])
+                        .args(["-shell-restricted", "-jobname=notae-out", CHANT_HOOKS]),
+                    LIMIT,
+                )?;
+                let references = ["aux", "gaux"]
+                    .map(|extension| fs::read(work.join(format!("notae-out.{extension}"))).ok());
+                if before.as_ref() == Some(&references) {
+                    break;
+                }
+                before = Some(references);
+            }
+            fs::copy(work.join("notae-out.pdf"), out)
+                .map_err(|e| format!("lualatex wrote no pages: {e}"))?;
+            Ok(())
+        })
+    }
+
+    fn missing(&self, format: Format) -> Option<&'static str> {
+        let programs = match format {
+            Format::Gregorio => [LUALATEX, GREGORIO].as_slice(),
+            Format::LilyPond => &[LILYPOND, PDFUNITE],
+            Format::MusicXml => &[LILYPOND, PDFUNITE, MUSICXML2LY],
+        };
+        let missing = programs.iter().find(|program| {
+            let started = program
+                .command()
+                .arg("--version")
+                .stdin(Stdio::null())
+                .output();
+            started.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        });
+        missing.map(|program| program.name)
+    }
+}
+
+/// Draws `source.ly` in the work folder line by line to `out`, with `settings` before it.
+fn draw_lines(sources: &Path, work: &Path, settings: &str, out: &Path) -> Result<(), String> {
+    let lines = [include_str!("modern-lines.ly"), settings].concat();
+    fs::write(work.join("notae-lines.ly"), lines).map_err(|e| e.to_string())?;
+    run(
+        program(LILYPOND.name, work)
+            .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
+            .arg("-dinclude-settings=notae-lines.ly")
+            .arg("-dseparate-page-formats=pdf")
+            .arg("-I")
+            .arg(sources)
+            .args(["-o", "source", "source.ly"]),
+        LIMIT,
+    )?;
+    let lines: Vec<String> = (1..)
+        .map(|n| format!("line-{n}.pdf"))
+        .take_while(|name| work.join(name).is_file())
+        .collect();
+    if lines.is_empty() {
+        return Err("lilypond wrote no lines".to_owned());
+    }
+    run(
+        program(PDFUNITE.name, work).args(lines).arg("all.pdf"),
+        LIMIT,
+    )?;
+    fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Gives `draw` the folder of `source` and a new folder beside `out`, which is removed at the end.
+fn in_work_folder(
+    source: &Path,
+    out: &Path,
+    draw: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let sources = source.parent().unwrap_or(Path::new(""));
+    let sources = fs::canonicalize(sources).map_err(|e| e.to_string())?;
+    let work = out.with_extension("work");
+    fs::create_dir(&work).map_err(|e| format!("creating a temporary folder: {e}"))?;
+    let result = draw(&sources, &work);
+    let _ = fs::remove_dir_all(&work);
+    result
+}
+
+/// A program that runs in `work`, with the dates it writes fixed.
+fn program(name: &str, work: &Path) -> Command {
+    let mut command = Command::new(name);
+    command
+        .current_dir(work)
+        .stdin(Stdio::null())
+        .env("SOURCE_DATE_EPOCH", "0")
+        .env("FORCE_SOURCE_DATE", "1")
+        // Messages in English, because they are searched. The locale and its UTF-8 stay.
+        .env("LANGUAGE", "en")
+        // TeX would break its messages at 79 characters.
+        .env("max_print_line", "1000");
+    command
+}
+
+/// Runs a [`program`] for at most `limit` and returns all it printed.
+fn run(command: &mut Command, limit: Duration) -> Result<String, String> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let work = command.get_current_dir().unwrap_or(Path::new("."));
+    let output = work.join("notae-output.txt");
+    let ended =
+        run_to_file(command, &output, limit).map_err(|e| format!("cannot run {name}: {e}"))?;
+    let Some((status, text)) = ended else {
+        let seconds = limit.as_secs_f32();
+        return Err(format!(
+            "{name} was stopped: it did not end in {seconds} seconds"
+        ));
+    };
+    if status.success() {
+        return Ok(text);
+    }
+    if text.contains("Unable to find gregorio executable") {
+        return Err(
+            "TeX could not run gregorio: it must be in shell_escape_commands in texmf.cnf and have GregorioTeX's version"
+                .to_owned(),
+        );
+    }
+    let why = useful_line(&text).map_or_else(|| status.to_string(), one_line);
+    Err(format!("{name} failed: {why}"))
+}
+
+/// Runs a command and returns how it ended and all it printed, or stops it after `limit` and
+/// returns `None`. The output goes to the file `output`, so the command never waits for a reader,
+/// and a program it leaves behind keeps nobody waiting.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a PC tool that starts programs is never built for wasm32"
+)]
+pub(crate) fn run_to_file(
+    command: &mut Command,
+    output: &Path,
+    limit: Duration,
+) -> std::io::Result<Option<(ExitStatus, String)>> {
+    let file = File::create(output)?;
+    let errors = file.try_clone()?;
+    let started = Instant::now();
+    let mut child = command.stdout(file).stderr(errors).spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let text = String::from_utf8_lossy(&fs::read(output)?).into_owned();
+            return Ok(Some((status, text)));
+        }
+        if started.elapsed() >= limit {
+            stop(&mut child);
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Kills a program and what it started, such as the gregorio of a lualatex. The latter is found
+/// in `/proc`, so only on Linux. A process group would reach it everywhere, but then Ctrl-C would
+/// stop `notae` alone and leave the programs running.
+fn stop(child: &mut Child) {
+    let below = started_by(child.id());
+    let _ = child.kill();
+    for pid in below {
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.wait();
+}
+
+/// The processes `pid` started, and those they started.
+fn started_by(pid: u32) -> Vec<u32> {
+    let list = fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default();
+    let mut all = Vec::new();
+    for child in list.split_whitespace().filter_map(|pid| pid.parse().ok()) {
+        all.push(child);
+        all.extend(started_by(child));
+    }
+    all
+}
+
+/// The line of a program's output that says what went wrong: its first error, or else the line
+/// TeX stopped at, or else its last words.
+fn useful_line(output: &str) -> Option<&str> {
+    let lines = || output.lines().filter(|line| !line.trim().is_empty());
+    lines()
+        .find(|line| {
+            line.starts_with('!') && !line.contains("==> Fatal error") || line.contains("error:")
+        })
+        .or_else(|| lines().find(|line| line.starts_with("l.")))
+        .or_else(|| lines().next_back())
+}
+
+/// Copies the files below `from`, also those in linked folders, into the folder `to`.
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut files = Vec::new();
+    list_files(from, Path::new(""), &mut Vec::new(), &mut files)?;
+    for file in files {
+        let target = to.join(&file);
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::copy(from.join(&file), target)?;
+    }
+    Ok(())
+}
+
+/// The files of `sources/`, by their `/`-separated path in it.
+struct Sources {
+    dir: PathBuf,
+    files: Vec<String>,
+}
+
+impl Sources {
+    fn open(library: &Path) -> Result<Self, ToolError> {
+        let dir = library.join(SOURCES_DIR);
+        let mut files = Vec::new();
+        if dir.is_dir() {
+            list_files(&dir, Path::new(""), &mut Vec::new(), &mut files)
+                .map_err(|e| ToolError::new(&format!("listing {SOURCES_DIR}"), e))?;
+        }
+        // A source cannot name a file whose name is not UTF-8.
+        let names = files.iter().filter_map(|file| {
+            let parts: Option<Vec<&str>> = file.iter().map(|part| part.to_str()).collect();
+            Some(parts?.join("/"))
+        });
+        let mut files: Vec<String> = names.collect();
+        files.sort();
+        Ok(Self { dir, files })
+    }
+
+    /// A score's sources of this kind, the one to draw first.
+    fn of(&self, score: &str, kind: Kind) -> Vec<(&str, Format)> {
+        let mut found = Vec::new();
+        for &(wanted, format) in kind.extensions() {
+            let same = |extension: &str| {
+                extension == wanted
+                    || format == Format::MusicXml && extension.eq_ignore_ascii_case(wanted)
+            };
+            let files = self.files.iter().filter(|file| {
+                file.rsplit_once('.')
+                    .is_some_and(|(name, extension)| name == stem(score) && same(extension))
+            });
+            found.extend(files.map(|file| (&**file, format)));
+        }
+        found
+    }
+
+    fn read(&self, file: &str) -> Result<Vec<u8>, ToolError> {
+        fs::read(self.dir.join(file))
+            .map_err(|e| ToolError::new(&format!("reading {SOURCES_DIR}/{file}"), e))
+    }
+
+    /// Whether a `.tex` file is chant: it uses Gregorio itself, or a style in `sources/` that does.
+    fn is_chant(&self, file: &str) -> Result<bool, ToolError> {
+        let uses_gregorio =
+            |text: &str| text.contains("gregoriotex") || text.contains("\\gregorioscore");
+        let text = without_comments(&self.read(file)?);
+        if uses_gregorio(&text) {
+            return Ok(true);
+        }
+        for style in self.files.iter().filter(|f| f.ends_with(".sty")) {
+            if loads_package(&text, stem(style))
+                && uses_gregorio(&without_comments(&self.read(style)?))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The digest of what a source is drawn from, or `None` when it has no notes.
+    fn drawn_from(&self, source: &str, format: Format) -> Result<Option<String>, ToolError> {
+        if format == Format::Gregorio && !self.is_chant(source)? {
+            return Ok(None);
+        }
+        self.digest(source, format).map(Some)
+    }
+
+    /// The SHA-256 of all that a source is drawn from: the source, the shared styles (`.ily` and
+    /// `.sty`), and every file one of these names, directly or through another.
+    /// A stem that only looks like a name costs a drawing that was not needed.
+    /// MusicXML names no other file.
+    fn digest(&self, source: &str, format: Format) -> Result<String, ToolError> {
+        let others = match format {
+            Format::MusicXml => &[],
+            Format::Gregorio | Format::LilyPond => &*self.files,
+        };
+        let shared = |f: &&String| f.ends_with(".ily") || f.ends_with(".sty");
+        let mut waiting: Vec<&str> = others.iter().filter(shared).map(|f| &**f).collect();
+        waiting.push(source);
+        let mut taken: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+        while let Some(file) = waiting.pop() {
+            if taken.contains_key(file) {
+                continue;
+            }
+            let bytes = self.read(file)?;
+            let text = String::from_utf8_lossy(&bytes);
+            waiting.extend(
+                others
+                    .iter()
+                    .filter(|f| !taken.contains_key(f.as_str()) && names_file(&text, f))
+                    .map(|f| &**f),
+            );
+            taken.insert(file, bytes);
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(DRAWING_VERSION);
+        if format == Format::MusicXml {
+            hasher.update(MUSICXML_SETTINGS);
+        }
+        for (file, bytes) in taken {
+            for part in [file.as_bytes(), &bytes] {
+                hasher.update((part.len() as u64).to_le_bytes());
+                hasher.update(part);
+            }
+        }
+        Ok(hex(&hasher.finalize()))
+    }
+}
+
+/// Lists the files below `dir`, by their path in it. A linked folder is followed, as LilyPond
+/// does, unless it is one of those `above`, which it is in.
+fn list_files(
+    dir: &Path,
+    prefix: &Path,
+    above: &mut Vec<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let real = fs::canonicalize(dir)?;
+    if above.contains(&real) {
+        return Ok(());
+    }
+    above.push(real);
+    for item in fs::read_dir(dir)? {
+        let item = item?;
+        let path = prefix.join(item.file_name());
+        if item.path().is_dir() {
+            list_files(&item.path(), &path, above, out)?;
+        } else if item.path().is_file() {
+            out.push(path);
+        }
+    }
+    above.pop();
+    Ok(())
+}
+
+/// Whether a source's text names this file: by its stem, or, for a file without an extension, by
+/// its whole name as an argument (`"name"`, `{name}`, `{folder/name}`). The word alone is not
+/// enough there: "the Makefile" in a comment would tie every chant to every other.
+fn names_file(text: &str, file: &str) -> bool {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    if Path::new(name).extension().is_some() {
+        return text.contains(stem(file));
+    }
+    text.match_indices(name).any(|(at, _)| {
+        text[..at].ends_with(['"', '{', '/']) && text[at + name.len()..].starts_with(['"', '}'])
+    })
+}
+
+/// A file's name without its folders and its last extension.
+fn stem(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+/// TeX source with each line cut at its comment.
+fn without_comments(tex: &[u8]) -> String {
+    let mut text = String::new();
+    for line in String::from_utf8_lossy(tex).lines() {
+        let comment = line
+            .match_indices('%')
+            .find(|(at, _)| !line[..*at].ends_with('\\'));
+        text.push_str(comment.map_or(line, |(at, _)| &line[..at]));
+        text.push('\n');
+    }
+    text
+}
+
+/// Whether TeX source loads this package with `\usepackage`.
+fn loads_package(text: &str, package: &str) -> bool {
+    text.split("\\usepackage").skip(1).any(|rest| {
+        let names = rest.split_once('{').and_then(|(_, r)| r.split_once('}'));
+        names.is_some_and(|(names, _)| names.split(',').any(|name| name.trim() == package))
+    })
+}
+
+/// One drawing to make.
+struct Job {
+    /// The score, for messages.
+    path: String,
+    sha256: String,
+    kind: Kind,
+    format: Format,
+    source: PathBuf,
+    digest: String,
+    /// Where it is drawn first.
+    temp: PathBuf,
+}
+
+/// Where a score's drawing belongs.
+fn target(library: &Path, sha256: &str, kind: Kind) -> PathBuf {
+    library
+        .join(SIDECAR_NOTATION)
+        .join(sha256)
+        .join(format!("{}.pdf", kind.name()))
+}
+
+/// Sets each entry's notation: the drawings in `.notae/` that are still current and, with an
+/// `engraver`, new ones in `staging` for the rest. Returns the new files and where they belong.
+pub(crate) fn draw(
+    library: &Path,
+    staging: &Path,
+    entries: &mut [SidecarEntry],
+    engraver: Option<&dyn Engraver>,
+    report: &mut Report,
+) -> Result<Vec<(PathBuf, PathBuf)>, ToolError> {
+    let mut listed = listed_notation(library);
+    listed.retain(|(sha256, kind), _| target(library, sha256, *kind).is_file());
+    let sources = match Sources::open(library) {
+        Ok(sources) => sources,
+        Err(e) if engraver.is_none() => {
+            report.warnings.push(format!("{e}; {KEPT}"));
+            set_notation(entries, &listed);
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(e),
+    };
+    // By the PDF's hash, as the files are: two equal PDFs share their drawings.
+    let mut current: BTreeMap<(String, Kind), String> = BTreeMap::new();
+    let mut jobs: Vec<Job> = Vec::new();
+    let mut without_notes: Vec<String> = Vec::new();
+    let mut not_used: BTreeSet<String> = BTreeSet::new();
+    // Each once, though a shared style that cannot be read is in the way of every score.
+    let mut unreadable: BTreeSet<String> = BTreeSet::new();
+    let mut not_drawn = 0;
+    for entry in entries.iter() {
+        for kind in Kind::ALL {
+            let key = (entry.sha256.clone(), kind);
+            let known = current.contains_key(&key)
+                || jobs
+                    .iter()
+                    .any(|job| job.sha256 == entry.sha256 && job.kind == kind);
+            let found = sources.of(&entry.path, kind);
+            let Some((&(source, format), others)) = found.split_first() else {
+                continue;
+            };
+            if known {
+                continue;
+            }
+            not_used.extend(others.iter().map(|(file, _)| format!("{file:?}")));
+            let digest = match sources.drawn_from(source, format) {
+                Ok(Some(digest)) => digest,
+                Ok(None) => {
+                    without_notes.push(format!("{source:?}"));
+                    continue;
+                }
+                Err(e) => {
+                    unreadable.insert(format!("{e}; {KEPT}"));
+                    not_drawn += 1;
+                    if let Some(digest) = listed.remove(&key) {
+                        current.insert(key, digest);
+                    }
+                    continue;
+                }
+            };
+            if listed.get(&key) == Some(&digest) {
+                current.insert(key, digest);
+                continue;
+            }
+            jobs.push(Job {
+                path: entry.path.clone(),
+                sha256: entry.sha256.clone(),
+                kind,
+                format,
+                source: sources.dir.join(source),
+                digest,
+                temp: staging.join(format!("{}-{}.pdf", entry.sha256, kind.name())),
+            });
+        }
+    }
+
+    report.warnings.extend(unreadable);
+
+    let mut staged = Vec::new();
+    if let Some(engraver) = engraver {
+        // A program that two formats need is named once.
+        let missing: BTreeSet<&str> = Format::ALL
+            .into_iter()
+            .filter(|format| jobs.iter().any(|job| job.format == *format))
+            .filter_map(|format| engraver.missing(format))
+            .collect();
+        let errors = missing
+            .iter()
+            .map(|program| format!("{program} is not installed; --notation needs it"));
+        report.errors.extend(errors);
+        if !report.errors.is_empty() {
+            return Ok(Vec::new());
+        }
+        let unchanged = current.len();
+        fs::create_dir_all(staging).map_err(|e| ToolError::new("creating staging directory", e))?;
+        let results = draw_all(&jobs, engraver);
+        for (job, result) in jobs.iter().zip(results) {
+            match result {
+                Ok(()) => {
+                    staged.push((job.temp.clone(), target(library, &job.sha256, job.kind)));
+                    current.insert((job.sha256.clone(), job.kind), job.digest.clone());
+                }
+                Err(e) => report.warnings.push(format!(
+                    "{:?}: the {} notation was not drawn: {e}",
+                    job.path,
+                    job.kind.name()
+                )),
+            }
+        }
+        report.notes.push(format!(
+            "notation: {} drawn, {unchanged} unchanged, {} without notes, {} failed",
+            staged.len(),
+            without_notes.len(),
+            jobs.len() - staged.len() + not_drawn
+        ));
+        if !without_notes.is_empty() {
+            report
+                .notes
+                .push(format!("without notes: {}", without_notes.join(", ")));
+        }
+        if !not_used.is_empty() {
+            report.notes.push(format!(
+                "not used, as the score has a better source: {}",
+                Vec::from_iter(not_used).join(", ")
+            ));
+        }
+    }
+
+    set_notation(entries, &current);
+    Ok(staged)
+}
+
+/// Lists in each entry the drawings it has.
+fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind), String>) {
+    for entry in entries {
+        let drawn = |kind| current.get(&(entry.sha256.clone(), kind)).cloned();
+        let notation = Notation {
+            chant: drawn(Kind::Chant),
+            modern: drawn(Kind::Modern),
+        };
+        entry.notation = (notation != Notation::default()).then_some(notation);
+    }
+}
+
+/// Warnings about the listed drawings that are older than their source in `sources/`.
+pub(crate) fn outdated(library: &Path, scores: &[SidecarEntry]) -> Vec<String> {
+    let sources = match Sources::open(library) {
+        Ok(sources) => sources,
+        Err(e) => return vec![one_line(&e.to_string())],
+    };
+    let mut warnings = Vec::new();
+    for entry in scores {
+        let notation = entry.notation.clone().unwrap_or_default();
+        for (kind, digest) in Kind::ALL.into_iter().zip([notation.chant, notation.modern]) {
+            let found = sources.of(&entry.path, kind);
+            let (Some(&(source, format)), Some(digest)) = (found.first(), digest) else {
+                continue;
+            };
+            let warning = match sources.digest(source, format) {
+                Ok(now) if now == digest => continue,
+                Ok(_) => format!(
+                    "{:?}: the {} drawing is older than its source; run `notae build --notation`",
+                    entry.path,
+                    kind.name()
+                ),
+                Err(e) => one_line(&e.to_string()),
+            };
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }
+    }
+    warnings
+}
+
+/// Draws the jobs on all cores and returns their results in the order of the jobs.
+fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(BTreeMap::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(jobs.len()) {
+            scope.spawn(|| {
+                while let Some((i, job)) = {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    jobs.get(i).map(|job| (i, job))
+                } {
+                    let result = draw_one(job, engraver);
+                    let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+                    done.insert(i, result);
+                    say(format_args!(
+                        "[{}/{}] {:?} {}",
+                        done.len(),
+                        jobs.len(),
+                        job.path,
+                        job.kind.name()
+                    ));
+                }
+            });
+        }
+    });
+    let done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    done.into_values().collect()
+}
+
+fn draw_one(job: &Job, engraver: &dyn Engraver) -> Result<(), String> {
+    match job.format {
+        Format::Gregorio => engraver.gregorio(&job.source, &job.temp),
+        Format::LilyPond => engraver.lilypond(&job.source, &job.temp),
+        Format::MusicXml => engraver.musicxml(&job.source, &job.temp),
+    }?;
+    match fs::metadata(&job.temp) {
+        Ok(m) if m.is_file() && m.len() > 0 => Ok(()),
+        _ => Err("no output file".to_owned()),
+    }
+}
+
+/// What the library.json of the last build says its drawings were made from.
+fn listed_notation(library: &Path) -> BTreeMap<(String, Kind), String> {
+    let file = fs::read(library.join(SIDECAR_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SidecarFile>(&bytes).ok());
+    let mut listed = BTreeMap::new();
+    for entry in file.into_iter().flat_map(|file| file.scores) {
+        let notation = entry.notation.unwrap_or_default();
+        for (kind, digest) in Kind::ALL.into_iter().zip([notation.chant, notation.modern]) {
+            if let Some(digest) = digest {
+                listed.insert((entry.sha256.clone(), kind), digest);
+            }
+        }
+    }
+    listed
+}
+
+/// Removes the drawings `scores` does not list, and the folders that leaves empty. Anything else
+/// in `.notae/notation/` is not ours.
+pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<(), ToolError> {
+    let ctx = "removing stale notation";
+    let list = match fs::read_dir(library.join(SIDECAR_NOTATION)) {
+        Ok(list) => list,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(ToolError::new(ctx, e)),
+    };
+    for item in list {
+        let item = item.map_err(|e| ToolError::new(ctx, e))?;
+        let name = item.file_name().to_string_lossy().into_owned();
+        if !is_sha256(&name) || !item.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let notation = scores
+            .iter()
+            .find(|entry| entry.sha256 == name)
+            .and_then(|entry| entry.notation.clone())
+            .unwrap_or_default();
+        for (digest, file) in [notation.chant, notation.modern]
+            .into_iter()
+            .zip(NOTATION_FILES)
+        {
+            let path = item.path().join(file);
+            if digest.is_none() && path.is_file() {
+                fs::remove_file(&path).map_err(|e| ToolError::new(ctx, e))?;
+            }
+        }
+        // Fails, as it should, while anything is left in it.
+        let _ = fs::remove_dir(item.path());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs a shell script in `dir` for at most `limit`.
+    #[cfg(unix)]
+    fn sh(dir: &Path, script: &str, limit: Duration) -> Result<(), String> {
+        run(program("sh", dir).args(["-c", script]), limit).map(drop)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::disallowed_methods, reason = "tests read the native clock")]
+    fn a_program_that_never_ends_is_stopped_with_what_it_started() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let started = Instant::now();
+        let error = sh(
+            dir.path(),
+            "sleep 60 & echo $! > pid; while :; do echo noise; done",
+            Duration::from_millis(500),
+        )
+        .expect_err("stopped");
+        assert_eq!(error, "sh was stopped: it did not end in 0.5 seconds");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        if cfg!(target_os = "linux") {
+            let pid = fs::read_to_string(dir.path().join("pid")).expect("pid");
+            let stat = format!("/proc/{}/stat", pid.trim());
+            // Gone, or dead and waiting for its new parent to notice.
+            let alive = || fs::read_to_string(&stat).is_ok_and(|s| !s.contains(") Z "));
+            while alive() && started.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(!alive(), "the program it started is still running");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn much_output_does_not_block_a_program() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let script = "i=0; while [ $i -lt 30000 ]; do echo 0123456789; i=$((i+1)); done";
+        let limit = Duration::from_secs(60);
+        assert_eq!(sh(dir.path(), script, limit), Ok(()));
+        let error = sh(
+            dir.path(),
+            &format!("{script}; echo last >&2; exit 3"),
+            limit,
+        );
+        assert_eq!(error, Err("sh failed: last".to_owned()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_gregorio_that_tex_may_not_run_is_named() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let script = "echo 'Unable to find gregorio executable.'; echo l.9 x; exit 1";
+        let error = sh(dir.path(), script, Duration::from_secs(60)).expect_err("fails");
+        assert!(error.contains("shell_escape_commands"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_copied_with_its_files() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let path = |name: &str| dir.path().join(name);
+        for folder in ["from", "outside", "to"] {
+            fs::create_dir(path(folder)).expect("mkdir");
+        }
+        fs::write(path("outside/x.gabc"), "x").expect("write");
+        std::os::unix::fs::symlink(path("outside"), path("from/gabc")).expect("link");
+        std::os::unix::fs::symlink(path("from"), path("outside/back")).expect("link");
+        copy_folder(&path("from"), &path("to")).expect("copy");
+        assert_eq!(fs::read(path("to/gabc/x.gabc")).expect("file"), b"x");
+        assert!(!path("to/gabc/back").exists());
+        let copied = fs::symlink_metadata(path("to/gabc")).expect("metadata");
+        assert!(copied.is_dir(), "a folder of its own, not the link");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn programs_speak_english() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let error = sh(dir.path(), "echo \"<$LANGUAGE>\"; exit 1", LIMIT).expect_err("fails");
+        assert_eq!(error, "sh failed: <en>");
+    }
+
+    #[test]
+    fn the_settings_count_only_in_a_musicxml_digest() {
+        let dir = tempfile::tempdir().expect("tmp");
+        fs::create_dir(dir.path().join(SOURCES_DIR)).expect("mkdir");
+        let digest = |name: &str, format| {
+            fs::write(dir.path().join(SOURCES_DIR).join(name), "text").expect("write");
+            let sources = Sources::open(dir.path()).expect("open");
+            sources.digest(name, format).expect("digest")
+        };
+        let expected = |start: &str, name: &str| {
+            let mut bytes = start.as_bytes().to_vec();
+            for part in [name, "text"] {
+                bytes.extend((part.len() as u64).to_le_bytes());
+                bytes.extend(part.as_bytes());
+            }
+            hex(&Sha256::digest(bytes))
+        };
+        assert_eq!(digest("a.ly", Format::LilyPond), expected("1", "a.ly"));
+        assert_eq!(digest("a.tex", Format::Gregorio), expected("1", "a.tex"));
+        assert_eq!(
+            digest("a.mxl", Format::MusicXml),
+            expected(&format!("1{MUSICXML_SETTINGS}"), "a.mxl")
+        );
+    }
+
+    #[test]
+    fn the_first_error_is_the_useful_line() {
+        let tex =
+            "(./a.tex\n! Undefined control sequence.\nl.3 \\foo\n!  ==> Fatal error occurred\n";
+        assert_eq!(useful_line(tex), Some("! Undefined control sequence."));
+        let lilypond = "source.ly:5:3: error: syntax error\n  c'4\nfatal error: failed files\n";
+        assert_eq!(
+            useful_line(lilypond),
+            Some("source.ly:5:3: error: syntax error")
+        );
+        // Gregorio's own failure has no such line; TeX still says which chant it was at.
+        let gabc =
+            "Module gregoriotex Error: \nl.9 \\spiew{Regina}{regina}\n!  ==> Fatal error\nlog\n";
+        assert_eq!(useful_line(gabc), Some("l.9 \\spiew{Regina}{regina}"));
+        assert_eq!(useful_line("one\ntwo\n\n"), Some("two"));
+        assert_eq!(useful_line("\n"), None);
+    }
+}

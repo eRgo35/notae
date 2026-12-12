@@ -1,0 +1,253 @@
+# The Notae package format
+
+A reference for anyone who writes a Notae library by hand or with another tool. The `notae` tool does all of this for
+you: see [Preparing a library on a PC](../README.md#preparing-a-library-on-a-pc). The reasons are in
+[ADR 0007](adr/0007-notae-package.md).
+
+A **package** is a ZIP file named `.ntz`. A `.zip`, or a folder, with the same content works the same. Only the PDFs
+are required.
+
+## The folder
+
+| Path | What | Written by | Read by |
+| --- | --- | --- | --- |
+| `<number> - <title>.pdf` | The scores, in the root or in folders. | you | tool, apps |
+| `notae.json` | The library's name, scrollbar step and sections. Optional. | you, or `notae init` | tool |
+| `Indeks.csv` | The catalogue. `notae build` needs it. | you, or `notae init` | tool |
+| `.notae/library.json` | All that the apps know about the library beyond the PDFs. | `notae build` | tool, apps |
+| `.notae/thumbnails/<sha256>.png` | The first page of each score. | `notae build` | apps |
+| `.notae/notation/<sha256>/chant.pdf`, `modern.pdf` | Native notation, one line of music per page. | `notae build --notation` | apps |
+| `sources/` | Sources of the native notation. | you | tool |
+| `skany/`, `inne/` | Original scans and other material. | you | nobody |
+
+- `<sha256>` is the SHA-256 of the score's PDF, in lowercase hex.
+- A PDF in `sources/`, `skany/`, `inne/` or `.notae/` is not a score. This holds only in the root: `Psalmy/skany/` is a
+  folder of scores.
+- A PDF whose name starts with a dot, or in a folder whose name does, such as `.Trash-1000/`, is not a score at any depth.
+  Nor is one in `__MACOSX/` in the root.
+- A PDF named `12 - Autumn Leaves.pdf` gives number 12 and the title "Autumn Leaves". Any other name is all title.
+- A PDF that is a symbolic link is not a score.
+- `notae pack` takes the scores and the parts of `.notae/` that `library.json` lists. It leaves out `Indeks.csv`,
+  `notae.json`, `sources/`, `skany/` and `inne/`.
+
+## `notae.json`
+
+```json
+{
+  "name": "Schola",
+  "scrollbar_step": 10,
+  "sections": [
+    { "from": 300, "to": 399, "name": "Boże Narodzenie" },
+    { "from": 400, "to": 499, "name": "Wielkanoc" }
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `name` | The library's name, shown by `notae info`. Optional. |
+| `scrollbar_step` | The scrollbar's bubble rounds score numbers down to this step. 1 to 100; without it, 10. |
+| `sections` | Runs of score numbers, each shown under its `name`. In order, without overlap, `from` not greater than `to`, and no empty name. May be left out. |
+
+`notae build` copies the file into `library.json` as `layout`. A mistake in it stops the build.
+
+## `Indeks.csv`
+
+UTF-8, with or without a byte order mark, separated by commas (not semicolons). The first line holds the column names,
+spelled exactly as here. The columns can be in any order, and other columns are ignored. Only `Nazwa pliku` is
+required.
+
+| Column | Value | In `library.json` |
+| --- | --- | --- |
+| `ID` | The score's number, a whole number. Used by one score only. | `number` |
+| `Tytuł` | Title. If empty, the one in the file name. | `title` |
+| `Autor` | Composer. | `composer` |
+| `Rodzaj` | Kind of score; it becomes the first tag. | `tags` |
+| `Tagi` | Tags, separated by `;`. | `tags` |
+| `Nazwa pliku` | The PDF's path in the library, with `/` between folders. One row per PDF. A row without it is skipped. | `path` |
+| `Tekst OCR` | The text to search. If empty, the apps use the PDF's own text. `notae ocr` fills it for scans. | `text` |
+| `Zapis współczesny od strony` | The page where the modern notation starts; the chant is before it. Pages count from 1. | `modern_from_page` |
+| `Strony chorałowe` | The pages of the chant view, such as `1-2,5`. | `chant_pages` |
+| `Strony współczesne` | The pages of the modern view, such as `3-5`. | `modern_pages` |
+
+- The two page sets may overlap, and their pages are shown in the order written. Fill in both or neither, and stay
+  inside the PDF. A page in neither set shows only under **All pages**.
+- The page sets win over `Zapis współczesny od strony`.
+- A cell with a comma goes in quotes: `"1-2,5"`.
+
+```csv
+ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Zapis współczesny od strony,Strony chorałowe,Strony współczesne
+310,Adeste fideles,J. F. Wade,kolęda,Boże Narodzenie;łacina,310 - Adeste fideles.pdf,,,,
+312,Puer natus in Bethlehem,,kolęda,łacina,312 - Puer natus in Bethlehem.pdf,,,"1-2,5",3-5
+```
+
+## `.notae/library.json`
+
+This is the file to write if you make a package without the `notae` tool. UTF-8, without a byte order mark.
+
+```json
+{
+  "version": 1,
+  "generator": "my-tool 1.0",
+  "scores": [
+    {
+      "path": "312 - Puer natus in Bethlehem.pdf",
+      "size": 147098,
+      "sha256": "3e20661d1377aff540c458679d7bd5eb2d838ee209b10d162b8008c5a43cc25d",
+      "number": 312,
+      "title": "Puer natus in Bethlehem",
+      "composer": null,
+      "tags": ["kolęda", "łacina"],
+      "text": null,
+      "chant_pages": [[1, 2], [5, 5]],
+      "modern_pages": [[3, 5]],
+      "notation": {
+        "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231"
+      }
+    }
+  ],
+  "layout": {
+    "name": "Schola",
+    "scrollbar_step": 10,
+    "sections": [{ "from": 300, "to": 399, "name": "Boże Narodzenie" }]
+  }
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `version` | Always 1. Required. |
+| `generator` | The program that wrote the file. Required. |
+| `scores` | One entry per PDF. Required. |
+| `layout` | The content of `notae.json`. Optional. |
+
+Each entry of `scores`:
+
+| Field | Value |
+| --- | --- |
+| `path` | The PDF's path in the library, with `/` between folders. Required. |
+| `size` | Its size in bytes. Required. |
+| `sha256` | Its SHA-256, 64 lowercase hex digits. Required. |
+| `number`, `title` | Without one, the app takes it from the file name. |
+| `composer`, `tags`, `text` | Composer, a list of tags, and the text to search. |
+| `modern_from_page` | The page where the modern notation starts, from 2 to the last. |
+| `chant_pages`, `modern_pages` | Page sets: lists of `[from, to]` pairs, both ends included. Both or neither. |
+| `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. |
+
+- An app uses an entry only if a PDF has the same path and size. For a new or changed PDF it then trusts the `sha256`
+  and does not read the file to check it, so a wrong one attaches the wrong data.
+- `notae pack` gives every file the same time, so a changed PDF of the same size shows only by its entry's `sha256`. When
+  that differs from the one the app has, the app reads the PDF, and uses the entry only if the PDF matches it.
+- What the user edited in the app wins over the entry.
+- `text` wins over the PDF's own text.
+- When the page sets are a plain split, `notae build` also writes `modern_from_page`, for 0.16.0.
+
+### Versions
+
+`version` has been 1 since the file first came, in 0.8.0. Every later field is optional, and an older app ignores the
+ones it does not know. An app ignores a whole file with another `version`.
+
+| Since | Fields |
+| --- | --- |
+| 0.8.0 | `version`, `generator`, `scores` with `path`, `size`, `sha256`, `number`, `title`, `composer`, `tags`, `text` |
+| 0.16.0 | `modern_from_page` |
+| 0.17.0 | `chant_pages`, `modern_pages`, `notation`, `layout` |
+
+## Thumbnails
+
+`.notae/thumbnails/<sha256>.png` is the score's first page, 400 pixels wide. An app makes the missing ones itself,
+which takes longer.
+
+```sh
+pdftoppm -png -f 1 -l 1 -scale-to-x 400 -scale-to-y -1 -singlefile "312 - Puer natus in Bethlehem.pdf" "<sha256>"
+```
+
+## Native notation
+
+`.notae/notation/<sha256>/chant.pdf` and `modern.pdf` are PDFs with one line of music on each page. The viewer's
+**Line by line** stacks the pages at the width of the screen, so give them all one width and no wide margins. List each
+in the entry's `notation`, or the apps do not look for it.
+
+`notae build --notation` draws them from `sources/`. A source has the name of its PDF with another extension, in any
+folder below `sources/`.
+
+| Source | Gives | Drawn with |
+| --- | --- | --- |
+| `.ly` | `modern.pdf` | LilyPond |
+| `.musicxml`, `.mxl` | `modern.pdf`, if there is no `.ly` | LilyPond and its `musicxml2ly` |
+| `.tex` that uses Gregorio | `chant.pdf` | LuaLaTeX with Gregorio |
+
+- **This runs the code in `sources/`.** Use `--notation` only with sources you trust.
+- A `.tex` file without Gregorio holds only words and is skipped.
+- A MusicXML file is checked before it is drawn, and one with anything in it that Notae does not know is refused. Still
+  draw only files from people you trust.
+- A source that cannot be drawn is a warning, and the score is left without that drawing.
+- Only a drawing whose source changed is drawn again, also when a file it names or a shared `.ily` or `.sty` changed.
+- Without `--notation`, `notae build` keeps the drawings that are still current and removes those whose source changed
+  or is gone.
+
+## The ZIP
+
+- Names are UTF-8, with `/` between folders.
+- A name must not be absolute or contain `..`, `.`, an empty part, a backslash, a control character or a drive such as
+  `C:`. Two names must not differ only in case. There are no symbolic links.
+- The apps and `notae` leave out files and folders whose name starts with a dot (except `.notae`), the folder `__MACOSX`, and
+  everything that is neither a PDF nor in `.notae/`.
+- Entries are stored or deflated; the web app reads no other method.
+- There must be no `sources/`: `notae check` and `notae unpack` refuse a package that brings it.
+
+To make one by hand, in a folder that holds only the PDFs and `.notae/`:
+
+```sh
+zip -X -D -r ../schola.ntz .
+notae check ../schola.ntz
+```
+
+`notae pack` also sorts the entries, gives them one fixed time and stores PDFs and PNGs as they are. The same library
+then always gives the same file, and an update from a link fetches only what changed.
+
+## Limits
+
+| What | Limit | Where |
+| --- | --- | --- |
+| Files in a package | 100,000 | `check`, `info`, `pack`, `unpack` |
+| One file, unpacked | 1 GiB | the same |
+| All files, unpacked | 8 GiB | the same |
+| `library.json`, `Indeks.csv`, `notae.json`, each | 64 MiB | `check`, `info`, `pack` |
+| The ZIP itself | under 4 GiB and 65,535 files (no ZIP64) | the web app |
+| Pages of one page set, repeats counted | 10,000 | `check`, `pack`, the apps |
+| One run of a program that draws notation | 5 minutes | `build --notation` |
+
+## What `notae check` says
+
+Errors give exit code 1 and stop `notae pack`:
+
+- a PDF that is missing, changed or not listed in `library.json`, or listed twice;
+- an `Indeks.csv` row without a PDF, or a number used twice;
+- an `Indeks.csv`, `notae.json` or `library.json` that cannot be read or breaks the rules above;
+- a page set past the end of the PDF or over 10,000 pages, or only one of the two;
+- a `modern_from_page` (`Zapis współczesny od strony`) that is not from 2 to the last page, when there are no page sets;
+- a `library.json` that no longer matches `Indeks.csv` or `notae.json`;
+- an unsafe name, a symbolic link in `.notae/`, `sources/` in a ZIP, or a package over the limits.
+
+Warnings leave the exit code at 0:
+
+- a PDF without a row in `Indeks.csv`, or a PDF that is a link;
+- pages in neither page set;
+- a missing thumbnail or drawing, or a drawing older than its source;
+- fonts with no Unicode map, which make some letters wrong in search.
+
+## What the apps say
+
+Android and the web app say the same. No problem keeps the scores from opening.
+
+| Problem | What the user sees |
+| --- | --- |
+| An `.ntz` without `.notae/library.json`. A `.zip` or a folder without one is normal. | "Notae found no library data in this package, so titles and numbers come from the file names." |
+| A `library.json` that is not valid JSON, lacks a required field, has another `version` or a `sha256` that is not one. The whole file is ignored; the sections, page sets and drawings from before stay. | "The library's .notae file could not be read; scanned without it." |
+| An entry with no PDF of its path and size; an entry with bad page sets or only one; a `notation` without `chant` and `modern`, or a value of the wrong type in it; a `modern_from_page` that is not a page number; a bad `layout`. Each counts as one, and only that part is ignored. | "This package has 3 problems. Its scores still open." |
+| A drawing that is listed but missing or broken. | "Line by line could not be opened", once the user switches it on; the PDF stays. |
+
+Nothing is said when a page set goes past the end of the PDF or over 10,000 pages, or when `modern_from_page` is 1
+or past the last page. The viewer then shows the whole PDF, without the Notation choice. `notae check` finds all
+three, so run it before you share a package.

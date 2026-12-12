@@ -1,6 +1,8 @@
 package com.c2yz.notae.ui.viewer
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
@@ -38,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -64,6 +68,12 @@ import kotlinx.coroutines.launch
 
 private val PAGE_GAP = 8.dp
 
+/** The widest a column of lines of music gets: wider, the notes are larger than print needs and fewer fit. */
+private val LINES_MAX_WIDTH = 900.dp
+
+/** The part of the window a turn scrolls lines of music by; the rest stays, so a line cut at the edge shows whole. */
+private const val LINES_TURN = 0.85f
+
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
  * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row on
@@ -71,7 +81,8 @@ private val PAGE_GAP = 8.dp
  * and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom])
  * on top of the chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns
  * to it. [overlay] draws over each page, sized to it. A turn past the last page, or before the first, calls [onBeyond]
- * with 1 or -1 instead, and so does a swipe past them when the pages are turned a row at a time.
+ * with 1 or -1 instead, and so does a swipe past them when the pages are turned a row at a time. Lines of music
+ * ([ViewLook.lines]) are one sheet of paper: no gaps, at most [LINES_MAX_WIDTH] wide, and a turn scrolls most of a window.
  */
 @Composable
 fun PageArea(
@@ -327,7 +338,7 @@ private fun PagedRows(
 
 /**
  * Page [index], rendered [renderWidth] wide, with its [overlay], in the [box] its parent's pixels give while laying out.
- * A screen reader names it "Page 2 of 8".
+ * A screen reader names it "Page 2 of 8", or "Line 2 of 8" with [lines].
  */
 @Composable
 private fun PageBox(
@@ -335,9 +346,10 @@ private fun PageBox(
     index: Int,
     renderWidth: Int,
     overlay: @Composable (pageIndex: Int) -> Unit,
+    lines: Boolean = false,
     box: () -> Rect,
 ) {
-    val description = stringResource(R.string.viewer_page_description, index + 1, source.pageCount)
+    val description = stringResource(if (lines) R.string.viewer_line_description else R.string.viewer_page_description, index + 1, source.pageCount)
     Box(
         Modifier
             .layout { measurable, constraints ->
@@ -375,7 +387,31 @@ private fun ScrolledRows(
     // the taps, as the pager does.
     var turning by remember(list) { mutableIntStateOf(0) }
     var target by remember(list) { mutableIntStateOf(0) }
-    val turn: (Int) -> Unit = { by ->
+    // What the turns under way still have to scroll, in lines of music.
+    var left by remember(list) { mutableFloatStateOf(0f) }
+    val scrollWindow: (Int) -> Unit = { by ->
+        if (if (by > 0) !list.canScrollForward else !list.canScrollBackward) {
+            onBeyond(by)
+        } else {
+            left = (if (turning > 0) left else 0f) + by * LINES_TURN * list.layoutInfo.viewportSize.height
+            turning++
+            scope.launch {
+                try {
+                    list.scroll {
+                        val distance = left
+                        var done = 0f
+                        animate(0f, distance) { value, _ ->
+                            done += scrollBy(value - done)
+                            left = distance - done
+                        }
+                    }
+                } finally {
+                    turning--
+                }
+            }
+        }
+    }
+    val turnRow: (Int) -> Unit = { by ->
         val from = if (turning > 0) {
             target
         } else {
@@ -396,11 +432,18 @@ private fun ScrolledRows(
             }
         }
     }
+    val turn = if (look.lines) scrollWindow else turnRow
     val dpi = screenDpi()
-    val gap = with(LocalDensity.current) { PAGE_GAP.toPx() }
-    BoxWithConstraints(modifier.fillMaxSize().turnKeys(turn)) {
+    val spacing = if (look.lines) 0.dp else PAGE_GAP
+    val gap = with(LocalDensity.current) { spacing.toPx() }
+    val linesWidth = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
+    // White is what the lines are drawn on, in light and dark.
+    val sheet = if (look.lines) Modifier.background(Color.White) else Modifier
+    BoxWithConstraints(modifier.fillMaxSize().then(sheet).turnKeys(turn)) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val sizes = remember(rows, look, area, gap, dpi) { RowSizes(source, rows, look, area, gap, dpi) }
+        // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
+        val fitted = if (look.lines) Size(minOf(area.width, linesWidth), Float.POSITIVE_INFINITY) else area
+        val sizes = remember(rows, look, fitted, gap, dpi) { RowSizes(source, rows, look, fitted, gap, dpi) }
         val widest = sizes.base.maxOfOrNull { it.width } ?: 0f
         // Rows are centred in the content, as wide as the widest row or the area. Across, it is panned by zoom.offset.x.
         val contentWidth = { factor: Float -> maxOf(area.width, widest * factor) }
@@ -445,7 +488,7 @@ private fun ScrolledRows(
                     .fillMaxHeight(),
                 state = list,
                 userScrollEnabled = turning == 0,
-                verticalArrangement = Arrangement.spacedBy(PAGE_GAP),
+                verticalArrangement = Arrangement.spacedBy(spacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 items(rows.size, key = { rows[it].first }) { index ->
@@ -463,7 +506,7 @@ private fun ScrolledRows(
                         },
                     ) {
                         aspects.indices.forEach { at ->
-                            PageBox(source, row.first + at, renderWidth(fitBoxes[at].width, zoomed, aspects[at], area.width), overlay) {
+                            PageBox(source, row.first + at, renderWidth(fitBoxes[at].width, zoomed, aspects[at], area.width), overlay, look.lines) {
                                 pageBoxes(aspects, base * zoom.factor, gap * zoom.factor)[at]
                             }
                         }

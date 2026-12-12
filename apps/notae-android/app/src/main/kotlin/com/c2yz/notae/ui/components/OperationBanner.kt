@@ -183,9 +183,11 @@ fun statusText(message: StatusMessage): String = when (message) {
     StatusMessage.ScanningLibrary -> stringResource(R.string.banner_scanning)
     is StatusMessage.Indexing -> pluralStringResource(R.plurals.banner_indexing, message.total.toCount(), message.total.toLong())
     is StatusMessage.ReadingText -> stringResource(R.string.banner_reading, message.completed.toLong(), message.total.toLong())
-    is StatusMessage.Finished -> stringResource(R.string.banner_finished, summaryText(message.summary)).let { finished ->
-        if (message.summary.sidecarIgnored) "$finished\n${stringResource(R.string.scan_sidecar_ignored)}" else finished
-    }
+    is StatusMessage.Finished -> listOfNotNull(
+        stringResource(R.string.banner_finished, summaryText(message.summary)),
+        if (message.summary.sidecarIgnored) stringResource(R.string.scan_sidecar_ignored) else null,
+        message.summary.packageProblems.takeIf { it != 0u }?.let { pluralStringResource(R.plurals.scan_package_problems, it.toCount(), it.toLong()) },
+    ).joinToString("\n")
     is StatusMessage.Failed -> failureText(message.failure)
 }
 

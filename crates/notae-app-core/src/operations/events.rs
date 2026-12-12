@@ -1,5 +1,7 @@
 //! What the worker reports back to the UI thread.
 
+use notae_domain::Layout;
+
 use crate::text::Failure;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
@@ -91,6 +93,9 @@ pub enum OperationEvent {
     },
     /// The complete library size, independent of the active query or scope.
     IndexedCount(usize),
+    /// The layout of the library the index holds: sent when a worker starts over an index that
+    /// has one, and before [`OperationEvent::Completed`] of every rescan.
+    LibraryLayout(Option<Layout>),
 }
 
 /// Reconciliation counts shown after a scan.
@@ -110,4 +115,7 @@ pub struct RescanSummary {
     pub failures: usize,
     /// The library's `.notae/library.json` could not be parsed, so the scan ran without it.
     pub sidecar_ignored: bool,
+    /// What `.notae/library.json` got wrong: one for an invalid layout, one for each score whose
+    /// page sets are invalid, and one for each entry that does not match its file.
+    pub package_problems: usize,
 }

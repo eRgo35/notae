@@ -18,6 +18,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use notae_domain::Layout;
+
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
@@ -35,7 +37,7 @@ use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
     LibrarySection, Neighbours, SectionContext, SetEntry, neighbours, row_id, section_rows,
-    set_entries,
+    set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
@@ -82,6 +84,15 @@ pub struct SetChoice {
     pub checked: bool,
     /// Content keys of the set's first pieces, as on its card.
     pub preview_keys: Vec<String>,
+}
+
+/// Why a scan started by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomaticScan {
+    /// The user opened a library: a picked folder, a ZIP or a link.
+    Opened,
+    /// Notae started and opened the library it had before.
+    Restored,
 }
 
 /// Where [`UiModel::move_set_item`] moves an item.
@@ -136,9 +147,12 @@ pub struct UiModel {
     /// searches since.
     library_keys: HashSet<String>,
     indexed_count: usize,
+    /// The layout of the open library, if it has one.
+    library_layout: Option<Layout>,
     latest_rescan: Option<RescanSummary>,
-    /// The scan under way started by itself (on opening the library), so it confirms only a change.
-    automatic_scan: bool,
+    /// Why the scan under way started by itself, so it confirms only a change; `None` when the
+    /// user started it.
+    automatic_scan: Option<AutomaticScan>,
     metadata_editor: Option<EditableMetadata>,
     metadata_error: Option<Failure>,
     pdf_launch_error: Option<ViewerError>,
@@ -174,6 +188,8 @@ pub struct UiModel {
     thumbnails: Option<ThumbnailCache>,
     startup_presentation: StartupPresentation,
     result_shown_at: Option<web_time::Instant>,
+    /// The result warns about the library's package, so it stays until dismissed.
+    result_warns: bool,
 }
 
 /// How long a successful operation result stays in the banner before it clears itself.
@@ -193,8 +209,9 @@ impl UiModel {
             rows_filtered: false,
             library_keys: HashSet::new(),
             indexed_count: 0,
+            library_layout: None,
             latest_rescan: None,
-            automatic_scan: false,
+            automatic_scan: None,
             metadata_editor: None,
             metadata_error: None,
             pdf_launch_error: None,
@@ -221,6 +238,7 @@ impl UiModel {
             thumbnails: None,
             startup_presentation: StartupPresentation::Restoring,
             result_shown_at: None,
+            result_warns: false,
         }
     }
 
@@ -297,6 +315,8 @@ impl UiModel {
             | StorageState::PermissionLost(_)
             | StorageState::Error(_) => None,
         };
+        // It goes with the library it came from; the new library's worker sends its own.
+        self.set_library_layout(None);
         *self.storage.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
@@ -336,6 +356,12 @@ impl UiModel {
         &self.search_rows
     }
 
+    /// The layout of the open library, if it has one.
+    #[must_use]
+    pub fn library_layout(&self) -> Option<&Layout> {
+        self.library_layout.as_ref()
+    }
+
     /// Whether [`UiModel::search_rows`] hold a search's hits instead of the whole library. This
     /// follows the worker's replies, so it stays true after Search closes until the whole
     /// library's rows come back.
@@ -360,7 +386,21 @@ impl UiModel {
         self.library_keys
             .extend(rows.iter().map(|row| row.note_key.clone()));
         self.search_rows = rows;
+        self.order_rows();
         self.relink_saved_pieces();
+    }
+
+    /// Takes the library's layout; rows already here follow it at once.
+    fn set_library_layout(&mut self, layout: Option<Layout>) {
+        self.library_layout = layout;
+        self.order_rows();
+    }
+
+    /// Puts the whole library's rows in its sections' order; a search's hits keep their own.
+    fn order_rows(&mut self) {
+        if !self.rows_filtered {
+            sort_by_sections(&mut self.search_rows, self.library_layout.as_ref());
+        }
     }
 
     /// Keeps every store, the drawings and the thumbnails in `files`, under their standard
@@ -1666,7 +1706,15 @@ impl UiModel {
                 self.take_rows(&query, rows);
                 self.startup_presentation = StartupPresentation::Ready;
                 self.controller.complete_operation(summary);
-                if std::mem::take(&mut self.automatic_scan) && summary == RescanSummary::default() {
+                let mut shown = summary;
+                let restored = self.automatic_scan == Some(AutomaticScan::Restored);
+                if restored {
+                    shown.package_problems = 0;
+                }
+                // Not at every start of the app: the user has seen the warning when the library was opened.
+                self.result_warns =
+                    !restored && (summary.sidecar_ignored || summary.package_problems > 0);
+                if self.automatic_scan.take().is_some() && shown == RescanSummary::default() {
                     self.controller.dispatch(UiEvent::AcknowledgeOperation)?;
                 }
             }
@@ -1687,6 +1735,10 @@ impl UiModel {
                 // before the whole library's rows return: checking the selection against those
                 // hits would close the details.
                 self.indexed_count = count;
+                return Ok(());
+            }
+            OperationEvent::LibraryLayout(layout) => {
+                self.set_library_layout(layout);
                 return Ok(());
             }
             OperationEvent::MetadataLoaded(metadata) => {
@@ -1716,13 +1768,14 @@ impl UiModel {
     /// Clears a successful result once it has been visible for [`RESULT_VISIBLE_FOR`].
     ///
     /// `now` is sampled by the caller; the first call that sees a result starts its clock.
-    /// Failures are never cleared here. Returns whether the banner
-    /// changed.
+    /// Failures, and results that warn about the library's package, are never cleared here.
+    /// Returns whether the banner changed.
     pub fn expire_finished_result(&mut self, now: web_time::Instant) -> bool {
         if !matches!(
             self.controller.state().operation(),
             OperationState::Completed { .. }
-        ) {
+        ) || self.result_warns
+        {
             self.result_shown_at = None;
             return false;
         }
@@ -1784,15 +1837,19 @@ impl UiModel {
     /// The "Rescan" button handler. Forwards to
     /// [`AppController::dispatch`] with [`UiEvent::RequestRescan`].
     pub fn start_rescan(&mut self) -> Result<Transition, EventError> {
-        self.automatic_scan = false;
+        self.automatic_scan = None;
         self.dispatch(UiEvent::RequestRescan)
     }
 
     /// Starts the scan that opening the library runs by itself: unlike [`Self::start_rescan`],
-    /// it leaves no banner when it changed nothing.
-    pub fn start_automatic_rescan(&mut self) -> Result<Transition, EventError> {
+    /// it leaves no banner when it changed nothing. Problems in the package count as a change only
+    /// for [`AutomaticScan::Opened`], or every start would repeat them.
+    pub fn start_automatic_rescan(
+        &mut self,
+        scan: AutomaticScan,
+    ) -> Result<Transition, EventError> {
         let transition = self.dispatch(UiEvent::RequestRescan);
-        self.automatic_scan = transition.is_ok();
+        self.automatic_scan = transition.is_ok().then_some(scan);
         transition
     }
 }

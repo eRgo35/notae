@@ -1,9 +1,9 @@
 <script lang="ts">
   // The library: its title and count, Search, the grid or list switch and the Library sheet, the
-  // banner, and the scores. The chosen score's details sit beside the list in a wide window and
-  // over it in a narrow one.
+  // banner, and the scores, under the headings of the library's sections when it has any. The
+  // chosen score's details sit beside the list in a wide window and over it in a narrow one.
   import { untrack } from 'svelte';
-  import type { Action, Snapshot } from '../lib/core/types';
+  import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
   import Banner from './Banner.svelte';
@@ -36,8 +36,40 @@
   const selection = $derived(snapshot.selection);
   const selectedId = $derived(selection?.row.selection_id ?? null);
 
+  type Group = { section: LibrarySection | null; heading: string | null; rows: Row[] };
+
+  /**
+   * ScoreItems.kt `scoreGroups`: [rows] cut into the [sections] that have any, the scores outside every section last,
+   * under Other. The core lists them in this order already; each section is still gathered whole, as a search's hits
+   * can show here for a moment. One group without a heading when no score is in a section.
+   */
+  function scoreGroups(rows: Row[], sections: LibrarySection[]): Group[] {
+    const within = ({ number }: Row, { from, to }: LibrarySection) =>
+      number !== null && /^\d+$/.test(number) && from <= Number(number) && Number(number) <= to;
+    const named = sections
+      .map((section) => ({
+        section,
+        heading: section.name,
+        rows: rows.filter((row) => within(row, section)),
+      }))
+      .filter((group) => group.rows.length > 0);
+    if (named.length === 0) return [{ section: null, heading: null, rows }];
+    const others = rows.filter((row) => !sections.some((section) => within(row, section)));
+    return others.length > 0
+      ? [...named, { section: null, heading: t('section_other'), rows: others }]
+      : named;
+  }
+
+  // All scores and a composer's come sorted by number; other lists have their own order.
+  const byNumber = $derived(
+    snapshot.section_key === 'all' || snapshot.section_key.startsWith('composer:'),
+  );
+  const groups = $derived(
+    scoreGroups(snapshot.rows, byNumber ? (snapshot.library_layout?.sections ?? []) : []),
+  );
+
   let searchButton = $state<HTMLButtonElement>();
-  let rows = $state<HTMLUListElement>();
+  let rows = $state<HTMLDivElement>();
   /** The score whose details were open last, to give the keyboard back to when they close. */
   let lastSelected: string | null = null;
 
@@ -95,18 +127,23 @@
         {/if}
       </div>
     {/if}
-    <ul bind:this={rows} class:grid={view === 'Grid'}>
-      {#each snapshot.rows as row (row.selection_id)}
-        <li>
-          <RowItem
-            {row}
-            {view}
-            selected={selection?.row.selection_id === row.selection_id}
-            onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
-          />
-        </li>
+    <div class="groups" bind:this={rows}>
+      {#each groups as group (group.section?.from)}
+        {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
+        <ul class:grid={view === 'Grid'}>
+          {#each group.rows as row (row.selection_id)}
+            <li>
+              <RowItem
+                {row}
+                {view}
+                selected={selection?.row.selection_id === row.selection_id}
+                onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
+              />
+            </li>
+          {/each}
+        </ul>
       {/each}
-    </ul>
+    </div>
   </main>
   {#if selection !== null}
     <div class={wide ? 'beside' : 'over'}>
@@ -153,6 +190,21 @@
   }
   .empty p {
     margin: 0;
+  }
+  .groups h2 {
+    margin: var(--space-l) 0 var(--space-s);
+    color: var(--accent);
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+    /* Two lines at most, as on Android. */
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .groups h2:first-child {
+    margin-top: 0;
   }
   ul {
     margin: 0;

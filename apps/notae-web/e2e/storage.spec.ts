@@ -48,3 +48,45 @@ test('a start removes what an interrupted import or update left', async ({ page 
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await expect.poll(library).toEqual(kept);
 });
+
+test('a start waits for a page that still holds the files', async ({ context }) => {
+  const holder = await context.newPage();
+  await holder.goto('/');
+  await expect(holder.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  // As after a quick reload: the page is gone, but a Worker still holds a file of the pool.
+  await holder.goto('/third-party-licenses.txt');
+  await holder.evaluate(async () => {
+    const hold = async () => {
+      const root = await navigator.storage.getDirectory();
+      const pool = await root.getDirectoryHandle('.opfs-sahpool');
+      const slots = await pool.getDirectoryHandle('.opaque');
+      const names: string[] = [];
+      for await (const name of slots.keys()) names.push(name);
+      const last = await slots.getFileHandle(names.at(-1) ?? '');
+      for (;;) {
+        try {
+          const handle = await (
+            last as unknown as { createSyncAccessHandle(): Promise<{ close(): void }> }
+          ).createSyncAccessHandle();
+          onmessage = () => handle.close();
+          postMessage('held');
+          return;
+        } catch {
+          // The app's own Worker is still closing.
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+    };
+    const code = new Blob([`(${hold.toString()})()`], { type: 'text/javascript' });
+    const worker = new Worker(URL.createObjectURL(code));
+    await new Promise((resolve) => (worker.onmessage = resolve));
+    Object.assign(window, { release: () => worker.postMessage(null) });
+  });
+
+  const page = await context.newPage();
+  await page.goto('/');
+  // Long enough for the first tries to fail.
+  await page.waitForTimeout(1000);
+  await holder.evaluate(() => (window as unknown as { release(): void }).release());
+  await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+});

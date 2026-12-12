@@ -54,8 +54,8 @@ sealed interface Download {
     /** The server says the file has not changed since [LinkState.etag] / [LinkState.lastModified]. */
     data object NotModified : Download
 
-    /** The ZIP is in [file]; [sha256] is its hex digest. */
-    data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String) : Download
+    /** The ZIP is in [file]; [sha256] is its hex digest, and [url] the address it came from, after any redirects. */
+    data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String, val url: String) : Download
 
     /**
      * Only what changed was downloaded: the [changed] entries' files are in [dir] at their paths, and [removed] are the
@@ -150,7 +150,7 @@ internal fun fetched(connection: HttpURLConnection, into: File, usableSpace: () 
         val sha = save(connection, part, usableSpace, onProgress)
         into.delete()
         if (!part.renameTo(into)) throw IOException("cannot move the download into place")
-        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
+        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha, connection.url.toString())
     } finally {
         part.delete()
     }
@@ -323,10 +323,10 @@ enum class LinkResult { CHECKING, UP_TO_DATE, UPDATED, WAITING, OFFLINE, FAILED,
 /** The link the library is kept up to date from, as Settings shows it; [read] of [total] bytes while a check downloads. */
 data class LinkStatus(val url: String, val checkedAt: Long, val result: LinkResult, val read: Long = 0, val total: Long = -1)
 
-/** A name for the library from [url]: its last path part without `.zip`, or its host. */
+/** A name for the library from [url]: its last path part without `.zip` or `.ntz`, or its host. */
 fun linkName(url: String): String {
     val uri = Uri.parse(url)
-    val last = uri.lastPathSegment?.removeSuffix(".zip")?.removeSuffix(".ZIP")
+    val last = uri.lastPathSegment?.let(::withoutZipSuffix)
     return last?.takeIf { it.isNotBlank() } ?: uri.host ?: url
 }
 

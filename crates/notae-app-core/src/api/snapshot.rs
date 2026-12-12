@@ -8,6 +8,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use notae_domain::{Layout, Notation, PageRanges, SIDECAR_NOTATION};
+
 use crate::backup::{ImportFile, plan_import};
 use crate::overlays::Overlay;
 use crate::sets::SetFieldError;
@@ -15,7 +17,7 @@ use crate::state::OperationState;
 use crate::storage::StorageError;
 use crate::text::{self, Failure, RowStatus};
 use crate::thumbnails::ThumbnailCache;
-use crate::ui::browse::{self, LibrarySection};
+use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
@@ -70,6 +72,8 @@ pub struct Snapshot {
     pub settings: SettingsInfo,
     /// The saved layout choices.
     pub layout: LayoutPrefs,
+    /// The open library's sections and scrollbar step, when its package gives a layout.
+    pub library_layout: Option<LibraryLayout>,
     /// Reorder mode is on in the open set: Kotlin shows its items as a list with move
     /// controls, whatever [`LayoutPrefs::library_view`] says.
     pub reordering: bool,
@@ -540,6 +544,9 @@ pub struct ScanSummary {
     pub failures: u32,
     /// The library's `.notae/library.json` could not be parsed, so the scan ran without it.
     pub sidecar_ignored: bool,
+    /// What `.notae/library.json` got wrong: one for an invalid layout, one for each score whose
+    /// page sets are invalid, and one for each entry that does not match its file.
+    pub package_problems: u32,
 }
 
 impl From<crate::operations::events::RescanSummary> for ScanSummary {
@@ -552,6 +559,7 @@ impl From<crate::operations::events::RescanSummary> for ScanSummary {
             conflicts: count(summary.conflicts),
             failures: count(summary.failures),
             sidecar_ignored: summary.sidecar_ignored,
+            package_problems: count(summary.package_problems),
         }
     }
 }
@@ -685,6 +693,88 @@ pub struct Viewer {
     /// The page where the score's modern notation starts, as the sidecar gave it; not checked
     /// against the page count, which only the app knows.
     pub modern_from_page: Option<u32>,
+    /// The pages of the chant view, in order; given together with `modern_pages`, and then used
+    /// instead of `modern_from_page`. Not checked against the page count either.
+    pub chant_pages: Option<Vec<PageSpan>>,
+    /// The pages of the modern view, as `chant_pages`.
+    pub modern_pages: Option<Vec<PageSpan>>,
+    /// The score's native notation, line by line; `None` when the library has none.
+    pub notes: Option<ViewerNotes>,
+}
+
+/// Where a score's native notation is: PDFs with one line of music per page. Each is a library
+/// path the sidecar lists; whether the file is there, only opening it tells.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct ViewerNotes {
+    /// The chant notation.
+    pub chant: Option<String>,
+    /// The modern notation.
+    pub modern: Option<String>,
+}
+
+/// The files of `notation` for the score whose SHA-256 is `note_key`.
+fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
+    let path = |name| format!("{SIDECAR_NOTATION}/{note_key}/{name}.pdf");
+    ViewerNotes {
+        chant: notation.chant.as_ref().map(|_| path("chant")),
+        modern: notation.modern.as_ref().map(|_| path("modern")),
+    }
+}
+
+/// A run of 1-based pages, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct PageSpan {
+    /// The first page.
+    pub from: u32,
+    /// The last page.
+    pub to: u32,
+}
+
+fn page_spans(ranges: &PageRanges) -> Vec<PageSpan> {
+    ranges
+        .iter()
+        .map(|&(from, to)| PageSpan { from, to })
+        .collect()
+}
+
+/// The scrollbar step of a layout that gives none.
+const DEFAULT_SCROLLBAR_STEP: u32 = 10;
+
+/// How the open library is divided ([`Layout`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct LibraryLayout {
+    /// Score numbers one scrollbar step covers, 1 to 100.
+    pub scrollbar_step: u32,
+    /// The sections, in order and without overlap.
+    pub sections: Vec<LibrarySection>,
+}
+
+impl From<&Layout> for LibraryLayout {
+    fn from(layout: &Layout) -> Self {
+        Self {
+            scrollbar_step: layout.scrollbar_step.unwrap_or(DEFAULT_SCROLLBAR_STEP),
+            sections: layout
+                .sections
+                .iter()
+                .map(|section| LibrarySection {
+                    from: section.from,
+                    to: section.to,
+                    name: section.name.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A named run of score numbers, both ends included.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct LibrarySection {
+    /// The first number.
+    pub from: u32,
+    /// The last number.
+    pub to: u32,
+    /// The heading.
+    pub name: String,
 }
 
 /// The saved layout choices.
@@ -848,7 +938,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
     let on_search = matches!(state.screen(), crate::state::Screen::Search);
     let visible = model.visible_rows();
     let open_set = match model.section() {
-        LibrarySection::Set(id) if !on_search => model.sets().get(id),
+        browse::LibrarySection::Set(id) if !on_search => model.sets().get(id),
         _ => None,
     };
     let set_cards = browse::set_cards(model.sets(), crate::ui::unix_now());
@@ -860,7 +950,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             pieces: count(subtitle.pieces),
             notes: count(subtitle.notes),
         }
-    } else if model.section() == &LibrarySection::Sets {
+    } else if model.section() == &browse::LibrarySection::Sets {
         Subtitle::Sets {
             count: count(set_cards.len()),
         }
@@ -908,7 +998,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         composers: browse::composers(model.search_rows())
             .into_iter()
             .map(|composer| ComposerEntry {
-                key: LibrarySection::Composer(composer.name.clone()).key(),
+                key: browse::LibrarySection::Composer(composer.name.clone()).key(),
                 name: composer.name,
                 count: count(composer.count),
             })
@@ -941,6 +1031,15 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                 let place = model.viewer_place();
                 let overlay = model.viewer_overlay();
                 let modern_from_page = row.modern_from_page;
+                let (chant_pages, modern_pages) = row
+                    .page_sets
+                    .as_ref()
+                    .map(|sets| (page_spans(&sets.chant), page_spans(&sets.modern)))
+                    .unzip();
+                let notes = row
+                    .notation
+                    .as_ref()
+                    .map(|notation| viewer_notes(&row.note_key, notation));
                 let row = lookup.row(row);
                 Viewer {
                     uri,
@@ -962,6 +1061,9 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     overlay,
                     row,
                     modern_from_page,
+                    chant_pages,
+                    modern_pages,
+                    notes,
                 }
             }),
         selection: model.selected_row().map(|row| {
@@ -1008,6 +1110,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_scale: prefs.viewer_scale,
             viewer_notation: prefs.viewer_notation,
         },
+        library_layout: model.library_layout().map(Into::into),
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),
         remove_item: model

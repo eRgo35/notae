@@ -7,7 +7,7 @@
     <string name="screen_settings">Settings</string>
     <string name="setup_welcome_title">Welcome to Notae</string>
     <string name="setup_reconnect_title">Reconnect your library</string>
-    <string name="setup_intro">Your sheet music, in good order. Pick the folder with your PDFs, or import them from a ZIP file.</string>
+    <string name="setup_intro">Your sheet music, in good order. Pick the folder with your PDFs, or import them from a ZIP or .ntz.</string>
     <string name="setup_reconnect_body">Notae no longer has access to “%1$s”. Choose it again to reconnect your scores.</string>
     <string name="setup_feature_files">Files stay where they are</string>
     <string name="setup_feature_files_detail">Nothing is moved, renamed or uploaded</string>
@@ -48,6 +48,8 @@
     <string name="zip_replace_detail">Notes, favorites, sets and drawings stay with the scores that are in it.</string>
     <string name="zip_replace">Replace</string>
     <string name="zip_choose_another">Choose another</string>
+    <!-- After importing a Notae package (.ntz) that has no .notae/library.json. -->
+    <string name="zip_no_sidecar">Notae found no library data in this package, so titles and numbers come from the file names.</string>
     <string name="zip_error_not_zip">This file is not a ZIP.</string>
     <string name="zip_error_no_pdfs">There are no PDFs in this ZIP.</string>
     <string name="zip_error_no_space">Not enough space to unpack it.</string>
@@ -64,6 +66,8 @@
     <string name="section_recent">Recent</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_sets">Sets</string>
+    <!-- The heading over the scores outside every section of the library's package. -->
+    <string name="section_other">Other</string>
     <string name="library_composers">Composers</string>
     <plurals name="library_scores">
         <item quantity="one">%d score</item>
@@ -125,6 +129,10 @@
     <string name="banner_reading">Reading PDF text and thumbnails: %1$d of %2$d</string>
     <string name="banner_finished">Finished: %1$s</string>
     <string name="scan_sidecar_ignored">The library\'s .notae file could not be read; scanned without it.</string>
+    <plurals name="scan_package_problems">
+        <item quantity="one">This package has %d problem. Its scores still open.</item>
+        <item quantity="other">This package has %d problems. Its scores still open.</item>
+    </plurals>
     <string name="summary_no_changes">No changes</string>
     <!-- Unpluralised on purpose: 0.3.0's summary read "1 failures" too. -->
     <string name="summary_added" tools:ignore="PluralsCandidate">%d added</string>
@@ -212,7 +220,7 @@
     <string name="settings_maintenance">Library maintenance</string>
     <string name="settings_indexed">Indexed scores</string>
     <string name="settings_no_text">PDFs without searchable text</string>
-    <string name="settings_no_text_hint">Their lyrics cannot be searched; titles, composers and tags still can.</string>
+    <string name="settings_no_text_hint">Their lyrics cannot be searched; titles, composers and tags still can. To add the text, run notae ocr on a PC.</string>
     <string name="settings_last_scan">Last scan</string>
     <string name="settings_no_scan">No scan this session</string>
     <!-- Unpluralised on purpose, as 0.3.0's text. -->
@@ -359,6 +367,7 @@
     <string name="viewer_back">Back</string>
     <string name="viewer_page_of" translatable="false">%1$d / %2$d</string>
     <string name="viewer_page_description">Page %1$d of %2$d</string>
+    <string name="viewer_line_description">Line %1$d of %2$d</string>
     <string name="viewer_cannot_open">Could not open this score: %1$s</string>
     <string name="viewer_previous_piece">Previous piece</string>
     <string name="viewer_next_piece">Next piece</string>
@@ -374,6 +383,10 @@
     <string name="viewer_view_notation">Notation</string>
     <string name="viewer_view_notation_chant">Chant</string>
     <string name="viewer_view_notation_modern">Modern</string>
+    <string name="viewer_view_notation_all">All pages</string>
+    <!-- The line-by-line view of native notation (#115); "Notes" is the text notes' name. -->
+    <string name="viewer_view_lines">Line by line</string>
+    <string name="viewer_lines_failed">Line by line could not be opened</string>
     <string name="viewer_view_layout">Layout</string>
     <string name="viewer_view_pages">Pages</string>
     <string name="viewer_view_scroll">Scroll</string>

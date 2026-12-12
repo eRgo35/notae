@@ -1,6 +1,7 @@
 //! Library sections, composers, Recent and Favorites over projected rows, and row neighbours.
 
 use notae_app_core::favorites::PieceRef;
+use notae_app_core::operations::events::OperationEvent;
 use notae_app_core::sets::{SetFields, SetStore};
 use notae_app_core::text::RowStatus;
 use notae_app_core::ui::UiModel;
@@ -9,7 +10,7 @@ use notae_app_core::ui::browse::{
     sections, set_cards, set_entries, set_subtitle,
 };
 use notae_app_core::ui::search::SearchRow;
-use notae_domain::MetadataOrigin;
+use notae_domain::{Layout, MetadataOrigin, Section};
 
 fn row(
     key: char,
@@ -39,6 +40,8 @@ fn row(
         missing: false,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
+        notation: None,
     }
 }
 
@@ -283,6 +286,102 @@ fn preview_neighbours_follow_the_current_section_not_the_whole_library() {
     assert_eq!(nav.previous.as_deref(), Some("b".repeat(64).as_str()));
     assert_eq!(nav.next, None, "Pavane is last among the Fauré scores");
     assert_eq!((nav.position, nav.total), (2, 2));
+}
+
+/// Sections 100-199 and 300-399.
+fn christmas() -> Layout {
+    let section = |from, to, name: &str| Section {
+        from,
+        to,
+        name: name.to_owned(),
+    };
+    Layout {
+        name: None,
+        scrollbar_step: None,
+        sections: vec![section(100, 199, "Adwent"), section(300, 399, "Kolędy")],
+    }
+}
+
+fn take(model: &mut UiModel, event: OperationEvent) {
+    model.apply_operation_event(event).expect("applies");
+}
+
+/// In library order; 250 is between the sections, and the last has no number.
+fn seasons() -> Vec<SearchRow> {
+    vec![
+        row('a', Some("101"), "Rorate", Some("Bach"), false),
+        row('b', Some("250"), "Pange lingua", Some("Bach"), false),
+        row('c', Some("250"), "Tantum ergo", None, false),
+        row('d', Some("310"), "Gloria", Some("Bach"), false),
+        row('e', None, "Amen", Some("Bach"), false),
+    ]
+}
+
+fn visible(model: &UiModel) -> String {
+    let rows = model.visible_rows();
+    rows.iter()
+        .filter_map(|row| row.note_key.chars().next())
+        .collect()
+}
+
+#[test]
+fn rows_and_neighbours_follow_the_librarys_sections() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(christmas())));
+    model.set_search_rows(seasons());
+    assert_eq!(visible(&model), "adbce");
+
+    model.select_note(Some("a".repeat(64)));
+    let first = model.preview_neighbours().expect("in the section");
+    assert_eq!((&first.previous, first.next), (&None, Some("d".repeat(64))));
+    model.select_note(Some("b".repeat(64)));
+    let other = model.preview_neighbours().expect("in the section");
+    assert_eq!(other.previous, Some("d".repeat(64)));
+    assert_eq!(other.next, Some("c".repeat(64)));
+    assert_eq!((other.position, other.total), (3, 5));
+
+    model
+        .select_section(LibrarySection::Composer("Bach".to_owned()))
+        .expect("no preferences file to save");
+    assert_eq!(visible(&model), "adbe");
+}
+
+#[test]
+fn a_changed_layout_reorders_the_rows_already_there() {
+    let mut model = UiModel::new();
+    model.set_search_rows(seasons());
+    assert_eq!(visible(&model), "abcde");
+    take(&mut model, OperationEvent::LibraryLayout(Some(christmas())));
+    assert_eq!(visible(&model), "adbce");
+    take(&mut model, OperationEvent::LibraryLayout(None));
+    assert_eq!(visible(&model), "abcde");
+
+    // No score is in a section.
+    let mut elsewhere = christmas();
+    elsewhere.sections.truncate(1);
+    elsewhere.sections[0].from = 120;
+    take(&mut model, OperationEvent::LibraryLayout(Some(elsewhere)));
+    assert_eq!(visible(&model), "abcde");
+}
+
+#[test]
+fn a_search_keeps_its_own_order() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(christmas())));
+    let mut hits = seasons();
+    hits.reverse();
+    let rows = hits.clone();
+    let query = "a".to_owned();
+    take(&mut model, OperationEvent::SearchRows { query, rows });
+    assert_eq!(model.search_rows(), hits);
+    // Nor does a layout that arrives meanwhile touch the hits.
+    take(&mut model, OperationEvent::LibraryLayout(None));
+    assert_eq!(model.search_rows(), hits);
+
+    take(&mut model, OperationEvent::LibraryLayout(Some(christmas())));
+    let (query, rows) = (String::new(), seasons());
+    take(&mut model, OperationEvent::SearchRows { query, rows });
+    assert_eq!(visible(&model), "adbce");
 }
 
 #[test]

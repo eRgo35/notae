@@ -27,20 +27,39 @@ fun zipLibraryHandle(filesDir: File): String = Uri.fromFile(File(filesDir, ZIP_L
 
 /** Deletes the copy a ZIP import left in [filesDir], once a folder is the library again; the user's ZIP is not touched. */
 fun removeZipLibrary(filesDir: File) {
+    // First, so [repairZipLibrary] cannot bring it back.
+    asideLibrary(filesDir).deleteRecursively()
     File(filesDir, ZIP_LIBRARY_DIR).deleteRecursively()
+}
+
+/** Where the old library waits while [unpackZipLibrary] puts the new one in its place. */
+private fun asideLibrary(filesDir: File) = File(filesDir, "$ZIP_LIBRARY_DIR.old")
+
+/**
+ * Finishes what a kill interrupted in [unpackZipLibrary]: the old library comes back when the new one is not in place,
+ * and goes when it is. It runs before the core starts, whose scan would drop the scores of a half-deleted library.
+ */
+fun repairZipLibrary(filesDir: File) {
+    val aside = asideLibrary(filesDir)
+    if (!aside.exists()) return
+    val target = File(filesDir, ZIP_LIBRARY_DIR)
+    if (target.exists()) aside.deleteRecursively() else aside.renameTo(target)
 }
 
 /**
  * Unpacks the ZIP that [open] streams into `filesDir/zip-library`, replacing what was there, and returns that folder. It
  * keeps PDFs and the PC sidecar (`.notae/`), skipping hidden and other files and `__MACOSX`; names are read as UTF-8,
- * or as the Polish Windows code page when they are not UTF-8. It unpacks beside the library first, so a failure keeps
- * the old one, and throws [ZipImportException]: not a ZIP, no PDFs in it, less than [SPARE_BYTES] would stay free
- * ([usableSpace]), or unreadable (an entry that would land outside the folder included). [open] may be called twice.
+ * or as the Polish Windows code page when they are not UTF-8. It unpacks beside the library first and keeps the old one
+ * until the new one is in place ([repairZipLibrary]), so a failure keeps the old one, and throws [ZipImportException]:
+ * not a ZIP, no PDFs in it, less than [SPARE_BYTES] would stay free ([usableSpace]), or unreadable (an entry that would
+ * land outside the folder included). [open] may be called twice.
  */
 fun unpackZipLibrary(open: () -> InputStream, filesDir: File, usableSpace: () -> Long = { filesDir.usableSpace }): File {
     val target = File(filesDir, ZIP_LIBRARY_DIR)
     val staging = File(filesDir, "$ZIP_LIBRARY_DIR.new")
+    val aside = asideLibrary(filesDir)
     try {
+        repairZipLibrary(filesDir)
         val pdfs = try {
             unpackInto(open, staging, Charsets.UTF_8, usableSpace)
         } catch (_: NotUtf8) {
@@ -48,8 +67,11 @@ fun unpackZipLibrary(open: () -> InputStream, filesDir: File, usableSpace: () ->
             unpackInto(open, staging, windowsCharset(), usableSpace)
         }
         if (pdfs == 0) throw ZipImportException(ZipImportException.Reason.NO_PDFS)
-        target.deleteRecursively()
-        if (!staging.renameTo(target)) throw ZipImportException(ZipImportException.Reason.UNREADABLE, "cannot move the unpacked scores into place")
+        if ((target.exists() && !target.renameTo(aside)) || !staging.renameTo(target)) {
+            repairZipLibrary(filesDir)
+            throw ZipImportException(ZipImportException.Reason.UNREADABLE, "cannot move the unpacked scores into place")
+        }
+        aside.deleteRecursively()
         return target
     } catch (error: ZipImportException) {
         throw error
@@ -125,8 +147,20 @@ private fun unpackInto(open: () -> InputStream, dir: File, charset: Charset, usa
 fun isZipHead(head: ByteArray): Boolean =
     head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte()
 
-/** A file named `.zip` or starting as a ZIP does is a ZIP of scores, so a damaged one fails as "not a ZIP", not as a sets file. */
-fun routesToZipImport(name: String, head: ByteArray): Boolean = name.endsWith(".zip", ignoreCase = true) || isZipHead(head)
+private val ZIP_SUFFIX = Regex("\\.(zip|ntz)$", RegexOption.IGNORE_CASE)
+
+/** A file named `.zip` or `.ntz`, or starting as a ZIP does, is a ZIP of scores, so a damaged one fails as "not a ZIP", not as a sets file. */
+fun routesToZipImport(name: String, head: ByteArray): Boolean = ZIP_SUFFIX.containsMatchIn(name) || isZipHead(head)
+
+/** The library's name from its file's [name]: without `.zip` or `.ntz`. */
+fun withoutZipSuffix(name: String): String = name.replace(ZIP_SUFFIX, "")
+
+/**
+ * What to say once the file called [name] is unpacked into [library]: a Notae package (`.ntz`) has the sidecar's
+ * `library.json` where a scan looks for it, so one without it gets [ZipImport.NoSidecar]. A plain ZIP needs none.
+ */
+fun sidecarWarning(name: String, library: File): ZipImport? =
+    ZipImport.NoSidecar.takeIf { name.endsWith(".ntz", ignoreCase = true) && !File(library, "$SIDECAR_DIR/library.json").isFile }
 
 private fun InputStream.readNBytesCompat(into: ByteArray): Int {
     var total = 0
@@ -141,15 +175,15 @@ private fun InputStream.readNBytesCompat(into: ByteArray): Int {
 private fun isPdf(name: String) = name.endsWith(".pdf", ignoreCase = true)
 
 /**
- * PDFs and the sidecar folder; nothing hidden (a segment starting with a dot, `.notae` aside), nothing from macOS and
- * nothing in the root folders a scan skips ([SKIPPED_ROOT_DIRS]).
+ * PDFs and the sidecar folder; nothing hidden (a segment starting with a dot, `.notae` aside) and nothing in the
+ * root folders a scan skips ([SKIPPED_ROOT_DIRS]).
  */
 internal fun keep(name: String): Boolean {
     val segments = name.split('/').filter { it.isNotEmpty() }
-    if (segments.isEmpty() || segments.first() == "__MACOSX") return false
+    if (segments.isEmpty()) return false
     val sidecar = segments.first() == SIDECAR_DIR
     if (!sidecar && segments.size > 1 && segments.first() in SKIPPED_ROOT_DIRS) return false
-    val hidden = segments.drop(if (sidecar) 1 else 0).any { it.startsWith(".") }
+    val hidden = segments.drop(if (sidecar) 1 else 0).any(::isHidden)
     return !hidden && (sidecar || isPdf(segments.last()))
 }
 
@@ -165,6 +199,9 @@ sealed interface ZipImport {
 
     /** The link could not be downloaded; the library is as it was. */
     data class LinkFailed(val reason: LinkException.Reason, val url: String, val keepUpdated: Boolean) : ZipImport
+
+    /** The scores are in, but the `.ntz` they came from has no sidecar that Notae can read. */
+    data object NoSidecar : ZipImport
 
     /** The import stopped; the library is as it was. [detail] is the platform's message. */
     data class Failed(val reason: ZipImportException.Reason, val detail: String?) : ZipImport

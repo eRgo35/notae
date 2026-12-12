@@ -17,6 +17,9 @@ internal class ZipServer(var zip: ByteArray, var etag: String = "\"1\"") {
     var retryAfter: String? = null
     var flipByteAt: Long? = null
     var newEtagAfterFirstRequest: String? = null
+
+    /** A path every other path redirects to. */
+    var redirectTo: String? = null
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange -> exchange.use(::handle) }
         start()
@@ -24,6 +27,10 @@ internal class ZipServer(var zip: ByteArray, var etag: String = "\"1\"") {
     val url = "http://127.0.0.1:${server.address.port}/nutki"
 
     private fun handle(exchange: HttpExchange) {
+        redirectTo?.takeIf { it != exchange.requestURI.path }?.let {
+            exchange.responseHeaders.add("Location", it)
+            return exchange.sendResponseHeaders(302, -1)
+        }
         requests++
         keys += exchange.requestHeaders.getFirst(KEY_HEADER)
         if (requests == 2) newEtagAfterFirstRequest?.let { etag = it }

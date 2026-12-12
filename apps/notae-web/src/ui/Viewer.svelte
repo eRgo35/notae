@@ -3,9 +3,12 @@
   // the title, where the reader is, the View menu, the set's Previous and Next piece, and Library;
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
-  // opens the next piece, and before the first the previous one at its last page. A chant score
-  // with a valid split shows only the part in the stored notation. Back and Escape close it through
-  // the core (installBack).
+  // opens the next piece, and before the first the previous one at its last page. The browser's
+  // scroll keys move a scrolled view without a click on it. A chant score
+  // with valid page sets or a valid split shows only the pages of the stored notation. A score
+  // with native notation can show that line by line instead (the View menu's switch, off for every
+  // score at first); when its file cannot be opened the PDF stays. Back and Escape close the viewer
+  // through the core (installBack).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -13,13 +16,16 @@
     LayoutPrefs,
     Viewer,
     ViewerLayout,
+    ViewerNotation,
     ViewerPages,
     ViewerScale,
   } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { openScore, pageSizes } from '../lib/pdf';
-  import { notationRange, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
+  import type { StringKey } from '../lib/strings.gen';
+  import { notationPages, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
   import Icon from './Icon.svelte';
+  import LinePages from './LinePages.svelte';
   import PageCanvas from './PageCanvas.svelte';
 
   let {
@@ -42,6 +48,20 @@
   /** The View menu's percentages, as on Android. */
   const PERCENTS = [50, 75, 100, 125, 150, 200];
 
+  /** What an arrow key scrolls by, in CSS pixels, and Space, as a part of the window: as browsers do. */
+  const ARROW_STEP = 40;
+  const SPACE_STEP = 0.875;
+
+  /** How long the cue stays, as on Android. */
+  const CUE_MILLIS = 1800;
+
+  /** The notations' names in the View menu and the bar. */
+  const NOTATIONS: Record<ViewerNotation, StringKey> = {
+    Chant: 'viewer_view_notation_chant',
+    Modern: 'viewer_view_notation_modern',
+    All: 'viewer_view_notation_all',
+  };
+
   type Opened = { path: string; doc: PDFDocumentProxy; sizes: { w: number; h: number }[] };
 
   let opened = $state.raw<Opened | null>(null);
@@ -58,7 +78,7 @@
   let viewButton = $state<HTMLButtonElement>();
   /** The first page on screen, from 0 within the part shown. */
   let page = $state(0);
-  /** The piece, notation and split the page above belongs to; the pages show only once it is set. */
+  /** The piece, notation and page sets the page above belongs to; the pages show only once it is set. */
   let shownKey = $state<string | null>(null);
   /** Turning back from a piece's first page opens the previous piece at its last page. */
   let openAtEnd = false;
@@ -67,42 +87,56 @@
   const path = $derived(viewer.row.relative_path);
   const folder = $derived(dir);
 
-  // Opens the score; a score opened just as the viewer moves on is closed rather than left open.
-  $effect(() => {
-    const at = path;
-    const from = folder;
+  /**
+   * Opens the library file [at] with its pages' sizes and gives it to [onOpen]; the function returned closes it. A file
+   * opened just as the viewer moves on is closed rather than left open, and a failure then no longer counts.
+   */
+  function holdOpen(
+    from: string | null,
+    at: string,
+    onOpen: (file: Opened) => void,
+    onFail: () => void,
+  ): () => void {
     let stopped = false;
     let doc: PDFDocumentProxy | null = null;
-    failed = false;
+    const close = () => void doc?.loadingTask.destroy().catch(() => {});
     void (async () => {
       if (from === null) throw new Error('no library folder');
-      const proxy = await openScore(from, at);
-      if (stopped) {
-        void proxy.loadingTask.destroy().catch(() => {});
-        return;
-      }
-      doc = proxy;
-      const sizes = await pageSizes(proxy);
-      if (!stopped) opened = { path: at, doc: proxy, sizes };
+      doc = await openScore(from, at);
+      if (stopped) return close();
+      const sizes = await pageSizes(doc);
+      if (sizes.length === 0) throw new Error('no pages');
+      if (!stopped) onOpen({ path: at, doc, sizes });
     })().catch((failure: unknown) => {
       if (stopped) return;
-      console.warn('notae: cannot open the score', failure);
-      failed = true;
+      console.warn('notae: cannot open', at, failure);
+      onFail();
     });
     return () => {
       stopped = true;
+      close();
+    };
+  }
+
+  $effect(() => {
+    failed = false;
+    const close = holdOpen(
+      folder,
+      path,
+      (file) => (opened = file),
+      () => (failed = true),
+    );
+    return () => {
       opened = null;
-      void doc?.loadingTask.destroy().catch(() => {});
+      close();
     };
   });
 
   const loaded = $derived(opened !== null && opened.path === path);
   const sizes = $derived(loaded ? (opened?.sizes ?? []) : []);
-  const range = $derived(
-    notationRange(sizes.length, viewer.modern_from_page, layout.viewer_notation),
-  );
-  const first = $derived(range?.first ?? 0);
-  const count = $derived(range?.count ?? sizes.length);
+  /** The PDF's pages in the stored notation, or null for the whole score. */
+  const part = $derived(notationPages(sizes.length, viewer, layout.viewer_notation));
+  const count = $derived(part?.length ?? sizes.length);
   const looked = $derived(
     resolveLook(layout.viewer_layout, layout.viewer_pages, layout.viewer_scale, {
       width: innerWidth,
@@ -129,11 +163,13 @@
     ),
   );
   // The piece on screen: the set item (a set may hold the same score twice), else the score.
+  const piece = $derived(viewer.row.item_id ?? viewer.row.note_key);
+  // A score without parts keeps its page when the line-by-line view picks another notation.
   const pieceKey = $derived(
-    `${viewer.row.item_id ?? viewer.row.note_key}|${layout.viewer_notation}|${viewer.modern_from_page}`,
+    `${piece}|${part === null ? '' : layout.viewer_notation}|${JSON.stringify([viewer.chant_pages, viewer.modern_pages, viewer.modern_from_page])}`,
   );
 
-  // A new piece, notation or split starts at its first page, or its last after turning back.
+  // A new piece, notation or page set starts at its first page, or its last after turning back.
   $effect(() => {
     const key = pieceKey;
     const ready = loaded;
@@ -154,13 +190,64 @@
     });
   });
 
+  // The line-by-line view. Each piece starts with it off.
+  let linesOn = $derived.by(() => {
+    void piece;
+    return false;
+  });
+  // Its file for the stored notation, the chant's for All pages, or the only one there is. Not
+  // offered before the PDF opened, so a PDF that cannot be opened says so.
+  const linesPath = $derived.by(() => {
+    if (!loaded || viewer.notes === null) return null;
+    const { chant, modern } = viewer.notes;
+    return layout.viewer_notation === 'Modern' ? (modern ?? chant) : (chant ?? modern);
+  });
+  /** With both files the menu picks between them; All pages has no meaning there. */
+  const linesChoice = $derived(
+    linesOn && linesPath !== null && viewer.notes?.chant != null && viewer.notes.modern != null,
+  );
+  /** The open notation file; until it is open, the PDF stays. */
+  let lines = $state.raw<Opened | null>(null);
+  let linePages = $state<LinePages>();
+  /** The line being read, from 0, and the piece and notation it belongs to: another starts at its first line. */
+  let read = $state.raw({ key: '', line: 0 });
+  const lineKey = $derived(`${piece}|${layout.viewer_notation}`);
+  /** A sentence over the bottom of the pages, gone after a moment. Each is a new object, so the same one again counts. */
+  let cue = $state.raw<{ text: string } | null>(null);
+
+  $effect(() => {
+    if (!linesOn || linesPath === null) return;
+    const close = holdOpen(
+      folder,
+      linesPath,
+      (file) => (lines = file),
+      () => {
+        linesOn = false;
+        cue = { text: t('viewer_lines_failed') };
+      },
+    );
+    return () => {
+      lines = null;
+      close();
+    };
+  });
+
+  $effect(() => {
+    if (cue === null) return;
+    const timer = setTimeout(() => (cue = null), CUE_MILLIS);
+    return () => clearTimeout(timer);
+  });
+
   // The keyboard goes to the viewer when it opens.
   $effect(() => region?.focus());
+
+  /** The index in the PDF of page [index] of the part shown. */
+  const pdfIndex = (index: number) => part?.[index] ?? index;
 
   /** The CSS size of page [index] of the part shown. */
   function sizeOf(index: number): { w: number; h: number } {
     const sides = look.twoPages ? 2 : 1;
-    const points = sizes[first + index] ?? { w: 595, h: 842 };
+    const points = sizes[pdfIndex(index)] ?? { w: 595, h: 842 };
     // A scroll's own scrollbar, where the system shows one, takes from the width.
     const across = look.scroll && scrollWidth > 0 ? scrollWidth : areaWidth;
     const area = { w: across - GAP * (sides - 1), h: areaHeight };
@@ -176,6 +263,10 @@
   }
 
   function turn(by: number): void {
+    if (lines !== null) {
+      linePages?.turn(by);
+      return;
+    }
     if (look.scroll) {
       turnScroll(by);
       return;
@@ -237,9 +328,32 @@
     )
       return;
     const by = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[event.key];
-    if (by === undefined) return;
+    if (by !== undefined) {
+      event.preventDefault();
+      turn(by);
+    } else if (event.key !== ' ' || !(target instanceof Element && target.closest('button'))) {
+      scrollByKey(event);
+    }
+  }
+
+  /**
+   * The browser's own scroll keys, for the lines or the scrolled pages. A browser gives them only to what has the focus;
+   * moving that there would take a screen reader away from the button just used.
+   */
+  function scrollByKey(event: KeyboardEvent): void {
+    const list = lines !== null ? linePages?.column() : scroller;
+    if (!list) return;
+    const { scrollTop, clientHeight, scrollHeight } = list;
+    const top = {
+      ArrowDown: scrollTop + ARROW_STEP,
+      ArrowUp: scrollTop - ARROW_STEP,
+      ' ': scrollTop + (event.shiftKey ? -SPACE_STEP : SPACE_STEP) * clientHeight,
+      Home: 0,
+      End: scrollHeight,
+    }[event.key];
+    if (top === undefined) return;
     event.preventDefault();
-    turn(by);
+    list.scrollTo({ top });
   }
 
   /** Opens the View menu under its button, at the window's end edge. */
@@ -264,14 +378,17 @@
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 
-  const notationLabel = $derived(
-    range === null
-      ? null
-      : t(
-          layout.viewer_notation === 'Modern'
-            ? 'viewer_view_notation_modern'
-            : 'viewer_view_notation_chant',
-        ),
+  /** The notation on screen, null when there is only the whole score. */
+  const notation = $derived.by((): ViewerNotation | null => {
+    if (lines !== null) return lines.path === viewer.notes?.chant ? 'Chant' : 'Modern';
+    return part === null ? null : layout.viewer_notation;
+  });
+  /** The notations the View menu offers, and the one marked. */
+  const choices = $derived<ViewerNotation[]>(
+    linesChoice ? ['Chant', 'Modern'] : part === null ? [] : ['Chant', 'Modern', 'All'],
+  );
+  const choice = $derived(
+    linesChoice && layout.viewer_notation === 'All' ? 'Chant' : layout.viewer_notation,
   );
   const where = $derived(
     [
@@ -283,8 +400,9 @@
             viewer.set_position.total,
           )
         : null,
-      notationLabel,
-      loaded && count > 0 ? t('viewer_page_of', page + 1, count) : null,
+      notation === null ? null : t(NOTATIONS[notation]),
+      // Lines are not pages, so they are not counted.
+      loaded && count > 0 && lines === null ? t('viewer_page_of', page + 1, count) : null,
     ]
       .filter((part) => part !== null)
       .join(' · '),
@@ -342,14 +460,23 @@
     </button>
   </header>
 
-  <!-- Taps on the outer thirds turn the pages; the keyboard turns them with the arrows and Page Up/Down (keyDown). -->
+  <!-- Taps on the outer thirds turn the pages; the keyboard turns and scrolls them (keyDown). -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="area" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onclick={tapped}>
     {#if failed}
       <p class="error" role="alert">{t('web_viewer_cannot_open')}</p>
     {:else if loaded && opened !== null && shownKey === pieceKey && areaWidth > 0}
       {@const doc = opened.doc}
-      {#if look.scroll}
+      {#if lines !== null}
+        <LinePages
+          bind:this={linePages}
+          doc={lines.doc}
+          sizes={lines.sizes}
+          start={read.key === lineKey ? read.line : 0}
+          onLine={(line) => (read = { key: lineKey, line })}
+          onBeyond={beyond}
+        />
+      {:else if look.scroll}
         {#key `${shownKey}|${look.twoPages}`}
           <div
             class="scroll"
@@ -364,7 +491,7 @@
                   {@const size = sizeOf(index)}
                   <PageCanvas
                     {doc}
-                    number={first + index + 1}
+                    number={pdfIndex(index) + 1}
                     w={size.w}
                     h={size.h}
                     label={t('viewer_page_description', index + 1, count)}
@@ -383,7 +510,7 @@
               {@const size = sizeOf(index)}
               <PageCanvas
                 {doc}
-                number={first + index + 1}
+                number={pdfIndex(index) + 1}
                 w={size.w}
                 h={size.h}
                 label={t('viewer_page_description', index + 1, count)}
@@ -393,6 +520,9 @@
         </div>
       {/if}
     {/if}
+    <p class="cue" role="status">
+      {#key cue}{#if cue !== null}<span>{cue.text}</span>{/if}{/key}
+    </p>
   </div>
 </main>
 
@@ -404,107 +534,123 @@
     if (event.target === menu) menu.close();
   }}
 >
-  {#if notationLabel !== null}
+  {#if choices.length > 0}
     <section aria-labelledby="view-notation">
       <h2 id="view-notation">{t('viewer_view_notation')}</h2>
       <div class="pills">
-        {#each ['Chant', 'Modern'] as const as notation (notation)}
+        {#each choices as notation (notation)}
           <button
             type="button"
             class="pill"
-            aria-pressed={layout.viewer_notation === notation}
+            aria-pressed={choice === notation}
             onclick={() => {
               menu?.close();
               send({ type: 'SetViewerNotation', notation });
             }}
           >
-            {t(notation === 'Chant' ? 'viewer_view_notation_chant' : 'viewer_view_notation_modern')}
+            {t(NOTATIONS[notation])}
           </button>
         {/each}
       </div>
     </section>
   {/if}
-  <section aria-labelledby="view-layout">
-    <h2 id="view-layout">{t('viewer_view_layout')}</h2>
-    <button
-      type="button"
-      class="choice"
-      aria-pressed={!look.scroll}
-      onclick={() => pick('Pages', stored.p, stored.s)}
-    >
-      <span class="tick">
-        {#if !look.scroll}<Icon name="check" />{/if}
-      </span>
-      {t('viewer_view_pages')}
-    </button>
-    <button
-      type="button"
-      class="choice"
-      aria-pressed={look.scroll}
-      onclick={() => pick('Scroll', stored.p, stored.s)}
-    >
-      <span class="tick">
-        {#if look.scroll}<Icon name="check" />{/if}
-      </span>
-      {t('viewer_view_scroll')}
-    </button>
-  </section>
-  <section aria-labelledby="view-on-screen">
-    <h2 id="view-on-screen">{t('viewer_view_on_screen')}</h2>
-    <button
-      type="button"
-      class="choice"
-      aria-pressed={!look.twoPages}
-      onclick={() => pick(stored.l, 'One', stored.s)}
-    >
-      <span class="tick">
-        {#if !look.twoPages}<Icon name="check" />{/if}
-      </span>
-      {t('viewer_view_one_page')}
-    </button>
-    <button
-      type="button"
-      class="choice"
-      aria-pressed={look.twoPages}
-      onclick={() => pick(stored.l, 'Two', stored.s)}
-    >
-      <span class="tick">
-        {#if look.twoPages}<Icon name="check" />{/if}
-      </span>
-      {t('viewer_view_two_pages')}
-    </button>
-  </section>
-  <section aria-labelledby="view-scale">
-    <h2 id="view-scale">{t('viewer_view_scale')}</h2>
-    {#each [{ type: 'FitPage' }, { type: 'FitWidth' }, { type: 'FitHeight' }] as const as scale (scale.type)}
+  {#if linesPath !== null}
+    <label class="switch">
+      {t('viewer_view_lines')}
+      <input
+        type="checkbox"
+        role="switch"
+        checked={linesOn}
+        onchange={(event) => {
+          menu?.close();
+          linesOn = event.currentTarget.checked;
+        }}
+      />
+    </label>
+  {/if}
+  {#if !linesOn || linesPath === null}
+    <section aria-labelledby="view-layout">
+      <h2 id="view-layout">{t('viewer_view_layout')}</h2>
       <button
         type="button"
         class="choice"
-        aria-pressed={sameScale(look.scale, scale)}
-        onclick={() => pick(stored.l, stored.p, scale)}
+        aria-pressed={!look.scroll}
+        onclick={() => pick('Pages', stored.p, stored.s)}
       >
         <span class="tick">
-          {#if sameScale(look.scale, scale)}<Icon name="check" />{/if}
+          {#if !look.scroll}<Icon name="check" />{/if}
         </span>
-        {scale.type === 'FitPage'
-          ? t(look.twoPages ? 'viewer_view_fit_pages' : 'viewer_view_fit_page')
-          : t(scale.type === 'FitWidth' ? 'viewer_view_fit_width' : 'viewer_view_fit_height')}
+        {t('viewer_view_pages')}
       </button>
-    {/each}
-    <div class="pills">
-      {#each PERCENTS as value (value)}
-        {@const scale = { type: 'Percent', value } as const}
+      <button
+        type="button"
+        class="choice"
+        aria-pressed={look.scroll}
+        onclick={() => pick('Scroll', stored.p, stored.s)}
+      >
+        <span class="tick">
+          {#if look.scroll}<Icon name="check" />{/if}
+        </span>
+        {t('viewer_view_scroll')}
+      </button>
+    </section>
+    <section aria-labelledby="view-on-screen">
+      <h2 id="view-on-screen">{t('viewer_view_on_screen')}</h2>
+      <button
+        type="button"
+        class="choice"
+        aria-pressed={!look.twoPages}
+        onclick={() => pick(stored.l, 'One', stored.s)}
+      >
+        <span class="tick">
+          {#if !look.twoPages}<Icon name="check" />{/if}
+        </span>
+        {t('viewer_view_one_page')}
+      </button>
+      <button
+        type="button"
+        class="choice"
+        aria-pressed={look.twoPages}
+        onclick={() => pick(stored.l, 'Two', stored.s)}
+      >
+        <span class="tick">
+          {#if look.twoPages}<Icon name="check" />{/if}
+        </span>
+        {t('viewer_view_two_pages')}
+      </button>
+    </section>
+    <section aria-labelledby="view-scale">
+      <h2 id="view-scale">{t('viewer_view_scale')}</h2>
+      {#each [{ type: 'FitPage' }, { type: 'FitWidth' }, { type: 'FitHeight' }] as const as scale (scale.type)}
         <button
           type="button"
-          class="pill"
+          class="choice"
           aria-pressed={sameScale(look.scale, scale)}
           onclick={() => pick(stored.l, stored.p, scale)}
         >
-          {t('viewer_view_percent', value)}
+          <span class="tick">
+            {#if sameScale(look.scale, scale)}<Icon name="check" />{/if}
+          </span>
+          {scale.type === 'FitPage'
+            ? t(look.twoPages ? 'viewer_view_fit_pages' : 'viewer_view_fit_page')
+            : t(scale.type === 'FitWidth' ? 'viewer_view_fit_width' : 'viewer_view_fit_height')}
         </button>
       {/each}
-    </div>
-  </section>
+      <div class="pills">
+        {#each PERCENTS as value (value)}
+          {@const scale = { type: 'Percent', value } as const}
+          <button
+            type="button"
+            class="pill"
+            aria-pressed={sameScale(look.scale, scale)}
+            onclick={() => pick(stored.l, stored.p, scale)}
+          >
+            {t('viewer_view_percent', value)}
+          </button>
+        {/each}
+      </div>
+    </section>
+  {/if}
 </dialog>
 
 <style>
@@ -549,6 +695,22 @@
   .area > .error {
     padding: var(--space-l);
   }
+  .cue {
+    position: absolute;
+    inset: auto 0 var(--space-l);
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--space-m));
+    margin: 0 auto;
+    padding: var(--space-s) var(--space-m);
+    border-radius: 20px;
+    background: var(--text);
+    color: var(--bg);
+    pointer-events: none;
+  }
+  .cue:empty {
+    padding: 0;
+  }
   .turned,
   .scroll {
     position: absolute;
@@ -587,6 +749,15 @@
     margin: var(--space-s) var(--space-m) var(--space-xs);
     color: var(--text-muted);
     font-size: var(--text-s);
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-m);
+    min-height: 48px;
+    padding: 0 var(--space-m);
+    cursor: pointer;
   }
   .choice {
     display: flex;

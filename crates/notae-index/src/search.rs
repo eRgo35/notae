@@ -23,7 +23,7 @@
 //! `snippet()` cuts from the folded column — is mapped back onto the stored
 //! page text before it is returned.
 
-use notae_domain::{IndexedNote, NoteId};
+use notae_domain::{IndexedNote, Notation, NoteId, PageSets};
 use rusqlite::Connection;
 
 use crate::fold::{fold_l_stroke, has_l_stroke, restore_l_stroke};
@@ -123,6 +123,10 @@ pub struct SearchHit {
     pub text_snippet: Option<String>,
     /// The page where the record's modern notation starts, from the sidecar.
     pub modern_from_page: Option<u32>,
+    /// The record's page sets, from the sidecar.
+    pub page_sets: Option<PageSets>,
+    /// The record's native notation, from the sidecar.
+    pub notation: Option<Notation>,
 }
 
 /// Text `snippet()` puts at a cut end of its window; also what
@@ -145,10 +149,14 @@ SELECT bm25(notes_fts, 8.0, 10.0, 6.0, 5.0, 4.0, 1.0) AS relevance, notes.*,
            WHEN notes_fts.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?6) THEN 1.0
            ELSE 0.0
        END AS tier,
-       notation_split.modern_from_page AS modern_from_page
+       notation_split.modern_from_page AS modern_from_page,
+       page_sets.chant_pages AS chant_pages, page_sets.modern_pages AS modern_pages,
+       notation.chant AS notation_chant, notation.modern AS notation_modern
 FROM notes_fts
 JOIN notes ON notes.row_id = notes_fts.rowid
 LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256
+LEFT JOIN page_sets ON page_sets.sha256 = notes.sha256
+LEFT JOIN notation ON notation.sha256 = notes.sha256
 WHERE notes_fts MATCH ?1";
 
 /// Runs `query` against the FTS5 index and returns at most `limit` hits.
@@ -214,13 +222,23 @@ pub(crate) fn search(
             };
             let note = crate::store::note_from_row(row)?;
             let modern_from_page: Option<u32> = row.get("modern_from_page")?;
-            Ok((relevance, tier, snippet, note, modern_from_page))
+            let page_sets = crate::store::page_sets_from_row(row)?;
+            let notation = crate::store::notation_from_row(row)?;
+            Ok((
+                relevance,
+                tier,
+                snippet,
+                note,
+                modern_from_page,
+                page_sets,
+                notation,
+            ))
         },
     )?;
 
     let mut hits = Vec::new();
     for row in rows {
-        let (relevance, tier, snippet, note, modern_from_page) = row?;
+        let (relevance, tier, snippet, note, modern_from_page, page_sets, notation) = row?;
         // `exact_id` is `None` for any query that is not a number; comparing
         // options directly would score every unnumbered record as an exact hit.
         let exact_id_match =
@@ -247,6 +265,8 @@ pub(crate) fn search(
             rank: exact_id_match + exact_title_match + tier * TIER_BONUS + text_relevance,
             text_snippet: snippet,
             modern_from_page,
+            page_sets,
+            notation,
             note,
         });
     }

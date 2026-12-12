@@ -7,7 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +41,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -48,9 +53,18 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.theme.Tokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
+
+/** An offset in pixels into the last item that is taller than any; the list stops at its end. */
+private const val PAST_THE_END = 1_000_000
+
+/** The scrollbar's label: the library section at the top of the window and a score number there, either of which can be missing. */
+data class ScrollLabel(val section: String?, val number: String?) {
+    val text: String get() = listOfNotNull(section, number).joinToString(" · ")
+}
 
 /**
  * 0.3.0's `Scrollbar` for a lazy grid or list: a thin thumb on the right edge of a 48 dp track that shows while the
@@ -64,9 +78,9 @@ fun Scrollbar(
     visible: Int,
     total: Int,
     scrolling: Boolean,
-    onScrollTo: suspend (Int) -> Unit,
+    onScrollTo: suspend (item: Int, offset: Int) -> Unit,
     modifier: Modifier = Modifier,
-    label: ((first: Int) -> String?)? = null,
+    label: ((first: Int) -> ScrollLabel?)? = null,
 ) {
     if (total <= visible || visible <= 0) return
     val c = NotaeTheme.colors
@@ -83,19 +97,27 @@ fun Scrollbar(
     }
     val shown = active || dragging
     val name = stringResource(R.string.scroll_position)
-    val text = label?.invoke(first)
+    val shownLabel = label?.invoke(first)
+    val text = shownLabel?.text
     val range = total - visible
     val fraction = (first.toFloat() / range).coerceIn(0f, 1f)
     val currentFraction by rememberUpdatedState(fraction)
-    val currentRange by rememberUpdatedState(range)
-    BoxWithConstraints(modifier.width(48.dp).fillMaxHeight()) {
+    val currentVisible by rememberUpdatedState(visible)
+    val currentTotal by rememberUpdatedState(total)
+    // As wide as the content, so the label's bubble knows its room; only the thumb takes touches.
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val thumb = (maxHeight * (visible.toFloat() / total)).coerceAtLeast(48.dp).coerceAtMost(maxHeight)
         val travel = maxHeight - thumb
         val travelPx = with(LocalDensity.current) { travel.toPx() }
         val currentTravelPx by rememberUpdatedState(travelPx)
-        var dragY by remember { mutableFloatStateOf(0f) }
+        // Where the finger holds the thumb, as a fraction of the track: pixels would lose the end as the thumb's height changes.
+        var dragged by remember { mutableFloatStateOf(0f) }
+        // Held through a drag: the items on screen vary in number, and a range following them would shake the list. The
+        // total is not held: rows may arrive meanwhile.
+        var dragVisible by remember { mutableIntStateOf(0) }
         Box(
             Modifier
+                .align(Alignment.TopEnd)
                 .offset { IntOffset(0, (travelPx * fraction).roundToInt()) }
                 .width(48.dp)
                 .height(thumb)
@@ -112,15 +134,20 @@ fun Scrollbar(
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     dragging = true
-                                    dragY = currentTravelPx * currentFraction
+                                    dragged = currentFraction
+                                    dragVisible = currentVisible
                                 },
                                 onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                             ) { change, delta ->
                                 change.consume()
-                                dragY = (dragY + delta).coerceIn(0f, currentTravelPx)
-                                val target = (dragY / currentTravelPx * currentRange).roundToInt()
-                                scope.launch { onScrollTo(target) }
+                                // At the end the range is exact, so the way back up starts where the list stands.
+                                if (dragged == 1f) dragVisible = currentVisible
+                                dragged = (dragged + delta / currentTravelPx).coerceIn(0f, 1f)
+                                // Items partly on screen count as visible, so the range can fall short of the end: go to the last item's foot.
+                                val end = dragged == 1f
+                                val item = if (end) currentTotal - 1 else (dragged * (currentTotal - dragVisible).coerceAtLeast(0)).roundToInt()
+                                scope.launch { onScrollTo(item, if (end) PAST_THE_END else 0) }
                             }
                         }
                     } else {
@@ -141,27 +168,51 @@ fun Scrollbar(
                     .background(if (dragging) c.accent else c.muted),
             )
         }
-        if (dragging && text != null) {
+        if (dragging && shownLabel != null) {
             ScrollBubble(
-                text,
+                shownLabel,
                 // Outside the track, clear of the thumb and the finger on it, centred on the thumb within the track's height.
-                Modifier.layout { measurable, constraints ->
-                    val bubble = measurable.measure(Constraints())
+                Modifier.align(Alignment.TopEnd).layout { measurable, constraints ->
+                    val track = 48.dp.roundToPx()
+                    val bubble = measurable.measure(Constraints(maxWidth = maxOf(0, constraints.maxWidth - track - 8.dp.roundToPx())))
                     val centred = travelPx * fraction + (thumb.toPx() - bubble.height) / 2
-                    layout(0, 0) { bubble.place(-bubble.width, centred.roundToInt().coerceIn(0, maxOf(0, constraints.maxHeight - bubble.height))) }
+                    layout(0, 0) { bubble.place(-track - bubble.width, centred.roundToInt().coerceIn(0, maxOf(0, constraints.maxHeight - bubble.height))) }
                 },
             )
         }
     }
 }
 
-/** The dragged thumb's label on an accent pill. It takes no touches, and TalkBack reads the thumb's state instead. */
+/**
+ * The dragged thumb's label on an accent pill: a long section name is cut short, its number never. It takes no
+ * touches, and TalkBack reads the thumb's state instead.
+ */
 @Composable
-private fun ScrollBubble(text: String, modifier: Modifier) {
+private fun ScrollBubble(label: ScrollLabel, modifier: Modifier) {
     val c = NotaeTheme.colors
-    Box(
-        modifier.testTag(SCROLL_BUBBLE_TAG).clip(CircleShape).background(c.accent).padding(horizontal = 20.dp, vertical = 10.dp),
+    Row(
+        modifier.testTag(SCROLL_BUBBLE_TAG).clip(CircleShape).background(c.accent).padding(horizontal = 20.dp, vertical = 10.dp).clearAndSetSemantics { },
     ) {
-        Text(text, Modifier.clearAndSetSemantics { }, color = c.onAccent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val section = label.section
+        if (section != null) {
+            var line by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Text(
+                section,
+                // A shortened name is laid out as wide as its room, not its letters: without the rest, the number follows it.
+                Modifier.weight(1f, fill = false).layout { measurable, constraints ->
+                    val text = measurable.measure(constraints)
+                    layout(line?.let { ceil(it.getLineRight(0)).toInt().coerceAtMost(text.width) } ?: text.width, text.height) { text.place(0, 0) }
+                },
+                color = c.onAccent,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { line = it },
+            )
+        }
+        if (label.number != null) {
+            Text(if (section != null) " · ${label.number}" else label.number, color = c.onAccent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }

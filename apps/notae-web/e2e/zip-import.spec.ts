@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { writeFileSync } from 'node:fs';
-import { SAMPLES, SAMPLES_PATH, withoutLast } from './samples';
+import { makeZip } from '../src/worker/zip-test-helpers';
+import { NO_LIBRARY_DATA, SAMPLES, SAMPLES_PATH, withLibraryData, withoutLast } from './samples';
 
 test('a ZIP file becomes the library and survives a reload', async ({ page }) => {
   await page.goto('/');
@@ -14,6 +15,7 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
   await expect(page.getByText('This file is not a ZIP.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
@@ -71,4 +73,30 @@ test('a ZIP chosen from a score opened from Search asks before it replaces', asy
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Back' }).click(); // the score
   await expect(page.getByRole('listitem')).toHaveCount(1);
+});
+
+test('an .ntz without library data says so, and its scores open', async ({ page }, info) => {
+  const ntz = info.outputPath('schola.ntz');
+  writeFileSync(ntz, SAMPLES);
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(ntz);
+  await expect(page.getByText(NO_LIBRARY_DATA)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+});
+
+test('a package with problems says so in the banner, and its scores open', async ({
+  page,
+}, info) => {
+  const ntz = info.outputPath('schola.ntz');
+  const pdf = (name: string) => ({ name, data: new TextEncoder().encode(`%PDF-1.4 ${name}`) });
+  const scores = [pdf('1 - Ave.pdf'), { ...pdf('2 - Kyrie.pdf'), entry: { size: 1 } }];
+  writeFileSync(ntz, await makeZip(await withLibraryData(scores)));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(ntz);
+  await expect(page.getByText('This package has 1 problem. Its scores still open.')).toBeVisible();
+  await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
 });

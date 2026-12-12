@@ -24,7 +24,14 @@ export function statusText(m: StatusMessage): string {
       return t('banner_reading', m.completed, m.total);
     case 'Finished': {
       const finished = t('banner_finished', summaryText(m.summary));
-      return m.summary.sidecar_ignored ? `${finished}\n${t('scan_sidecar_ignored')}` : finished;
+      const problems = m.summary.package_problems;
+      return [
+        finished,
+        m.summary.sidecar_ignored ? t('scan_sidecar_ignored') : null,
+        problems > 0 ? tp('scan_package_problems', problems) : null,
+      ]
+        .filter((line) => line !== null)
+        .join('\n');
     }
     case 'Failed':
       return failureText(m.failure);

@@ -1,6 +1,8 @@
 //! The `.notae/library.json` sidecar a PC tool writes next to a score library.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+
+use crate::{Layout, PackageError, PageRanges, PageSets, validate_page_ranges};
 
 /// Version of the sidecar format this build reads and writes.
 pub const SIDECAR_VERSION: u32 = 1;
@@ -10,6 +12,8 @@ pub const SIDECAR_DIR: &str = ".notae";
 pub const SIDECAR_FILE: &str = ".notae/library.json";
 /// Sidecar thumbnail directory, relative to the library root.
 pub const SIDECAR_THUMBNAILS: &str = ".notae/thumbnails";
+/// Native notation directory, relative to the library root: `<sha256>/<chant|modern>.pdf`.
+pub const SIDECAR_NOTATION: &str = ".notae/notation";
 
 /// The whole `library.json` document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,6 +24,23 @@ pub struct SidecarFile {
     pub generator: String,
     /// One entry per score, sorted by path.
     pub scores: Vec<SidecarEntry>,
+    /// Library layout, kept raw so a malformed one cannot stop the scores from
+    /// parsing; read it with [`SidecarFile::layout`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<serde_json::Value>,
+}
+
+impl SidecarFile {
+    /// The library layout, or an error when the stored value is not a valid one.
+    pub fn layout(&self) -> Result<Option<Layout>, PackageError> {
+        let Some(value) = &self.layout else {
+            return Ok(None);
+        };
+        let layout: Layout = serde_json::from_value(value.clone())
+            .map_err(|e| PackageError::Invalid(format!("layout: {e}")))?;
+        layout.validate()?;
+        Ok(Some(layout))
+    }
 }
 
 /// Metadata the PC tool computed for one score.
@@ -42,9 +63,103 @@ pub struct SidecarEntry {
     pub tags: Vec<String>,
     /// Extracted page text, when available.
     pub text: Option<String>,
-    /// 1-based page where the modern notation starts, when the score has one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// 1-based page where the modern notation starts, when the score has one; read it with
+    /// [`SidecarEntry::split`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
     pub modern_from_page: Option<u32>,
+    /// Pages shown in the chant view; checked with [`crate::validate_page_ranges`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub chant_pages: Option<PageRanges>,
+    /// Pages shown in the modern view; checked with [`crate::validate_page_ranges`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub modern_pages: Option<PageRanges>,
+    /// Native notation drawn for the score, when there is any; read it with
+    /// [`SidecarEntry::notation`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub notation: Option<Notation>,
+}
+
+/// Which native notation files a score has, in [`SIDECAR_NOTATION`] under the score's SHA-256.
+/// Each value is the lowercase hex SHA-256 of what the file was drawn from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notation {
+    /// `chant.pdf`, drawn with Gregorio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chant: Option<String>,
+    /// `modern.pdf`, drawn with LilyPond.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modern: Option<String>,
+}
+
+impl SidecarEntry {
+    /// Both page sets, or an error when only one is given or either is empty or not valid. The
+    /// page count is not known here, so a page past the end passes.
+    pub fn page_sets(&self) -> Result<Option<PageSets>, PackageError> {
+        let (chant, modern) = match (&self.chant_pages, &self.modern_pages) {
+            (None, None) => return Ok(None),
+            (Some(chant), Some(modern)) => (chant, modern),
+            _ => {
+                return Err(PackageError::Invalid(
+                    "only one of chant_pages and modern_pages is set".to_owned(),
+                ));
+            }
+        };
+        for ranges in [chant, modern] {
+            validate_page_ranges(ranges, None)?;
+        }
+        Ok(Some(PageSets {
+            chant: chant.clone(),
+            modern: modern.clone(),
+        }))
+    }
+
+    /// The page where the modern notation starts, or an error when the value is not a page.
+    pub fn split(&self) -> Result<Option<u32>, PackageError> {
+        match self.modern_from_page {
+            Some(0) => Err(PackageError::Invalid(
+                "modern_from_page is not a page number".to_owned(),
+            )),
+            page => Ok(page),
+        }
+    }
+
+    /// The drawings the score has, or an error when the value names neither.
+    pub fn notation(&self) -> Result<Option<&Notation>, PackageError> {
+        match &self.notation {
+            Some(notation) if *notation == Notation::default() => Err(PackageError::Invalid(
+                "notation names neither chant nor modern".to_owned(),
+            )),
+            notation => Ok(notation.as_ref()),
+        }
+    }
+}
+
+/// Reads a value of the wrong type as the type's default, which [`SidecarEntry::page_sets`],
+/// [`SidecarEntry::split`] and [`SidecarEntry::notation`] refuse, so the rest of the file still
+/// parses.
+fn lenient<'de, D, T>(source: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = Option::<serde_json::Value>::deserialize(source)?;
+    Ok(value.map(|value| serde_json::from_value(value).unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -92,6 +207,9 @@ mod tests {
             tags: Vec::new(),
             text: None,
             modern_from_page,
+            chant_pages: None,
+            modern_pages: None,
+            notation: None,
         }
     }
 
@@ -106,5 +224,125 @@ mod tests {
         let json = serde_json::to_string(&entry(Some(3))).expect("serialize");
         let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
         assert_eq!(again.modern_from_page, Some(3));
+    }
+
+    #[test]
+    fn reads_a_0_16_library() {
+        let file: SidecarFile = serde_json::from_str(EXAMPLE).expect("parse");
+        assert_eq!(file.layout, None);
+        assert_eq!(file.layout(), Ok(None));
+        assert_eq!(file.scores[0].chant_pages, None);
+        assert_eq!(file.scores[0].modern_pages, None);
+        let json = serde_json::to_string(&file).expect("serialize");
+        assert!(!json.contains("layout"), "{json}");
+    }
+
+    #[test]
+    fn entry_without_sets_omits_the_fields() {
+        let json = serde_json::to_string(&entry(Some(3))).expect("serialize");
+        assert!(!json.contains("pages\""), "{json}");
+        // 0.16.0 wrote exactly this, and its digest depends on the bytes.
+        let sha = "00".repeat(32);
+        assert_eq!(
+            json,
+            format!(
+                r#"{{"path":"a.pdf","size":1,"sha256":"{sha}","number":null,"title":null,"composer":null,"tags":[],"text":null,"modern_from_page":3}}"#
+            )
+        );
+    }
+
+    #[test]
+    fn page_sets_round_trip_as_pairs() {
+        let mut e = entry(None);
+        e.chant_pages = Some(vec![(1, 2), (5, 5)]);
+        e.modern_pages = Some(vec![(3, 4)]);
+        let json = serde_json::to_string(&e).expect("serialize");
+        assert!(json.contains(r#""chant_pages":[[1,2],[5,5]]"#), "{json}");
+        let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
+        assert_eq!(again, e);
+    }
+
+    #[test]
+    fn a_malformed_layout_leaves_the_scores_readable() {
+        let json = r#"{"version":1,"generator":"g","layout":{"sections":"nope"},"scores":[]}"#;
+        let file: SidecarFile = serde_json::from_str(json).expect("parse");
+        assert!(file.layout().is_err());
+        let json = r#"{"version":1,"generator":"g","layout":{"name":"Schola","future":1,"sections":[{"from":1,"to":9,"name":"A"}]},"scores":[]}"#;
+        let file: SidecarFile = serde_json::from_str(json).expect("parse");
+        let layout = file.layout().expect("valid").expect("present");
+        assert_eq!(layout.name.as_deref(), Some("Schola"));
+        assert_eq!(layout.sections.len(), 1);
+    }
+
+    #[test]
+    fn page_sets_need_both_valid_sets() {
+        let sets = |chant: Option<PageRanges>, modern: Option<PageRanges>| {
+            let mut e = entry(None);
+            e.chant_pages = chant;
+            e.modern_pages = modern;
+            e.page_sets()
+        };
+        assert_eq!(sets(None, None), Ok(None));
+        assert_eq!(
+            sets(Some(vec![(1, 2), (5, 5)]), Some(vec![(3, 900)])),
+            Ok(Some(PageSets {
+                chant: vec![(1, 2), (5, 5)],
+                modern: vec![(3, 900)],
+            }))
+        );
+        for (chant, modern) in [
+            (Some(vec![(1, 2)]), None),
+            (None, Some(vec![(1, 2)])),
+            (Some(vec![(2, 1)]), Some(vec![(3, 4)])),
+            (Some(vec![(1, 2)]), Some(vec![(0, 4)])),
+            (Some(vec![(1, 2)]), Some(Vec::new())),
+        ] {
+            assert!(
+                sets(chant.clone(), modern.clone()).is_err(),
+                "{chant:?} {modern:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_malformed_page_set_leaves_the_scores_readable() {
+        for set in [r#""1-2""#, "[[-1,2]]", "[[1]]"] {
+            let json = serde_json::to_string(&entry(None))
+                .expect("serialize")
+                .replace(
+                    r#""text":null"#,
+                    &format!(r#""text":null,"chant_pages":{set},"modern_pages":[[3,4]]"#),
+                );
+            let e: SidecarEntry = serde_json::from_str(&json).expect(set);
+            let error = e.page_sets().expect_err(set).to_string();
+            assert!(error.contains("not a list of page pairs"), "{set}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_notation_or_split_leaves_the_scores_readable() {
+        let with = |field: &str| -> SidecarEntry {
+            let json = serde_json::to_string(&entry(None))
+                .expect("serialize")
+                .replace(r#""text":null"#, &format!(r#""text":null,{field}"#));
+            serde_json::from_str(&json).expect(field)
+        };
+        for bad in [r#""chant""#, "[1]", r#"{"chant":5}"#, "{}"] {
+            let e = with(&format!(r#""notation":{bad}"#));
+            assert!(e.notation().is_err(), "{bad}");
+        }
+        for bad in ["-1", "0", "2.5", "\"3\"", "99999999999"] {
+            let e = with(&format!(r#""modern_from_page":{bad}"#));
+            assert!(e.split().is_err(), "{bad}");
+        }
+        let e = with(r#""notation":{"modern":"aa","later":1},"modern_from_page":3"#);
+        assert_eq!(e.split(), Ok(Some(3)));
+        let notation = e.notation().expect("valid").expect("present");
+        assert_eq!(
+            (notation.chant.as_deref(), notation.modern.as_deref()),
+            (None, Some("aa"))
+        );
+        let e = with(r#""notation":null,"modern_from_page":null"#);
+        assert_eq!((e.notation(), e.split()), (Ok(None), Ok(None)));
     }
 }

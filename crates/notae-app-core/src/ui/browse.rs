@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use notae_domain::Layout;
+
 use crate::favorites::PieceRef;
 use crate::sets::{ItemKind, Set, SetItem, SetStore};
 use crate::share::file_stem;
@@ -205,7 +207,22 @@ impl Default for SectionContext<'_> {
     }
 }
 
-/// Rows that belong to `section`, in the section's own order.
+/// Sorts the whole library's `rows`, from library order or another layout's, by the sections of
+/// `layout`: each section's scores by number, then the scores outside every section, then those
+/// without a number. Sections run in number order, so only the scores outside them move, and
+/// rows that tie (the same number, or none) keep their order.
+pub(crate) fn sort_by_sections(rows: &mut [SearchRow], layout: Option<&Layout>) {
+    rows.sort_by_cached_key(|row| {
+        let number = row.id.as_deref().and_then(|id| id.parse::<u32>().ok());
+        let outside = number
+            .zip(layout)
+            .is_none_or(|(number, layout)| layout.section_of(number).is_none());
+        (outside, number.is_none(), number)
+    });
+}
+
+/// Rows that belong to `section`, in the section's own order. `rows` are the library's, already
+/// in its sections' order ([`crate::ui::UiModel::search_rows`]).
 #[must_use]
 pub fn section_rows(
     rows: &[SearchRow],
@@ -316,6 +333,8 @@ fn missing_row(piece: &PieceRef, item: &SetItem) -> SearchRow {
         missing: true,
         set_note: None,
         modern_from_page: None,
+        page_sets: None,
+        notation: None,
     }
 }
 

@@ -14,6 +14,7 @@
         "deleted": 0,
         "failures": 0,
         "moved": 0,
+        "package_problems": 0,
         "sidecar_ignored": false,
         "updated": 0
       },
@@ -38,6 +39,7 @@
       "type": "Auto"
     }
   },
+  "library_layout": null,
   "metadata_editor": null,
   "pdf_open_error": null,
   "remove_item": null,
@@ -143,6 +145,7 @@
       "deleted": 0,
       "failures": 0,
       "moved": 0,
+      "package_problems": 0,
       "sidecar_ignored": false,
       "updated": 0
     },

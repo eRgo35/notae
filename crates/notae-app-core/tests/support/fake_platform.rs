@@ -30,6 +30,8 @@ pub struct FakePlatform {
     enumerate_hold: Mutex<Option<Receiver<()>>>,
     /// The next `hash` waits on this until the test sends or drops the sender.
     hash_hold: Mutex<Option<Receiver<()>>>,
+    /// The next `extract_text_layer` waits on this until the test sends or drops the sender.
+    text_hold: Mutex<Option<Receiver<()>>>,
     enumerate_panics: AtomicBool,
 }
 
@@ -47,6 +49,7 @@ impl Default for FakePlatform {
             threads: Mutex::new(Vec::new()),
             enumerate_hold: Mutex::new(None),
             hash_hold: Mutex::new(None),
+            text_hold: Mutex::new(None),
             enumerate_panics: AtomicBool::new(false),
         }
     }
@@ -105,6 +108,13 @@ impl FakePlatform {
     pub fn hold_hash(&self) -> Sender<()> {
         let (release, hold) = mpsc::channel();
         *lock(&self.hash_hold) = Some(hold);
+        release
+    }
+
+    /// Makes the next `extract_text_layer` block until the returned sender sends or is dropped.
+    pub fn hold_text(&self) -> Sender<()> {
+        let (release, hold) = mpsc::channel();
+        *lock(&self.text_hold) = Some(hold);
         release
     }
 
@@ -184,6 +194,10 @@ impl PlatformLibrary for FakePlatform {
         path: String,
     ) -> Result<Option<String>, PlatformError> {
         self.record(format!("text {handle} {path}"));
+        let hold = lock(&self.text_hold).take();
+        if let Some(hold) = hold {
+            let _ = hold.recv();
+        }
         lock(&self.text).clone()
     }
 

@@ -15,8 +15,9 @@ use fake_platform::{FakePlatform, entry, readable, sha256_hex};
 use notae_app_core::SetStore;
 use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
-    NotaeCore, PositionOf, Screen, SearchScope, SetEntry, SetupError, SetupScreen, SharedSetReview,
-    Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
+    LibraryLayout, LibrarySection, NotaeCore, PageSpan, PositionOf, Screen, SearchScope, SetEntry,
+    SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
+    ViewerNotes,
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
@@ -25,7 +26,7 @@ use notae_app_core::text::{Failure, RowStatus};
 use notae_app_core::ui_prefs::{
     OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
 };
-use notae_domain::{SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
+use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
 
 const ROOT: &str = "content://tree/scores";
 
@@ -2880,8 +2881,12 @@ fn set_viewer_notation_persists() {
 
 /// Serves a sidecar with one entry for `Ave.pdf` (content `Ave`).
 fn serve_ave_sidecar(platform: &FakePlatform, title: &str, modern_from_page: Option<u32>) {
+    serve_sidecar(platform, ave_entry(title, modern_from_page), None);
+}
+
+fn ave_entry(title: &str, modern_from_page: Option<u32>) -> SidecarEntry {
     let bytes = b"Ave";
-    let entry = SidecarEntry {
+    SidecarEntry {
         path: "Ave.pdf".to_owned(),
         size: u64::try_from(bytes.len()).expect("fixture fits in u64"),
         sha256: sha256_hex(bytes),
@@ -2891,11 +2896,18 @@ fn serve_ave_sidecar(platform: &FakePlatform, title: &str, modern_from_page: Opt
         tags: Vec::new(),
         text: Some("Ave maria gratia plena".to_owned()),
         modern_from_page,
-    };
+        chant_pages: None,
+        modern_pages: None,
+        notation: None,
+    }
+}
+
+fn serve_sidecar(platform: &FakePlatform, entry: SidecarEntry, layout: Option<serde_json::Value>) {
     let file = serde_json::to_vec(&SidecarFile {
         version: SIDECAR_VERSION,
         generator: "test".to_owned(),
         scores: vec![entry],
+        layout,
     })
     .expect("sidecar serializes");
     platform.set_files(std::iter::once((SIDECAR_FILE.to_owned(), file)).collect());
@@ -2933,4 +2945,226 @@ fn sidecar_without_split_clears_it() {
     open(&harness, &rescanned.rows[0]);
     let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
     assert_eq!(viewer.modern_from_page, None);
+}
+
+#[test]
+fn sidecar_page_sets_reach_the_viewer() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.chant_pages = Some(vec![(1, 2), (5, 5)]);
+    entry.modern_pages = Some(vec![(3, 4)]);
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    assert_eq!(
+        viewer.chant_pages,
+        Some(vec![
+            PageSpan { from: 1, to: 2 },
+            PageSpan { from: 5, to: 5 }
+        ])
+    );
+    assert_eq!(viewer.modern_pages, Some(vec![PageSpan { from: 3, to: 4 }]));
+    assert_eq!(viewer.modern_from_page, None);
+}
+
+#[test]
+fn notes_paths_come_from_the_sidecar() {
+    let digest = |drawn: bool| drawn.then(|| "ab".repeat(32));
+    for (chant, modern) in [(true, true), (true, false), (false, true), (false, false)] {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let platform = library_platform(&["Ave"]);
+        let mut entry = ave_entry("Ave Maria", None);
+        entry.notation = Some(Notation {
+            chant: digest(chant),
+            modern: digest(modern),
+        });
+        serve_sidecar(&platform, entry, None);
+        let harness = start(dir.path(), platform);
+        let library = open_and_scan(&harness);
+        open(&harness, &library.rows[0]);
+        let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+        let path = |name| format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave"));
+        let expected = (chant || modern).then(|| ViewerNotes {
+            chant: chant.then(|| path("chant")),
+            modern: modern.then(|| path("modern")),
+        });
+        assert_eq!(viewer.notes, expected);
+    }
+}
+
+fn package_layout() -> LibraryLayout {
+    LibraryLayout {
+        scrollbar_step: 10,
+        sections: vec![
+            LibrarySection {
+                from: 400,
+                to: 499,
+                name: "Wielkanoc".to_owned(),
+            },
+            LibrarySection {
+                from: 500,
+                to: 599,
+                name: "Adwent".to_owned(),
+            },
+        ],
+    }
+}
+
+fn package_layout_json() -> serde_json::Value {
+    serde_json::json!({"name": "Schola", "sections": [
+        {"from": 400, "to": 499, "name": "Wielkanoc"},
+        {"from": 500, "to": 599, "name": "Adwent"},
+    ]})
+}
+
+#[test]
+fn layout_survives_a_restart_and_goes_with_the_library() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    assert_eq!(library.library_layout, Some(package_layout()));
+
+    // Restarted, with its first scan held: the layout is there with the stored rows.
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let release = platform.hold_enumerate();
+    let harness = start(dir.path(), platform);
+    let stored = harness.listener.wait_for("the stored rows", is_library);
+    assert_eq!(titles(&stored), ["Ave"]);
+    assert_eq!(stored.library_layout, Some(package_layout()));
+
+    // Another library, without a sidecar.
+    harness.platform.set_files(Default::default());
+    harness
+        .core
+        .library_root_picked("Other".to_owned(), "content://tree/other".to_owned());
+    wait_for_calls(&harness.platform, "check_root", 3);
+    drop(release);
+    harness
+        .listener
+        .wait_for("the other library without a layout", |snapshot| {
+            is_library(snapshot) && !snapshot.banner.busy && snapshot.library_layout.is_none()
+        });
+}
+
+#[test]
+fn a_changed_layout_alone_reaches_the_snapshot() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+
+    let layout = serde_json::json!({"scrollbar_step": 25});
+    serve_sidecar(&harness.platform, ave_entry("Ave", None), Some(layout));
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    harness.listener.wait_for("the new layout", |snapshot| {
+        snapshot.library_layout
+            == Some(LibraryLayout {
+                scrollbar_step: 25,
+                sections: Vec::new(),
+            })
+    });
+}
+
+#[test]
+fn a_changed_layout_comes_with_the_rows_in_its_order() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave", "450 - Beta", "470 - Gamma", "510 - Delta"]);
+    let harness = start(dir.path(), platform);
+    assert_eq!(
+        titles(&open_and_scan(&harness)),
+        ["Beta", "Gamma", "Delta", "Ave"]
+    );
+
+    let layout = serde_json::json!({"sections": [
+        {"from": 460, "to": 499, "name": "Wielkanoc"},
+        {"from": 500, "to": 599, "name": "Adwent"},
+    ]});
+    serve_sidecar(&harness.platform, ave_entry("Ave", None), Some(layout));
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    let sectioned = harness
+        .listener
+        .wait_for("the layout", |snapshot| snapshot.library_layout.is_some());
+    assert_eq!(titles(&sectioned), ["Gamma", "Delta", "Beta", "Ave"]);
+}
+
+#[test]
+fn a_library_that_does_not_open_shows_no_layout() {
+    for error in [
+        PlatformError::PermissionLost,
+        PlatformError::Unavailable {
+            detail: "gone".to_owned(),
+        },
+    ] {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let platform = library_platform(&["Ave"]);
+        serve_sidecar(
+            &platform,
+            ave_entry("Ave", None),
+            Some(package_layout_json()),
+        );
+        let harness = start(dir.path(), platform);
+        assert!(open_and_scan(&harness).library_layout.is_some());
+
+        harness.platform.set_root(Err(error.clone()));
+        harness
+            .core
+            .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+        let setup = harness.listener.wait_for("the setup screen", |snapshot| {
+            matches!(snapshot.screen, Screen::Setup { .. })
+        });
+        assert_eq!(setup.library_layout, None, "{error:?}");
+    }
+}
+
+/// The package problems of the last finished scan, once no scan runs.
+fn scanned_problems(snapshot: &Snapshot) -> Option<u32> {
+    (!snapshot.banner.busy)
+        .then_some(snapshot.settings.latest_scan)
+        .flatten()
+        .map(|scan| scan.package_problems)
+}
+
+#[test]
+fn package_problems_alone_show_after_an_import_but_not_at_startup() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let layout = serde_json::json!("not a layout");
+    serve_sidecar(&platform, ave_entry("Ave", None), Some(layout));
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+
+    let harness = start(dir.path(), platform);
+    let restored = harness.listener.wait_for("the startup scan", |snapshot| {
+        scanned_problems(snapshot).is_some()
+    });
+    assert_eq!(scanned_problems(&restored), Some(1), "still in the summary");
+    assert_eq!(restored.banner.message, None);
+
+    // A ZIP import or a link download opens the library again, here with the same scores.
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    let imported = harness
+        .listener
+        .wait_for("the import's banner", is_finished);
+    assert_eq!(scanned_problems(&imported), Some(1));
 }

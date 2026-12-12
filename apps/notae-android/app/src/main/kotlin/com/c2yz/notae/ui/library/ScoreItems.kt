@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -43,7 +44,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -57,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Row as ScoreRowData
+import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.WidthClass
@@ -75,6 +81,7 @@ import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
+import com.c2yz.notae.ui.components.ScrollLabel
 import com.c2yz.notae.ui.components.Scrollbar
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.math.floor
@@ -84,6 +91,9 @@ internal const val GRID_TAG = "library-grid"
 internal const val LIST_TAG = "library-list"
 internal const val REORDER_TAG = "set-reorder-list"
 internal const val FAVORITE_BADGE_TAG = "favorite-badge"
+
+/** The headings' lazy content type: they are reused among themselves, not for scores. */
+private const val HEADING = "heading"
 
 /** A grid narrower than this (a phone) packs its cards tighter, two to a row. */
 internal val NARROW_GRID = 480.dp
@@ -125,7 +135,8 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
 /**
  * 0.3.0's `ScoreGrid` in its card: 20 dp inset, columns of at least 176 dp with 16 dp gaps, 20 dp between rows, and
  * cards 1.3 times as tall as wide plus 83 dp for the text, or as tall as a short window shows whole. Inside a set its text notes are tinted cards in their place.
- * Keyed by the selection id, or a note's item id.
+ * Keyed by the selection id, or a note's item id. [entries] sorted by number can be split into [sections], each under a
+ * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to.
  */
 @Composable
 internal fun ScoreGrid(
@@ -137,8 +148,12 @@ internal fun ScoreGrid(
     selectedId: String? = null,
     menu: @Composable (ScoreRowData) -> Unit = {},
     fabRoom: Boolean = false,
+    sections: List<LibrarySection> = emptyList(),
+    step: Int = 10,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
+    val other = stringResource(R.string.section_other)
+    val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
     NotaeCard(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // On a phone the cards shrink to 140 dp with tighter gaps, so two columns fit.
@@ -152,6 +167,7 @@ internal fun ScoreGrid(
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
             val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
+            StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
             key(columns, narrow) {
@@ -163,24 +179,32 @@ internal fun ScoreGrid(
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    items(entries, key = { it.key() }) { entry ->
-                        // Items glide to their new places, and fade in or out, when the section's scores change.
-                        Box(Modifier.animateItem()) {
-                            when (entry) {
-                                is SetEntry.Piece -> {
-                                    val row = entry.row
-                                    ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId) {
-                                        menu(row)
+                    groups.forEach { group ->
+                        if (group.heading != null) {
+                            item(group.key, span = { GridItemSpan(maxLineSpan) }, contentType = HEADING) {
+                                // In line with the pages under it, and nearer to them than to the cards above.
+                                SectionHeading(group.heading, Modifier.animateItem().fillMaxWidth().padding(start = 6.dp, top = 8.dp, end = 6.dp))
+                            }
+                        }
+                        items(group.entries, key = { it.key() }) { entry ->
+                            // Items glide to their new places, and fade in or out, when the section's scores change.
+                            Box(Modifier.animateItem()) {
+                                when (entry) {
+                                    is SetEntry.Piece -> {
+                                        val row = entry.row
+                                        ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId) {
+                                            menu(row)
+                                        }
                                     }
+                                    is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, cardHeight)
                                 }
-                                is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, cardHeight)
                             }
                         }
                     }
                 }
             }
             // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { scrollLabel(entries, it) }
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step) }
         }
     }
 }
@@ -198,7 +222,7 @@ internal fun Modifier.cellHeight(ratio: Float, extra: Dp, visible: Dp = Dp.Infin
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
-/** 0.3.0's list layout: 80 dp rows in a card with an 8 dp inset; a set's notes are tinted rows. Keyed as [ScoreGrid]. */
+/** 0.3.0's list layout: 80 dp rows in a card with an 8 dp inset; a set's notes are tinted rows. Keyed and split as [ScoreGrid]. */
 @Composable
 internal fun ScoreList(
     entries: List<SetEntry>,
@@ -209,23 +233,35 @@ internal fun ScoreList(
     selectedId: String? = null,
     menu: @Composable (ScoreRowData) -> Unit = {},
     fabRoom: Boolean = false,
+    sections: List<LibrarySection> = emptyList(),
+    step: Int = 10,
 ) {
     NotaeCard(modifier.fillMaxSize()) {
+        val other = stringResource(R.string.section_other)
+        val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
         val state = rememberLazyListState()
+        StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
         LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
-            items(entries, key = { it.key() }) { entry ->
-                Box(Modifier.animateItem()) {
-                    when (entry) {
-                        is SetEntry.Piece -> {
-                            val row = entry.row
-                            ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId) { menu(row) }
+            groups.forEach { group ->
+                if (group.heading != null) {
+                    item(group.key, contentType = HEADING) {
+                        SectionHeading(group.heading, Modifier.animateItem().fillMaxWidth().padding(start = 14.dp, top = 16.dp, end = 14.dp, bottom = 6.dp))
+                    }
+                }
+                items(group.entries, key = { it.key() }) { entry ->
+                    Box(Modifier.animateItem()) {
+                        when (entry) {
+                            is SetEntry.Piece -> {
+                                val row = entry.row
+                                ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId) { menu(row) }
+                            }
+                            is SetEntry.Note -> NoteRow(entry, { onNoteMore(entry) })
                         }
-                        is SetEntry.Note -> NoteRow(entry, { onNoteMore(entry) })
                     }
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { scrollLabel(entries, it) }
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { bubbleLabel(groups, it, step) }
     }
 }
 
@@ -241,24 +277,93 @@ internal fun SetEntry.key(): String = when (this) {
  */
 internal fun scrollLabel(entries: List<SetEntry>, index: Int, step: Int = 10): String? =
     (minOf(index, entries.lastIndex) downTo 0)
-        .firstNotNullOfOrNull { (entries[it] as? SetEntry.Piece)?.row?.number?.toLongOrNull() }
+        .firstNotNullOfOrNull { entries[it].number() }
         ?.let { (it / step * step).toString() }
+
+private fun SetEntry.number(): Long? = (this as? SetEntry.Piece)?.row?.number?.toLongOrNull()
+
+/**
+ * Scores under one [heading], or all of them without one. [from] is the section's first number; the group of the scores
+ * outside every section has none.
+ */
+internal class ScoreGroup(val heading: String?, val from: Long?, val entries: List<SetEntry>) {
+    /** A lazy key no score has: scores' keys are strings. */
+    val key: Long get() = from ?: -1L
+}
+
+/**
+ * [entries] cut into the [sections] that have any; those outside every section or without a number come last, under
+ * [other]. The core lists them in this order already, so the groups are the list itself; each section is still gathered
+ * whole, as a search's hits can show here for a moment, and a section met twice would repeat a lazy key. One group
+ * without a heading when no score is in a section.
+ */
+internal fun scoreGroups(entries: List<SetEntry>, sections: List<LibrarySection>, other: String): List<ScoreGroup> {
+    val bySection = entries.groupBy { entry ->
+        entry.number()?.let { number -> sections.firstOrNull { number in it.from.toLong()..it.to.toLong() } }
+    }
+    if (bySection.keys.all { it == null }) return listOf(ScoreGroup(null, null, entries))
+    return sections.mapNotNull { section -> bySection[section]?.let { ScoreGroup(section.name, section.from.toLong(), it) } } +
+        listOfNotNull(bySection[null]?.let { ScoreGroup(other, null, it) })
+}
+
+/**
+ * The scrollbar's label with the item at [index] at the top, where each group's heading is an item too and stands for its
+ * first score: the section, and the score's number rounded down to [step] but never below the section's first. A score
+ * without a number, under Other, names only its group. Without headings it is [scrollLabel].
+ */
+internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int): ScrollLabel? {
+    if (groups.first().heading == null) return scrollLabel(groups.first().entries, index, step)?.let { ScrollLabel(null, it) }
+    val headings = groups.runningFold(0) { at, group -> at + 1 + group.entries.size }
+    val shown = groups.indices.last { headings[it] <= index }
+    val group = groups[shown]
+    val number = group.entries[(index - headings[shown] - 1).coerceIn(0, group.entries.lastIndex)].number()
+    return ScrollLabel(group.heading, number?.let { maxOf(it / step * step, group.from ?: 0) }?.toString())
+}
+
+/**
+ * Keeps a list that is [atTop] there ([toTop]) when another heading comes to be its [first]. A lazy list keeps its first
+ * item by key, so the new heading would otherwise come in above the window.
+ */
+@Composable
+private fun StayAtTop(first: ScoreGroup, atTop: () -> Boolean, toTop: () -> Unit) {
+    val key = first.key.takeIf { first.heading != null }
+    var last by remember { mutableStateOf(key) }
+    if (last != key) {
+        // Unobserved: scrolling must not compose this again.
+        if (key != null && Snapshot.withoutReadObservation(atTop)) toTop()
+        last = key
+    }
+}
+
+/** A section's name above its scores, as a settings card's title, on two lines at most. */
+@Composable
+private fun SectionHeading(name: String, modifier: Modifier) {
+    Text(
+        name,
+        modifier.semantics { heading() },
+        color = NotaeTheme.colors.accentText,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */
 @Composable
-internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
+internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> ScrollLabel?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
 }
 
 @Composable
-internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((first: Int) -> String?)? = null) {
+internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((first: Int) -> ScrollLabel?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { state.scrollToItem(it) }, modifier, label)
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
 }
 
 /**

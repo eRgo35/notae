@@ -1,6 +1,6 @@
 # 0001. On-device OCR for image-only PDFs
 
-- **Status:** Accepted (2026-10-19; maintainer decision on #28)
+- **Status:** Superseded by [0007](0007-notae-package.md) (2026-12-12). It was accepted on 2026-10-19 (maintainer decision on #28) and never built: text recognition happens on the PC, through `notae ocr`.
 - **Date:** 2026-10-18 (proposed); 2026-10-19 (accepted)
 - **Issue:** #28 (companion: #33, related: #18)
 - **Supersedes:** the settled decision "The Android app does not run OCR" in `docs/superpowers/specs/2026-10-09-notae-design.md` (line 308), which that spec now marks as superseded by this ADR, and the note "Android never runs OCR" in `docs/android-debugging.md`. That note is not yet updated; it is updated in a separate change.

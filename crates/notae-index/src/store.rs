@@ -10,8 +10,8 @@ use std::path::Path;
 
 use notae_domain::{
     EpochTimestamp, FieldProvenance, IndexStatus, IndexedNote, MetadataField, MetadataOrigin,
-    NoteId, NoteMetadata, PdfFingerprint, RelativePdfPath, Sha256Digest, compare_library_order,
-    normalize_whitespace,
+    Notation, NoteId, NoteMetadata, PageRanges, PageSets, PdfFingerprint, RelativePdfPath,
+    Sha256Digest, compare_library_order, normalize_whitespace, parse_page_ranges,
 };
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, params_from_iter};
 use thiserror::Error;
@@ -62,6 +62,9 @@ pub enum IndexError {
         hash: Sha256Digest,
     },
 }
+
+/// A record, the page where its modern notation starts, its page sets and its native notation.
+pub type NoteWithSplit = (IndexedNote, Option<u32>, Option<PageSets>, Option<Notation>);
 
 /// Text recognized from the printed pages of one PDF.
 ///
@@ -349,6 +352,32 @@ impl IndexStore {
         Ok(outcome)
     }
 
+    /// Records `notes` as [`IndexStore::reindex_note`] does, all of them or none, so that they may
+    /// trade their note IDs among themselves in any order.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`IndexStore::reindex_note`] does, and then every record keeps what it had.
+    pub fn reindex_notes(&self, notes: &[&IndexedNote]) -> Result<(), IndexError> {
+        let transaction = self.conn.unchecked_transaction()?;
+        for note in notes {
+            // Every record released here is written or dropped below: `write_note` finds it by
+            // the same two keys.
+            transaction.execute(
+                "UPDATE notes SET note_id = NULL WHERE path = ?1 OR sha256 = ?2",
+                params![
+                    note.path().to_string(),
+                    note.fingerprint().sha256().to_string()
+                ],
+            )?;
+        }
+        for note in notes {
+            write_note(&transaction, note, None)?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Replaces the OCR text of the record with the given content hash.
     ///
     /// # Errors
@@ -446,28 +475,41 @@ impl IndexStore {
         Ok(self
             .list_all_with_split()?
             .into_iter()
-            .map(|(note, _)| note)
+            .map(|(note, ..)| note)
             .collect())
     }
 
     /// Like [`IndexStore::list_all`], each record with the page where its modern notation
-    /// starts ([`IndexStore::modern_from_page`]).
+    /// starts ([`IndexStore::modern_from_page`]), its page sets ([`IndexStore::page_sets`]) and
+    /// its native notation ([`IndexStore::notation`]).
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read or a stored value is invalid.
-    pub fn list_all_with_split(&self) -> Result<Vec<(IndexedNote, Option<u32>)>, IndexError> {
+    pub fn list_all_with_split(&self) -> Result<Vec<NoteWithSplit>, IndexError> {
         let mut notes = self
             .conn
             .prepare(
-                "SELECT notes.*, notation_split.modern_from_page AS modern_from_page FROM notes
-                 LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256",
+                "SELECT notes.*, notation_split.modern_from_page AS modern_from_page,
+                        page_sets.chant_pages AS chant_pages,
+                        page_sets.modern_pages AS modern_pages,
+                        notation.chant AS notation_chant,
+                        notation.modern AS notation_modern
+                 FROM notes
+                 LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256
+                 LEFT JOIN page_sets ON page_sets.sha256 = notes.sha256
+                 LEFT JOIN notation ON notation.sha256 = notes.sha256",
             )?
             .query_map([], |row| {
-                Ok((note_from_row(row)?, row.get("modern_from_page")?))
+                Ok((
+                    note_from_row(row)?,
+                    row.get("modern_from_page")?,
+                    page_sets_from_row(row)?,
+                    notation_from_row(row)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        notes.sort_by(|(left, _), (right, _)| compare_library_order(left, right));
+        notes.sort_by(|(left, ..), (right, ..)| compare_library_order(left, right));
         Ok(notes)
     }
 
@@ -555,6 +597,40 @@ impl IndexStore {
         Ok(())
     }
 
+    /// Forgets what sidecar entries said about every content that is not in `kept`: the split, the
+    /// page sets, the notation, and that the entry was applied, so that it is applied again if it
+    /// comes back.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn keep_sidecar_data(
+        &self,
+        kept: impl IntoIterator<Item = Sha256Digest>,
+    ) -> Result<(), IndexError> {
+        // One JSON array, so each table takes one statement however many scores there are.
+        let kept = kept
+            .into_iter()
+            .map(|sha256| format!("\"{sha256}\""))
+            .collect::<Vec<_>>();
+        let kept = format!("[{}]", kept.join(","));
+        let transaction = self.conn.unchecked_transaction()?;
+        for delete in [
+            "DELETE FROM notation_split WHERE sha256",
+            "DELETE FROM page_sets WHERE sha256",
+            "DELETE FROM notation WHERE sha256",
+            "DELETE FROM sidecar_applied
+             WHERE (SELECT sha256 FROM notes WHERE notes.path = sidecar_applied.path)",
+        ] {
+            transaction.execute(
+                &format!("{delete} NOT IN (SELECT value FROM json_each(?1))"),
+                [&kept],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Returns the first page of modern notation recorded for a PDF's content.
     ///
     /// # Errors
@@ -569,6 +645,125 @@ impl IndexStore {
                 |row| row.get(0),
             )
             .optional()?)
+    }
+
+    /// Returns the page sets recorded for a PDF's content.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or a stored value is invalid.
+    pub fn page_sets(&self, sha256: &Sha256Digest) -> Result<Option<PageSets>, IndexError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT chant_pages, modern_pages FROM page_sets WHERE sha256 = ?1",
+                [sha256.to_string()],
+                page_sets_from_row,
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// Records the page sets of a PDF's content; `None` clears them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_page_sets(
+        &self,
+        sha256: &Sha256Digest,
+        sets: Option<&PageSets>,
+    ) -> Result<(), IndexError> {
+        match sets {
+            Some(sets) => self.conn.execute(
+                "INSERT INTO page_sets (sha256, chant_pages, modern_pages) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(sha256) DO UPDATE SET chant_pages = excluded.chant_pages,
+                                                   modern_pages = excluded.modern_pages",
+                params![
+                    sha256.to_string(),
+                    ranges_text(&sets.chant),
+                    ranges_text(&sets.modern)
+                ],
+            )?,
+            None => self.conn.execute(
+                "DELETE FROM page_sets WHERE sha256 = ?1",
+                [sha256.to_string()],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Returns the native notation recorded for a PDF's content.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub fn notation(&self, sha256: &Sha256Digest) -> Result<Option<Notation>, IndexError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT chant AS notation_chant, modern AS notation_modern
+                 FROM notation WHERE sha256 = ?1",
+                [sha256.to_string()],
+                notation_from_row,
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// Records the native notation of a PDF's content; `None` clears it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_notation(
+        &self,
+        sha256: &Sha256Digest,
+        notation: Option<&Notation>,
+    ) -> Result<(), IndexError> {
+        match notation {
+            Some(notation) => self.conn.execute(
+                "INSERT INTO notation (sha256, chant, modern) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(sha256) DO UPDATE SET chant = excluded.chant,
+                                                   modern = excluded.modern",
+                params![sha256.to_string(), notation.chant, notation.modern],
+            )?,
+            None => self.conn.execute(
+                "DELETE FROM notation WHERE sha256 = ?1",
+                [sha256.to_string()],
+            )?,
+        };
+        Ok(())
+    }
+
+    /// Returns the layout of the library the index was last scanned from, as the text
+    /// [`IndexStore::set_library_layout`] was given.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub fn library_layout(&self) -> Result<Option<String>, IndexError> {
+        Ok(self
+            .conn
+            .query_row("SELECT layout FROM library_layout", [], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// Records the scanned library's layout; `None` clears it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn set_library_layout(&self, layout: Option<&str>) -> Result<(), IndexError> {
+        match layout {
+            Some(layout) => self.conn.execute(
+                "INSERT INTO library_layout (id, layout) VALUES (1, ?1)
+                 ON CONFLICT(id) DO UPDATE SET layout = excluded.layout",
+                [layout],
+            )?,
+            None => self.conn.execute("DELETE FROM library_layout", [])?,
+        };
+        Ok(())
     }
 
     /// Records where modern notation starts for a PDF's content; `None` clears it.
@@ -594,6 +789,38 @@ impl IndexStore {
         };
         Ok(())
     }
+}
+
+/// The page sets in a row's `chant_pages` and `modern_pages` columns, both null when the record
+/// has none.
+pub(crate) fn page_sets_from_row(row: &Row<'_>) -> rusqlite::Result<Option<PageSets>> {
+    let ranges = |column: &'static str| -> rusqlite::Result<Option<PageRanges>> {
+        row.get::<_, Option<String>>(column)?
+            .map(|text| parse_page_ranges(&text).map_err(|error| conversion(column, error)))
+            .transpose()
+    };
+    Ok(ranges("chant_pages")?
+        .zip(ranges("modern_pages")?)
+        .map(|(chant, modern)| PageSets { chant, modern }))
+}
+
+/// The native notation in a row's `notation_chant` and `notation_modern` columns, both null when
+/// the record has none.
+pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notation>> {
+    let notation = Notation {
+        chant: row.get("notation_chant")?,
+        modern: row.get("notation_modern")?,
+    };
+    Ok((notation != Notation::default()).then_some(notation))
+}
+
+/// `ranges` as [`parse_page_ranges`] reads them.
+fn ranges_text(ranges: &PageRanges) -> String {
+    ranges
+        .iter()
+        .map(|(from, to)| format!("{from}-{to}"))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Records `note` inside an open transaction, rewriting its FTS row.

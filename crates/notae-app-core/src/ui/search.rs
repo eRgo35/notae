@@ -1,7 +1,7 @@
 //! The row every library list shows, and the errors library operations report.
 
 use crate::text::RowStatus;
-use notae_domain::{IndexStatus, IndexedNote, MetadataField, MetadataOrigin};
+use notae_domain::{IndexStatus, IndexedNote, MetadataField, MetadataOrigin, Notation, PageSets};
 use notae_index::IndexError;
 
 /// One library record projected for search and display.
@@ -40,6 +40,10 @@ pub struct SearchRow {
     pub set_note: Option<String>,
     /// The page where the score's modern notation starts, from the sidecar.
     pub modern_from_page: Option<u32>,
+    /// The score's page sets, from the sidecar.
+    pub page_sets: Option<PageSets>,
+    /// The score's native notation, from the sidecar.
+    pub notation: Option<Notation>,
 }
 
 impl SearchRow {
@@ -70,6 +74,8 @@ impl SearchRow {
             missing: false,
             set_note: None,
             modern_from_page: None,
+            page_sets: None,
+            notation: None,
         }
     }
 }

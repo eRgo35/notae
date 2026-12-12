@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -160,7 +161,7 @@ fun TransferProgress(read: Long, total: Long, modifier: Modifier = Modifier) {
     }
 }
 
-/** Over every screen while a ZIP import needs the user: the replace question, the unpacking, or why it failed. */
+/** Over every screen while a ZIP import needs the user: the replace question, the unpacking, why it failed, or what a package lacks. */
 @Composable
 fun ZipImportStatus(zip: ZipImports) {
     val c = NotaeTheme.colors
@@ -188,6 +189,13 @@ fun ZipImportStatus(zip: ZipImports) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = c.accent)
                     Text(text, color = c.foreground, fontSize = 17.sp)
                 }
+            }
+        }
+        ZipImport.NoSidecar -> {
+            val text = stringResource(R.string.zip_no_sidecar)
+            NotaeDialog(text, onDismiss = zip.dismiss) {
+                Text(text, color = c.foreground, fontSize = 18.sp)
+                PillButton(stringResource(R.string.dismiss), zip.dismiss, Modifier.align(Alignment.End).padding(bottom = 12.dp), tonal = true)
             }
         }
         is ZipImport.LinkFailed -> {

@@ -119,27 +119,32 @@ export function linkAddress(text: string): string | null {
   return null;
 }
 
-/** A name for the library from [url]: its last path part without `.zip`, or its host. */
-export function linkName(url: string): string {
-  let parsed: URL;
+/** The last part of [url]'s path, decoded; '' when it has none. */
+export function linkFile(url: string): string {
+  let last: string;
   try {
-    parsed = new URL(url);
+    const parts = new URL(url).pathname.split('/').filter((s) => s !== '');
+    last = parts.pop() ?? '';
+  } catch {
+    return '';
+  }
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    // Not percent-encoded as it should be: the name as it is.
+    return last;
+  }
+}
+
+/** A name for the library from [url]: its last path part without `.zip` or `.ntz`, or its host. */
+export function linkName(url: string): string {
+  const name = linkFile(url).replace(/\.(zip|ntz)$/i, '');
+  if (name.trim() !== '') return name;
+  try {
+    return new URL(url).hostname || url;
   } catch {
     return url;
   }
-  const last =
-    parsed.pathname
-      .split('/')
-      .filter((s) => s !== '')
-      .pop() ?? '';
-  let name = last;
-  try {
-    name = decodeURIComponent(last);
-  } catch {
-    // Not percent-encoded as it should be: the name as it is.
-  }
-  name = name.replace(/\.zip$/, '').replace(/\.ZIP$/, '');
-  return name.trim() !== '' ? name : parsed.hostname || url;
 }
 
 /**

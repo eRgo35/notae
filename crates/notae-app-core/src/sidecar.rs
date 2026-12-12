@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use notae_domain::{SIDECAR_VERSION, Sha256Digest, SidecarEntry, SidecarFile};
+use notae_domain::{Layout, SIDECAR_VERSION, Sha256Digest, SidecarEntry, SidecarFile};
 use sha2::{Digest, Sha256};
 
 /// Why a sidecar could not be used.
@@ -32,6 +32,9 @@ pub enum SidecarError {
 #[derive(Debug, Clone, Default)]
 pub struct Sidecar {
     entries: HashMap<String, SidecarEntry>,
+    layout: Option<Layout>,
+    /// One for an invalid layout, and one for each entry's invalid page sets, split and notation.
+    problems: usize,
 }
 
 impl Sidecar {
@@ -46,14 +49,43 @@ impl Sidecar {
                 found: file.version,
             });
         }
+        let mut problems = 0;
+        let layout = file.layout().unwrap_or_else(|error| {
+            eprintln!("notae: ignoring the library layout: {error}");
+            problems += 1;
+            None
+        });
         let mut entries = HashMap::with_capacity(file.scores.len());
         for entry in file.scores {
             if Sha256Digest::parse(&entry.sha256).is_err() {
                 return Err(SidecarError::BadHash { path: entry.path });
             }
+            let parts = [
+                entry.page_sets().err(),
+                entry.split().err(),
+                entry.notation().err(),
+            ];
+            for error in parts.into_iter().flatten() {
+                eprintln!("notae: ignoring a part of {}: {error}", entry.path);
+                problems += 1;
+            }
             entries.insert(entry.path.clone(), entry);
         }
-        Ok(Sidecar { entries })
+        Ok(Sidecar {
+            entries,
+            layout,
+            problems,
+        })
+    }
+
+    /// The library layout, when the file has a valid one.
+    pub fn layout(&self) -> Option<&Layout> {
+        self.layout.as_ref()
+    }
+
+    /// What the package got wrong, when `matched` of its entries match their files.
+    pub fn package_problems(&self, matched: usize) -> usize {
+        self.problems + self.entries.len().saturating_sub(matched)
     }
 
     /// The entry for `path`, only when its recorded size equals `size`.

@@ -7,7 +7,7 @@
     <string name="screen_settings">Ustawienia</string>
     <string name="setup_welcome_title">Witaj w Notae</string>
     <string name="setup_reconnect_title">Połącz ponownie bibliotekę</string>
-    <string name="setup_intro">Twoje nuty w należytym porządku. Wybierz folder z plikami PDF albo zaimportuj je z pliku ZIP.</string>
+    <string name="setup_intro">Twoje nuty w należytym porządku. Wybierz folder z plikami PDF albo zaimportuj je z ZIP lub .ntz.</string>
     <string name="setup_reconnect_body">Notae nie ma już dostępu do folderu „%1$s”. Wybierz go ponownie, aby odzyskać dostęp do nut.</string>
     <string name="setup_feature_files">Pliki zostają na swoim miejscu</string>
     <string name="setup_feature_files_detail">Nic nie jest przenoszone, zmieniane ani wysyłane</string>
@@ -48,6 +48,7 @@
     <string name="zip_replace_detail">Notatki, ulubione, zestawy i rysunki zostaną przy utworach, które w nim są.</string>
     <string name="zip_replace">Zastąp</string>
     <string name="zip_choose_another">Wybierz inny</string>
+    <string name="zip_no_sidecar">Notae nie znalazło w tej paczce danych biblioteki, więc tytuły i numery pochodzą z nazw plików.</string>
     <string name="zip_error_not_zip">To nie jest plik ZIP.</string>
     <string name="zip_error_no_pdfs">W tym pliku ZIP nie ma plików PDF.</string>
     <string name="zip_error_no_space">Za mało miejsca, żeby go rozpakować.</string>
@@ -63,6 +64,7 @@
     <string name="section_recent">Ostatnie</string>
     <string name="section_favorites">Ulubione</string>
     <string name="section_sets">Zestawy</string>
+    <string name="section_other">Pozostałe</string>
     <string name="library_composers">Kompozytorzy</string>
     <plurals name="library_scores">
         <item quantity="one">%d utwór</item>
@@ -133,6 +135,12 @@
     <string name="banner_reading">Odczyt tekstu i miniatur PDF: %1$d z %2$d</string>
     <string name="banner_finished">Zakończono: %1$s</string>
     <string name="scan_sidecar_ignored">Nie udało się odczytać pliku .notae biblioteki; przeskanowano bez niego.</string>
+    <plurals name="scan_package_problems">
+        <item quantity="one">Ta paczka ma %d problem. Utwory nadal się otwierają.</item>
+        <item quantity="few">Ta paczka ma %d problemy. Utwory nadal się otwierają.</item>
+        <item quantity="many">Ta paczka ma %d problemów. Utwory nadal się otwierają.</item>
+        <item quantity="other">Ta paczka ma %d problemów. Utwory nadal się otwierają.</item>
+    </plurals>
     <string name="summary_no_changes">Bez zmian</string>
     <string name="summary_added">dodano: %d</string>
     <string name="summary_updated">zaktualizowano: %d</string>
@@ -218,7 +226,7 @@
     <string name="settings_maintenance">Stan biblioteki</string>
     <string name="settings_indexed">Zindeksowane utwory</string>
     <string name="settings_no_text">Pliki PDF bez tekstu do wyszukiwania</string>
-    <string name="settings_no_text_hint">Ich tekstu piosenek nie da się przeszukać; tytuły, kompozytorów i tagi tak.</string>
+    <string name="settings_no_text_hint">Ich tekstu nie da się przeszukać; tytuły, kompozytorów i tagi tak. Tekst doda polecenie notae ocr na komputerze.</string>
     <string name="settings_last_scan">Ostatnie skanowanie</string>
     <string name="settings_no_scan">Brak skanowania w tej sesji</string>
     <string name="settings_scan_summary">dodano: %1$d, zaktualizowano: %2$d, przeniesiono: %3$d, usunięto: %4$d</string>
@@ -366,6 +374,7 @@
     <string name="keep_both">Zachowaj oba</string>
     <string name="viewer_back">Wstecz</string>
     <string name="viewer_page_description">Strona %1$d z %2$d</string>
+    <string name="viewer_line_description">Linia %1$d z %2$d</string>
     <string name="viewer_cannot_open">Nie można otworzyć tych nut: %1$s</string>
     <string name="viewer_previous_piece">Poprzedni utwór</string>
     <string name="viewer_next_piece">Następny utwór</string>
@@ -381,6 +390,9 @@
     <string name="viewer_view_notation">Zapis</string>
     <string name="viewer_view_notation_chant">Chorałowy</string>
     <string name="viewer_view_notation_modern">Współczesny</string>
+    <string name="viewer_view_notation_all">Wszystkie strony</string>
+    <string name="viewer_view_lines">Widok nut</string>
+    <string name="viewer_lines_failed">Nie można otworzyć widoku nut</string>
     <string name="viewer_view_layout">Układ</string>
     <string name="viewer_view_pages">Strony</string>
     <string name="viewer_view_scroll">Przewijanie</string>

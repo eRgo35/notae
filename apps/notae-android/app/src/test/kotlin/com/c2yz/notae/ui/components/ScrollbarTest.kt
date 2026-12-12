@@ -1,0 +1,171 @@
+package com.c2yz.notae.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import com.c2yz.notae.core.Edited
+import com.c2yz.notae.core.LibraryLayout
+import com.c2yz.notae.core.LibrarySection
+import com.c2yz.notae.core.LibraryView
+import com.c2yz.notae.core.SetCard
+import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.ui.library.Fixture
+import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.ui.library.LIST_TAG
+import com.c2yz.notae.ui.library.LibraryScreen
+import com.c2yz.notae.ui.library.REORDER_TAG
+import com.c2yz.notae.ui.search.SearchScreen
+import com.c2yz.notae.ui.settings.AboutInfo
+import com.c2yz.notae.ui.settings.LicensesScreen
+import com.c2yz.notae.ui.settings.SettingsScreen
+import com.c2yz.notae.ui.theme.NotaeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The thumb's way to the end of every list that has a [Scrollbar], and back up from it. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-xhdpi")
+class ScrollbarTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private var shown by mutableStateOf<Pair<Any, @Composable () -> Unit>?>(null)
+
+    private fun show(name: Any, content: @Composable () -> Unit) {
+        if (shown == null) compose.setContent { NotaeTheme { shown?.let { (name, content) -> key(name) { content() } } } }
+        shown = name to content
+        compose.waitForIdle()
+    }
+
+    private val thumb get() = compose.onNodeWithContentDescription("Scroll position")
+
+    private fun scroll(area: SemanticsMatcher) =
+        compose.onNode(area).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() to it.maxValue() }
+
+    /** Wakes the scrollbar of [area] with a short scroll, then drags its thumb past the window's foot in so many [moves], still down. */
+    private fun dragToTheEnd(area: SemanticsMatcher, moves: Int) {
+        compose.onNode(area).performTouchInput { swipe(center, center - Offset(0f, 60.dp.toPx()), 1_000) }
+        thumb.performTouchInput { down(center) }
+        repeat(moves) { thumb.performTouchInput { moveBy(Offset(0f, 1000.dp.toPx() / moves)) } }
+        compose.waitForIdle()
+    }
+
+    /** A slow drag and one fast one reach the end; from there the thumb goes back up without moving the list down again. */
+    private fun assertReachesTheEnd(name: String, area: SemanticsMatcher, last: SemanticsMatcher? = null, content: @Composable () -> Unit) {
+        for (moves in listOf(10, 1)) {
+            show(name to moves, content)
+            dragToTheEnd(area, moves)
+            val (value, max) = scroll(area)
+            assertEquals("$name, $moves moves: at the end", max, value, 0.5f)
+            if (last != null) {
+                val item = compose.onNode(last).getUnclippedBoundsInRoot()
+                val window = compose.onNode(area).getBoundsInRoot()
+                assertTrue("$name, $moves moves: $item in $window", item.top >= window.top && item.bottom <= window.bottom)
+            }
+            val values = List(30) {
+                thumb.performTouchInput { moveBy(Offset(0f, -4.dp.toPx())) }
+                compose.waitForIdle()
+                scroll(area).first
+            }
+            val steps = (listOf(value) + values).zipWithNext { from, to -> from - to }
+            assertTrue("$name, $moves moves: only up: $value, $values", steps.all { it >= 0f } && values.last() < value)
+            // An item is 500 here: never more than a row of four and a heading at once.
+            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 5 * 500f })
+            thumb.performTouchInput { up() }
+        }
+    }
+
+    private fun library(sizes: List<Int>, headings: Boolean): Snapshot = Fixture.library().copy(
+        rows = sizes.flatMapIndexed { section, size -> List(size) { (section + 1) * 100 + it } }
+            .mapIndexed { index, number -> Fixture.row(index, "Title $number").copy(number = "$number") },
+        libraryLayout = LibraryLayout(1u, sizes.mapIndexed { i, _ -> LibrarySection((i * 100 + 100).toUInt(), (i * 100 + 199).toUInt(), "Dział ${i + 1}") }).takeIf { headings },
+    )
+
+    private fun Snapshot.withView(view: LibraryView) = copy(layout = layout.copy(libraryView = view))
+
+    private fun moreActions(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("More actions for $title"))
+
+    private fun library(view: LibraryView, tag: String) {
+        // Full rows of four in the grid, and short last rows.
+        for (sizes in listOf(listOf(12, 12, 12, 12, 12), listOf(13, 11, 14, 10, 13), listOf(5, 5, 5, 5, 5))) {
+            for (headings in listOf(true, false)) {
+                val snapshot = library(sizes, headings).withView(view)
+                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), moreActions("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
+            }
+        }
+    }
+
+    @Test
+    fun theLibraryGridsThumbReachesTheLastScore() = library(LibraryView.GRID, GRID_TAG)
+
+    @Test
+    fun theLibraryListsThumbReachesTheLastScore() = library(LibraryView.LIST, LIST_TAG)
+
+    @Test
+    fun aSetsAndTheSetCardsThumbsReachTheEnd() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, Edited.Today, emptyList(), hasDrawings = false) })
+        val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        for (view in listOf(LibraryView.GRID, LibraryView.LIST)) {
+            assertReachesTheEnd("set $view", hasTestTag(if (view == LibraryView.GRID) GRID_TAG else LIST_TAG), moreActions("Title 40")) { LibraryScreen(set.withView(view), {}) }
+            assertReachesTheEnd("sets $view", list, moreActions("Set 40")) { LibraryScreen(sets.withView(view), {}) }
+        }
+        assertReachesTheEnd("reorder", hasTestTag(REORDER_TAG)) { LibraryScreen(set.copy(reordering = true), {}) }
+    }
+
+    @Test
+    fun theSearchResultsThumbReachesTheEnd() {
+        val snapshot = library(listOf(41), headings = true).let { it.copy(search = it.search.copy(query = "title")) }
+        assertReachesTheEnd("search", hasScrollToIndexAction()) { SearchScreen(snapshot, {}, voiceAvailable = false) }
+    }
+
+    /** Few and tall items, the last of them taller than a phone on its side. */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi", fontScale = 1.3f)
+    fun theSettingsAndLicensesThumbsReachTheEnd() {
+        assertReachesTheEnd("settings", hasScrollToIndexAction()) { SettingsScreen(Fixture.library(), {}, AboutInfo("1.0", "abc")) }
+        assertReachesTheEnd("licenses", hasScrollToIndexAction()) { LicensesScreen({}) }
+    }
+
+    /** A scan adds rows while the thumb is held: 50 become 1000. */
+    @Test
+    fun aDragCoversTheRowsThatArriveDuringIt() {
+        var total by mutableStateOf(50)
+        var first by mutableStateOf(0)
+        compose.setContent { NotaeTheme { Scrollbar(first, 10, total, scrolling = true, { item, _ -> first = item }) } }
+        val move = { dp: Int ->
+            thumb.performTouchInput { moveBy(Offset(0f, dp.dp.toPx())) }
+            compose.waitForIdle()
+        }
+        thumb.performTouchInput { down(center) }
+        move(100)
+        total = 1000
+        compose.waitForIdle()
+        // The track is 800 dp: half of its travel is about half of the 990 rows to scroll, not of the first 40.
+        move(276)
+        assertEquals(495f, first.toFloat(), 40f)
+    }
+}

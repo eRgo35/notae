@@ -1,6 +1,13 @@
-// The viewer's sizes and page ranges: PageRenderer.kt's notationRange and PageLayout.kt's
+// The viewer's sizes and page sets: PageRenderer.kt's notationPages and PageLayout.kt's
 // resolveLook, rowsFor and rowSize, for CSS pixels and pdf.js canvases.
-import type { ViewerLayout, ViewerNotation, ViewerPages, ViewerScale } from './core/types';
+import type {
+  PageSpan,
+  Viewer,
+  ViewerLayout,
+  ViewerNotation,
+  ViewerPages,
+  ViewerScale,
+} from './core/types';
 
 /** iOS refuses a canvas over about 16.7 M pixels and caps what all canvases hold: a phone gets less. */
 export const MOBILE_CANVAS_PIXELS = 5_000_000;
@@ -34,21 +41,43 @@ export function canvasSize(
   return { width, height };
 }
 
+/** The most pages a page set may show, repeats counted: a package's ranges must not fill the memory. */
+const MAX_SET_PAGES = 10_000;
+
 /**
- * PageRenderer.kt `notationRange`: the 0-based pages in `notation` when the modern notation starts
- * on the 1-based page `modernFromPage` (the chant before it, the modern from it); null unless
- * 2 ≤ modernFromPage ≤ pageCount, when the whole score shows.
+ * PageRenderer.kt `notationPages`: the 0-based pages of the PDF that [viewer]'s score shows in [notation], in order:
+ * those of its page sets, or with no sets the chant before the 1-based page where the modern notation starts and the
+ * modern from it; All is every page. Null, so the whole score shows with no choice, when it has neither, a set goes
+ * past the end of the PDF or over MAX_SET_PAGES, or the split is not within pages 2 to the last.
  */
-export function notationRange(
+export function notationPages(
   pageCount: number,
-  modernFromPage: number | null,
+  viewer: Pick<Viewer, 'modern_from_page' | 'chant_pages' | 'modern_pages'>,
   notation: ViewerNotation,
-): { first: number; count: number } | null {
-  if (modernFromPage === null || modernFromPage < 2 || modernFromPage > pageCount) return null;
-  const split = modernFromPage - 1;
-  return notation === 'Chant'
-    ? { first: 0, count: split }
-    : { first: split, count: pageCount - split };
+): number[] | null {
+  const { chant_pages, modern_pages, modern_from_page } = viewer;
+  let chant: PageSpan[];
+  let modern: PageSpan[];
+  if (chant_pages !== null && modern_pages !== null) {
+    // Before the spans are expanded: one may reach the largest u32, and a set may repeat them without end.
+    const valid = [chant_pages, modern_pages].every(
+      (set) =>
+        set.every(({ to }) => to <= pageCount) &&
+        set.reduce((sum, { from, to }) => sum + to - from + 1, 0) <= MAX_SET_PAGES,
+    );
+    if (!valid) return null;
+    chant = chant_pages;
+    modern = modern_pages;
+  } else {
+    if (modern_from_page === null || modern_from_page < 2 || modern_from_page > pageCount)
+      return null;
+    chant = [{ from: 1, to: modern_from_page - 1 }];
+    modern = [{ from: modern_from_page, to: pageCount }];
+  }
+  const shown = { Chant: chant, Modern: modern, All: [{ from: 1, to: pageCount }] }[notation];
+  return shown.flatMap(({ from, to }) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i),
+  );
 }
 
 /** How the viewer shows a score: scrolled or turned, two pages side by side, at a scale never `Auto`. */

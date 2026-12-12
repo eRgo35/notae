@@ -299,7 +299,7 @@ class PhoneLayoutTest {
 
     // Screenshots (app/src/test/screenshots) of the phone layouts.
 
-    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, details: Boolean = false) {
+    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, details: Boolean = false, before: () -> Unit = {}) {
         this.dark = dark
         shown = snapshot
         compose.setContent {
@@ -309,6 +309,7 @@ class PhoneLayoutTest {
                 }
             }
         }
+        before()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/screenshots/phone-$name-${if (dark) "dark" else "light"}.png")
     }
@@ -320,6 +321,22 @@ class PhoneLayoutTest {
     @Test fun shot_library_grid_dark() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = true)
 
     @Test fun shot_library_list_light() = shot("library-list", Fixture.library().withView(LibraryView.LIST), dark = false)
+
+    /** The narrowest phone in Polish with large text and a section name longer than its line and the bubble. */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun shot_sections_polish_large_text_light() = shot("sections-pl-fs13", longSections, dark = false)
+
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun shot_sections_bubble_polish_large_text_light() = shot("sections-bubble-pl-fs13", longSections, dark = false) {
+        compose.onNodeWithTag(LIST_TAG).performTouchInput { swipe(center, center - Offset(0f, 60.dp.toPx()), 1_000) }
+        val thumb = compose.onNodeWithContentDescription("Pozycja przewijania")
+        thumb.performTouchInput { down(center) }
+        repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 5.dp.toPx())) } }
+    }
+
+    private val longSections = Fixture.sectioned("Okres Adwentu i Niepokalane Poczęcie", "Okres Narodzenia Pańskiego i Objawienie").withView(LibraryView.LIST)
 
     @Test fun shot_sets_light() = shot("sets", Fixture.sets(), dark = false)
 
@@ -348,7 +365,7 @@ class PhoneLayoutTest {
     // The banner on the narrowest phone, where its buttons go under the text.
 
     private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
-    private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false)))
+    private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u)))
 
     /** Columns of the grid: the distinct places of the shown cards' ⋮ (cards out of view have empty bounds). */
     private fun gridColumnCount(): Int = compose.onAllNodes(hasContentDescription("More actions for", substring = true))

@@ -11,21 +11,42 @@ The hand-written release notes for each version live in
 
 ### Added
 
-- Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
+- Dragging the library's scrollbar shows the top row's score number, rounded down to a multiple of ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
+- `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely. `check` also finds what `unpack` refuses and page numbers that the viewer ignores. As in the apps, hidden files and folders and `__MACOSX` hold no scores (#116).
+- The viewer shows each notation's own pages when the library gives them (`Strony chorałowe`, `Strony współczesne`), also when the two overlap, and the View menu's Notation choice gains **All pages** (#114).
+- When the library's package gives sections, All scores and a composer's scores get a heading above each section, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step. Previous and Next in the details, and the web app's list, follow the same order (#112).
+- Notae opens `.ntz` packages as it does ZIP files, from the device or a link. The scan's banner says when a package has problems and then stays until it is closed, and an `.ntz` without library data says so after the import, also when a short link leads to it; its scores still open. The web app takes `.ntz` files too (#116).
+- **Line by line** in the View menu shows a score that has native notation in the library as one scrolling column of lines as wide as the screen, with zoom, in the chosen notation. It is off until you switch it on; drawings stay with the PDF (#115).
+- `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings a `sources/` folder (#115).
+- `notae build --notation` also draws MusicXML, such as MuseScore and Audiveris export: a `.musicxml` or `.mxl` file in `sources/` is converted with LilyPond's `musicxml2ly` and drawn as modern notation. Page size and line breaks are LilyPond's, not those of the export. If a score also has a `.ly` file, that one is drawn. Notae checks a MusicXML file first and does not draw one with anything in it that it does not know. Still use only sources from people you trust (#52).
+- `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
+- `notae` works from the library folder like cargo: the folder of `build`, `check`, `pack` and `ocr` defaults to the current one, and `pack` without `-o` writes `<folder name>.ntz` there. New commands: `init` writes `Indeks.csv` and `notae.json` for a folder of PDFs, `info` describes a library or package, `doctor` lists the external programs and who needs them, and `clean` removes what `build` writes (#116).
+- The web app's viewer also shows each notation's own pages, with **All pages** in its View menu, and has **Line by line**, without zoom. Its library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
+- In the web app's viewer the arrow keys, Space, Home and End scroll the pages and the lines without a click on them first (#80).
+- The package format is described in [`docs/package-format.md`](docs/package-format.md), and the README shows the way from a folder of PDFs to a package (#116).
 
 ### Changed
 
 - A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
+- In Settings, the hint under **PDFs without searchable text** says that `notae ocr` on a PC adds the text. Text recognition stays on the PC and is no longer planned for the device (#28, #60).
+- **Breaking:** the `notae-sidecar` PC tool is now `notae` (`apps/notae-cli`): run `notae build <folder>`. It also reads `notae.json` (library layout) and the `Strony chorałowe` and `Strony współczesne` page-set columns of `Indeks.csv` (#116).
 
 ### Fixed
 
 - Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits the window (#94).
 - A scrollbar drag that starts between two rows no longer stops at once (#111).
+- Dragging a scrollbar to its end reaches the end of the list, also in one fast move, and the list no longer shakes when the thumb moves slowly (#111).
 - Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
 - On a narrow window the search field keeps its placeholder and hides the Ctrl K hint, also with a hardware keyboard (#123).
+- In Safari the web app no longer stops with an error when it is reloaded quickly or taken over by another tab while the old page still closes its files; it waits for them (#80).
 - A selected chip shows a pressed state in light and dark (#122).
 - A bottom sheet's drag handle stands out from the sheet by at least 3:1 in light and dark (#121).
+- New score numbers from the library data apply whatever their order, also when scores trade numbers. A number that another score keeps counts as a number conflict in the scan's summary instead of an unreadable file, and the score that wanted it keeps its own number and gets its title, text and thumbnail (#125).
+- A scan ends when a score with a hand-set number was replaced and its old PDF is kept elsewhere in the library: the old PDF keeps the number, the new one gets its number from the library data or its file name (#126).
+- A score that changed but kept its size is read again after an update from a package made by `notae pack`: it gets its new title, text, thumbnail and drawings, and the banner no longer reports a package problem (#127).
+- A library opened as a folder no longer lists PDFs in hidden places, such as `.Trash-1000/`, or in `__MACOSX/` in its root, as ZIP imports already did not. Scores listed from there leave the library; their favorites, notes, sets and drawings are kept, but details edited by hand are not, as for a deleted PDF (#116).
 - In the add-to-set picker the unselected Note chip has a visible shape in light mode, the header stays put when you switch between Scores and Note on a phone, and the note field starts sentences with a capital (#120).
+- On a tablet in landscape the details' info card shows every line whole when the buttons take two rows or the text is large, and a label such as Kompozytor no longer breaks inside the word (#128).
 
 ## [0.16.0] - 2026-12-05
 

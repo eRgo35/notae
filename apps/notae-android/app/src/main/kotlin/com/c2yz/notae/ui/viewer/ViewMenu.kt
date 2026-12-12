@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -32,6 +33,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,6 +71,8 @@ import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
@@ -81,11 +86,15 @@ private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 private val MENU_EDGE_MARGIN = 48.dp
 
 /**
- * The viewer's View menu, anchored to its button in this box: Notation (a Chant | Modern toggle; only with [notation]
- * set, a chant score with a valid split), Layout (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit page(s),
- * width or height, or a percentage). [look] and [notation] mark the current choice; once pinched, [livePercent] heads
- * the scale group and no scale is marked. A Notation pick dispatches [onNotation]; any other pick dispatches [onPick]
- * with the picked group changed and the other two as [stored]; either closes the menu.
+ * The viewer's View menu, anchored to its button in this box: Notation (a toggle of [notations]; only with [notation]
+ * set, a score with more than one to show), Layout (Pages / Scroll), On screen
+ * (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and [notation] mark the current
+ * choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Notation pick dispatches
+ * [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other two as [stored]; either
+ * closes the menu.
+ *
+ * With [lines] set (a score with native notation) a "Line by line" switch follows the Notation group; it calls
+ * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,
@@ -101,7 +110,10 @@ fun BoxScope.ViewMenu(
     drawingsShown: Boolean?,
     onToggleDrawings: () -> Unit,
     notation: ViewerNotation?,
+    notations: List<ViewerNotation>,
     onNotation: (ViewerNotation) -> Unit,
+    lines: Boolean?,
+    onLines: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -153,35 +165,43 @@ fun BoxScope.ViewMenu(
             },
     ) {
         if (notation != null) {
-            NotationRow(notation) { n ->
+            NotationToggle(notation, notations) { n ->
                 onDismiss()
                 onNotation(n)
             }
         }
-        GroupTitle(stringResource(R.string.viewer_view_layout))
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
-            Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+        if (lines != null) {
+            LinesSwitch(lines) { on ->
+                onDismiss()
+                onLines(on)
+            }
         }
-        GroupTitle(stringResource(R.string.viewer_view_on_screen))
-        Column(Modifier.selectableGroup()) {
-            Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
-            Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
-        }
-        GroupTitle(livePercent?.let { stringResource(R.string.viewer_view_scale_now, it) } ?: stringResource(R.string.viewer_view_scale))
-        Column(Modifier.selectableGroup()) {
-            val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
-            Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
-            Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
-            Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
-            FlowRow(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (percent in PERCENTS) {
-                    val value = ViewerScale.Percent(percent.toUShort())
-                    PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+        if (lines != true) {
+            GroupTitle(stringResource(R.string.viewer_view_layout))
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.viewer_view_pages), !look.scroll) { pick(ViewerLayout.PAGES, pages, scale) }
+                Choice(stringResource(R.string.viewer_view_scroll), look.scroll) { pick(ViewerLayout.SCROLL, pages, scale) }
+            }
+            GroupTitle(stringResource(R.string.viewer_view_on_screen))
+            Column(Modifier.selectableGroup()) {
+                Choice(stringResource(R.string.viewer_view_one_page), !look.twoPages) { pick(layout, ViewerPages.ONE, scale) }
+                Choice(stringResource(R.string.viewer_view_two_pages), look.twoPages) { pick(layout, ViewerPages.TWO, scale) }
+            }
+            GroupTitle(livePercent?.let { stringResource(R.string.viewer_view_scale_now, it) } ?: stringResource(R.string.viewer_view_scale))
+            Column(Modifier.selectableGroup()) {
+                val fitPage = if (look.twoPages) R.string.viewer_view_fit_pages else R.string.viewer_view_fit_page
+                Choice(stringResource(fitPage), shownScale == ViewerScale.FitPage) { pick(layout, pages, ViewerScale.FitPage) }
+                Choice(stringResource(R.string.viewer_view_fit_width), shownScale == ViewerScale.FitWidth) { pick(layout, pages, ViewerScale.FitWidth) }
+                Choice(stringResource(R.string.viewer_view_fit_height), shownScale == ViewerScale.FitHeight) { pick(layout, pages, ViewerScale.FitHeight) }
+                FlowRow(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (percent in PERCENTS) {
+                        val value = ViewerScale.Percent(percent.toUShort())
+                        PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
+                    }
                 }
             }
         }
@@ -212,22 +232,29 @@ private fun GroupTitle(text: String, modifier: Modifier = Modifier.padding(start
     )
 }
 
-/** The Notation group on one row: its title, then a Chant | Modern segmented toggle with [notation] filled. */
+/** [notation]'s name in the View menu and the top bar. */
 @Composable
-private fun NotationRow(notation: ViewerNotation, onPick: (ViewerNotation) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GroupTitle(stringResource(R.string.viewer_view_notation), Modifier.weight(1f))
-        Box(contentAlignment = Alignment.Center) {
-            // The 40 dp track sits in the middle of the segments' 48 dp touch targets.
-            Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
-            Row(Modifier.padding(horizontal = 2.dp).selectableGroup()) {
-                Segment(stringResource(R.string.viewer_view_notation_chant), notation == ViewerNotation.CHANT) { onPick(ViewerNotation.CHANT) }
-                Segment(stringResource(R.string.viewer_view_notation_modern), notation == ViewerNotation.MODERN) { onPick(ViewerNotation.MODERN) }
-            }
+internal fun notationName(notation: ViewerNotation): String = stringResource(
+    when (notation) {
+        ViewerNotation.CHANT -> R.string.viewer_view_notation_chant
+        ViewerNotation.MODERN -> R.string.viewer_view_notation_modern
+        ViewerNotation.ALL -> R.string.viewer_view_notation_all
+    },
+)
+
+/**
+ * The Notation group: its title over a segmented toggle of [notations] with [notation] filled. On a phone the
+ * segments that do not fit on the first line go on the next.
+ */
+@Composable
+private fun NotationToggle(notation: ViewerNotation, notations: List<ViewerNotation>, onPick: (ViewerNotation) -> Unit) {
+    GroupTitle(stringResource(R.string.viewer_view_notation))
+    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        // The track sits 4 dp inside the segments' 48 dp touch targets: 40 dp tall on one line.
+        Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
+        val width = if (windowWidthClass() == WidthClass.COMPACT) Modifier.widthIn(max = 300.dp) else Modifier
+        FlowRow(width.padding(horizontal = 2.dp).selectableGroup()) {
+            for (choice in notations) Segment(notationName(choice), notation == choice) { onPick(choice) }
         }
     }
 }
@@ -257,6 +284,27 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
         ) {
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
+    }
+}
+
+/** The "Line by line" switch row. */
+@Composable
+private fun LinesSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val c = NotaeTheme.colors
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.viewer_view_lines), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
+        val colors = SwitchDefaults.colors(
+            checkedTrackColor = c.accent,
+            // Material's own are near invisible on the menu's card.
+            uncheckedThumbColor = c.muted,
+            uncheckedTrackColor = c.field,
+            uncheckedBorderColor = c.muted,
+        )
+        Switch(on, onCheckedChange = null, colors = colors)
     }
 }
 

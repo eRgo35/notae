@@ -7,6 +7,7 @@ import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
 import {
   isGeneration,
+  lacksLibraryData,
   patchLibrary,
   repairPatch,
   SIDECAR_FILE,
@@ -18,6 +19,7 @@ import {
   DOWNLOAD_FILE,
   downloadLink,
   LinkError,
+  linkFile,
   linkName,
   PATCH_DIR,
   shouldCheck,
@@ -70,7 +72,8 @@ async function installStorage(): Promise<void> {
       await install_storage();
       return;
     } catch (error) {
-      const busy = String(error).includes('NoModificationAllowedError');
+      // Chromium and Firefox say the first, WebKit the second.
+      const busy = /NoModificationAllowedError|InvalidStateError/.test(String(error));
       if (!busy || Date.now() >= deadline) throw error;
       if (!toldBusy) post({ type: 'storageBusy' });
       toldBusy = true;
@@ -121,7 +124,7 @@ async function importZip(core: WebCore, file: File): Promise<void> {
     post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
     // The library no longer comes from the link.
     await forgetLink(core);
-    await replaceLibrary(core, file, file.name.replace(/\.zip$/i, ''));
+    await replaceLibrary(core, file, file.name.replace(/\.(zip|ntz)$/i, ''), [file.name]);
   } finally {
     importing = false;
   }
@@ -141,9 +144,9 @@ function importFailed(error: ZipError): void {
 
 /**
  * Unpacks [zip] into a new generation, commits it by set_library and only then removes the old generation. A failure
- * keeps everything as it was.
+ * keeps everything as it was. Returns the sidecar's bytes, null without one.
  */
-async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<void> {
+async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<Uint8Array | null> {
   const previous = libraryDir(core);
   const { manifest, sidecar } = await unpackZip(zip, library);
   try {
@@ -154,15 +157,25 @@ async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<void> 
   }
   post({ type: 'library', dir: manifest.dir });
   if (previous !== null && isGeneration(previous)) await removeQuietly(library, previous);
+  return sidecar;
 }
 
-/** Makes the ZIP [zip] the library named [name], posting the import's end or failure; false when it failed. */
-async function replaceLibrary(core: WebCore, zip: Blob, name: string): Promise<boolean> {
+/**
+ * Makes the ZIP [zip] the library named [name], posting the import's end, what the package lacks or the failure; false
+ * when it failed. [files] are the names its file goes by.
+ */
+async function replaceLibrary(
+  core: WebCore,
+  zip: Blob,
+  name: string,
+  files: string[],
+): Promise<boolean> {
   try {
-    await commitZip(core, zip, await opfsDir('notae-library'));
+    const sidecar = await commitZip(core, zip, await opfsDir('notae-library'));
     core.library_root_picked(name);
     scanned = true;
-    post({ type: 'import', state: null });
+    const state = lacksLibraryData(files, sidecar) ? ({ kind: 'noLibraryData' } as const) : null;
+    post({ type: 'import', state });
     return true;
   } catch (error) {
     if (!(error instanceof ZipError)) throw error;
@@ -234,7 +247,9 @@ async function importLink(core: WebCore, url: string, keepUpdated: boolean): Pro
     post({ type: 'import', state: { kind: 'unpacking', name } });
     let replaced: boolean;
     try {
-      replaced = await replaceLibrary(core, download.zip, name);
+      // A short link names its file only once it is followed.
+      const files = [url, download.target].map(linkFile);
+      replaced = await replaceLibrary(core, download.zip, name, files);
     } finally {
       await removeQuietly(library, DOWNLOAD_FILE);
     }

@@ -25,6 +25,13 @@ export const isGeneration = (name: string) => /^g\d+$/.test(name);
 const isScore = (path: string) =>
   !path.startsWith('.notae/') && path.toLowerCase().endsWith('.pdf');
 
+/**
+ * ZipLibrary.kt `sidecarWarning`: whether a library that came without a [sidecar] was a Notae package (`.ntz`) by any
+ * of its file's [names]. A plain ZIP needs no library data.
+ */
+export const lacksLibraryData = (names: string[], sidecar: Uint8Array | null) =>
+  sidecar === null && names.some((name) => /\.ntz$/i.test(name));
+
 /** The lowercase hex SHA-256 of [bytes]. */
 export async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));

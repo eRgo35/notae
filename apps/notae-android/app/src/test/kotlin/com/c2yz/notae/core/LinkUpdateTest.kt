@@ -12,13 +12,11 @@ import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.platform.LinkStore
 import com.c2yz.notae.platform.ZIP_LIBRARY_DIR
+import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipServer
 import com.c2yz.notae.platform.bytes
 import com.c2yz.notae.platform.zipOf
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -34,6 +32,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowNetworkInfo
+import org.robolectric.shadows.ShadowPausedLooper
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -71,6 +70,10 @@ class LinkUpdateTest {
         linkStore = LinkStore(app)
         linkStore.clear()
         library.deleteRecursively()
+        create()
+    }
+
+    private fun create() {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = NotaeViewModel(app, io) as T
@@ -82,6 +85,16 @@ class LinkUpdateTest {
     fun stop() {
         store.clear()
         servers.forEach(ZipServer::stop)
+    }
+
+    /** Notae was killed while a new library replaced this one. */
+    @Test
+    fun aLibraryLeftAsideIsBackAtTheNextStart() {
+        linked(first)
+        store.clear()
+        assertTrue(library.renameTo(File(app.filesDir, "$ZIP_LIBRARY_DIR.old")))
+        create()
+        assertTrue(File(library, names.first()).isFile)
     }
 
     @Test
@@ -220,6 +233,72 @@ class LinkUpdateTest {
 
         // Its first scan's summary stays until the user dismisses it.
         assertEquals(opened.banner, model.snapshot.value.banner)
+    }
+
+    @Test
+    fun anNtzWithoutASidecarWarns() {
+        chosen("schola.ntz", first)
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        // Nothing is refused, and the library is named without the suffix.
+        awaitRows("the imported library") { it.containsAll(names) }
+        assertEquals("schola", model.snapshot.value.settings.libraryName)
+
+        model.dismissZip()
+        assertNull(model.zipImport.value)
+    }
+
+    @Test
+    fun anNtzLinkWithoutASidecarWarns() {
+        val server = ZipServer(first).also { servers += it }
+        model.downloadLink("${server.url}/schola.ntz?dl=1", keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        assertEquals(LinkResult.UP_TO_DATE, model.link.value?.result)
+        awaitRows("the imported library") { it.containsAll(names) }
+    }
+
+    /** A short link names no `.ntz` itself; the file it leads to does. */
+    @Test
+    fun aLinkRedirectedToAnNtzWithoutASidecarWarns() {
+        val server = ZipServer(first).also { servers += it }
+        server.redirectTo = "/scores/schola.ntz"
+        model.downloadLink(server.url, keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        awaitRows("the imported library") { it.containsAll(names) }
+        assertEquals("nutki", model.snapshot.value.settings.libraryName)
+    }
+
+    @Test
+    fun anNtzLinkRedirectedElsewhereWarnsToo() {
+        val server = ZipServer(first).also { servers += it }
+        server.redirectTo = "/blob/42"
+        model.downloadLink("${server.url}/schola.ntz", keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+    }
+
+    @Test
+    fun anNtzWithASidecarDoesNot() {
+        chosen("schola.ntz", zipOf(names[0] to score(0), ".notae/library.json" to "{\"version\":1,\"scores\":[]}".toByteArray()))
+        assertNull(model.zipImport.value)
+    }
+
+    @Test
+    fun aPlainZipWithoutASidecarDoesNot() {
+        chosen("schola.zip", first)
+        assertNull(model.zipImport.value)
+    }
+
+    /** Imports [zip] as a file called [name]. */
+    private fun chosen(name: String, zip: ByteArray) {
+        val uri = Uri.parse("content://downloads/$name")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { zip.inputStream() }
+        model.zipChosen(name, uri)
+        settle()
     }
 
     @Test
@@ -436,12 +515,7 @@ class LinkUpdateTest {
         val waiting = model.link.value?.result == LinkResult.WAITING
         model.dispatch(Action.CloseViewer)
         awaitSnapshot("the viewer closed") { it.viewer == null }
-        val deadline = System.nanoTime() + TIMEOUT_MS * 1_000_000
-        while (waiting && io.pending == 0) {
-            check(System.nanoTime() < deadline) { "timed out waiting for the update to start" }
-            Thread.sleep(1)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
+        if (waiting) awaitMain("the update to start") { io.pending > 0 }
     }
 
     /** Runs the view model's IO work and the main looper until neither has anything left. */
@@ -452,20 +526,34 @@ class LinkUpdateTest {
     }
 
     /**
-     * Waits for a snapshot satisfying [done]. The core pushes them from its own threads; the main looper runs after each,
-     * so the view model's own reaction to a snapshot (an update applied, a rescan sent) happens on the way.
+     * Waits for a snapshot satisfying [done]. The core pushes them from its own threads; the view model's own reaction to
+     * one (an update applied, a rescan sent) runs on the main looper on the way.
      */
-    private fun awaitSnapshot(what: String, done: (Snapshot) -> Boolean): Snapshot = runBlocking {
-        withTimeoutOrNull(TIMEOUT_MS) {
-            var found: Snapshot? = null
-            while (found == null) {
-                val seen = model.snapshot.value.revision
-                shadowOf(Looper.getMainLooper()).idle()
-                found = model.snapshot.value.takeIf(done) ?: model.snapshot.first { it.revision > seen }.let { null }
-            }
-            found
+    private fun awaitSnapshot(what: String, done: (Snapshot) -> Boolean): Snapshot {
+        var shown = model.snapshot.value
+        awaitMain(what) {
+            shown = model.snapshot.value
+            done(shown)
         }
-    } ?: throw AssertionError("timed out waiting for $what; last snapshot: ${model.snapshot.value}")
+        return shown
+    }
+
+    /**
+     * Runs the main looper until [done]. It waits for the looper's next task, not for the next snapshot: a snapshot is
+     * readable a moment before the view model's collector is posted, and a wait for a newer one would keep this thread
+     * from ever running that collector. Every snapshot posts it, so none is missed.
+     */
+    private fun awaitMain(what: String, done: () -> Boolean) {
+        val main = shadowOf(Looper.getMainLooper()) as ShadowPausedLooper
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS)
+        main.idle()
+        while (!done()) {
+            val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (left <= 0) throw AssertionError("timed out waiting for $what; last snapshot: ${model.snapshot.value}")
+            main.poll(left)
+            main.idle()
+        }
+    }
 
     private fun awaitRows(what: String, done: (List<String>) -> Boolean) =
         awaitSnapshot(what) { snapshot -> done(snapshot.rows.map { it.relativePath }) }

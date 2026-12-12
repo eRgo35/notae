@@ -19,7 +19,7 @@ const MANIFEST_FILE: &str = "web/library-manifest.json";
 const SIDECAR_COPY: &str = "web/library-sidecar.json";
 
 /// Top-level folders whose PDFs are not scores, as `SafLibrary.enumerateFiles` on Android.
-const SKIPPED_ROOT_DIRS: [&str; 4] = [".notae", "sources", "skany", "inne"];
+const SKIPPED_ROOT_DIRS: [&str; 4] = ["sources", "skany", "inne", "__MACOSX"];
 
 /// What the Worker found in the unpacked library.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -63,12 +63,13 @@ impl Manifest {
     }
 }
 
-/// Whether `path` is a PDF the scan should list.
+/// Whether `path` is a PDF the scan should list: not in a skipped folder, and no part of it hidden.
 fn is_listed(path: &str) -> bool {
     let skipped = path
         .split_once('/')
         .is_some_and(|(first, _)| SKIPPED_ROOT_DIRS.contains(&first));
-    !skipped && path.to_ascii_lowercase().ends_with(".pdf")
+    let hidden = path.split('/').any(|part| part.starts_with('.'));
+    !skipped && !hidden && path.to_ascii_lowercase().ends_with(".pdf")
 }
 
 /// The library the browser prepared, kept in the data files so it outlives a reload.

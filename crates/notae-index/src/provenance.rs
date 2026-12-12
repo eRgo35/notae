@@ -234,6 +234,9 @@ mod tests {
             tags: Vec::new(),
             text: None,
             modern_from_page: None,
+            chant_pages: None,
+            modern_pages: None,
+            notation: None,
         }
     }
 

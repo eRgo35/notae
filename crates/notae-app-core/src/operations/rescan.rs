@@ -8,8 +8,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use notae_domain::{
-    DomainError, IndexStatus, IndexedNote, SIDECAR_FILE, SIDECAR_THUMBNAILS, Sha256Digest,
-    SidecarEntry,
+    DomainError, IndexStatus, IndexedNote, Layout, NoteId, SIDECAR_FILE, SIDECAR_THUMBNAILS,
+    Sha256Digest, SidecarEntry,
 };
 use notae_index::{
     CatalogError, IndexStore, OcrText, PdfFile, Reconciler, SearchScope, refresh_from_sidecar,
@@ -175,6 +175,7 @@ impl OperationController {
     ) -> Self {
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
+        send_stored_layout(&local, &event_tx);
         Self {
             commands: command_tx,
             events: Mutex::new(event_rx),
@@ -348,6 +349,7 @@ fn run_worker(
     cancellation: Arc<AtomicU8>,
     thumbnails: Option<ThumbnailCache>,
 ) {
+    send_stored_layout(&local, &events);
     let mut state = WorkerState::new(local, catalog, thumbnails);
     while let Ok(command) = commands.recv() {
         if !handle(&mut state, command, &events, &busy, &cancellation) {
@@ -501,7 +503,11 @@ fn run_rescan(
         return;
     }
 
-    let plan = match Reconciler::plan(local, &files) {
+    let numbers = matched
+        .iter()
+        .filter_map(|(path, entry)| Some((path.clone(), NoteId::new(entry.number?))))
+        .collect();
+    let plan = match Reconciler::plan_with_numbers(local, &files, &numbers) {
         Ok(plan) => plan,
         Err(error) => {
             cancellation.store(CANCEL_CLOSED, Ordering::Release);
@@ -545,9 +551,44 @@ fn run_rescan(
         }
         return;
     }
+    // A sidecar that cannot be read says nothing about the sections, so they stay, unless the index
+    // still holds another library's: then it has none of these scores.
+    let keep_layout = sidecar_ignored
+        && files
+            .iter()
+            .filter_map(PdfFile::fingerprint)
+            .any(|file| matches!(local.get_by_hash(&file.sha256()), Ok(Some(_))));
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
+            for conflict in report.conflicts() {
+                eprintln!(
+                    "notae: number {} stays with {}, {} also wants it",
+                    conflict.id(),
+                    conflict.existing(),
+                    conflict.conflicting()
+                );
+            }
+            // Before the slow pass over the files: a process killed there leaves the new rows with
+            // their own layout.
+            let layout = if keep_layout {
+                stored_layout(local)
+            } else {
+                let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
+                if let Err(error) = store_layout(local, layout.as_ref()) {
+                    eprintln!("notae: cannot store the library layout: {error}");
+                }
+                layout
+            };
+            // What an entry gave goes with it. A sidecar that cannot be read says nothing about
+            // what the library still has.
+            let kept = files
+                .iter()
+                .filter(|file| matched.contains_key(file.path()))
+                .filter_map(|file| Some(file.fingerprint()?.sha256()));
+            if !sidecar_ignored && let Err(error) = local.keep_sidecar_data(kept) {
+                eprintln!("notae: cannot clear what dropped sidecar entries gave: {error}");
+            }
             if !files.is_empty() {
                 send(
                     events,
@@ -562,6 +603,9 @@ fn run_rescan(
                 conflicts: report.conflicts().len(),
                 failures: report.failures().len() + rejected.len(),
                 sidecar_ignored,
+                package_problems: sidecar
+                    .as_ref()
+                    .map_or(0, |sidecar| sidecar.package_problems(matched.len())),
             };
             for path in rejected {
                 let reason = DomainError::InvalidRelativePath(path.clone()).to_string();
@@ -645,6 +689,7 @@ fn run_rescan(
                     // Publish the whole-library count before `Completed`, which must stay the last
                     // event of a successful rescan.
                     send_indexed_count(local, events);
+                    send(events, OperationEvent::LibraryLayout(layout));
                     OperationEvent::Completed {
                         summary,
                         query: query.to_owned(),
@@ -708,8 +753,10 @@ fn read_sidecar(catalog: &dyn LibraryCatalog) -> Result<(Option<Sidecar>, bool),
 /// Applies a sidecar entry's metadata and text to the note of `file`.
 ///
 /// Returns whether the entry was written, and the reason the file failed, if it did: a value the
-/// metadata rejects, or the PDF's own text layer failing when the entry has no text. A note in a
-/// note-number conflict is left alone, so the entry applies once the conflict is resolved.
+/// metadata rejects, or the PDF's own text layer failing when the entry has no text. The plan
+/// already gave the note the entry's number, unless another score has it: the note then keeps its
+/// own and every scan tries again. A note marked as a note-number conflict stays marked, and the
+/// entry applies again once the conflict is resolved.
 fn apply_sidecar_entry(
     local: &IndexStore,
     catalog: &dyn LibraryCatalog,
@@ -722,14 +769,24 @@ fn apply_sidecar_entry(
     let Some(note) = local.get_by_hash(&fingerprint.sha256())? else {
         return Ok((false, None));
     };
-    if note.status() == IndexStatus::DuplicateIdConflict {
-        return Ok((false, None));
-    }
-    let metadata = match refresh_from_sidecar(note.metadata(), entry) {
+    let conflict = note.status() == IndexStatus::DuplicateIdConflict;
+    let described = SidecarEntry {
+        number: entry
+            .number
+            .filter(|number| !conflict && note.id() == Some(NoteId::new(*number))),
+        ..entry.clone()
+    };
+    let metadata = match refresh_from_sidecar(note.metadata(), &described) {
         Ok((metadata, _)) => metadata,
         Err(error) => return Ok((false, Some(error.to_string()))),
     };
-    local.set_modern_from_page(&fingerprint.sha256(), entry.modern_from_page)?;
+    // An invalid part is none; the scan's summary counts it.
+    local.set_modern_from_page(&fingerprint.sha256(), entry.split().ok().flatten())?;
+    local.set_page_sets(
+        &fingerprint.sha256(),
+        entry.page_sets().ok().flatten().as_ref(),
+    )?;
+    local.set_notation(&fingerprint.sha256(), entry.notation().ok().flatten())?;
     let updated = IndexedNote::new(note.path().clone(), note.fingerprint().clone(), metadata);
     let text = entry
         .text
@@ -737,7 +794,12 @@ fn apply_sidecar_entry(
         .map(OcrText::new)
         .filter(|text| !text.text().is_empty());
     if let Some(text) = text {
-        local.reindex_note_with_ocr(&updated.with_status(IndexStatus::Ready), Some(&text))?;
+        let status = if conflict {
+            IndexStatus::DuplicateIdConflict
+        } else {
+            IndexStatus::Ready
+        };
+        local.reindex_note_with_ocr(&updated.with_status(status), Some(&text))?;
         Ok((true, None))
     } else {
         local.reindex_note(&updated.with_status(note.status()))?;
@@ -857,6 +919,29 @@ fn project_rows(
     view_model.set_query(query.to_owned());
     view_model.set_scope(scope);
     view_model.search()
+}
+
+/// Keeps the scanned library's layout with its rows, for the next start.
+fn store_layout(local: &IndexStore, layout: Option<&Layout>) -> Result<(), UiError> {
+    let text = layout.and_then(|layout| serde_json::to_string(layout).ok());
+    Ok(local.set_library_layout(text.as_deref())?)
+}
+
+/// Publishes the layout stored with the index's rows, if any, before the worker's first rows.
+fn send_stored_layout(local: &IndexStore, events: &Sender<OperationEvent>) {
+    if let Some(layout) = stored_layout(local) {
+        send(events, OperationEvent::LibraryLayout(Some(layout)));
+    }
+}
+
+fn stored_layout(local: &IndexStore) -> Option<Layout> {
+    match local.library_layout() {
+        Ok(text) => text.and_then(|text| serde_json::from_str(&text).ok()),
+        Err(error) => {
+            eprintln!("notae: cannot read the library layout: {error}");
+            None
+        }
+    }
 }
 
 /// Publishes the whole-library size, which filtered row projections cannot provide.

@@ -78,7 +78,26 @@ class SafLibraryTest {
         provider.add("sub", FakeDocument(".notae", directory = true, id = "sub-notae"))
         provider.add("sub-notae", FakeDocument("y.pdf", file("%PDF-1.4\ny".toByteArray())))
 
-        assertEquals(listOf("root.pdf", "sub/.notae/y.pdf"), library.enumerate(tree).map { it.path })
+        assertEquals(listOf("root.pdf"), library.enumerate(tree).map { it.path })
+    }
+
+    @Test
+    fun enumerate_skips_hidden_places_at_any_depth_and_macosx_in_the_root() {
+        val pdf = file("%PDF-1.4\nx".toByteArray())
+        provider.add("root", FakeDocument("root.pdf", pdf))
+        provider.add("root", FakeDocument("._root.pdf", pdf))
+        provider.add("root", FakeDocument(".Trash-1000", directory = true))
+        provider.add(".Trash-1000", FakeDocument("files", directory = true))
+        provider.add("files", FakeDocument("a.pdf", pdf))
+        provider.add("root", FakeDocument("__MACOSX", directory = true))
+        provider.add("__MACOSX", FakeDocument("b.pdf", pdf))
+        provider.add("root", FakeDocument("sub", directory = true))
+        provider.add("sub", FakeDocument(".old", directory = true))
+        provider.add(".old", FakeDocument("c.pdf", pdf))
+        provider.add("sub", FakeDocument("__MACOSX", directory = true, id = "sub-macosx"))
+        provider.add("sub-macosx", FakeDocument("d.pdf", pdf))
+
+        assertEquals(listOf("root.pdf", "sub/__MACOSX/d.pdf"), library.enumerate(tree).map { it.path })
     }
 
     @Test
@@ -167,6 +186,9 @@ class SafLibraryTest {
         File(root, ".notae").mkdirs()
         File(root, ".notae/library.json").writeText("{}")
         File(root, ".notae/hidden.pdf").writeText("x")
+        for (hidden in listOf(".Trash-1000/files/a.pdf", "Nutki/.old/b.pdf", "Nutki/._001 - Ave.pdf", "__MACOSX/c.pdf")) {
+            File(root, hidden).apply { parentFile!!.mkdirs() }.writeText("x")
+        }
         val handle = android.net.Uri.fromFile(root).toString()
 
         library.checkRoot(handle)

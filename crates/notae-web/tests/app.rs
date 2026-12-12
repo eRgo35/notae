@@ -84,6 +84,80 @@ fn a_prepared_library_opens_scans_and_reports_backfill() {
     assert_eq!(backfill.len(), 2, "{backfill:#?}");
 }
 
+/// `notae pack` gives every file the same time, so only the entry says that the score changed.
+#[test]
+fn a_changed_score_of_the_same_size_and_time_gets_its_new_entry() {
+    let opened = open();
+    for (sha256, title) in [(SHA_AVE, "Old"), (SHA_KYRIE, "New")] {
+        let file = serde_json::json!({
+            "path": "Ave.pdf", "size": 3, "crc32": 1, "modified_millis": 315_532_800_000_i64, "sha256": sha256,
+        });
+        let manifest = serde_json::json!({ "version": 1, "dir": title, "files": [file] });
+        let entry = serde_json::json!({
+            "path": "Ave.pdf", "size": 3, "sha256": sha256, "number": null, "title": title,
+            "composer": null, "text": title,
+        });
+        let sidecar = serde_json::json!({ "version": 1, "generator": "test", "scores": [entry] });
+        opened
+            .app
+            .set_library(&manifest.to_string(), Some(sidecar.to_string().as_bytes()))
+            .expect("a valid manifest");
+        opened.app.library_root_picked("Samples".to_owned());
+        pump_to_idle(&opened.app);
+
+        let snapshot: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+        assert_eq!(snapshot["rows"][0]["title"], title);
+        assert_eq!(snapshot["rows"][0]["note_key"], sha256);
+    }
+}
+
+/// A score that moves to a hidden folder leaves the library as a deleted one does: what is kept by
+/// its hash is there when it returns, and the details edited by hand are not.
+#[test]
+fn a_hidden_score_leaves_the_library_and_keeps_its_favorite_and_note() {
+    let opened = open();
+    let scan = |path: &str| -> Value {
+        let file = |path: &str, sha256: &str| {
+            serde_json::json!({
+                "path": path, "size": 3, "crc32": 1, "modified_millis": 1_700_000_000_000_i64, "sha256": sha256,
+            })
+        };
+        let files = [file(path, SHA_AVE), file("Kyrie.pdf", SHA_KYRIE)];
+        let manifest = serde_json::json!({ "version": 1, "dir": "gen", "files": files });
+        opened
+            .app
+            .set_library(&manifest.to_string(), None)
+            .expect("a valid manifest");
+        opened.app.library_root_picked("Samples".to_owned());
+        pump_to_idle(&opened.app);
+        serde_json::from_str(&opened.app.snapshot_json()).expect("json")
+    };
+    let ave = |snapshot: &Value| -> Option<Value> {
+        let rows = snapshot["rows"].as_array().expect("rows");
+        rows.iter().find(|row| row["note_key"] == SHA_AVE).cloned()
+    };
+    scan("Ave.pdf");
+    for action in [
+        serde_json::json!({ "type": "ToggleFavorite", "note_key": SHA_AVE }),
+        serde_json::json!({ "type": "SaveScoreNote", "note_key": SHA_AVE, "text": "slowly" }),
+        serde_json::json!({
+            "type": "SaveMetadata", "note_key": SHA_AVE, "number": "", "title": "By hand", "composer": "", "tags": "",
+        }),
+    ] {
+        opened.app.dispatch(&action.to_string()).expect("accepted");
+        pump_to_idle(&opened.app);
+    }
+    let edited: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+    assert_eq!(ave(&edited).expect("listed")["title"], "By hand");
+
+    assert_eq!(ave(&scan(".Trash-1000/files/Ave.pdf")), None);
+
+    let back = ave(&scan("Ave.pdf")).expect("listed again");
+    assert_eq!(back["favorite"], true);
+    assert_eq!(back["score_note"], "slowly");
+    assert_eq!(back["title"], "Ave");
+}
+
 #[test]
 fn the_outbox_keeps_effects_in_order_and_only_the_newest_snapshot() {
     let opened = open();

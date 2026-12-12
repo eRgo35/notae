@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { SAMPLES, withoutLast } from './samples';
+import { NO_LIBRARY_DATA, SAMPLES, withoutLast } from './samples';
 
 // scripts/zip-server.mjs, started by playwright.config.ts; it wants the e2e build's key.
 const SERVER = 'http://127.0.0.1:8787';
@@ -20,7 +20,8 @@ async function download(page: Page, name: string): Promise<void> {
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
   await expect(page.getByRole('switch', { name: 'Keep up to date' })).toBeChecked();
   await page.getByRole('button', { name: 'Download' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(12);
+  // The download, the unpacking and the first scan: seconds on a busy disk.
+  await expect(page.getByRole('listitem')).toHaveCount(12, { timeout: 30_000 });
 }
 
 test('a typed link downloads the library and keeps it up to date', async ({ page }, info) => {
@@ -81,6 +82,7 @@ test('a link the server refuses offers to try again', async ({ page }) => {
   await expect(
     page.getByText('The server did not send the ZIP. Check the link and try again.'),
   ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(
     page.getByText('The server did not send the ZIP. Check the link and try again.'),
@@ -123,4 +125,34 @@ test('a link downloaded without updates forgets the saved link', async ({ page }
   await page.getByRole('button', { name: 'Library' }).click();
   await expect(page.getByRole('button', { name: 'Check now' })).toBeHidden();
   await expect(page.getByText(/^Kept up to date from /)).toBeHidden();
+});
+
+test('a link to an .ntz without library data says so, also behind a redirect', async ({
+  page,
+}, info) => {
+  const file = `${info.project.name}-${info.repeatEachIndex}`;
+  await put(`${file}.ntz`, SAMPLES);
+  await put(`${file}-plain.zip`, SAMPLES);
+  const to = (name: string) => `redirect?to=${encodeURIComponent(`${SERVER}/${name}`)}`;
+  for (const [link, warns] of [
+    [`${file}.ntz?dl=1`, true],
+    [to(`${file}.ntz`), true],
+    [to(`${file}-plain.zip`), false],
+  ] as const) {
+    await page.goto('/');
+    // With a library already there, the link is in the Library sheet.
+    const library = page.getByRole('button', { name: 'Library', exact: true });
+    const field = page.getByLabel('Paste the link to the ZIP').first();
+    await expect(library.or(field).first()).toBeVisible();
+    if (await library.isVisible()) await library.click();
+    await field.fill(`${SERVER}/${link}`);
+    await page.getByRole('button', { name: 'Download' }).click();
+    if (warns) {
+      await expect(page.getByText(NO_LIBRARY_DATA)).toBeVisible();
+      await page.getByRole('button', { name: 'Close' }).click();
+    }
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('listitem')).toHaveCount(12);
+    await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
+  }
 });
