@@ -79,6 +79,18 @@ test('keeps the sidecar and returns its bytes', async () => {
   expect(await d.list(manifest.dir)).toEqual(['a.pdf', '.notae']);
 });
 
+test('keeps the native notation, which is not a score', async () => {
+  const d = new MemoryDir();
+  const notation = `.notae/notation/${'a'.repeat(64)}/chant.pdf`;
+  const zip = await makeZip([
+    { name: 'a.pdf', data: 'score' },
+    { name: notation, data: 'lines' },
+  ]);
+  const { manifest } = await unpackZip(blob(zip), d);
+  expect(await d.read(`${manifest.dir}/${notation}`)).toEqual(new TextEncoder().encode('lines'));
+  expect(manifest.files.find((f) => f.path === notation)).toMatchObject({ size: 5, sha256: null });
+});
+
 test('only a package without library data lacks it', () => {
   expect(lacksLibraryData(['schola.ntz'], null)).toBe(true);
   expect(lacksLibraryData(['Schola.NTZ'], null)).toBe(true);
