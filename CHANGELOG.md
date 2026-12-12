@@ -9,6 +9,12 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-12
+
+Notae 0.17.0 opens `.ntz` library packages with sections, page sets and scores
+drawn line by line, and replaces the PC sidecar with the `notae` tool. See
+[`docs/release-notes/v0.17.0.md`](docs/release-notes/v0.17.0.md).
+
 ### Added
 
 - Dragging the library's scrollbar shows the top row's score number, rounded down to a multiple of ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
@@ -33,7 +39,7 @@ The hand-written release notes for each version live in
 
 ### Fixed
 
-- Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits the window (#94).
+- Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits between the system bars (#94).
 - A scrollbar drag that starts between two rows no longer stops at once (#111).
 - Dragging a scrollbar to its end reaches the end of the list, also in one fast move, and the list no longer shakes when the thumb moves slowly (#111).
 - Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
@@ -845,7 +851,9 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/eRgo35/notae/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/eRgo35/notae/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/eRgo35/notae/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/eRgo35/notae/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/eRgo35/notae/compare/v0.13.0...v0.13.1
