@@ -9,10 +9,20 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
+
 ### Changed
 
 - A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
 - **Breaking:** the `notae-sidecar` PC tool is now `notae` (`apps/notae-cli`): run `notae build <folder>`. It also reads `notae.json` (library layout) and the `Strony chorałowe` and `Strony współczesne` page-set columns of `Indeks.csv` (#116).
+
+### Fixed
+
+- Grid pages are as tall again as before titles took two lines; on a phone on its side a whole card fits the window (#94).
+- A scrollbar drag that starts between two rows no longer stops at once (#111).
+- Music symbols in a PDF's own text layer, as LilyPond's Cairo backend writes them, no longer reach the index or show as boxes in search snippets (#96).
 
 ## [0.16.0] - 2026-12-05
 

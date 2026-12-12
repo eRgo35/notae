@@ -31,6 +31,10 @@ class GridColumnsTest {
     @Test
     fun a_phone_on_its_side_keeps_three_columns() = assertEquals(3, gridColumns(460.dp, 16.dp, 176.dp, 200.dp, 1.3f, 64.dp))
 
+    /** A large phone on its side (932 × 430: an 804 dp grid, 310 dp visible) keeps four columns; a fifth would shrink its pages. */
+    @Test
+    fun a_large_phone_on_its_side_keeps_four_columns() = assertEquals(4, gridColumns(804.dp, 16.dp, 176.dp, 310.dp, 1.3f, 64.dp))
+
     /** A foldable or small tablet (a 490 dp grid) shows three columns, not two huge ones. */
     @Test
     fun mid_size_grid_gets_three_columns() = assertEquals(3, gridColumns(490.dp, 16.dp, 176.dp, 800.dp, 1.3f, 64.dp))
