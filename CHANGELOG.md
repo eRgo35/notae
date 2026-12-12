@@ -22,6 +22,7 @@ The hand-written release notes for each version live in
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
 - `notae` works from the library folder like cargo: the folder of `build`, `check`, `pack` and `ocr` defaults to the current one, and `pack` without `-o` writes `<folder name>.ntz` there. New commands: `init` writes `Indeks.csv` and `notae.json` for a folder of PDFs, `info` describes a library or package, `doctor` lists the external programs and who needs them, and `clean` removes what `build` writes (#116).
 - The web app's viewer also shows each notation's own pages, with **All pages** in its View menu, and has **Line by line**, without zoom. Its library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
+- In the web app's viewer the arrow keys, Space, Home and End scroll the pages and the lines without a click on them first (#80).
 - The package format is described in [`docs/package-format.md`](docs/package-format.md), and the README shows the way from a folder of PDFs to a package (#116).
 
 ### Changed

@@ -35,6 +35,9 @@
   let width = $state(0);
   let line = untrack(() => start);
 
+  /** The element that scrolls. */
+  export const column = () => list;
+
   export function turn(by: number): void {
     if (!list) return;
     const { scrollTop, clientHeight, scrollHeight } = list;
