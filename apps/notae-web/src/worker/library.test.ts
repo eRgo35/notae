@@ -4,6 +4,7 @@ import { MemoryDir } from './dir';
 import {
   applyPatch,
   isGeneration,
+  lacksLibraryData,
   patchLibrary,
   repairPatch,
   sha256,
@@ -76,6 +77,15 @@ test('keeps the sidecar and returns its bytes', async () => {
   expect(file).toMatchObject({ size: 13, sha256: null });
   expect(manifest.files.map((f) => f.path)).toEqual(['a.pdf', '.notae/library.json']);
   expect(await d.list(manifest.dir)).toEqual(['a.pdf', '.notae']);
+});
+
+test('only a package without library data lacks it', () => {
+  expect(lacksLibraryData(['schola.ntz'], null)).toBe(true);
+  expect(lacksLibraryData(['Schola.NTZ'], null)).toBe(true);
+  expect(lacksLibraryData(['nutki', 'schola.ntz'], null)).toBe(true); // a short link's file
+  expect(lacksLibraryData(['schola.ntz', '42'], null)).toBe(true);
+  expect(lacksLibraryData(['schola.ntz'], new Uint8Array())).toBe(false);
+  expect(lacksLibraryData(['schola.zip', 'ntz'], null)).toBe(false);
 });
 
 test('a ZIP without PDFs fails and leaves no folder', async () => {

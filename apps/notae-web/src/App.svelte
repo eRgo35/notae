@@ -23,7 +23,7 @@
 
   let block = $state<Block | null>(null);
   let snapshot = $state.raw<Snapshot | null>(null);
-  /** The ZIP import in progress, or why the last one failed. */
+  /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
   let importDialog = $state<HTMLDialogElement>();
   /** The link the library is kept up to date from, and how its last check went. */
@@ -149,7 +149,7 @@
         paused: () =>
           snapshot?.viewer !== null ||
           snapshot.banner.busy ||
-          (importState !== null && !importFailed(importState)) ||
+          importRunning(importState) ||
           link?.result === 'waiting',
       },
       controller.signal,
@@ -230,6 +230,8 @@
         return t('zip_unpacking', state.name);
       case 'downloading':
         return t('link_downloading', state.name);
+      case 'noLibraryData':
+        return t('zip_no_sidecar');
       case 'linkFailed':
         return linkErrorText(state.reason);
       case 'failed':
@@ -245,6 +247,9 @@
         }
     }
   }
+
+  const importRunning = (state: ImportState | null) =>
+    state?.kind === 'unpacking' || state?.kind === 'downloading';
 
   const importFailed = (state: ImportState | null) =>
     state?.kind === 'failed' || state?.kind === 'linkFailed';
@@ -372,9 +377,9 @@
 
 <dialog
   bind:this={importDialog}
-  aria-busy={importFailed(importState) ? undefined : true}
+  aria-busy={importRunning(importState) ? true : undefined}
   oncancel={(event) => {
-    if (!importFailed(importState)) event.preventDefault();
+    if (importRunning(importState)) event.preventDefault();
   }}
   onclose={() => (importState = null)}
 >
@@ -384,6 +389,12 @@
     </p>
     {#if importState.kind === 'downloading'}
       <TransferProgress read={importState.read} total={importState.total} />
+    {:else if importState.kind === 'noLibraryData'}
+      <div class="actions">
+        <button type="button" class="text" onclick={() => importDialog?.close()}>
+          {t('dismiss')}
+        </button>
+      </div>
     {:else if importState.kind === 'failed'}
       <div class="actions">
         <button type="button" class="text" onclick={() => importDialog?.close()}>

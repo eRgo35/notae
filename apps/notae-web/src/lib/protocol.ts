@@ -5,6 +5,8 @@ import type { Action, Backfill, Effect, PdfOpenError, Snapshot } from './core/ty
 export type ImportState =
   | { kind: 'unpacking'; name: string }
   | { kind: 'downloading'; name: string; read: number; total: number }
+  /** The scores are in, but the `.ntz` they came from has no library data. */
+  | { kind: 'noLibraryData' }
   | { kind: 'failed'; reason: 'not_zip' | 'no_pdfs' | 'no_space' | 'unreadable'; detail?: string }
   | {
       kind: 'linkFailed';

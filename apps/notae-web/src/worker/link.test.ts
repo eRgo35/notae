@@ -9,6 +9,7 @@ import {
   KEY_HOSTS,
   linkAddress,
   LinkError,
+  linkFile,
   linkName,
   PATCH_DIR,
   shouldCheck,
@@ -104,6 +105,12 @@ test('a typed link becomes an https address; others are refused', () => {
   expect(linkAddress('ftp://example.com/a.zip')).toBeNull();
   expect(linkAddress('')).toBeNull();
   expect(linkAddress(`${base}/a.zip`)).toBe(`${base}/a.zip`);
+});
+
+test("a link's file is its last path part", () => {
+  expect(linkFile('https://files.c2yz.com/schola/Nuty%20scholi.ntz?dl=1')).toBe('Nuty scholi.ntz');
+  expect(linkFile('https://czyz.icu/nutki/')).toBe('nutki');
+  expect(linkFile('https://example.com?f=a.ntz')).toBe('');
 });
 
 test('a link is named after its file, or its host', () => {

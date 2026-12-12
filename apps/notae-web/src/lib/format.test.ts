@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { rowStatusText, setupErrorText, statusText, subtitleText, titleText } from './format';
+import type { ScanSummary } from './core/types';
 import { setLanguage } from './i18n';
 
 const summary = {
@@ -25,6 +26,22 @@ test('a finished scan reads as on Android', () => {
   expect(statusText({ type: 'Finished', summary })).toBe('Finished: No changes');
   expect(statusText({ type: 'Finished', summary: { ...summary, sidecar_ignored: true } })).toBe(
     "Finished: No changes\nThe library's .notae file could not be read; scanned without it.",
+  );
+});
+
+test('a finished scan says how many problems the package has', () => {
+  const finished = (counts: Partial<ScanSummary>) =>
+    statusText({ type: 'Finished', summary: { ...summary, ...counts } });
+  expect(finished({ added: 2, package_problems: 1 })).toBe(
+    'Finished: 2 added\nThis package has 1 problem. Its scores still open.',
+  );
+  expect(finished({ sidecar_ignored: true, package_problems: 3 })).toBe(
+    "Finished: No changes\nThe library's .notae file could not be read; scanned without it." +
+      '\nThis package has 3 problems. Its scores still open.',
+  );
+  setLanguage('pl');
+  expect(finished({ package_problems: 3 })).toContain(
+    '\nTa paczka ma 3 problemy. Utwory nadal się otwierają.',
   );
 });
 

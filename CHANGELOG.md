@@ -19,6 +19,7 @@ The hand-written release notes for each version live in
 - **Line by line** in the View menu shows a score that has native notation in the library as one scrolling column of lines as wide as the screen, with zoom, in the chosen notation. It is off until you switch it on; drawings stay with the PDF (#115).
 - `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings any (#115).
 - The web app's viewer shows each notation's own pages too, and its View menu has **All pages** (#80).
+- The web app's library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
 
 ### Changed
