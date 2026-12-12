@@ -15,8 +15,8 @@ use crate::index_csv::{CsvRow, read_index};
 use crate::pages::PageCounter;
 use crate::thumbnails::Renderer;
 
-const CSV_NAME: &str = "Indeks.csv";
-const LAYOUT_NAME: &str = "notae.json";
+pub(crate) const CSV_NAME: &str = "Indeks.csv";
+pub(crate) const LAYOUT_NAME: &str = "notae.json";
 /// Scratch directory for new thumbnails, removed at the end of every run.
 const STAGING_DIR: &str = ".notae-staging";
 
@@ -35,18 +35,21 @@ pub struct Report {
 /// Returns an error when the file cannot be read, is not valid JSON, or its
 /// layout is not valid.
 pub fn read_layout(library: &Path) -> Result<Option<Layout>, ToolError> {
-    let path = library.join(LAYOUT_NAME);
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(ToolError::new(&format!("reading {LAYOUT_NAME}"), e)),
-    };
-    let layout: Layout = serde_json::from_slice(&bytes)
+    match fs::read(library.join(LAYOUT_NAME)) {
+        Ok(bytes) => parse_layout(&bytes).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(ToolError::new(&format!("reading {LAYOUT_NAME}"), e)),
+    }
+}
+
+/// Parses and validates the content of a `notae.json`.
+pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, ToolError> {
+    let layout: Layout = serde_json::from_slice(bytes)
         .map_err(|e| ToolError::new(&format!("reading {LAYOUT_NAME}"), e))?;
     layout
         .validate()
         .map_err(|e| ToolError::new(&format!("reading {LAYOUT_NAME}"), e))?;
-    Ok(Some(layout))
+    Ok(layout)
 }
 
 /// Writes `.notae/library.json` and the missing thumbnails for `library`.
@@ -203,11 +206,15 @@ fn write_sidecar(
 
 /// Folders at the library root that hold no library scores: transcription
 /// sources, original scans and other material.
-const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
+pub(crate) const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
 
 /// Collects library-relative, `/`-separated paths of `*.pdf` files, skipping
 /// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root.
-fn collect_pdfs(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), ToolError> {
+pub(crate) fn collect_pdfs(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+) -> Result<(), ToolError> {
     let list =
         fs::read_dir(dir).map_err(|e| ToolError::new(&format!("listing {}", dir.display()), e))?;
     for item in list {
@@ -277,14 +284,25 @@ fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u3
     }
 }
 
+/// A score's catalogue number: a row's empty `ID` stays null; only a PDF with no row takes its file name's number.
+pub(crate) fn score_number(rel: &str, row: Option<&CsvRow>) -> Option<u32> {
+    match row {
+        Some(row) => row.id,
+        None => parse_filename(rel.rsplit('/').next().unwrap_or(rel))
+            .id()
+            .map(|id| id.get()),
+    }
+}
+
+/// Lowercase hex of a digest.
+pub(crate) fn hex(digest: &[u8]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) -> SidecarEntry {
     let file_name = rel.rsplit('/').next().unwrap_or(rel);
     let parsed = parse_filename(file_name);
-    // A row's empty `ID` stays null; only a PDF with no row takes its file name's number.
-    let number = match row {
-        Some(row) => row.id,
-        None => parsed.id().map(|id| id.get()),
-    };
+    let number = score_number(rel, row);
     let row = row.cloned().unwrap_or_default();
     let mut tags: Vec<String> = Vec::new();
     for tag in row.kind.into_iter().chain(row.tags) {
@@ -299,10 +317,7 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) 
     SidecarEntry {
         path: rel.to_owned(),
         size: bytes.len() as u64,
-        sha256: Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect(),
+        sha256: hex(&Sha256::digest(bytes)),
         number,
         title: row.title.or_else(|| Some(parsed.title().to_owned())),
         composer: row.author,

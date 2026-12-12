@@ -1,10 +1,11 @@
 //! `notae <command>`: the PC tool for a score library.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use notae_cli::{Pdfinfo, Pdftoppm, run};
+use notae_cli::{Pdfinfo, Pdftoppm, Report, ToolError, check, pack, run, unpack};
+use notae_domain::parse_page_ranges;
 
 #[derive(Parser)]
 #[command(
@@ -24,16 +25,64 @@ enum Command {
         /// The library folder.
         folder: PathBuf,
     },
+    /// Validate a library folder, `.zip` or `.ntz`; changes nothing.
+    Check {
+        /// The folder or archive.
+        source: PathBuf,
+    },
+    /// Check a built library folder, then write it as a package.
+    Pack {
+        /// The library folder, built with `notae build`.
+        folder: PathBuf,
+        /// The package to write.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Catalogue numbers to leave out, such as `600-899` or `600-899,950`.
+        #[arg(long)]
+        exclude: Option<String>,
+    },
+    /// Extract a package into a new or empty folder.
+    Unpack {
+        /// The `.ntz` or `.zip` file.
+        package: PathBuf,
+        /// The new or empty folder.
+        folder: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Build { folder } => build(&folder),
+        Command::Build { folder } => {
+            finish(run(&folder, &Pdftoppm, &Pdfinfo), "nothing was written")
+        }
+        Command::Check { source } => finish(check(&source), "the package has errors"),
+        Command::Pack {
+            folder,
+            output,
+            exclude,
+        } => match exclude.as_deref().map(parse_page_ranges).transpose() {
+            Ok(exclude) => finish(
+                pack(&folder, &output, &exclude.unwrap_or_default()),
+                "nothing was written",
+            ),
+            Err(e) => {
+                eprintln!("error: --exclude: {e}");
+                ExitCode::from(1)
+            }
+        },
+        Command::Unpack { package, folder } => match unpack(&package, &folder) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(1)
+            }
+        },
     }
 }
 
-fn build(folder: &Path) -> ExitCode {
-    match run(folder, &Pdftoppm, &Pdfinfo) {
+/// Prints a report and turns it into the exit code: 1 when it has errors.
+fn finish(result: Result<Report, ToolError>, on_errors: &str) -> ExitCode {
+    match result {
         Ok(report) => {
             for w in &report.warnings {
                 eprintln!("warning: {w}");
@@ -44,7 +93,7 @@ fn build(folder: &Path) -> ExitCode {
             if report.errors.is_empty() {
                 ExitCode::SUCCESS
             } else {
-                eprintln!("nothing was written");
+                eprintln!("{on_errors}");
                 ExitCode::from(1)
             }
         }
