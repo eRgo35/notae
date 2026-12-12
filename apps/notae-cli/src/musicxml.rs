@@ -136,6 +136,7 @@ fn element(text: &str, header: &mut HashMap<(String, String), bool>) -> Option<u
         return None;
     }
     let mut kind = String::new();
+    let mut is_description = false;
     let content = loop {
         let rest = text[at..].trim_start_matches(SPACE);
         at = text.len() - rest.len();
@@ -159,8 +160,10 @@ fn element(text: &str, header: &mut HashMap<(String, String), bool>) -> Option<u
         if !is_safe_attribute(attribute, &value) {
             return None;
         }
-        if attribute == "type" {
-            kind = value;
+        match attribute {
+            "type" => kind = value,
+            "name" => is_description = value == "description",
+            _ => {}
         }
     };
     // `None` for anything but text, where it must be safe.
@@ -172,14 +175,28 @@ fn element(text: &str, header: &mut HashMap<(String, String), bool>) -> Option<u
             let number = content()?;
             number.trim().is_empty() || is_number(number.trim())
         }
-        "mode" => content()?.trim().chars().all(char::is_alphabetic),
+        // Those it converts; LilyPond does not read any other, nor one with spaces around it.
+        "mode" => matches!(
+            content()?.as_str(),
+            "" | "none"
+                | "major"
+                | "minor"
+                | "ionian"
+                | "dorian"
+                | "phrygian"
+                | "lydian"
+                | "mixolydian"
+                | "aeolian"
+                | "locrian"
+        ),
         "other-dynamics" | "pluck" => content()?
             .chars()
             .all(|c| c.is_alphanumeric() || " .,-'".contains(c)),
         // Not from MusicXML, but `musicxml2ly` takes it for its own.
         "lilypond-markup" => false,
-        // It puts a backslash before each `"`, but not before a backslash.
-        "miscellaneous-field" => !content()?.contains('\\'),
+        // It puts a backslash before each `"`, but not before a backslash. It writes no field with
+        // another name, such as the path in Audiveris' `source-file`.
+        "miscellaneous-field" if is_description => !content()?.contains('\\'),
         // It takes the `"` out of a text of more than one line, with those that close its strings,
         // and it joins the texts of elements with the same name and type.
         "work-title"
@@ -773,6 +790,8 @@ mod tests {
             "<!DOCTYPE a PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://x/a.dtd\"><a/>",
             "<a><!-- <sound tempo=\"(\"/> --><![CDATA[<b c=\"(\">]]><?x y=\"(\"?></a>",
             "<sound tempo=\"120.5\"/><sound tempo = '96' /><sound dynamics=\"80\" tempo=\"\"/>",
+            // It passes here, but `musicxml2ly` writes broken LilyPond for anything but letters, and
+            // `check_converted` refuses that: such a score is not drawn.
             "<other-dynamics>più dolce, mf-p. 2 l&apos;istesso</other-dynamics><other-dynamics/>",
             "<words color=\"#FF0000\" font-family=\"Edwin (Roman)\" default-y=\"-40.5\">(a) {b} \"c\\ #$%</words>",
             "<credit-words color='#80FF0000'\n  xml:lang=\"pl\">x</credit-words>",
@@ -781,6 +800,10 @@ mod tests {
             "<work-title>Pieśń \"Nad\" (op. 5) \\ #1</work-title><rights>(c) 100%\nA {B}</rights>",
             "<creator type=\"composer\">J. \"A\" B</creator><creator type=\"lyricist\">C</creator>",
             "<miscellaneous-field name=\"description\">a \"b\" (c)\nd</miscellaneous-field>",
+            "<miscellaneous-field name=\"source-file\">D:\\scans\\a.pdf</miscellaneous-field>",
+            "<miscellaneous-field name=\"Description\">\\</miscellaneous-field>",
+            "<miscellaneous-field>\\</miscellaneous-field>",
+            "<mode>none</mode><mode>locrian</mode><mode/>",
             "<mode>minor</mode><string>2</string><staff> 1 </staff><figure-number>6</figure-number>",
             "<figure-number/><mode></mode><pluck>p</pluck><bracket line-end=\"up\"/>",
         ] {
@@ -809,12 +832,20 @@ mod tests {
             "<words id=\"a",
             "<bracket line-end=\"up;\"/>",
             "<mode>major \\x</mode>",
+            "<mode>include</mode>",
+            "<mode>paper</mode>",
+            "<mode>version</mode>",
+            "<mode>Major</mode>",
+            "<mode> major </mode>",
             "<string>1 c</string>",
             "<staff>1\"</staff>",
             "<figure-number>6 #f</figure-number>",
             "<pluck>p\" #f</pluck>",
             "<lilypond-markup>x</lilypond-markup>",
             "<miscellaneous-field name=\"description\">a\\\" #f</miscellaneous-field>",
+            "<miscellaneous-field name='descri&#112;tion'>a\\</miscellaneous-field>",
+            "<miscellaneous-field name=\"source-file\">\\</miscellaneous-field>\
+             <miscellaneous-field id=\"a\" name=\"description\" >a\\</miscellaneous-field>",
             "<work-title>a\"\n#f</work-title>",
             "<work-title>a&quot;&#10;#f</work-title>",
             "<rights>a\"</rights><rights>#f</rights>",
@@ -883,6 +914,15 @@ mod tests {
         )
     }
 
+    /// The score with a `miscellaneous-field` of this name.
+    fn with_field(score: &str, name: &str, text: &str) -> String {
+        let field = format!(
+            "<identification><miscellaneous><miscellaneous-field name=\"{name}\">{text}\
+             </miscellaneous-field></miscellaneous></identification><part-list>"
+        );
+        score.replace("<part-list>", &field)
+    }
+
     fn dynamics(text: &str) -> String {
         format!(
             "<direction><direction-type><dynamics><other-dynamics>{text}</other-dynamics>\
@@ -945,6 +985,14 @@ mod tests {
                     "<attributes><key><fifths>0</fifths><mode>major #{scheme}</mode></key>\
                      </attributes>"
                 )),
+            ),
+            (
+                "description",
+                with_field(
+                    &bar("T", "", ""),
+                    "description",
+                    &format!("a\\\" #{scheme}"),
+                ),
             ),
             (
                 "part name",
@@ -1015,7 +1063,10 @@ mod tests {
             <technical><fingering>1</fingering><fingering substitution=\"yes\">2</fingering></technical>\
             <technical><harmonic/></technical><articulations><accent/></articulations><fermata/>";
         let source = dir.path().join("a.musicxml");
-        std::fs::write(&source, bar("C# %{ \\\\", &before, inside)).expect("write");
+        let score = bar("C# %{ \\\\", &before, inside);
+        // As Audiveris writes it on Windows.
+        let score = with_field(&score, "source-file", "D:\\scans\\a.pdf");
+        std::fs::write(&source, score).expect("write");
         let out = dir.path().join("out.pdf");
         Programs.musicxml(&source, &out).expect("draws");
         assert_eq!(Pdfinfo.pages(&out), Ok(2));

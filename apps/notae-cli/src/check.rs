@@ -959,7 +959,8 @@ fn check_split(
     }
 }
 
-/// The most pages of one page set, repeats counted, that the viewer shows.
+/// The most pages of one page set, repeats counted: `MAX_SET_PAGES` of the viewers, in Android's
+/// `PageRenderer.kt` and the web's `viewer-math.ts`. Over it they ignore the sets.
 const MAX_SET_PAGES: u64 = 10_000;
 
 /// Checks both sets against the PDF's page count, and warns about pages in neither.
