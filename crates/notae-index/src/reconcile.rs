@@ -928,6 +928,18 @@ impl Reconciler {
         // number of their own name.
         let left: HashSet<RelativePdfPath> =
             plan.moves.iter().map(|item| item.from.clone()).collect();
+        // A file the catalog could not use stands for the record stored at its
+        // path, which has moved away: nothing of it is left there.
+        plan.observed.retain(|record| !left.contains(record.path()));
+        let RescanPlan {
+            updates,
+            conditioned,
+            ..
+        } = &mut plan;
+        updates.retain(|update| {
+            let path = update.note.path();
+            !(left.contains(path) && conditioned.contains(path))
+        });
         for file in ordered.iter().filter(|file| left.contains(&file.path)) {
             if let Some(update) = plan
                 .updates

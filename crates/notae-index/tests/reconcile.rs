@@ -1770,3 +1770,46 @@ fn a_path_listed_twice_is_one_file() {
     assert_eq!(report.conflicts().len(), 1);
     let _ = std::fs::remove_file(&database);
 }
+
+#[test]
+fn a_hand_set_number_moves_away_from_a_file_already_stored_as_unusable() {
+    for condition in [FileCondition::Unreadable, FileCondition::InvalidPdf] {
+        let (mut store, database) = open("unusable");
+        scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+        edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+        let broken = PdfFile::from_path_with_condition(path("08 - L.pdf"), condition);
+        scan(&mut store, std::slice::from_ref(&broken), &[]);
+
+        let after = [broken, file("old/08 - L.pdf", 1)];
+        for _ in 0..2 {
+            let report = scan(&mut store, &after, &[]);
+
+            assert!(report.conflicts().is_empty(), "{:?}", report.conflicts());
+            let kept = only_note(&store);
+            assert_eq!(kept.path(), &path("old/08 - L.pdf"));
+            assert_eq!(kept.id(), Some(NoteId::new(20)));
+            assert!(kept.metadata().provenance().is_manual(MetadataField::Id));
+        }
+        let _ = std::fs::remove_file(&database);
+    }
+}
+
+#[test]
+fn a_file_that_breaks_as_its_score_moves_claims_no_number() {
+    let (mut store, database) = open("breaks");
+    scan(&mut store, &[file("08 - L.pdf", 1)], &[]);
+    edit_by_hand(&store, "08 - L.pdf", 20, "By hand");
+
+    // The broken file has no record any more, so a new score may take 8.
+    let after = [
+        PdfFile::from_path_with_condition(path("08 - L.pdf"), FileCondition::Unreadable),
+        file("old/08 - L.pdf", 1),
+        file("08 - New.pdf", 2),
+    ];
+    let report = scan(&mut store, &after, &[]);
+
+    assert!(report.conflicts().is_empty(), "{:?}", report.conflicts());
+    assert_eq!(id_at(&store, "old/08 - L.pdf"), Some(20));
+    assert_eq!(id_at(&store, "08 - New.pdf"), Some(8));
+    let _ = std::fs::remove_file(&database);
+}
