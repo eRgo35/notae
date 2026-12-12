@@ -695,11 +695,7 @@ fn check_of_a_plain_zip_without_a_sidecar_is_clean() {
     let package = zip_file(
         scratch.path(),
         "plain.zip",
-        &zip_of(&[
-            ("001 - Alpha.pdf", b"a"),
-            ("sub/002 - Beta.pdf", b"b"),
-            ("sources/x.ly", b"ly"),
-        ]),
+        &zip_of(&[("001 - Alpha.pdf", b"a"), ("sub/002 - Beta.pdf", b"b")]),
     );
     let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
     assert!(
@@ -975,6 +971,150 @@ fn a_package_never_brings_sources() {
     let report = pack_to(dir.path(), &path, &[]);
     assert!(has(&report.errors, "Sources/1 - A.pdf"), "{report:?}");
     assert!(!path.exists());
+}
+
+#[test]
+fn check_refuses_a_package_with_sources_as_unpack_does() {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "ly")]);
+    assert!(check_dir(dir.path()).errors.is_empty(), "a folder has them");
+    for name in ["sources/1 - A.ly", "Sources./x.ly"] {
+        let zip = zip_file(
+            dir.path(),
+            "a.ntz",
+            &zip_of(&[("1 - A.pdf", b"a"), (name, b"")]),
+        );
+        let report = check_with(&zip, &FakeFonts, &FakePages(4)).expect("check");
+        let problem = format!("unsafe name {name:?}: a package must not bring sources/");
+        assert_eq!(report.errors, [problem.as_str()]);
+        let error = unpack(&zip, &dir.path().join("lib")).expect_err(name);
+        assert!(error.to_string().contains(&problem), "{error}");
+    }
+}
+
+/// A library of one score with this value in a column for page sets or the start of the modern
+/// notation, and its sidecar with the fields `entry`.
+fn with_pages(columns: &str, cells: &str, entry: serde_json::Value) -> [tempfile::TempDir; 2] {
+    let csv = format!("ID,Nazwa pliku,{columns}\n1,1 - A.pdf,{cells}\n");
+    let index = library(&[("1 - A.pdf", "a"), ("Indeks.csv", &csv)]);
+    let sidecar = built(&[("1 - A.pdf", "a")]);
+    fs::remove_file(sidecar.path().join("Indeks.csv")).expect("remove");
+    sidecar_edit(sidecar.path(), |value| {
+        for (key, field) in entry.as_object().expect("object") {
+            value["scores"][0][key] = field.clone();
+        }
+    });
+    [index, sidecar]
+}
+
+#[test]
+fn check_finds_a_modern_start_the_viewer_ignores() {
+    let column = "Zapis współczesny od strony";
+    for (page, problem) in [(1, true), (2, false), (4, false), (5, true)] {
+        let entry = serde_json::json!({ "modern_from_page": page });
+        for dir in with_pages(column, &page.to_string(), entry) {
+            let expected =
+                format!("\"1 - A.pdf\": {column}: page {page} is not from 2 to the last (4 pages)");
+            let expected = problem.then_some(expected);
+            assert_eq!(check_dir(dir.path()).errors, Vec::from_iter(expected));
+        }
+    }
+    // Page sets win over it.
+    let entry = serde_json::json!({
+        "modern_from_page": 9, "chant_pages": [[1, 2]], "modern_pages": [[2, 4]]
+    });
+    let columns = format!("{column},Strony chorałowe,Strony współczesne");
+    for dir in with_pages(&columns, "9,1-2,2-4", entry) {
+        assert_eq!(check_dir(dir.path()).errors, [""; 0]);
+    }
+}
+
+#[test]
+fn check_finds_a_page_set_too_long_for_the_viewer() {
+    for (times, problem) in [(2500, false), (2501, true)] {
+        let columns = "Strony chorałowe,Strony współczesne";
+        let cells = format!("\"{}\",1", vec!["1-4"; times].join(","));
+        let entry = serde_json::json!({
+            "chant_pages": vec![[1, 4]; times], "modern_pages": [[1, 1]]
+        });
+        for dir in with_pages(columns, &cells, entry) {
+            let expected = "\"1 - A.pdf\": Strony chorałowe: over 10000 pages, repeats counted";
+            let expected = problem.then(|| expected.to_owned());
+            assert_eq!(check_dir(dir.path()).errors, Vec::from_iter(expected));
+        }
+    }
+}
+
+/// PDFs that both apps leave out of a library, and two they keep.
+const HIDDEN: [&str; 5] = [
+    ".2 - B.pdf",
+    ".Trash-1000/files/2 - B.pdf",
+    "Psalmy/._3 - C.pdf",
+    "Psalmy/.old/3 - C.pdf",
+    "__MACOSX/4 - D.pdf",
+];
+const SHOWN: [&str; 2] = ["1 - A.pdf", "Psalmy/__MACOSX/5 - E.pdf"];
+
+#[test]
+fn hidden_pdfs_are_not_scores_of_a_folder() {
+    let files: Vec<_> = SHOWN
+        .iter()
+        .chain(&HIDDEN)
+        .map(|name| (*name, *name))
+        .collect();
+    let dir = library(&files);
+    notae_cli::init(dir.path()).expect("init");
+    let index = fs::read_to_string(dir.path().join("Indeks.csv")).expect("index");
+    let rows: Vec<_> = index.lines().skip(1).collect();
+    assert_eq!(rows.len(), SHOWN.len(), "{index}");
+
+    let report = run(dir.path(), &FakeRenderer, &FakePages(4), None).expect("build");
+    assert!(report.warnings.is_empty(), "{report:?}");
+    let paths: Vec<_> = sidecar(dir.path())
+        .scores
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    assert_eq!(paths, SHOWN);
+    let report = check_dir(dir.path());
+    assert!(
+        report.errors.is_empty() && report.warnings.is_empty(),
+        "{report:?}"
+    );
+    let out = tempfile::tempdir().expect("tmp");
+    let package = out.path().join("a.ntz");
+    pack_to(dir.path(), &package, &[]);
+    let names = entries(&package);
+    assert!(
+        HIDDEN
+            .iter()
+            .all(|hidden| !names.iter().any(|n| n == hidden)),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn hidden_pdfs_are_not_scores_of_a_package() {
+    let dir = built(&SHOWN.map(|name| (name, name)));
+    let sidecar = fs::read(dir.path().join(".notae/library.json")).expect("read");
+    let mut files: Vec<(&str, &[u8])> = vec![(".notae/library.json", &sidecar)];
+    files.extend(
+        SHOWN
+            .iter()
+            .chain(&HIDDEN)
+            .map(|name| (*name, name.as_bytes())),
+    );
+    let package = zip_file(dir.path(), "a.zip", &zip_of(&files));
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert_eq!(report.errors, [""; 0]);
+}
+
+#[test]
+fn a_folder_of_hidden_pdfs_is_not_a_library() {
+    for name in HIDDEN {
+        let dir = library(&[(name, "x")]);
+        let error = check_with(dir.path(), &FakeFonts, &FakePages(4)).expect_err(name);
+        assert!(error.to_string().contains("is not a library"), "{error}");
+    }
 }
 
 #[test]

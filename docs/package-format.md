@@ -179,7 +179,8 @@ folder below `sources/`.
 
 - **This runs the code in `sources/`.** Use `--notation` only with sources you trust.
 - A `.tex` file without Gregorio holds only words and is skipped.
-- A MusicXML file is checked before it is drawn.
+- A MusicXML file is checked before it is drawn, and one with anything in it that Notae does not know is refused. Still
+  draw only files from people you trust.
 - A source that cannot be drawn is a warning, and the score is left without that drawing.
 - Only a drawing whose source changed is drawn again, also when a file it names or a shared `.ily` or `.sty` changed.
 - Without `--notation`, `notae build` keeps the drawings that are still current and removes those whose source changed
@@ -190,7 +191,7 @@ folder below `sources/`.
 - Names are UTF-8, with `/` between folders.
 - A name must not be absolute or contain `..`, `.`, an empty part, a backslash, a control character or a drive such as
   `C:`. Two names must not differ only in case. There are no symbolic links.
-- The apps leave out files and folders whose name starts with a dot (except `.notae`), the folder `__MACOSX`, and
+- The apps and `notae` leave out files and folders whose name starts with a dot (except `.notae`), the folder `__MACOSX`, and
   everything that is neither a PDF nor in `.notae/`.
 - Entries are stored or deflated; the web app reads no other method.
 - There must be no `sources/`: `notae check` and `notae unpack` refuse a package that brings it.

@@ -40,7 +40,7 @@ const PROGRAMS: [Program; 10] = [
     Program::new(
         "pdfinfo",
         "-v",
-        "build, check, pack and info, for scores with page sets",
+        "build, for page sets; check, pack and info, also for a start page of the modern notation",
     ),
     Program::new("pdffonts", "-v", "check, pack"),
     Program::new("pdftotext", "-v", "ocr, info"),

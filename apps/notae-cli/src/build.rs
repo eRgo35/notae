@@ -39,6 +39,9 @@ fn has_pdf(dir: &Path, is_root: bool) -> bool {
     let mut folders = Vec::new();
     for item in items {
         let name = item.file_name().to_string_lossy().into_owned();
+        if is_hidden(&name) {
+            continue;
+        }
         match item.file_type() {
             Ok(kind) if kind.is_file() && name.to_lowercase().ends_with(".pdf") => return true,
             Ok(kind) if kind.is_dir() && !(is_root && is_skipped_root(&name)) => {
@@ -305,16 +308,21 @@ fn write_sidecar(
 }
 
 /// Folders at the library root that hold no library scores: transcription
-/// sources, original scans and other material.
-const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
+/// sources, original scans and other material, and what macOS adds to a ZIP.
+const SKIPPED_ROOT_DIRS: [&str; 4] = ["sources", "skany", "inne", "__MACOSX"];
 
-/// Whether a folder at the library root holds no scores: one of [`SKIPPED_ROOT_DIRS`], or the tool's own.
+/// Whether a folder at the library root holds no scores.
 pub(crate) fn is_skipped_root(name: &str) -> bool {
-    name == SIDECAR_DIR || name == STAGING_DIR || SKIPPED_ROOT_DIRS.contains(&name)
+    SKIPPED_ROOT_DIRS.contains(&name)
+}
+
+/// Whether a file or folder, at any depth, is left out, as in the apps. The tool's own folders are too.
+pub(crate) fn is_hidden(name: &str) -> bool {
+    name.starts_with('.')
 }
 
 /// Collects library-relative, `/`-separated paths of `*.pdf` files, skipping
-/// the folders of [`is_skipped_root`]. A `*.pdf` that is a
+/// the folders of [`is_skipped_root`] and what [`is_hidden`]. A `*.pdf` that is a
 /// symbolic link is not a score; its path goes to `links`.
 pub(crate) fn collect_pdfs(
     root: &Path,
@@ -328,6 +336,9 @@ pub(crate) fn collect_pdfs(
         let item = item.map_err(|e| ToolError::new("listing library", e))?;
         let path: PathBuf = item.path();
         let name = item.file_name().to_string_lossy().into_owned();
+        if is_hidden(&name) {
+            continue;
+        }
         let Ok(kind) = item.file_type() else { continue };
         let is_pdf = name.to_lowercase().ends_with(".pdf");
         let rel = || {

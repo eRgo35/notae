@@ -863,16 +863,21 @@ fn renders_real_musicxml_at_the_width_of_the_other_scores() {
         fs::remove_file(&source).expect("remove");
         fs::remove_file(&out).expect("remove");
     }
-    for (name, content) in [
-        ("empty.musicxml", ""),
-        ("cut.musicxml", &MELODY[..2000]),
-        ("no-music.musicxml", "<score-timewise/>"),
-        ("plain.mxl", MELODY),
+    for (name, content, why) in [
+        ("empty.musicxml", "", "musicxml2ly failed"),
+        ("cut.musicxml", &MELODY[..2000], "musicxml2ly failed"),
+        (
+            "no-music.musicxml",
+            "<score-partwise/>",
+            "musicxml2ly failed",
+        ),
+        ("by-time.musicxml", "<score-timewise/>", "score-timewise"),
+        ("plain.mxl", MELODY, "not a compressed MusicXML file"),
     ] {
         let source = dir.path().join(name);
         fs::write(&source, content).expect("write");
         let error = Programs.musicxml(&source, &out).expect_err(name);
-        assert!(error.contains("musicxml2ly failed"), "{name}: {error}");
+        assert!(error.contains(why), "{name}: {error}");
         assert!(!out.exists(), "{name}");
         fs::remove_file(&source).expect("remove");
     }

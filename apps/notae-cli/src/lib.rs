@@ -7,6 +7,7 @@ mod doctor;
 mod index_csv;
 mod info;
 mod init;
+mod musicxml;
 mod notation;
 mod ocr;
 mod pack;
