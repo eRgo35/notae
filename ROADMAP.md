@@ -41,7 +41,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Android: link and search fixes, scrollbar numbers and sections, notation page sets, app key
 
-0 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
+0 of 17 done ([milestone](https://github.com/eRgo35/notae/milestone/21)).
 
 - [ ] [#82](https://github.com/eRgo35/notae/issues/82) Library link: a check can hit the server's rate limit right after another
 - [ ] [#83](https://github.com/eRgo35/notae/issues/83) Tests: cover the link update flow in NotaeViewModel
@@ -56,6 +56,8 @@ Android: link and search fixes, scrollbar numbers and sections, notation page se
 - [ ] [#115](https://github.com/eRgo35/notae/issues/115) Viewer: native notation view for LilyPond and Gregorian chant (GABC), besides the PDF
 - [ ] [#116](https://github.com/eRgo35/notae/issues/116) Notae notes package (.ntz): a defined ZIP standard and a notae CLI to build, pack, check and manage it
 - [ ] [#117](https://github.com/eRgo35/notae/issues/117) Library link: an update applied under the last scan's banner is never rescanned
+- [ ] [#120](https://github.com/eRgo35/notae/issues/120) Add-to-set picker: the Note chip is invisible in light mode, the header jumps, and the note field does not capitalise
+- [ ] [#121](https://github.com/eRgo35/notae/issues/121) Bottom sheets: the drag handle is almost invisible in dark mode
 
 ## Later
 
