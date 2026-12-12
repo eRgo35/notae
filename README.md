@@ -262,13 +262,13 @@ open it there as you would a ZIP, or put it behind a link. You can also copy the
 | Command | What it does | Programs it needs |
 | --- | --- | --- |
 | `notae init` | Writes `Indeks.csv` and `notae.json` for a folder of PDFs. Files that exist stay as they are. | none |
-| `notae build` | Writes `.notae/`. An error in the library stops it, and nothing is written. | `pdftoppm`; `pdfinfo` if a score has page sets |
+| `notae build` | Writes `.notae/`. An error in the library stops it, and nothing is written. | `pdftoppm`; `pdfinfo` if a score has page sets or a start page |
 | `notae build --notation` | Also draws the scores line by line from `sources/`. **It runs the code in `sources/`.** | the same, and for LilyPond (`.ly`) `lilypond` and `pdfunite`; for MusicXML also `musicxml2ly`; for chant (`.tex`) `lualatex` and `gregorio` |
-| `notae check` | Checks a folder, `.zip` or `.ntz` and changes nothing. | `pdffonts`; `pdfinfo` if a score has page sets |
+| `notae check` | Checks a folder, `.zip` or `.ntz` and changes nothing. | `pdffonts`; `pdfinfo` if a score has page sets or a start page |
 | `notae pack` | Checks the library, then writes the package. `-o` names it, and `--exclude 600-899` leaves numbers out. | as `check` |
 | `notae unpack` | Extracts a package into a new or empty folder. | none |
 | `notae ocr` | Fills the empty `Tekst OCR` cells of `Indeks.csv` for PDFs without text. `--lang` picks the language; without it, Polish. | `pdftotext`, `pdftoppm`, `tesseract` with the language's data |
-| `notae info` | Describes a folder or a package: sections, scores without text, drawings. | `pdftotext`; `pdfinfo` if a score has page sets |
+| `notae info` | Describes a folder or a package: sections, scores without text, drawings. | `pdftotext`; `pdfinfo` if a score has page sets or a start page |
 | `notae doctor` | Lists these programs, their versions and the commands that need them. | none |
 | `notae clean` | Removes what `notae build` wrote. | none |
 

@@ -193,7 +193,7 @@ folder below `sources/`.
 - The apps leave out files and folders whose name starts with a dot (except `.notae`), the folder `__MACOSX`, and
   everything that is neither a PDF nor in `.notae/`.
 - Entries are stored or deflated; the web app reads no other method.
-- There must be no `sources/`: `notae unpack` refuses a package that brings it.
+- There must be no `sources/`: `notae check` and `notae unpack` refuse a package that brings it.
 
 To make one by hand, in a folder that holds only the PDFs and `.notae/`:
 
@@ -214,7 +214,7 @@ then always gives the same file, and an update from a link fetches only what cha
 | All files, unpacked | 8 GiB | the same |
 | `library.json`, `Indeks.csv`, `notae.json`, each | 64 MiB | `check`, `info`, `pack` |
 | The ZIP itself | under 4 GiB and 65,535 files (no ZIP64) | the web app |
-| Pages of one page set, repeats counted | 10,000 | the apps |
+| Pages of one page set, repeats counted | 10,000 | `check`, `pack`, the apps |
 | One run of a program that draws notation | 5 minutes | `build --notation` |
 
 ## What `notae check` says
@@ -224,9 +224,10 @@ Errors give exit code 1 and stop `notae pack`:
 - a PDF that is missing, changed or not listed in `library.json`, or listed twice;
 - an `Indeks.csv` row without a PDF, or a number used twice;
 - an `Indeks.csv`, `notae.json` or `library.json` that cannot be read or breaks the rules above;
-- a page set past the end of the PDF, or only one of the two;
+- a page set past the end of the PDF or over 10,000 pages, or only one of the two;
+- a `modern_from_page` (`Zapis współczesny od strony`) that is not from 2 to the last page, when there are no page sets;
 - a `library.json` that no longer matches `Indeks.csv` or `notae.json`;
-- an unsafe name, a symbolic link in `.notae/`, or a package over the limits.
+- an unsafe name, a symbolic link in `.notae/`, `sources/` in a ZIP, or a package over the limits.
 
 Warnings leave the exit code at 0:
 
@@ -247,5 +248,5 @@ Android and the web app say the same. No problem keeps the scores from opening.
 | A drawing that is listed but missing or broken. | "Line by line could not be opened", once the user switches it on; the PDF stays. |
 
 Nothing is said when a page set goes past the end of the PDF or over 10,000 pages, or when `modern_from_page` is 1
-or past the last page. The viewer then shows the whole PDF, without the Notation choice. `notae check` finds a
-page set past the end, so run it before you share a package.
+or past the last page. The viewer then shows the whole PDF, without the Notation choice. `notae check` finds all
+three, so run it before you share a package.
