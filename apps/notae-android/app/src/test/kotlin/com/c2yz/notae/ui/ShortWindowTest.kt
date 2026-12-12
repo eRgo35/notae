@@ -1,14 +1,19 @@
 package com.c2yz.notae.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.AddPicker
 import com.c2yz.notae.core.AddToSetSheet
 import com.c2yz.notae.core.PickerRow
@@ -20,6 +25,7 @@ import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.library.Fixture
+import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.settings.AboutInfo
@@ -86,6 +92,25 @@ class ShortWindowTest {
 
         compose.onNodeWithContentDescription("2. Kyrie eleison").assertInsideWindow(compose)
     }
+
+    /** The status and navigation bars take 48 dp of a phone on its side; the card still fits the grid whole. */
+    private fun aWholeCardFitsBetweenTheBars() {
+        compose.setContent {
+            NotaeTheme { Box(Modifier.padding(vertical = 24.dp)) { LibraryScreen(Fixture.library(), {}) } }
+        }
+
+        // Unclipped: the part a scroll would have to bring in counts too.
+        val card = compose.onNodeWithContentDescription("Agnus Dei").getUnclippedBoundsInRoot()
+        val grid = compose.onNodeWithTag(GRID_TAG).getUnclippedBoundsInRoot()
+        assertTrue("$card in $grid", card.top >= grid.top && card.bottom <= grid.bottom)
+    }
+
+    @Test
+    fun a_whole_card_fits_between_the_system_bars() = aWholeCardFitsBetweenTheBars()
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xhdpi", fontScale = 1.3f)
+    fun a_whole_card_fits_between_the_system_bars_at_large_text() = aWholeCardFitsBetweenTheBars()
 
     /** The title's second line must not cost a large phone on its side a fifth, narrower column. */
     @Test
