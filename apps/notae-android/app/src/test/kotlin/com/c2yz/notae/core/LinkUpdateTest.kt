@@ -246,6 +246,29 @@ class LinkUpdateTest {
         awaitRows("the imported library") { it.containsAll(names) }
     }
 
+    /** A short link names no `.ntz` itself; the file it leads to does. */
+    @Test
+    fun aLinkRedirectedToAnNtzWithoutASidecarWarns() {
+        val server = ZipServer(first).also { servers += it }
+        server.redirectTo = "/scores/schola.ntz"
+        model.downloadLink(server.url, keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+        awaitRows("the imported library") { it.containsAll(names) }
+        assertEquals("nutki", model.snapshot.value.settings.libraryName)
+    }
+
+    @Test
+    fun anNtzLinkRedirectedElsewhereWarnsToo() {
+        val server = ZipServer(first).also { servers += it }
+        server.redirectTo = "/blob/42"
+        model.downloadLink("${server.url}/schola.ntz", keepUpdated = true)
+        settle()
+
+        assertEquals(ZipImport.NoSidecar, model.zipImport.value)
+    }
+
     @Test
     fun anNtzWithASidecarDoesNot() {
         chosen("schola.ntz", zipOf(names[0] to score(0), ".notae/library.json" to "{\"version\":1,\"scores\":[]}".toByteArray()))

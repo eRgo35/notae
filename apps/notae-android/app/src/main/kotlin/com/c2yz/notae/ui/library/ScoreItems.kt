@@ -167,7 +167,7 @@ internal fun ScoreGrid(
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
             val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
-            StayAtTop(groups.first().heading != null, { !state.canScrollBackward }, { state.requestScrollToItem(0) })
+            StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
             key(columns, narrow) {
@@ -240,7 +240,7 @@ internal fun ScoreList(
         val other = stringResource(R.string.section_other)
         val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
         val state = rememberLazyListState()
-        StayAtTop(groups.first().heading != null, { !state.canScrollBackward }, { state.requestScrollToItem(0) })
+        StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
         LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
             groups.forEach { group ->
                 if (group.heading != null) {
@@ -319,16 +319,17 @@ internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int): Scrol
 }
 
 /**
- * Keeps a list that is [atTop] there ([toTop]) when its groups gain headings. A lazy list keeps its first item by key, so
- * the first heading would otherwise come in above the window.
+ * Keeps a list that is [atTop] there ([toTop]) when another heading comes to be its [first]. A lazy list keeps its first
+ * item by key, so the new heading would otherwise come in above the window.
  */
 @Composable
-private fun StayAtTop(headings: Boolean, atTop: () -> Boolean, toTop: () -> Unit) {
-    var had by remember { mutableStateOf(headings) }
-    if (had != headings) {
+private fun StayAtTop(first: ScoreGroup, atTop: () -> Boolean, toTop: () -> Unit) {
+    val key = first.key.takeIf { first.heading != null }
+    var last by remember { mutableStateOf(key) }
+    if (last != key) {
         // Unobserved: scrolling must not compose this again.
-        if (headings && Snapshot.withoutReadObservation(atTop)) toTop()
-        had = headings
+        if (key != null && Snapshot.withoutReadObservation(atTop)) toTop()
+        last = key
     }
 }
 

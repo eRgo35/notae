@@ -121,7 +121,7 @@ async function importZip(core: WebCore, file: File): Promise<void> {
     post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
     // The library no longer comes from the link.
     await forgetLink(core);
-    await replaceLibrary(core, file, file.name.replace(/\.zip$/i, ''));
+    await replaceLibrary(core, file, file.name.replace(/\.(zip|ntz)$/i, ''));
   } finally {
     importing = false;
   }

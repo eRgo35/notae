@@ -220,7 +220,8 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
                 } else {
                     stopUpdating()
                 }
-                sidecarWarning(Uri.parse(url).lastPathSegment.orEmpty(), library)
+                // A short link names its file only once it is followed.
+                listOf(url, fetched.url).firstNotNullOfOrNull { sidecarWarning(Uri.parse(it).lastPathSegment.orEmpty(), library) }
             } catch (error: LinkException) {
                 Log.w(TAG, "link download failed: ${error.message}")
                 ZipImport.LinkFailed(error.reason, url, keepUpdated)

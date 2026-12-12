@@ -354,7 +354,7 @@
 <input
   bind:this={fileInput}
   type="file"
-  accept=".zip,application/zip"
+  accept=".zip,.ntz,application/zip"
   hidden
   onchange={zipChosen}
 />

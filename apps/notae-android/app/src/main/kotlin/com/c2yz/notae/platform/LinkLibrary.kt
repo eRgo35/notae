@@ -54,8 +54,8 @@ sealed interface Download {
     /** The server says the file has not changed since [LinkState.etag] / [LinkState.lastModified]. */
     data object NotModified : Download
 
-    /** The ZIP is in [file]; [sha256] is its hex digest. */
-    data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String) : Download
+    /** The ZIP is in [file]; [sha256] is its hex digest, and [url] the address it came from, after any redirects. */
+    data class Fetched(val file: File, val etag: String?, val lastModified: String?, val sha256: String, val url: String) : Download
 
     /**
      * Only what changed was downloaded: the [changed] entries' files are in [dir] at their paths, and [removed] are the
@@ -150,7 +150,7 @@ internal fun fetched(connection: HttpURLConnection, into: File, usableSpace: () 
         val sha = save(connection, part, usableSpace, onProgress)
         into.delete()
         if (!part.renameTo(into)) throw IOException("cannot move the download into place")
-        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha)
+        return Download.Fetched(into, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"), sha, connection.url.toString())
     } finally {
         part.delete()
     }

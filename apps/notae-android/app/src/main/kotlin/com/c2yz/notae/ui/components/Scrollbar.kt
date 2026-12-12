@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -51,6 +52,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.theme.Tokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
@@ -179,7 +181,21 @@ private fun ScrollBubble(label: ScrollLabel, modifier: Modifier) {
     ) {
         val section = label.section
         if (section != null) {
-            Text(section, Modifier.weight(1f, fill = false), color = c.onAccent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            var line by remember { mutableStateOf<TextLayoutResult?>(null) }
+            Text(
+                section,
+                // A shortened name is laid out as wide as its room, not its letters: without the rest, the number follows it.
+                Modifier.weight(1f, fill = false).layout { measurable, constraints ->
+                    val text = measurable.measure(constraints)
+                    layout(line?.let { ceil(it.getLineRight(0)).toInt().coerceAtMost(text.width) } ?: text.width, text.height) { text.place(0, 0) }
+                },
+                color = c.onAccent,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { line = it },
+            )
         }
         if (label.number != null) {
             Text(if (section != null) " · ${label.number}" else label.number, color = c.onAccent, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

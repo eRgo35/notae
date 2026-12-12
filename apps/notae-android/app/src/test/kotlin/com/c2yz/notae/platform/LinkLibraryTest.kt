@@ -98,7 +98,7 @@ class LinkLibraryTest {
     fun followsRedirectToAnotherHost() {
         val target = serve { send(it, 200, zipBytes) }
         val url = serve { send(it, 302, ByteArray(0), "Location" to target) }
-        assertTrue(downloadLink(url, null, null, into) is Download.Fetched)
+        assertEquals(target, (downloadLink(url, null, null, into) as Download.Fetched).url)
     }
 
     @Test
@@ -324,7 +324,7 @@ class LinkLibraryTest {
 
     @Test
     fun sameHashSkipsImport() {
-        val fetched = Download.Fetched(into, "\"b\"", null, "abc")
+        val fetched = Download.Fetched(into, "\"b\"", null, "abc", "https://czyz.icu/nutki")
         assertFalse(needsImport(fetched, "abc"))
         assertTrue(needsImport(fetched, "def"))
         assertTrue(needsImport(fetched, null))
@@ -333,7 +333,7 @@ class LinkLibraryTest {
     @Test
     fun updateWaitsForViewerToClose() {
         val pending = PendingUpdate()
-        val update = Waiting("https://czyz.icu/nutki", Download.Fetched(into, "\"b\"", null, "abc"))
+        val update = Waiting("https://czyz.icu/nutki", Download.Fetched(into, "\"b\"", null, "abc", "https://czyz.icu/nutki"))
         assertNull(pending.takeIfIdle(viewerOpen = false))
         pending.offer(update)
         assertTrue(pending.isWaiting())
@@ -347,7 +347,7 @@ class LinkLibraryTest {
     fun clearingDropsTheWaitingFile() {
         into.writeBytes(zipBytes)
         val pending = PendingUpdate()
-        pending.offer(Waiting("https://czyz.icu/nutki", Download.Fetched(into, null, null, "abc")))
+        pending.offer(Waiting("https://czyz.icu/nutki", Download.Fetched(into, null, null, "abc", "https://czyz.icu/nutki")))
         pending.clear()
         assertFalse(into.exists())
         assertNull(pending.takeIfIdle(viewerOpen = false))

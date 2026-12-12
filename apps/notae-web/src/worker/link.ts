@@ -119,7 +119,7 @@ export function linkAddress(text: string): string | null {
   return null;
 }
 
-/** A name for the library from [url]: its last path part without `.zip`, or its host. */
+/** A name for the library from [url]: its last path part without `.zip` or `.ntz`, or its host. */
 export function linkName(url: string): string {
   let parsed: URL;
   try {
@@ -138,7 +138,7 @@ export function linkName(url: string): string {
   } catch {
     // Not percent-encoded as it should be: the name as it is.
   }
-  name = name.replace(/\.zip$/, '').replace(/\.ZIP$/, '');
+  name = name.replace(/\.(zip|ntz)$/i, '');
   return name.trim() !== '' ? name : parsed.hostname || url;
 }
 

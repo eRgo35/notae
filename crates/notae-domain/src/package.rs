@@ -54,7 +54,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// Checks the step and that sections are ordered, non-overlapping and `from <= to`.
+    /// Checks the step and that sections are named, ordered, non-overlapping and `from <= to`.
     pub fn validate(&self) -> Result<(), PackageError> {
         if let Some(step) = self.scrollbar_step
             && !(MIN_STEP..=MAX_STEP).contains(&step)
@@ -65,6 +65,12 @@ impl Layout {
         }
         let mut previous_to: Option<u32> = None;
         for section in &self.sections {
+            if section.name.trim().is_empty() {
+                return Err(invalid(format!(
+                    "the section from {} to {} has no name",
+                    section.from, section.to
+                )));
+            }
             if section.from > section.to {
                 return Err(invalid(format!(
                     "section \"{}\" runs from {} to {}",
@@ -180,6 +186,19 @@ mod tests {
         assert!(layout(None, &[(1, 10), (10, 20)]).validate().is_err());
         assert!(layout(None, &[(20, 30), (1, 10)]).validate().is_err());
         assert!(layout(None, &[(5, 4)]).validate().is_err());
+    }
+
+    #[test]
+    fn layout_rejects_blank_section_names() {
+        for blank in ["", " \t\u{a0}"] {
+            let mut l = layout(None, &[(1, 9), (10, 19)]);
+            l.sections[1].name = blank.to_owned();
+            assert_eq!(
+                l.validate(),
+                Err(invalid("the section from 10 to 19 has no name".to_owned())),
+                "{blank:?}"
+            );
+        }
     }
 
     #[test]

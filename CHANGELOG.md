@@ -15,7 +15,7 @@ The hand-written release notes for each version live in
 - `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
 - The viewer shows each notation's own pages when the library gives them (`Strony chorałowe`, `Strony współczesne`), also when the two overlap, and the View menu's Notation choice gains **All pages** (#114).
 - When the library's package gives sections, All scores and a composer's scores get a heading above each, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step (#112).
-- Notae opens `.ntz` packages as it does ZIP files, from the device or a link. The scan's banner says when a package has problems, and an `.ntz` without library data says so after the import; its scores still open (#116).
+- Notae opens `.ntz` packages as it does ZIP files, from the device or a link. The scan's banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it; its scores still open. The web app takes `.ntz` files too (#116).
 
 ### Changed
 

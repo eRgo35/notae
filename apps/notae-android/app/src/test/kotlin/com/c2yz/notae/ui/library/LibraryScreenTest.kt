@@ -431,6 +431,32 @@ class LibraryScreenTest {
         libraryLayout = LibraryLayout(1u, List(5) { LibrarySection((it * 100 + 100).toUInt(), (it * 100 + 199).toUInt(), "Dział ${it + 1}") }),
     )
 
+    /** A link update can bring the first scores of a section above the others. */
+    @Test
+    fun aNewFirstSectionShowsAtTheTopAndMovesNoScrolledList() {
+        show(sixty)
+        for ((view, tag) in listOf(LibraryView.GRID to GRID_TAG, LibraryView.LIST to LIST_TAG)) {
+            val before = sixty.copy(rows = sixty.rows.drop(12)).withView(view)
+            shown = null
+            compose.waitForIdle()
+            shown = before
+            compose.waitForIdle()
+            heading("Dział 2").assertIsDisplayed()
+            shown = sixty.withView(view)
+            compose.waitForIdle()
+            heading("Dział 1").assertIsDisplayed()
+
+            shown = before
+            compose.waitForIdle()
+            compose.onNodeWithTag(tag).performScrollToIndex(13)
+            compose.waitForIdle()
+            val top = heading("Dział 3").getBoundsInRoot().top
+            shown = sixty.withView(view)
+            compose.waitForIdle()
+            assertEquals("$view", top.value, heading("Dział 3").getBoundsInRoot().top.value, 0.5f)
+        }
+    }
+
     @Test
     fun scrollbarTargetsCountHeadings() {
         show(sixty.withView(LibraryView.LIST))

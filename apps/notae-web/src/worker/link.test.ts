@@ -108,6 +108,8 @@ test('a typed link becomes an https address; others are refused', () => {
 
 test('a link is named after its file, or its host', () => {
   expect(linkName('https://files.c2yz.com/schola/Nuty%20scholi.zip')).toBe('Nuty scholi');
+  expect(linkName('https://files.c2yz.com/schola/Nuty%20scholi.ntz')).toBe('Nuty scholi');
+  expect(linkName('https://files.c2yz.com/schola/SCHOLA.NTZ')).toBe('SCHOLA');
   expect(linkName('https://czyz.icu/nutki')).toBe('nutki');
   expect(linkName('https://files.c2yz.com/')).toBe('files.c2yz.com');
 });
