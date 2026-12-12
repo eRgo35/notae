@@ -3,7 +3,8 @@
 //! [`CoreListener::on_effect`]: super::CoreListener::on_effect
 
 /// One piece of platform work.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum Effect {
     /// Launch the folder picker; report the folder with
     /// [`NotaeCore::library_root_picked`](super::NotaeCore::library_root_picked). A cancelled

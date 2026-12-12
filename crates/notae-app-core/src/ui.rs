@@ -94,7 +94,7 @@ pub enum SetMove {
 }
 
 /// One score in the add picker.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct PickerRow {
     /// The score's content key.
     pub note_key: String,

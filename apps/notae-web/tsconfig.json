@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable", "dom.asynciterable", "webworker"],
+    "types": ["svelte", "vite/client", "vite-plugin-pwa/client", "@vitest/browser-playwright"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "e2e", "scripts/strings-core.mjs", "vite.config.ts", "playwright.config.ts"],
+  "exclude": ["src/wasm/pkg"]
+}

@@ -26,7 +26,7 @@ use crate::ui_prefs::{
 ///
 /// Snapshots reach Kotlin from more than one thread. Each carries a [`Snapshot::revision`]
 /// that grows with every change; Kotlin ignores a snapshot older than the one it shows.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, uniffi::Record)]
 pub struct Snapshot {
     /// Grows by one with every change to the state; two snapshots with the same revision are
     /// equal.
@@ -95,7 +95,8 @@ pub struct Snapshot {
 }
 
 /// The screen on display. The details screen is [`Snapshot::selection`] over the library.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum Screen {
     /// A saved library and its first rows are being restored; show "Loading library…".
     Loading,
@@ -115,7 +116,8 @@ pub enum Screen {
 }
 
 /// Why no library is open.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum SetupScreen {
     /// No folder was chosen yet.
     Unconfigured,
@@ -132,7 +134,8 @@ pub enum SetupScreen {
 }
 
 /// Why opening the library failed ([`StorageError`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum SetupError {
     /// The picker was dismissed.
     Cancelled,
@@ -164,7 +167,8 @@ impl From<&StorageError> for SetupError {
 }
 
 /// A section's title ([`text::SectionTitle`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum SectionTitle {
     /// "All scores".
     All,
@@ -200,7 +204,8 @@ impl From<text::SectionTitle> for SectionTitle {
 }
 
 /// The line under the title.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum Subtitle {
     /// "N scores".
     Scores {
@@ -224,7 +229,7 @@ pub enum Subtitle {
 }
 
 /// A fixed side-panel section.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SectionEntry {
     /// The key to pass back in [`Action::SelectSection`](super::Action::SelectSection):
     /// `all`, `recent`, `favorites` or `sets`.
@@ -236,7 +241,7 @@ pub struct SectionEntry {
 }
 
 /// A composer in the side panel.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ComposerEntry {
     /// The key to pass back in [`Action::SelectSection`](super::Action::SelectSection).
     pub key: String,
@@ -247,7 +252,7 @@ pub struct ComposerEntry {
 }
 
 /// One score row or card.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct Row {
     /// The id that selects this row: its set item id inside a set, so each copy of a repeated
     /// piece is its own row, and its content key elsewhere. Stable; use it as the list key.
@@ -293,7 +298,7 @@ pub struct Row {
 }
 
 /// Where a metadata value came from ([`notae_domain::MetadataOrigin`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
 pub enum Origin {
     /// Parsed from the file name.
     FilenameDerived,
@@ -317,7 +322,7 @@ impl From<notae_domain::MetadataOrigin> for Origin {
 }
 
 /// A search hit's text, split around its first match ([`split_snippet`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct Snippet {
     /// The text before the match; a long lead starts with "…".
     pub before: String,
@@ -328,7 +333,8 @@ pub struct Snippet {
 }
 
 /// One item of the open set.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 #[allow(
     clippy::large_enum_variant,
     reason = "UniFFI lowers the row by value; a short list per snapshot"
@@ -351,7 +357,7 @@ pub enum SetEntry {
 }
 
 /// One folder card of the Sets section.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SetCard {
     /// The set's id.
     pub id: String,
@@ -370,7 +376,8 @@ pub struct SetCard {
 }
 
 /// When a set was last edited ([`text::Edited`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum Edited {
     /// Earlier today.
     Today,
@@ -400,7 +407,7 @@ impl From<text::Edited> for Edited {
 }
 
 /// The details screen's score and its place in the section.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct Selection {
     /// The score.
     pub row: Row,
@@ -413,7 +420,7 @@ pub struct Selection {
 }
 
 /// "X of Y" ([`text::PositionOf`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct PositionOf {
     /// One-based index of the row.
     pub position: u32,
@@ -422,7 +429,7 @@ pub struct PositionOf {
 }
 
 /// The search field and scope.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SearchBox {
     /// The text.
     pub query: String,
@@ -431,7 +438,7 @@ pub struct SearchBox {
 }
 
 /// Which fields a search looks in ([`notae_index::SearchScope`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum SearchScope {
     /// All.
     Everything,
@@ -470,7 +477,7 @@ impl From<SearchScope> for notae_index::SearchScope {
 }
 
 /// The operation banner ([`OperationBanner`]).
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, uniffi::Record)]
 pub struct Banner {
     /// The work in progress or its outcome; `None` hides the banner.
     pub message: Option<StatusMessage>,
@@ -487,7 +494,8 @@ pub struct Banner {
 }
 
 /// The banner's message ([`text::StatusMessage`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum StatusMessage {
     /// "Scanning library…".
     ScanningLibrary,
@@ -516,7 +524,7 @@ pub enum StatusMessage {
 }
 
 /// What a scan changed ([`RescanSummary`](crate::operations::events::RescanSummary)).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ScanSummary {
     /// PDFs new to the index.
     pub added: u32,
@@ -549,7 +557,7 @@ impl From<crate::operations::events::RescanSummary> for ScanSummary {
 }
 
 /// What the Settings screen shows.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SettingsInfo {
     /// The open library folder's display name.
     pub library_name: Option<String>,
@@ -566,7 +574,8 @@ pub struct SettingsInfo {
 }
 
 /// The outcome of an export.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum ExportStatus {
     /// "Favorites and sets exported".
     Exported,
@@ -578,7 +587,8 @@ pub enum ExportStatus {
 }
 
 /// The outcome of an import.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum ImportStatus {
     /// "Favorites and sets imported".
     Imported,
@@ -591,7 +601,8 @@ pub enum ImportStatus {
 
 /// Why an import file was not imported ([`BackupError`](crate::backup::BackupError), or the
 /// platform could not read it).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum ImportError {
     /// The file is not a Notae export.
     NotNotae,
@@ -607,7 +618,7 @@ pub enum ImportError {
 }
 
 /// The confirmation before an import: "Import N sets?" and the current sets it replaces.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ImportConfirmation {
     /// The sets in the file.
     pub sets: u32,
@@ -618,7 +629,7 @@ pub struct ImportConfirmation {
 }
 
 /// The review before adding a shared set: how its pieces match the library.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SharedSetReview {
     /// The shared set's name.
     pub name: String,
@@ -631,7 +642,7 @@ pub struct SharedSetReview {
 }
 
 /// A shared piece no score in the library matched, as the sender's library knew it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct UnmatchedPiece {
     /// The score's number.
     pub number: Option<String>,
@@ -640,7 +651,7 @@ pub struct UnmatchedPiece {
 }
 
 /// "Remove “title”?" before a piece with drawings leaves a set.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct RemoveItemConfirmation {
     /// The set item.
     pub item_id: String,
@@ -649,7 +660,7 @@ pub struct RemoveItemConfirmation {
 }
 
 /// The score on Notae's viewer.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, uniffi::Record)]
 pub struct Viewer {
     /// The library folder the score's PDF is in, as [`super::Effect::OpenPdf`]'s `uri`.
     pub uri: String,
@@ -677,7 +688,7 @@ pub struct Viewer {
 }
 
 /// The saved layout choices.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct LayoutPrefs {
     /// Grid or list, for every section.
     pub library_view: LibraryView,
@@ -701,7 +712,7 @@ pub struct LayoutPrefs {
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
 /// save held.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SetDialog {
     /// The set being edited; `None` for a new set.
     pub set_id: Option<String>,
@@ -716,14 +727,14 @@ pub struct SetDialog {
 }
 
 /// The delete confirmation.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct DeleteSetConfirmation {
     /// The set's name.
     pub name: String,
 }
 
 /// The metadata editor's fields. They are empty until the score's record has loaded.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct MetadataDraft {
     /// The score's content key.
     pub note_key: String,
@@ -740,7 +751,7 @@ pub struct MetadataDraft {
 }
 
 /// The "Add to set…" sheet.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct AddToSetSheet {
     /// The score's content key.
     pub note_key: String,
@@ -751,7 +762,7 @@ pub struct AddToSetSheet {
 }
 
 /// One set in the sheet ([`crate::ui::SetChoice`]).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct SetChoice {
     /// The set's id.
     pub id: String,
@@ -768,7 +779,7 @@ pub struct SetChoice {
 }
 
 /// The add picker over the open set.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct AddPicker {
     /// The search text.
     pub query: String,
@@ -779,7 +790,8 @@ pub struct AddPicker {
 }
 
 /// Why a PDF could not be opened ([`ViewerError`](crate::pdf_intent::ViewerError)).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(tag = "type")]
 pub enum PdfOpenError {
     /// The document's URI was not a SAF content URI.
     InvalidContentUri,

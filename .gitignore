@@ -9,6 +9,21 @@
 /apps/notae-android/**/.kotlin/
 /apps/notae-android/**/build/
 /apps/notae-android/local.properties
+# The wasm-bindgen output of apps/notae-web/scripts/build-wasm.sh.
+/apps/notae-web/src/wasm/pkg/
+# The web app: dependencies, build output, generated strings, the pdf.js assets copied at build time,
+# the local app key and Playwright's results.
+/apps/notae-web/node_modules/
+/apps/notae-web/dist/
+/apps/notae-web/dist-e2e/
+/apps/notae-web/src/lib/strings.gen.ts
+/apps/notae-web/public/pdfjs/
+# Written by apps/notae-web/scripts/third-party-licenses.mjs before each build.
+/apps/notae-web/public/third-party-licenses.txt
+/apps/notae-web/.env.local
+/apps/notae-web/test-results/
+/apps/notae-web/playwright-report/
+/apps/notae-web/.vitest/
 # Release downloads (APK, AAB, Play release notes), kept locally only.
 /dist/
 /dist-*/

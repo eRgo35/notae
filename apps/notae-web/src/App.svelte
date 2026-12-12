@@ -1,0 +1,419 @@
+<script lang="ts">
+  import { runBackfill } from './lib/backfill';
+  import { CoreClient, unsupported } from './lib/core/client';
+  import type { Action, Backfill, Effect, Snapshot } from './lib/core/types';
+  import { installBack } from './lib/history';
+  import { t } from './lib/i18n';
+  import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
+  import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
+  import { acquireTab, type Guard } from './lib/tab-guard';
+  import Blocked from './ui/Blocked.svelte';
+  import Library from './ui/Library.svelte';
+  import LibrarySheet from './ui/LibrarySheet.svelte';
+  import Loading from './ui/Loading.svelte';
+  import Search from './ui/Search.svelte';
+  import Setup from './ui/Setup.svelte';
+  import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
+  import TransferProgress from './ui/TransferProgress.svelte';
+  import UpdatePrompt from './ui/UpdatePrompt.svelte';
+  import Viewer from './ui/Viewer.svelte';
+  import { opfsDir } from './worker/dir';
+
+  type Block = { message: string; action: 'take_over' | 'reload' | null };
+
+  let block = $state<Block | null>(null);
+  let snapshot = $state.raw<Snapshot | null>(null);
+  /** The ZIP import in progress, or why the last one failed. */
+  let importState = $state<ImportState | null>(null);
+  let importDialog = $state<HTMLDialogElement>();
+  /** The link the library is kept up to date from, and how its last check went. */
+  let link = $state<LinkStatus | null>(null);
+  let librarySheet = $state(false);
+  /** The library is back from Search, which gives the keyboard back to the Search button. */
+  let fromSearch = $state(false);
+  let fileInput: HTMLInputElement;
+  let replaceDialog: HTMLDialogElement;
+  /** The file waiting for the user to confirm it replaces the library. */
+  let chosen = $state<File | null>(null);
+  let client: CoreClient | null = null;
+  let guard: Guard | null = null;
+  /** Stops the browser's Back from going to the core. */
+  let uninstallBack: (() => void) | null = null;
+  /** The generation folder under `notae-library/` the library's files are in. */
+  let libraryDir = $state<string | null>(null);
+  /** Stops the back-fill that runs, if any. */
+  let backfill: AbortController | null = null;
+
+  setupPdfjs();
+
+  async function open(): Promise<void> {
+    if (unsupported()) {
+      block = { message: t('web_unsupported'), action: null };
+      return;
+    }
+    guard = await acquireTab();
+    guard.onTaken(() => stop({ message: t('web_taken_over'), action: 'reload' }));
+    if (guard.state === 'held') run();
+    else block = { message: t('web_other_tab'), action: 'take_over' };
+  }
+
+  function run(): void {
+    block = null;
+    client = CoreClient.start(onMessage);
+    const started = client;
+    uninstallBack = installBack(() => started.back());
+    setThumbnailReader((name) => started.readData(name));
+  }
+
+  function stop(next: Block): void {
+    uninstallBack?.();
+    uninstallBack = null;
+    backfill?.abort();
+    backfill = null;
+    client?.stop();
+    client = null;
+    snapshot = null;
+    importState = null;
+    link = null;
+    block = next;
+  }
+
+  /** True once "Use here" was pressed: a second press must not start a second Worker. */
+  let takingOver = false;
+
+  async function takeOver(): Promise<void> {
+    if (takingOver) return;
+    takingOver = true;
+    await guard?.takeOver();
+    run();
+  }
+
+  function onMessage(m: FromWorker): void {
+    switch (m.type) {
+      case 'snapshot':
+        fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
+        snapshot = m.snapshot;
+        keepThumbnails(thumbnailNames(m.snapshot));
+        break;
+      case 'effect':
+        void runEffect(m.effect);
+        break;
+      case 'library':
+        // The files the back-fill reads are going.
+        if (m.dir !== libraryDir) backfill?.abort();
+        libraryDir = m.dir;
+        break;
+      case 'backfill':
+        startBackfill(m.items);
+        break;
+      case 'import':
+        importState = m.state;
+        break;
+      case 'link':
+        link = m.status;
+        break;
+      case 'storageBusy':
+        // The Worker waits for the tab that lost the lock to let go of the files; Loading stays.
+        break;
+      case 'fatal':
+        stop({ message: t('web_failed', m.message), action: 'reload' });
+        break;
+    }
+  }
+
+  /** The thumbnails the snapshot [s] can show. */
+  function thumbnailNames(s: Snapshot): Set<string> {
+    const rows = s.selection === null ? s.rows : [...s.rows, s.selection.row];
+    return new Set(rows.flatMap((row) => (row.thumbnail === null ? [] : [row.thumbnail])));
+  }
+
+  /** Reads the text and draws the thumbnails of [items], in place of a back-fill already running. */
+  function startBackfill(items: Backfill[]): void {
+    backfill?.abort();
+    backfill = null;
+    const dir = libraryDir;
+    const to = client;
+    if (items.length === 0 || dir === null || to === null) return;
+    const controller = new AbortController();
+    backfill = controller;
+    const library = opfsDir('notae-library');
+    void runBackfill(
+      items,
+      {
+        readFile: async (path) => (await library).read(`${dir}/${path}`),
+        open: (path) => openScore(dir, path),
+        storeTexts: (texts) => to.send({ type: 'storeTexts', texts }),
+        storeThumbnail: (noteKey, png) => to.send({ type: 'storeThumbnail', noteKey, png }),
+        tried: (keys) => to.send({ type: 'backfillTried', keys }),
+        // While a score is open, a scan runs or the library is being replaced or updated.
+        paused: () =>
+          snapshot?.viewer !== null ||
+          snapshot.banner.busy ||
+          (importState !== null && !importFailed(importState)) ||
+          link?.result === 'waiting',
+      },
+      controller.signal,
+    ).finally(() => {
+      if (backfill === controller) backfill = null;
+    });
+  }
+
+  function importZip(file: File): void {
+    client?.send({ type: 'importZip', file });
+  }
+
+  /** Opens the file chooser; with a library open, the chosen ZIP replaces it only once the user says so. */
+  function chooseZip(): void {
+    librarySheet = false;
+    fileInput.value = '';
+    fileInput.click();
+  }
+
+  function zipChosen(): void {
+    const file = fileInput.files?.[0];
+    if (file === undefined) return;
+    // Without a library there is nothing to replace; from any other screen the user is asked.
+    if (libraryDir === null || snapshot?.screen.type === 'Setup') {
+      importZip(file);
+      return;
+    }
+    chosen = file;
+    replaceDialog.showModal();
+  }
+
+  function replace(): void {
+    const file = chosen;
+    replaceDialog.close();
+    if (file !== null) importZip(file);
+  }
+
+  function downloadLink(url: string, keepUpdated: boolean): void {
+    librarySheet = false;
+    client?.send({ type: 'downloadLink', url, keepUpdated });
+  }
+
+  function dispatch(action: Action): void {
+    client?.send({ type: 'dispatch', action });
+  }
+
+  /** Ctrl K or ⌘K opens Search from the library; on Search it is kept from the browser. */
+  function keyDown(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+    if (document.querySelector('dialog[open]') !== null) return;
+    const screen = snapshot?.screen.type;
+    if (snapshot?.viewer !== null || (screen !== 'Library' && screen !== 'Search')) return;
+    event.preventDefault();
+    if (screen === 'Library') dispatch({ type: 'OpenSearch' });
+  }
+
+  /** Back in the tab: the Worker checks the link if an hour has passed. */
+  function visibilityChanged(): void {
+    if (document.visibilityState === 'visible') client?.send({ type: 'checkLink', manual: false });
+  }
+
+  function linkErrorText(reason: (ImportState & { kind: 'linkFailed' })['reason']): string {
+    switch (reason) {
+      case 'offline':
+        return t('link_error_offline');
+      case 'not_zip':
+        return t('link_error_not_zip');
+      case 'no_space':
+        return t('zip_error_no_space');
+      case 'http':
+        return t('link_error_http');
+    }
+  }
+
+  function importText(state: ImportState): string {
+    switch (state.kind) {
+      case 'unpacking':
+        return t('zip_unpacking', state.name);
+      case 'downloading':
+        return t('link_downloading', state.name);
+      case 'linkFailed':
+        return linkErrorText(state.reason);
+      case 'failed':
+        switch (state.reason) {
+          case 'not_zip':
+            return t('zip_error_not_zip');
+          case 'no_pdfs':
+            return t('zip_error_no_pdfs');
+          case 'no_space':
+            return t('zip_error_no_space');
+          case 'unreadable':
+            return t('zip_error_unreadable', state.detail ?? '');
+        }
+    }
+  }
+
+  const importFailed = (state: ImportState | null) =>
+    state?.kind === 'failed' || state?.kind === 'linkFailed';
+
+  function chooseAnother(): void {
+    importDialog?.close();
+    chooseZip();
+  }
+
+  function openInBrowser(url: string): void {
+    importDialog?.close();
+    window.open(url, '_blank', 'noopener');
+  }
+
+  function tryAgain(url: string, keepUpdated: boolean): void {
+    importDialog?.close();
+    downloadLink(url, keepUpdated);
+  }
+
+  $effect(() => {
+    if (importDialog === undefined) return;
+    if (importState !== null && !importDialog.open) importDialog.showModal();
+    if (importState === null && importDialog.open) importDialog.close();
+  });
+
+  async function runEffect(effect: Effect): Promise<void> {
+    switch (effect.type) {
+      case 'OpenUrl':
+        window.open(effect.url, '_blank', 'noopener');
+        break;
+      case 'OpenPdf':
+        // Only with "open scores in the system app": the browser's own PDF viewer.
+        try {
+          if (libraryDir === null) throw new Error('no library');
+          window.open(await pdfUrl(libraryDir, effect.relative_path), '_blank', 'noopener');
+          client?.send({ type: 'pdfOpened', error: null });
+        } catch (error) {
+          client?.send({ type: 'pdfOpened', error: { type: 'Platform', detail: String(error) } });
+        }
+        break;
+      case 'PickLibraryRoot':
+        librarySheet = true;
+        break;
+      default:
+        console.warn('notae: not on the web yet', effect.type);
+    }
+  }
+
+  async function pdfUrl(dir: string, relativePath: string): Promise<string> {
+    const file = await scoreFile(dir, relativePath);
+    return URL.createObjectURL(new Blob([file], { type: 'application/pdf' }));
+  }
+
+  void open();
+</script>
+
+{#if block !== null}
+  <!-- Keyed: a new block gets a button that was not pressed yet. -->
+  {#key block}
+    <Blocked
+      message={block.message}
+      action={block.action === 'take_over'
+        ? t('web_take_over')
+        : block.action === 'reload'
+          ? t('web_reload')
+          : null}
+      onAction={block.action === 'take_over' ? takeOver : () => location.reload()}
+    />
+  {/key}
+{:else if snapshot === null || snapshot.screen.type === 'Loading'}
+  <Loading />
+{:else if snapshot.screen.type === 'Setup'}
+  <Setup setup={snapshot.screen.setup} onChoose={chooseZip} onDownload={downloadLink} />
+{:else if snapshot.viewer !== null}
+  <Viewer
+    viewer={snapshot.viewer}
+    layout={snapshot.layout}
+    dir={libraryDir}
+    send={dispatch}
+    onLibrary={() => (librarySheet = true)}
+  />
+{:else if snapshot.screen.type === 'Library'}
+  <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
+{:else if snapshot.screen.type === 'Search'}
+  <Search {snapshot} send={dispatch} />
+{/if}
+{#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search')}
+  <LibrarySheet
+    open={librarySheet}
+    name={snapshot.settings.library_name}
+    {link}
+    rescanEnabled={snapshot.rescan_enabled}
+    onClose={() => (librarySheet = false)}
+    onCheck={() => client?.send({ type: 'checkLink', manual: true })}
+    onStop={() => client?.send({ type: 'stopLink' })}
+    onRescan={() => dispatch({ type: 'Rescan' })}
+    onChoose={chooseZip}
+    onDownload={downloadLink}
+  />
+{/if}
+
+<UpdatePrompt />
+
+<svelte:document onvisibilitychange={visibilityChanged} />
+<svelte:window onkeydown={keyDown} />
+
+<input
+  bind:this={fileInput}
+  type="file"
+  accept=".zip,application/zip"
+  hidden
+  onchange={zipChosen}
+/>
+
+<dialog bind:this={replaceDialog} onclose={() => (chosen = null)}>
+  <h2>{t('zip_replace_question', chosen?.name ?? '')}</h2>
+  <p class="message">{t('zip_replace_detail')}</p>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => replaceDialog.close()}>
+      {t('set_cancel')}
+    </button>
+    <button type="button" class="primary" onclick={replace}>{t('zip_replace')}</button>
+  </div>
+</dialog>
+
+<dialog
+  bind:this={importDialog}
+  aria-busy={importFailed(importState) ? undefined : true}
+  oncancel={(event) => {
+    if (!importFailed(importState)) event.preventDefault();
+  }}
+  onclose={() => (importState = null)}
+>
+  {#if importState !== null}
+    <p class="message" role={importFailed(importState) ? 'alert' : 'status'}>
+      {importText(importState)}
+    </p>
+    {#if importState.kind === 'downloading'}
+      <TransferProgress read={importState.read} total={importState.total} />
+    {:else if importState.kind === 'failed'}
+      <div class="actions">
+        <button type="button" class="text" onclick={() => importDialog?.close()}>
+          {t('dismiss')}
+        </button>
+        <button type="button" class="primary" onclick={chooseAnother}>
+          {t('zip_choose_another')}
+        </button>
+      </div>
+    {:else if importState.kind === 'linkFailed'}
+      {@const failed = importState}
+      <div class="actions">
+        <button type="button" class="text" onclick={() => importDialog?.close()}>
+          {t('dismiss')}
+        </button>
+        {#if failed.reason === 'not_zip'}
+          <!-- A cloud drive's sharing page, not the file: the browser can download it. -->
+          <button type="button" class="primary" onclick={() => openInBrowser(failed.url)}>
+            {t('zip_open_browser')}
+          </button>
+        {:else}
+          <button
+            type="button"
+            class="primary"
+            onclick={() => tryAgain(failed.url, failed.keepUpdated)}
+          >
+            {t('link_try_again')}
+          </button>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</dialog>
