@@ -556,6 +556,15 @@ fn run_rescan(
             if let Err(error) = store_layout(local, layout.as_ref()) {
                 eprintln!("notae: cannot store the library layout: {error}");
             }
+            // What an entry gave goes with it. A sidecar that cannot be read says nothing about
+            // what the library still has.
+            let kept = files
+                .iter()
+                .filter(|file| matched.contains_key(file.path()))
+                .filter_map(|file| Some(file.fingerprint()?.sha256()));
+            if !sidecar_ignored && let Err(error) = local.keep_sidecar_data(kept) {
+                eprintln!("notae: cannot clear what dropped sidecar entries gave: {error}");
+            }
             if !files.is_empty() {
                 send(
                     events,

@@ -86,8 +86,8 @@ private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 private val MENU_EDGE_MARGIN = 48.dp
 
 /**
- * The viewer's View menu, anchored to its button in this box: Notation (a Chant | Modern | All pages toggle; only
- * with [notation] set, a chant score with valid page sets or a valid split), Layout (Pages / Scroll), On screen
+ * The viewer's View menu, anchored to its button in this box: Notation (a toggle of [notations]; only with [notation]
+ * set, a score with more than one to show), Layout (Pages / Scroll), On screen
  * (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and [notation] mark the current
  * choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Notation pick dispatches
  * [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other two as [stored]; either
@@ -110,6 +110,7 @@ fun BoxScope.ViewMenu(
     drawingsShown: Boolean?,
     onToggleDrawings: () -> Unit,
     notation: ViewerNotation?,
+    notations: List<ViewerNotation>,
     onNotation: (ViewerNotation) -> Unit,
     lines: Boolean?,
     onLines: (Boolean) -> Unit,
@@ -164,7 +165,7 @@ fun BoxScope.ViewMenu(
             },
     ) {
         if (notation != null) {
-            NotationToggle(notation) { n ->
+            NotationToggle(notation, notations) { n ->
                 onDismiss()
                 onNotation(n)
             }
@@ -242,18 +243,18 @@ internal fun notationName(notation: ViewerNotation): String = stringResource(
 )
 
 /**
- * The Notation group: its title over a Chant | Modern | All pages segmented toggle with [notation] filled. On a phone
- * the segments that do not fit on the first line go on the next.
+ * The Notation group: its title over a segmented toggle of [notations] with [notation] filled. On a phone the
+ * segments that do not fit on the first line go on the next.
  */
 @Composable
-private fun NotationToggle(notation: ViewerNotation, onPick: (ViewerNotation) -> Unit) {
+private fun NotationToggle(notation: ViewerNotation, notations: List<ViewerNotation>, onPick: (ViewerNotation) -> Unit) {
     GroupTitle(stringResource(R.string.viewer_view_notation))
     Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         // The track sits 4 dp inside the segments' 48 dp touch targets: 40 dp tall on one line.
         Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
         val width = if (windowWidthClass() == WidthClass.COMPACT) Modifier.widthIn(max = 300.dp) else Modifier
         FlowRow(width.padding(horizontal = 2.dp).selectableGroup()) {
-            for (choice in ViewerNotation.entries) Segment(notationName(choice), notation == choice) { onPick(choice) }
+            for (choice in notations) Segment(notationName(choice), notation == choice) { onPick(choice) }
         }
     }
 }

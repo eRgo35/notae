@@ -89,8 +89,10 @@ import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -115,19 +117,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     var source by remember(viewer.row.noteKey) { mutableStateOf<PageSource?>(null) }
     var error by remember(viewer.row.noteKey) { mutableStateOf<String?>(null) }
     LaunchedEffect(viewer.row.noteKey) {
-        try {
-            // Not cancellable, so a score opened just as the viewer moves on is closed rather than left open.
-            val opened = withContext(NonCancellable) { open(viewer.uri, viewer.row.relativePath) }
-            if (isActive) source = opened else opened.close()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (failure: Exception) {
-            error = failure.message ?: failure.toString()
-        }
-    }
-    DisposableEffect(source) {
-        val opened = source
-        onDispose { opened?.close() }
+        holdOpen({ open(viewer.uri, viewer.row.relativePath) }, { source = it }) { error = it.message ?: it.toString() }
     }
     // The pages of a chant score in the stored notation, or null for the whole score. Only the source above is closed.
     val parts = listOf(viewer.chantPages, viewer.modernPages, viewer.modernFromPage)
@@ -150,11 +140,14 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowWidthClass(),
         windowHeightClass(),
     )
-    // The line-by-line view: its file for the notation in view, the chant's when there is no choice or All pages is
-    // picked, or the only one there is. Not offered before the PDF opened, so a PDF that cannot be opened says so.
+    // The line-by-line view: its file for the stored notation, the chant's for All pages, or the only one there is.
+    // Not offered before the PDF opened, so a PDF that cannot be opened says so.
     var linesOn by rememberSaveable(piece) { mutableStateOf(false) }
-    val linesPath = viewer.notes?.takeIf { source != null }?.let { if (range != null && notation == ViewerNotation.MODERN) it.modern ?: it.chant else it.chant ?: it.modern }
-    val linesShown = linesOn && linesPath != null
+    val linesPath = viewer.notes?.takeIf { source != null }?.let { if (notation == ViewerNotation.MODERN) it.modern ?: it.chant else it.chant ?: it.modern }
+    // Also while the PDF or the file is still opening, as after a rotation: no drawing starts that the lines would cover.
+    val linesShown = linesOn && (viewer.notes?.chant ?: viewer.notes?.modern) != null
+    // With both files the menu picks between them; All pages has no meaning there.
+    val linesChoice = linesShown && viewer.notes?.chant != null && viewer.notes?.modern != null
     // Open only while the view is on; until it is, the PDF stays.
     var lines by remember(piece, linesPath, linesOn) { mutableStateOf<PageSource?>(null) }
     // Not by the path, which is unknown until the PDF is open again after a rotation.
@@ -198,19 +191,10 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val linesFailed = stringResource(R.string.viewer_lines_failed)
     LaunchedEffect(piece, linesPath, linesOn) {
         if (!linesOn || linesPath == null) return@LaunchedEffect
-        try {
-            val opened = withContext(NonCancellable) { open(viewer.uri, linesPath) }
-            if (isActive) lines = opened else opened.close()
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
+        holdOpen({ open(viewer.uri, linesPath) }, { lines = it }) {
             linesOn = false
             showCue(linesFailed)
         }
-    }
-    DisposableEffect(lines) {
-        val opened = lines
-        onDispose { opened?.close() }
     }
     LaunchedEffect(cues) {
         delay(CUE_MILLIS)
@@ -356,7 +340,12 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         { viewMenu = false },
                         showDrawings.takeIf { compact && canHideDrawings },
                         { showDrawings = !showDrawings },
-                        notation.takeIf { range != null },
+                        when {
+                            linesChoice -> if (notation == ViewerNotation.MODERN) notation else ViewerNotation.CHANT
+                            range != null -> notation
+                            else -> null
+                        },
+                        if (linesChoice) listOf(ViewerNotation.CHANT, ViewerNotation.MODERN) else ViewerNotation.entries,
                         { onAction(Action.SetViewerNotation(it)) },
                         linesOn.takeIf { linesPath != null },
                         { on ->
@@ -503,6 +492,28 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                 }
             }
         }
+    }
+}
+
+/**
+ * Opens a score's file with [open], gives it to [onOpen] and holds it until the effect calling this ends, which closes
+ * it. A failure goes to [onFail], unless the effect has ended and the file is no longer wanted.
+ */
+private suspend fun holdOpen(open: suspend () -> PageSource, onOpen: (PageSource) -> Unit, onFail: (Exception) -> Unit) {
+    var opened: PageSource? = null
+    try {
+        // Not cancellable, so a file opened just as the viewer moves on is closed rather than left open.
+        withContext(NonCancellable) { opened = open() }
+        currentCoroutineContext().ensureActive()
+        opened?.let(onOpen)
+        awaitCancellation()
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (failure: Exception) {
+        currentCoroutineContext().ensureActive()
+        onFail(failure)
+    } finally {
+        opened?.close()
     }
 }
 

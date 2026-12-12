@@ -571,6 +571,40 @@ impl IndexStore {
         Ok(())
     }
 
+    /// Forgets what sidecar entries said about every content that is not in `kept`: the split, the
+    /// page sets, the notation, and that the entry was applied, so that it is applied again if it
+    /// comes back.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub fn keep_sidecar_data(
+        &self,
+        kept: impl IntoIterator<Item = Sha256Digest>,
+    ) -> Result<(), IndexError> {
+        // One JSON array, so each table takes one statement however many scores there are.
+        let kept = kept
+            .into_iter()
+            .map(|sha256| format!("\"{sha256}\""))
+            .collect::<Vec<_>>();
+        let kept = format!("[{}]", kept.join(","));
+        let transaction = self.conn.unchecked_transaction()?;
+        for delete in [
+            "DELETE FROM notation_split WHERE sha256",
+            "DELETE FROM page_sets WHERE sha256",
+            "DELETE FROM notation WHERE sha256",
+            "DELETE FROM sidecar_applied
+             WHERE (SELECT sha256 FROM notes WHERE notes.path = sidecar_applied.path)",
+        ] {
+            transaction.execute(
+                &format!("{delete} NOT IN (SELECT value FROM json_each(?1))"),
+                [&kept],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// Returns the first page of modern notation recorded for a PDF's content.
     ///
     /// # Errors

@@ -17,7 +17,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -47,6 +49,7 @@ import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.FileNotFoundException
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,17 +79,24 @@ class LineByLineTest {
     private val opened = mutableListOf<Pair<String, FakeLines>>()
     private var notation: () -> PageSource? = { null }
 
+    /** What opening the file at a path waits for. */
+    private var hold: suspend (path: String) -> Unit = {}
+
+    private var pdf: () -> PageSource = { FakePages(6) }
+
     /** [viewer] over a six-page PDF. A notation file is [notation]'s, or 40 lines. */
     private fun show(viewer: Viewer, restoration: StateRestorationTester? = null, pdf: () -> PageSource = { FakePages(6) }) {
         shown = viewer
+        this.pdf = pdf
         val content = @Composable {
             NotaeTheme(dark = dark) {
                 shown?.let {
                     ViewerScreen(it, { action -> actions += action }, { _, path ->
+                        hold(path)
                         if (path.startsWith(".notae/")) {
                             notation() ?: FakeLines(40, if (path == CHANT) 4 else 5).also { lines -> opened += path to lines }
                         } else {
-                            pdf()
+                            this.pdf()
                         }
                     }, layout)
                 }
@@ -174,13 +184,131 @@ class LineByLineTest {
         assertEquals(CHANT, opened.last().first)
     }
 
+    private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
+
     @Test
-    fun aScoreWithNoNotationChoiceShowsTheChant() {
-        // The choice was made in another score, and this one has no way to change it.
+    fun bothFilesOfferChantAndModernWhileTheViewIsOn() {
+        // No page sets and no split: with the view off there is nothing to choose.
+        show(Fixture.viewer().withNotes())
+        menu()
+        compose.onNodeWithText("Notation").assertDoesNotExist()
+        switch.performClick()
+        compose.waitForIdle()
+        menu()
+        segment("Chant").assertIsSelected()
+        segment("All pages").assertDoesNotExist()
+        segment("Modern").assertIsNotSelected().performClick()
+        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
         layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        assertEquals(listOf(CHANT, MODERN), opened.map { it.first })
+        menu()
+        segment("Modern").assertIsSelected()
+        // All pages, picked elsewhere, shows the chant and says so.
+        layout = layout.copy(viewerNotation = ViewerNotation.ALL)
+        compose.waitForIdle()
+        segment("Chant").assertIsSelected()
+        switch.performClick()
+
+        shown = Fixture.viewer().withNotes(modern = null)
+        compose.waitForIdle()
+        toggle()
+        menu()
+        compose.onNodeWithText("Notation").assertDoesNotExist()
+    }
+
+    private val failedCue get() = compose.onNodeWithText("Line by line could not be opened")
+
+    @Test
+    fun aFailureOfAFileNoLongerWantedChangesNothing() {
+        val missing = CompletableDeferred<Unit>()
+        hold = { if (it == CHANT) missing.await() }
         show(Fixture.viewer().withNotes())
         toggle()
-        assertEquals(listOf(CHANT), opened.map { it.first })
+        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        compose.waitForIdle()
+        assertLines()
+        missing.completeExceptionally(FileNotFoundException("not found"))
+        compose.waitForIdle()
+        assertLines()
+        failedCue.assertDoesNotExist()
+        menu()
+        switch.assertIsOn()
+    }
+
+    @Test
+    fun aFileThatFailsAfterNextSaysNothing() {
+        val broken = CompletableDeferred<Unit>()
+        hold = { if (it == CHANT) broken.await() }
+        show(inSet().copy(hasNext = true))
+        toggle()
+        compose.onNodeWithContentDescription("Next piece").performClick()
+        shown = inSet().copy(row = Fixture.rows[1].copy(itemId = "item-2"))
+        compose.waitForIdle()
+        broken.completeExceptionally(IllegalStateException("PDF has no readable pages"))
+        compose.waitForIdle()
+        failedCue.assertDoesNotExist()
+        assertPdf(1)
+    }
+
+    @Test
+    fun aFileThatFailsAfterSwitchingOffSaysNothing() {
+        val broken = CompletableDeferred<Unit>()
+        hold = { if (it == CHANT) broken.await() }
+        show(Fixture.viewer().withNotes())
+        repeat(2) { toggle() }
+        broken.completeExceptionally(IllegalStateException("PDF has no readable pages"))
+        compose.waitForIdle()
+        failedCue.assertDoesNotExist()
+        assertPdf(1)
+    }
+
+    /** The file arrives and the viewer moves on before either is drawn. */
+    @Test
+    fun aFileOpenedAsTheViewerMovesOnIsClosed() {
+        var gate = CompletableDeferred<Unit>()
+        hold = { if (it == CHANT) gate.await() }
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
+        toggle()
+        compose.runOnIdle {
+            gate.complete(Unit)
+            layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(CHANT to true, MODERN to false), opened.map { it.first to it.second.closed })
+
+        gate = CompletableDeferred()
+        hold = { if (it.endsWith("Gloria.pdf")) gate.await() }
+        val pdfs = mutableListOf<FakePages>()
+        val late = FakePages(6)
+        pdf = { late.also { pdfs += it } }
+        shown = Fixture.viewer(Fixture.rows[1].copy(relativePath = "Gloria.pdf"))
+        compose.waitForIdle()
+        compose.runOnIdle {
+            gate.complete(Unit)
+            shown = Fixture.viewer(Fixture.rows[2])
+            pdf = { FakePages(6) }
+        }
+        compose.waitForIdle()
+        assertEquals(1, pdfs.size)
+        assertTrue("the PDF is closed too", late.closed)
+    }
+
+    @Test
+    fun drawingWaitsForTheLinesAfterARotation() {
+        val restoration = StateRestorationTester(compose)
+        show(inSet(), restoration)
+        toggle()
+        val gates = listOf(CompletableDeferred<Unit>(), CompletableDeferred())
+        hold = { gates[if (it == CHANT) 1 else 0].await() }
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithContentDescription("Draw").assertIsNotEnabled()
+        for (gate in gates) {
+            gate.complete(Unit)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Draw").assertIsNotEnabled()
+        }
+        assertLines()
     }
 
     @Test
@@ -263,7 +391,7 @@ class LineByLineTest {
         toggle()
         menu()
         switch.assertIsOn()
-        compose.onNode(hasText("Modern") and isSelectable()).assertIsDisplayed()
+        segment("Modern").assertIsDisplayed()
         for (group in listOf("Layout", "On screen", "Scale", "Pages", "Fit width")) compose.onNodeWithText(group).assertDoesNotExist()
     }
 

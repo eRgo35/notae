@@ -913,6 +913,72 @@ fn notes_go_when_the_sidecar_drops_them() {
     assert_eq!(notation_after(&steps), steps);
 }
 
+/// What the index holds from the sidecar for one score: its split, page sets and notation.
+type FromSidecar = (Option<u32>, Option<PageSets>, Option<Notation>);
+
+/// Scans `1 - Alpha.pdf` with each of `sidecars` as the library's `library.json` (`None` is no
+/// file) in turn; what the index holds for it after each.
+fn held_after(sidecars: &[Option<Vec<u8>>]) -> Vec<FromSidecar> {
+    let library = Library::new();
+    sidecars
+        .iter()
+        .map(|bytes| {
+            let files = bytes.iter().map(|b| (SIDECAR_FILE.to_owned(), b.clone()));
+            serve(&library.platform, files.collect());
+            library.platform.set_entries(Ok(alpha_only()));
+            library.scan();
+            let store = IndexStore::open(&library.database).expect("open index");
+            let sha256 = note_at(&store, "1 - Alpha.pdf").fingerprint().sha256();
+            (
+                store.modern_from_page(&sha256).expect("read split"),
+                store.page_sets(&sha256).expect("read page sets"),
+                store.notation(&sha256).expect("read notation"),
+            )
+        })
+        .collect()
+}
+
+/// A sidecar whose entry for `1 - Alpha.pdf` has a split, page sets and notation.
+fn full_sidecar() -> Option<Vec<u8>> {
+    let mut entry = entry_with_sets(Some(vec![(1, 2)]), Some(vec![(3, 4)]));
+    entry.modern_from_page = Some(3);
+    entry.notation = chant_from("aa");
+    Some(sidecar(vec![entry]))
+}
+
+fn full() -> FromSidecar {
+    let sets = PageSets {
+        chant: vec![(1, 2)],
+        modern: vec![(3, 4)],
+    };
+    (Some(3), Some(sets), chant_from("aa"))
+}
+
+#[test]
+fn a_dropped_entry_takes_its_notation_and_comes_back_with_it() {
+    let others = Some(sidecar(vec![sidecar_entry("2 - Beta.pdf", BETA)]));
+    assert_eq!(
+        held_after(&[full_sidecar(), others, full_sidecar()]),
+        [full(), (None, None, None), full()]
+    );
+}
+
+#[test]
+fn a_missing_sidecar_takes_its_notation_and_comes_back_with_it() {
+    assert_eq!(
+        held_after(&[full_sidecar(), None, full_sidecar()]),
+        [full(), (None, None, None), full()]
+    );
+}
+
+#[test]
+fn an_unreadable_sidecar_keeps_the_notation() {
+    assert_eq!(
+        held_after(&[full_sidecar(), Some(b"{".to_vec())]),
+        [full(), full()]
+    );
+}
+
 #[test]
 fn notation_drawn_again_replaces_the_old() {
     let steps = [None, chant_from("aa"), chant_from("aa"), chant_from("bb")];
