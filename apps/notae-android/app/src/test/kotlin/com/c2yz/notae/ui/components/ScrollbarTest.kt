@@ -149,4 +149,23 @@ class ScrollbarTest {
         assertReachesTheEnd("settings", hasScrollToIndexAction()) { SettingsScreen(Fixture.library(), {}, AboutInfo("1.0", "abc")) }
         assertReachesTheEnd("licenses", hasScrollToIndexAction()) { LicensesScreen({}) }
     }
+
+    /** A scan adds rows while the thumb is held: 50 become 1000. */
+    @Test
+    fun aDragCoversTheRowsThatArriveDuringIt() {
+        var total by mutableStateOf(50)
+        var first by mutableStateOf(0)
+        compose.setContent { NotaeTheme { Scrollbar(first, 10, total, scrolling = true, { item, _ -> first = item }) } }
+        val move = { dp: Int ->
+            thumb.performTouchInput { moveBy(Offset(0f, dp.dp.toPx())) }
+            compose.waitForIdle()
+        }
+        thumb.performTouchInput { down(center) }
+        move(100)
+        total = 1000
+        compose.waitForIdle()
+        // The track is 800 dp: half of its travel is about half of the 990 rows to scroll, not of the first 40.
+        move(276)
+        assertEquals(495f, first.toFloat(), 40f)
+    }
 }

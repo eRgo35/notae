@@ -102,7 +102,7 @@ fun Scrollbar(
     val range = total - visible
     val fraction = (first.toFloat() / range).coerceIn(0f, 1f)
     val currentFraction by rememberUpdatedState(fraction)
-    val currentRange by rememberUpdatedState(range)
+    val currentVisible by rememberUpdatedState(visible)
     val currentTotal by rememberUpdatedState(total)
     // As wide as the content, so the label's bubble knows its room; only the thumb takes touches.
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -112,8 +112,9 @@ fun Scrollbar(
         val currentTravelPx by rememberUpdatedState(travelPx)
         // Where the finger holds the thumb, as a fraction of the track: pixels would lose the end as the thumb's height changes.
         var dragged by remember { mutableFloatStateOf(0f) }
-        // Held through a drag: the items on screen vary in number, and a range following them would shake the list.
-        var dragRange by remember { mutableIntStateOf(0) }
+        // Held through a drag: the items on screen vary in number, and a range following them would shake the list. The
+        // total is not held: rows may arrive meanwhile.
+        var dragVisible by remember { mutableIntStateOf(0) }
         Box(
             Modifier
                 .align(Alignment.TopEnd)
@@ -134,18 +135,18 @@ fun Scrollbar(
                                 onDragStart = {
                                     dragging = true
                                     dragged = currentFraction
-                                    dragRange = currentRange
+                                    dragVisible = currentVisible
                                 },
                                 onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                             ) { change, delta ->
                                 change.consume()
                                 // At the end the range is exact, so the way back up starts where the list stands.
-                                if (dragged == 1f) dragRange = currentRange
+                                if (dragged == 1f) dragVisible = currentVisible
                                 dragged = (dragged + delta / currentTravelPx).coerceIn(0f, 1f)
                                 // Items partly on screen count as visible, so the range can fall short of the end: go to the last item's foot.
                                 val end = dragged == 1f
-                                val item = if (end) currentTotal - 1 else (dragged * dragRange).roundToInt()
+                                val item = if (end) currentTotal - 1 else (dragged * (currentTotal - dragVisible).coerceAtLeast(0)).roundToInt()
                                 scope.launch { onScrollTo(item, if (end) PAST_THE_END else 0) }
                             }
                         }
