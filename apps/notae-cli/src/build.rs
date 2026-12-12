@@ -232,8 +232,8 @@ fn collect_pdfs(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), To
     Ok(())
 }
 
-/// A score's chant and modern page sets.
-type PageSets = (PageRanges, PageRanges);
+/// A score's chant and modern page sets, and where modern starts when they are a plain split.
+type PageSets = (PageRanges, PageRanges, Option<u32>);
 
 /// Checks both sets against the PDF's page count; a problem goes to `errors`
 /// and the score gets no sets.
@@ -259,14 +259,20 @@ fn page_sets(
             valid = false;
         }
     }
-    valid.then(|| (chant.clone(), modern.clone()))
+    valid.then(|| {
+        (
+            chant.clone(),
+            modern.clone(),
+            plain_split(chant, modern, count),
+        )
+    })
 }
 
 /// The page where modern notation starts when the sets are a plain split of
-/// the PDF: chant `1-k`, modern `k+1-end`.
-fn plain_split(chant: &PageRanges, modern: &PageRanges) -> Option<u32> {
+/// the PDF: chant exactly `1-k`, modern exactly `k+1` to the last of `count` pages.
+fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
     match (chant.as_slice(), modern.as_slice()) {
-        (&[(1, k)], &[(from, _)]) if from == k + 1 => Some(from),
+        (&[(1, k)], &[(from, to)]) if from == k + 1 && to == count => Some(from),
         _ => None,
     }
 }
@@ -286,11 +292,10 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) 
             tags.push(tag);
         }
     }
-    let modern_from_page = match &sets {
-        Some((chant, modern)) => plain_split(chant, modern),
-        None => row.modern_from_page,
+    let (modern_from_page, chant_pages, modern_pages) = match sets {
+        Some((chant, modern, split)) => (split, Some(chant), Some(modern)),
+        None => (row.modern_from_page, None, None),
     };
-    let (chant_pages, modern_pages) = sets.unzip();
     SidecarEntry {
         path: rel.to_owned(),
         size: bytes.len() as u64,

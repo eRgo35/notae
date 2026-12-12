@@ -529,8 +529,49 @@ fn plain_split_sets_also_write_modern_from_page() {
     assert_eq!(e.modern_from_page, None);
 }
 
+/// The `scores` of the fixture as `notae-sidecar 0.16.0` wrote them (v0.16.0 built and run on
+/// this fixture), so adding fields must not change a library that does not use them.
+const SCORES_0_16_0: &str = r#"  "scores": [
+    {
+      "path": "001 - Adeste Fideles.pdf",
+      "size": 25,
+      "sha256": "82a4caf58e578edb71f647084a9e7179c044aa232b45b524b8a4bd0386dc504b",
+      "number": 1,
+      "title": "Adeste Fideles",
+      "composer": "Anon",
+      "tags": [
+        "Boże Narodzenie",
+        "Komunia"
+      ],
+      "text": "Line one, with comma\nline \"two\"",
+      "modern_from_page": 3
+    },
+    {
+      "path": "Plain Title.pdf",
+      "size": 37,
+      "sha256": "c2fd3497506cde46e71569717a589de201ba224f96ee702835d66f55089363cc",
+      "number": null,
+      "title": "Plain Title",
+      "composer": null,
+      "tags": [],
+      "text": null
+    }
+  ]
+}
+"#;
+
 #[test]
 fn an_unchanged_library_builds_byte_identical_scores() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    let json = fs::read_to_string(dir.path().join(".notae/library.json")).expect("read");
+    assert!(json.ends_with(SCORES_0_16_0), "{json}");
+    assert!(!json.contains("layout"), "{json}");
+}
+
+#[test]
+fn building_twice_gives_the_same_file() {
     let dir = library_with_sets("1-2,4", "3");
     fs::write(
         dir.path().join("notae.json"),
@@ -544,4 +585,27 @@ fn an_unchanged_library_builds_byte_identical_scores() {
         fs::read(dir.path().join(".notae/library.json")).expect("read"),
         first
     );
+}
+
+#[test]
+fn empty_new_columns_leave_the_old_column_in_charge() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    set_csv(dir.path(), "", "", "3");
+    let pages = FakePages::new(4);
+    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.modern_from_page, Some(3));
+    assert_eq!(e.chant_pages, None);
+    assert_eq!(e.modern_pages, None);
+    assert!(pages.asked.borrow().is_empty());
+}
+
+#[test]
+fn a_split_that_leaves_a_page_out_is_not_plain() {
+    let dir = library_with_sets("1-2", "3");
+    run(dir.path(), &FakeRenderer::new()).expect("run");
+    let e = &load(dir.path()).scores[0];
+    assert_eq!(e.modern_pages, Some(vec![(3, 3)]));
+    assert_eq!(e.modern_from_page, None);
 }
