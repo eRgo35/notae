@@ -497,9 +497,9 @@ pub struct RescanPlan {
     /// only as a refused write, hiding the conflict and leaving the second PDF
     /// unindexed.
     observed: Vec<IndexedNote>,
-    /// The paths whose file the catalog could not use.
+    /// The paths whose file the catalog could not use, or gave no record.
     ///
-    /// Their records carry the status that describes the condition the catalog
+    /// The records of unusable files carry the status that describes the condition the catalog
     /// observed, so [`RescanPlan::mark_contested`] leaves them alone. The
     /// condition stays in the status and the collision is reported through
     /// [`conflicts`](Self::conflicts) — see the module documentation on how the
@@ -634,11 +634,7 @@ impl RescanPlan {
     /// that wanted it keeps the number it has, which may in turn be what
     /// another record wants. Of several records that want one number, the one
     /// that has it keeps it, else the smallest path gets it.
-    fn assign_numbers(
-        &mut self,
-        numbers: &HashMap<RelativePdfPath, NoteId>,
-        held: &HashMap<NoteId, StoredClaim>,
-    ) {
+    fn assign_numbers(&mut self, numbers: &HashMap<RelativePdfPath, NoteId>) {
         // By path: the number each record has, if any, and the one it wants.
         let mut moving: BTreeMap<RelativePdfPath, (Option<NoteId>, NoteId)> = self
             .notes()
@@ -658,20 +654,6 @@ impl RescanPlan {
             .filter(|note| !moving.contains_key(note.path()))
             .filter_map(|note| Some((note.id()?, note.path().clone())))
             .collect();
-        // A file that failed keeps its stored record, and its number, without being in the plan.
-        let paths: HashSet<_> = self.notes().map(IndexedNote::path).collect();
-        let contents: HashSet<_> = self
-            .notes()
-            .map(|note| note.fingerprint().sha256())
-            .collect();
-        for (id, claim) in held {
-            if !paths.contains(&claim.path)
-                && !contents.contains(&claim.fingerprint)
-                && self.present.binary_search(&claim.path).is_ok()
-            {
-                taken.entry(*id).or_insert_with(|| claim.path.clone());
-            }
-        }
         let mut claims: HashMap<NoteId, RelativePdfPath> = HashMap::new();
         for (path, (_, wanted)) in &moving {
             claims.entry(*wanted).or_insert_with(|| path.clone());
@@ -931,6 +913,19 @@ impl Reconciler {
             }
         }
 
+        // A file that produced no record keeps the one stored for its path, and
+        // that record's note ID, unless another file now has its content. It
+        // says nothing about the bytes on disk, so it is never marked either.
+        for failure in &plan.failures {
+            if let Some(record) = by_path.get(&failure.path)
+                && !plan.conditioned.contains(&failure.path)
+                && !claimed.contains_key(&record.fingerprint().sha256())
+            {
+                plan.observed.push(record.clone());
+                plan.conditioned.insert(failure.path.clone());
+            }
+        }
+
         // Every path the catalog saw is present on disk, whatever happened to its
         // metadata: a file that could not be read or parsed, and a copy whose
         // content another path already claims, are all still there.
@@ -953,7 +948,7 @@ impl Reconciler {
             .map(|path| PlannedDeletion { path })
             .collect();
 
-        plan.assign_numbers(numbers, &held);
+        plan.assign_numbers(numbers);
         plan.resolve_conflicts(&held);
         plan.discard_writes_that_change_nothing(&by_path);
         Ok(plan)
@@ -964,16 +959,14 @@ impl Reconciler {
     /// Deletions come first, so a new file may take the note ID of a record
     /// whose file is gone; they keep every path still on disk. The records the
     /// index already has are then written together, so they may trade note IDs
-    /// and a rescan that dies leaves each with its old or its new one, and
-    /// additions follow. If the store refuses them together, each is written
-    /// alone, and a write the store refuses becomes a [`FileFailure`] in the
-    /// report rather than aborting the rest, so one record the database rejects
-    /// cannot strand the remainder of the rescan.
+    /// and a rescan that dies leaves each with its old or its new one. The plan
+    /// gives no two records one ID, so only a broken database refuses them.
+    /// Additions follow one by one, and one the store refuses becomes a
+    /// [`FileFailure`] in the report rather than aborting the rest.
     ///
     /// # Errors
-    /// Returns [`ReconcileError`] when the index cannot be read for the
-    /// deletion pass. Every other per-record problem is reported in
-    /// [`RescanReport::failures`].
+    /// Returns [`ReconcileError`] when the index cannot be read or written for
+    /// the deletion pass or the records it already has.
     pub fn apply(plan: RescanPlan, store: &mut IndexStore) -> Result<RescanReport, ReconcileError> {
         let RescanPlan {
             additions,
@@ -1014,7 +1007,9 @@ impl Reconciler {
             .map(PlannedUpdate::note)
             .chain(moves.iter().map(PlannedMove::note))
             .collect();
-        let written = store.reindex_notes(&known).is_ok();
+        store.reindex_notes(&known)?;
+        report.updates = updates;
+        report.moves = moves;
 
         for addition in &additions {
             if write(store, addition.note(), &mut report.failures) {
@@ -1023,23 +1018,6 @@ impl Reconciler {
                 });
             }
         }
-        for update in &updates {
-            if written || write(store, update.note(), &mut report.failures) {
-                report.updates.push(PlannedUpdate {
-                    note: update.note.clone(),
-                    previous: update.previous.clone(),
-                });
-            }
-        }
-        for moved in &moves {
-            if written || write(store, moved.note(), &mut report.failures) {
-                report.moves.push(PlannedMove {
-                    note: moved.note.clone(),
-                    from: moved.from.clone(),
-                });
-            }
-        }
-
         Ok(report)
     }
 }

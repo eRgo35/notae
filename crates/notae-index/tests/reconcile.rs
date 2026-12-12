@@ -1619,3 +1619,88 @@ fn a_refused_renumbering_takes_no_number_away() {
     assert_eq!(ids, [1, 2, 3].map(|id| Some(NoteId::new(id))));
     let _ = std::fs::remove_file(&database);
 }
+
+fn scan(
+    store: &mut IndexStore,
+    files: &[PdfFile],
+    numbers: &[(&str, u32)],
+) -> notae_index::RescanReport {
+    let numbers = numbers
+        .iter()
+        .map(|(relative, id)| (path(relative), NoteId::new(*id)))
+        .collect();
+    let plan = Reconciler::plan_with_numbers(store, files, &numbers).expect("plan");
+    Reconciler::apply(plan, store).expect("apply")
+}
+
+/// The note ID of the record at `relative`, which must be indexed.
+fn id_at(store: &IndexStore, relative: &str) -> Option<u32> {
+    let notes = store.list_all().expect("list");
+    let note = notes.iter().find(|note| note.path() == &path(relative));
+    note.expect("indexed").id().map(NoteId::get)
+}
+
+/// `20 - D.pdf` was overwritten with a copy of `10 - E.pdf`: its old record stays, with its number.
+fn store_with_an_overwritten_pdf(label: &str) -> (IndexStore, PathBuf) {
+    let (mut store, database) = open(label);
+    let before = [
+        file("08 - L.pdf", 1),
+        file("12 - P.pdf", 2),
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 4),
+        file("40 - M.pdf", 5),
+    ];
+    let report = scan(
+        &mut store,
+        &before,
+        &[("08 - L.pdf", 8), ("12 - P.pdf", 12)],
+    );
+    assert!(report.failures().is_empty());
+    (store, database)
+}
+
+#[test]
+fn a_clash_with_an_overwritten_pdf_does_not_block_a_swap() {
+    let (mut store, database) = store_with_an_overwritten_pdf("clash-swap");
+    let after = [
+        file("08 - L.pdf", 1),
+        file("12 - P.pdf", 2),
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 3),
+        file("20 - M.pdf", 5),
+    ];
+    for _ in 0..2 {
+        let report = scan(&mut store, &after, &[("08 - L.pdf", 12), ("12 - P.pdf", 8)]);
+
+        let failed: Vec<_> = report
+            .failures()
+            .iter()
+            .map(|f| f.path().as_str())
+            .collect();
+        assert_eq!(failed, ["20 - D.pdf"], "only the copy is reported");
+        assert_eq!(report.conflicts().len(), 1);
+        assert_eq!(report.conflicts()[0].existing(), &path("20 - D.pdf"));
+        assert_eq!(id_at(&store, "08 - L.pdf"), Some(12));
+        assert_eq!(id_at(&store, "12 - P.pdf"), Some(8));
+        assert_eq!(id_at(&store, "20 - D.pdf"), Some(20));
+        assert_eq!(id_at(&store, "20 - M.pdf"), None);
+    }
+    let _ = std::fs::remove_file(&database);
+}
+
+#[test]
+fn a_new_pdf_named_after_the_number_of_an_overwritten_one_is_indexed() {
+    let (mut store, database) = store_with_an_overwritten_pdf("clash-new");
+    let after = [
+        file("10 - E.pdf", 3),
+        file("20 - D.pdf", 3),
+        file("20 - New.pdf", 6),
+    ];
+    let report = scan(&mut store, &after, &[]);
+
+    assert_eq!(report.failures().len(), 1, "only the copy is reported");
+    assert_eq!(report.conflicts().len(), 1);
+    assert_eq!(id_at(&store, "20 - New.pdf"), None);
+    assert_eq!(id_at(&store, "20 - D.pdf"), Some(20));
+    let _ = std::fs::remove_file(&database);
+}

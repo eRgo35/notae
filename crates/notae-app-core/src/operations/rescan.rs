@@ -554,6 +554,14 @@ fn run_rescan(
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
+            for conflict in report.conflicts() {
+                eprintln!(
+                    "notae: number {} stays with {}, {} also wants it",
+                    conflict.id(),
+                    conflict.existing(),
+                    conflict.conflicting()
+                );
+            }
             // Before the slow pass over the files: a process killed there leaves the new rows with
             // their own layout.
             let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
