@@ -152,8 +152,10 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     var lines by remember(piece, linesPath, linesOn) { mutableStateOf<PageSource?>(null) }
     // Not by the path, which is unknown until the PDF is open again after a rotation.
     var line by rememberSaveable(piece, notation) { mutableIntStateOf(0) }
-    // The first page on screen, kept across a rotation that changes how pages pair.
-    var page by rememberSaveable(piece, notation, parts) { mutableIntStateOf(0) }
+    // The first page on screen, kept across a rotation that changes how pages pair. Another notation starts again only in
+    // a score with page sets or a split: without them it is the same whole PDF. Not by the range, which is unknown until
+    // the PDF is open again after a rotation.
+    var page by rememberSaveable(piece, notation.takeIf { parts.any { it != null } }, parts) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
     val zoom = remember(piece, notation) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
