@@ -1,6 +1,7 @@
 //! `notae ocr`: fills empty `Tekst OCR` cells for scores that have no text.
 
 use std::fs;
+use std::io::Write;
 use std::ops::Range;
 use std::path::Path;
 use std::process::Command;
@@ -8,6 +9,23 @@ use std::process::Command;
 use crate::ToolError;
 use crate::build::{CSV_NAME, Report, collect_pdfs};
 use crate::index_csv::read_index;
+use crate::pack::create_temp;
+
+/// Why a PDF could not be read.
+#[derive(Debug)]
+pub enum ReadError {
+    /// A program is not installed; the run stops.
+    Missing(String),
+    /// It ran and failed for this PDF.
+    Failed(String),
+}
+
+impl std::fmt::Display for ReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Self::Missing(m) | Self::Failed(m)) = self;
+        f.write_str(m)
+    }
+}
 
 /// Reads the text of a score's pages.
 pub trait PageReader {
@@ -21,13 +39,13 @@ pub trait PageReader {
     ///
     /// # Errors
     /// Returns why the PDF could not be asked.
-    fn has_text(&self, pdf: &Path) -> Result<bool, String>;
+    fn has_text(&self, pdf: &Path) -> Result<bool, ReadError>;
 
     /// The recognised text of every page of `pdf`, in order.
     ///
     /// # Errors
     /// Returns why a page could not be read.
-    fn text(&self, pdf: &Path, lang: &str) -> Result<String, String>;
+    fn text(&self, pdf: &Path, lang: &str) -> Result<String, ReadError>;
 }
 
 /// The real reader: `pdftotext` to see whether there is text, `pdftoppm` at 300 dpi and `tesseract` to read it.
@@ -35,7 +53,8 @@ pub struct Tesseract;
 
 impl PageReader for Tesseract {
     fn check_lang(&self, lang: &str) -> Result<(), String> {
-        let out = run("tesseract", Command::new("tesseract").arg("--list-langs"))?;
+        let out = run("tesseract", Command::new("tesseract").arg("--list-langs"))
+            .map_err(|e| e.to_string())?;
         let installed: Vec<&str> = out.lines().map(str::trim).collect();
         match lang.split('+').find(|l| !installed.contains(l)) {
             None => Ok(()),
@@ -43,13 +62,13 @@ impl PageReader for Tesseract {
         }
     }
 
-    fn has_text(&self, pdf: &Path) -> Result<bool, String> {
+    fn has_text(&self, pdf: &Path) -> Result<bool, ReadError> {
         let out = run("pdftotext", Command::new("pdftotext").arg(pdf).arg("-"))?;
         Ok(!out.trim().is_empty())
     }
 
-    fn text(&self, pdf: &Path, lang: &str) -> Result<String, String> {
-        let pages = Scratch::new()?;
+    fn text(&self, pdf: &Path, lang: &str) -> Result<String, ReadError> {
+        let pages = Scratch::new().map_err(ReadError::Failed)?;
         run(
             "pdftoppm",
             Command::new("pdftoppm")
@@ -58,7 +77,7 @@ impl PageReader for Tesseract {
                 .arg(pages.0.join("page")),
         )?;
         let mut images: Vec<_> = fs::read_dir(&pages.0)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| ReadError::Failed(e.to_string()))?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .collect();
         images.sort();
@@ -71,7 +90,10 @@ impl PageReader for Tesseract {
                     .arg("stdout")
                     .args(["-l", lang]),
             )
-            .map_err(|e| format!("page {}: {e}", i + 1))?;
+            .map_err(|e| match e {
+                ReadError::Failed(m) => ReadError::Failed(format!("page {}: {m}", i + 1)),
+                missing @ ReadError::Missing(_) => missing,
+            })?;
             text.push(page);
         }
         Ok(text.join(" "))
@@ -79,19 +101,24 @@ impl PageReader for Tesseract {
 }
 
 /// Runs a program and returns its output, or a one-line reason.
-fn run(program: &str, command: &mut Command) -> Result<String, String> {
-    let output = command
-        .output()
-        .map_err(|e| format!("cannot run {program}: {e}"))?;
+fn run(program: &str, command: &mut Command) -> Result<String, ReadError> {
+    let output = command.output().map_err(|e| {
+        let message = format!("cannot run {program}: {e}");
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ReadError::Missing(message)
+        } else {
+            ReadError::Failed(message)
+        }
+    })?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        Err(format!(
+        Err(ReadError::Failed(format!(
             "{program} failed ({}): {}",
             output.status,
             stderr.split_whitespace().collect::<Vec<_>>().join(" ")
-        ))
+        )))
     }
 }
 
@@ -124,8 +151,11 @@ impl Drop for Scratch {
 pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report, ToolError> {
     let mut report = Report::default();
     let csv_path = library.join(CSV_NAME);
-    let bytes =
-        fs::read(&csv_path).map_err(|e| ToolError::new(&format!("reading {CSV_NAME}"), e))?;
+    let reading = |e| ToolError::new(&format!("reading {CSV_NAME}"), e);
+    // A linked index is replaced where it really lies, so the link stays.
+    let real = fs::canonicalize(&csv_path).map_err(reading)?;
+    let permissions = fs::metadata(&real).map_err(reading)?.permissions();
+    let bytes = fs::read(&real).map_err(reading)?;
     let rows = match read_index(&csv_path) {
         Ok(rows) => rows,
         Err(e) => {
@@ -152,6 +182,7 @@ pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report
         match reader.has_text(&full) {
             Ok(false) => {}
             Ok(true) => continue,
+            Err(e @ ReadError::Missing(_)) => return Err(ToolError::new("ocr", e)),
             Err(e) => {
                 report.warnings.push(format!("{pdf}: {e}"));
                 continue;
@@ -165,13 +196,14 @@ pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report
         }
         match reader.text(&full, lang) {
             Ok(text) => {
-                let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let text = clean(&text);
                 if text.is_empty() {
                     report.warnings.push(format!("{pdf}: no text found"));
                 } else {
                     edits.push((cell.range.clone(), encode(&text, cell.quoted)));
                 }
             }
+            Err(e @ ReadError::Missing(_)) => return Err(ToolError::new("ocr", e)),
             Err(e) => report.warnings.push(format!("{pdf}: {e}")),
         }
     }
@@ -189,23 +221,41 @@ pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report
     }
     out.extend_from_slice(&bytes[from..]);
 
-    if fs::read(&csv_path).ok().as_deref() != Some(&bytes) {
+    if fs::read(&real).ok().as_deref() != Some(&bytes) {
         return Err(ToolError::new(
             "ocr",
             format!("{CSV_NAME} changed while it ran; nothing was written"),
         ));
     }
-    let temp = library.join(format!(".{CSV_NAME}.notae-ocr"));
-    let written = fs::write(&temp, &out).and_then(|()| fs::rename(&temp, &csv_path));
+    let ctx = format!("writing {CSV_NAME}");
+    let (mut file, temp) = create_temp(&real).map_err(|e| ToolError::new(&ctx, e))?;
+    let written = file
+        .set_permissions(permissions)
+        .and_then(|()| file.write_all(&out))
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::rename(&temp, &real));
     if let Err(e) = written {
+        // The temporary file is ours: create_temp made it new.
         let _ = fs::remove_file(&temp);
-        return Err(ToolError::new(&format!("writing {CSV_NAME}"), e));
+        return Err(ToolError::new(&ctx, e));
     }
     report.notes.push(format!(
         "Filled {} cell(s) in {CSV_NAME}. Run `notae build` to put the text into the library.",
         edits.len()
     ));
     Ok(report)
+}
+
+/// The text as one line for a search cell: no control characters, single spaces, and no leading
+/// `=`, `+`, `-` or `@`, which a spreadsheet would read as a formula.
+fn clean(text: &str) -> String {
+    let text: String = text
+        .chars()
+        .filter(|c| c.is_whitespace() || !c.is_control())
+        .collect();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    text.trim_start_matches(|c: char| c.is_whitespace() || "=+-@".contains(c))
+        .to_owned()
 }
 
 /// A row's `Nazwa pliku`, and where its `Tekst OCR` cell lies in the file.

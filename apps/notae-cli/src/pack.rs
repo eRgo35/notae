@@ -213,7 +213,7 @@ fn write_package(
 }
 
 /// Creates a new file beside `out` with a name nobody has taken.
-fn create_temp(out: &Path) -> io::Result<(File, PathBuf)> {
+pub(crate) fn create_temp(out: &Path) -> io::Result<(File, PathBuf)> {
     let name = out
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

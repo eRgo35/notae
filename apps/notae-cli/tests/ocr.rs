@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
-use notae_cli::{PageReader, ocr};
+use notae_cli::{PageReader, ReadError, ocr};
 
 /// A PDF whose content holds `hastext` has text; the text of a PDF is the rest of its content,
 /// or an error when the content holds `broken`.
@@ -31,17 +31,19 @@ impl PageReader for FakeReader {
         }
     }
 
-    fn has_text(&self, pdf: &Path) -> Result<bool, String> {
-        let content = fs::read_to_string(pdf).map_err(|e| e.to_string())?;
+    fn has_text(&self, pdf: &Path) -> Result<bool, ReadError> {
+        let content = fs::read_to_string(pdf).map_err(|e| ReadError::Failed(e.to_string()))?;
         Ok(content.contains("hastext"))
     }
 
-    fn text(&self, pdf: &Path, _lang: &str) -> Result<String, String> {
+    fn text(&self, pdf: &Path, _lang: &str) -> Result<String, ReadError> {
         let name = pdf.file_name().map(|n| n.to_string_lossy().into_owned());
         self.asked.borrow_mut().extend(name);
-        let content = fs::read_to_string(pdf).map_err(|e| e.to_string())?;
-        if content.contains("broken") {
-            Err("page 2 failed".to_owned())
+        let content = fs::read_to_string(pdf).map_err(|e| ReadError::Failed(e.to_string()))?;
+        if content.contains("missing") {
+            Err(ReadError::Missing("pdftoppm".to_owned()))
+        } else if content.contains("broken") {
+            Err(ReadError::Failed("page 2 failed".to_owned()))
         } else {
             Ok(content)
         }
@@ -163,12 +165,12 @@ impl PageReader for MeddlingReader<'_> {
     fn check_lang(&self, _lang: &str) -> Result<(), String> {
         Ok(())
     }
-    fn has_text(&self, _pdf: &Path) -> Result<bool, String> {
+    fn has_text(&self, _pdf: &Path) -> Result<bool, ReadError> {
         Ok(false)
     }
-    fn text(&self, _pdf: &Path, _lang: &str) -> Result<String, String> {
+    fn text(&self, _pdf: &Path, _lang: &str) -> Result<String, ReadError> {
         fs::write(self.0, b"Nazwa pliku,Tekst OCR\na.pdf,someone else\n")
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| ReadError::Failed(e.to_string()))?;
         Ok("mine".to_owned())
     }
 }
@@ -183,4 +185,108 @@ fn a_file_changed_during_the_run_is_not_overwritten() {
         csv_bytes(dir.path()),
         b"Nazwa pliku,Tekst OCR\na.pdf,someone else\n"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_index_keeps_its_file_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = library(b"Nazwa pliku,Tekst OCR\na.pdf,\n", &[("a.pdf", "x")]);
+    let csv = dir.path().join("Indeks.csv");
+    fs::set_permissions(&csv, fs::Permissions::from_mode(0o600)).expect("chmod");
+    ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    let mode = fs::metadata(&csv).expect("meta").permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    assert!(csv_bytes(dir.path()).ends_with(b"a.pdf,x\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_index_keeps_its_link_and_the_target_gets_the_text() {
+    let dir = library(b"", &[("a.pdf", "x")]);
+    let elsewhere = tempfile::tempdir().expect("tmp");
+    let target = elsewhere.path().join("real.csv");
+    fs::write(&target, b"Nazwa pliku,Tekst OCR\na.pdf,\n").expect("target");
+    let link = dir.path().join("Indeks.csv");
+    fs::remove_file(&link).expect("rm");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+    ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    assert!(
+        fs::symlink_metadata(&link)
+            .expect("meta")
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read(&target).expect("read"),
+        b"Nazwa pliku,Tekst OCR\na.pdf,x\n"
+    );
+    let leftovers = fs::read_dir(elsewhere.path()).expect("ls").count();
+    assert_eq!(leftovers, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_planted_symlink_under_a_temporary_name_is_left_alone() {
+    let dir = library(b"Nazwa pliku,Tekst OCR\na.pdf,\n", &[("a.pdf", "x")]);
+    let victim = dir.path().join("victim.txt");
+    fs::write(&victim, b"precious").expect("victim");
+    let pid = std::process::id();
+    for name in [
+        ".Indeks.csv.notae-ocr".to_owned(),
+        format!(".Indeks.csv.{pid}.tmp"),
+    ] {
+        std::os::unix::fs::symlink(&victim, dir.path().join(name)).expect("plant");
+    }
+    ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    assert_eq!(fs::read(&victim).expect("read"), b"precious");
+    assert!(csv_bytes(dir.path()).ends_with(b"a.pdf,x\n"));
+}
+
+#[test]
+fn control_characters_and_formula_starts_are_dropped() {
+    let dir = library(
+        b"Nazwa pliku,Tekst OCR\na.pdf,\n",
+        &[("a.pdf", "= + - @ =cmd|' /C calc'!A0\u{7} and\u{0}more")],
+    );
+    ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    assert_eq!(
+        csv_bytes(dir.path()),
+        b"Nazwa pliku,Tekst OCR\na.pdf,cmd|' /C calc'!A0 andmore\n"
+    );
+}
+
+#[test]
+fn text_that_is_empty_after_cleaning_counts_as_no_text() {
+    let before = b"Nazwa pliku,Tekst OCR\na.pdf,\n";
+    let dir = library(before, &[("a.pdf", "-- = \u{7}")]);
+    let report = ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    assert_eq!(report.warnings.len(), 1);
+    assert!(report.warnings[0].contains("no text found"));
+    assert_eq!(csv_bytes(dir.path()), before);
+}
+
+#[test]
+fn a_missing_program_is_one_error_naming_it() {
+    let before = b"Nazwa pliku,Tekst OCR\na.pdf,\nb.pdf,\n";
+    let dir = library(before, &[("a.pdf", "missing"), ("b.pdf", "missing")]);
+    let reader = FakeReader::new();
+    let err = ocr(dir.path(), "pol", &reader).expect_err("missing program");
+    assert!(err.to_string().contains("pdftoppm"), "{err}");
+    assert_eq!(reader.asked.borrow().len(), 1);
+    assert_eq!(csv_bytes(dir.path()), before);
+}
+
+#[test]
+fn a_row_with_too_few_cells_is_an_error_naming_it_and_nothing_is_written() {
+    let before = b"Nazwa pliku,Tekst OCR\na.pdf,\nshort.pdf\n";
+    let dir = library(before, &[("a.pdf", "x"), ("short.pdf", "y")]);
+    let report = ocr(dir.path(), "pol", &FakeReader::new()).expect("ocr");
+    assert_eq!(report.errors.len(), 1);
+    assert!(
+        report.errors[0].contains("record 2") && report.errors[0].contains("line: 3"),
+        "{:?}",
+        report.errors
+    );
+    assert_eq!(csv_bytes(dir.path()), before);
 }
