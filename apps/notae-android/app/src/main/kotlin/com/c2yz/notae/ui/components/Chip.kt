@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as selectedState
 import androidx.compose.ui.semantics.semantics
@@ -30,16 +31,23 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * 0.3.0's `Chip`: a 48 dp target holding a 40 dp pill (20 radius, 18 dp side padding) with a 15 sp medium label;
- * the accent fill when selected, the card fill otherwise, and the field fill while pressed.
+ * the accent fill when selected, the card fill otherwise, and the field fill while pressed. A selected chip darkens (light) or
+ * lightens (dark) a fifth of the way to the text colour while pressed. A chip on a dialog's own surface ([onDialog]) is
+ * the field fill, since the card fill is the dialog's colour in light, and presses a little darker.
  */
 @Composable
-fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onDialog: Boolean = false) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val ink by animateColorAsState(if (selected) c.onAccent else c.foreground, NotaeMotion.short(), label = "chip ink")
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val fill by animateColorAsState(if (selected) c.accent else if (pressed) c.field else c.card, NotaeMotion.short(), label = "chip fill")
+    val target = when {
+        selected -> if (pressed) lerp(c.accent, c.foreground, 0.2f) else c.accent
+        onDialog -> if (pressed) lerp(c.field, c.foreground, 0.08f) else c.field
+        else -> if (pressed) c.field else c.card
+    }
+    val fill by animateColorAsState(target, NotaeMotion.short(), label = "chip fill")
     val focused by source.collectIsFocusedAsState()
     Box(
         modifier
