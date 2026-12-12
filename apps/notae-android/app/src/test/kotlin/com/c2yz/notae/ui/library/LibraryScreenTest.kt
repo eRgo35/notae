@@ -42,6 +42,8 @@ import org.robolectric.RuntimeEnvironment
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.ScanSummary
@@ -465,6 +467,23 @@ class LibraryScreenTest {
         val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
         val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the title wraps: $glyph, $bach", bach.top - glyph.bottom > (bach.bottom - bach.top) / 2)
+    }
+
+    /** The grid's text allowance holds the title's second line, so the page is as tall as it was beside a one-line title (#94). */
+    @Test
+    fun a_grid_card_grows_by_its_titles_second_line() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość", "Bach").copy(setNote = "Kantor")
+        compose.setContent {
+            NotaeTheme { ScoreGrid(listOf(SetEntry.Piece(long)), {}, {}, {}, Modifier.width(720.dp).height(1600.dp)) }
+        }
+
+        val card = compose.onNodeWithContentDescription(long.title).getBoundsInRoot()
+        val glyph = compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).getBoundsInRoot()
+        val bach = compose.onNodeWithText("Bach", useUnmergedTree = true).getBoundsInRoot()
+        // The glyph centres on the two title lines and the subtitle sits 2 dp under them, which leaves one line.
+        val line = bach.top - 2.dp - (glyph.top + glyph.bottom) / 2
+        // 0.14.0's card: 1.3 times its width plus 64 dp, with a one-line title.
+        assertEquals((card.width * 1.3f + 64.dp + line).value, card.height.value, 1f)
     }
 
     @Test

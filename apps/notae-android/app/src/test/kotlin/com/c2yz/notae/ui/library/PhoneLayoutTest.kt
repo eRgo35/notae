@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -201,6 +202,8 @@ class PhoneLayoutTest {
         val snapshot = Fixture.palmSunday().withView(view)
         show(snapshot)
         compose.onNode(hasScrollAction()).performScrollToIndex(snapshot.setEntries.size - 1)
+        // That stops with the item's top in view; a tall card needs the rest of the way to the end.
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
         val last = compose.onAllNodesWithContentDescription("More actions for Alleluja").onLast().getBoundsInRoot()
