@@ -84,6 +84,8 @@ enum Command {
     /// List the external programs, their versions and the commands that need them.
     Doctor,
     /// Remove what `notae build` writes, also the drawings, which can take minutes to make again.
+    ///
+    /// It knows the thumbnails and drawings in `.notae/` by their names; other files stay.
     Clean {
         /// The library folder.
         #[arg(default_value = ".")]
@@ -123,7 +125,7 @@ fn main() -> ExitCode {
         Command::Ocr { folder, lang } => {
             finish(ocr(&folder, &lang, &Tesseract), "nothing was written")
         }
-        Command::Info { source } => match info(&source, &Pdfinfo) {
+        Command::Info { source } => match info(&source, &Pdfinfo, &Tesseract) {
             Ok(text) => {
                 print(&text);
                 ExitCode::SUCCESS

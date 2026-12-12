@@ -51,12 +51,34 @@ impl PageReader for Fakes {
         Ok(())
     }
 
-    fn has_text(&self, _pdf: &Path) -> Result<bool, ReadError> {
-        Ok(false)
+    /// A PDF has text when its content says so.
+    fn has_text(&self, pdf: &Path) -> Result<bool, ReadError> {
+        let content = fs::read_to_string(pdf).map_err(|e| ReadError::Failed(e.to_string()))?;
+        if content == "broken" {
+            return Err(ReadError::Failed("broken".to_owned()));
+        }
+        Ok(content == "has text")
     }
 
     fn text(&self, _pdf: &Path, _lang: &str) -> Result<String, ReadError> {
         Ok("Ave, Maria".to_owned())
+    }
+}
+
+/// A `pdftotext` that is not installed.
+struct NoReader;
+
+impl PageReader for NoReader {
+    fn check_lang(&self, _lang: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn has_text(&self, _pdf: &Path) -> Result<bool, ReadError> {
+        Err(ReadError::Missing("cannot run pdftotext".to_owned()))
+    }
+
+    fn text(&self, pdf: &Path, _lang: &str) -> Result<String, ReadError> {
+        self.has_text(pdf).map(|_| String::new())
     }
 }
 
@@ -230,12 +252,54 @@ fn pack_names_the_package_after_the_folder() {
 }
 
 #[test]
+fn pack_without_a_name_never_replaces_a_foreign_file() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let library = dir.path().join("schola");
+    write(&library, &LIBRARY);
+    build(&library);
+    let package = library.join("schola.ntz");
+    let zip = |name: &str, content: &[u8]| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .expect("start");
+        std::io::Write::write_all(&mut zip, content).expect("write");
+        zip.finish().expect("finish").into_inner()
+    };
+    for foreign in [
+        b"my notes".to_vec(),
+        zip("photo.png", b"x"),
+        zip(".notae/library.json", b"not ours"),
+    ] {
+        fs::write(&package, &foreign).expect("write");
+        let (code, _, stderr) = notae(&library, &["pack"]);
+        assert_eq!(code, Some(1), "{stderr}");
+        assert!(stderr.contains("schola.ntz"), "{stderr}");
+        assert!(stderr.contains("-o"), "{stderr}");
+        assert_eq!(fs::read(&package).expect("kept"), foreign);
+    }
+    // Named, it is replaced as before.
+    let (code, _, stderr) = notae(&library, &["pack", "-o", "schola.ntz"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(notae(&library, &["pack"]).0, Some(0));
+
+    #[cfg(unix)]
+    {
+        let real = dir.path().join("real.ntz");
+        fs::rename(&package, &real).expect("move");
+        std::os::unix::fs::symlink(&real, &package).expect("link");
+        assert_eq!(notae(&library, &["pack"]).0, Some(1), "a link is not ours");
+        assert!(fs::symlink_metadata(&package).expect("there").is_symlink());
+    }
+}
+
+#[test]
 fn init_then_build_then_check_is_clean() {
     let dir = folder(&[
         ("001 - Ave, \"Maria\".pdf", "a"),
         ("pieśni/012 - Bóg.PDF", "b"),
         ("bez numeru.pdf", "c"),
-        ("=2+3.pdf", "d"),
+        ("1200 - =2+3.pdf", "d"),
+        ("1201 - - @ plus+.pdf", "g"),
         // The same number again, which `build` would refuse.
         ("pieśni/1 - Inna.pdf", "e"),
         ("sources/99 - Not a score.pdf", "f"),
@@ -249,7 +313,8 @@ fn init_then_build_then_check_is_clean() {
         csv,
         "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Zapis współczesny od strony,Strony chorałowe,Strony współczesne\n\
          1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,,,\n\
-         ,2+3,,,,=2+3.pdf,,,,\n\
+         1200,2+3,,,,1200 - =2+3.pdf,,,,\n\
+         1201,plus+,,,,1201 - - @ plus+.pdf,,,,\n\
          ,bez numeru,,,,bez numeru.pdf,,,,\n\
          12,Bóg,,,,pieśni/012 - Bóg.PDF,,,,\n\
          ,Inna,,,,pieśni/1 - Inna.pdf,,,,\n"
@@ -281,11 +346,45 @@ fn ocr_fills_an_index_that_init_made() {
 
 #[test]
 fn init_leaves_out_a_name_the_index_cannot_hold() {
-    // Cells are trimmed when read, so this row would name a file that is not there.
-    let dir = folder(&[(" 1 - A.pdf", "a")]);
-    let report = init(dir.path()).expect("init");
-    assert!(report.warnings[0].contains("\" 1 - A.pdf\""), "{report:?}");
-    assert!(build(dir.path()).errors.is_empty());
+    for (name, refused_by_check) in [
+        // Cells are trimmed when read, so this row would name a file that is not there.
+        (" 1 - A.pdf", false),
+        // A spreadsheet would read these as formulas.
+        ("=x.pdf", false),
+        ("-a/1 - A.pdf", false),
+        ("1 - A\nB.pdf", true),
+        ("\t1 - A.pdf", true),
+    ] {
+        // The score with a row must not take the number that `build` gives the one without.
+        let dir = folder(&[(name, "a"), ("z/1 - B.pdf", "b")]);
+        let report = init(dir.path()).expect("init");
+        assert!(!report.warnings.is_empty(), "{name:?}");
+        assert!(
+            report.warnings[0].contains(&format!("{name:?}")),
+            "{report:?}"
+        );
+        assert!(report.warnings[0].contains("rename"), "{report:?}");
+        let rows = read_index(&dir.path().join("Indeks.csv")).expect("valid");
+        assert_eq!(rows.keys().collect::<Vec<_>>(), ["z/1 - B.pdf"]);
+
+        let built = build(dir.path());
+        assert!(built.errors.is_empty(), "{name:?}: {built:?}");
+        assert_eq!(built.warnings, [format!("{name}: no row in Indeks.csv")]);
+        let checked = check(dir.path());
+        assert_eq!(
+            checked.warnings,
+            [format!("{name:?}: no row in Indeks.csv")]
+        );
+        assert_eq!(!checked.errors.is_empty(), refused_by_check, "{checked:?}");
+        assert_eq!(
+            checked
+                .errors
+                .iter()
+                .any(|e| e.contains("control character")),
+            refused_by_check,
+            "{checked:?}"
+        );
+    }
 }
 
 #[test]
@@ -322,19 +421,52 @@ fn line<'a>(text: &'a str, label: &str) -> &'a str {
 fn info_counts_match_the_library() {
     let dir = built();
     let before = tree(dir.path());
-    let text = info(dir.path(), &Fakes).expect("info");
+    let text = info(dir.path(), &Fakes, &Fakes).expect("info");
     assert_eq!(line(&text, "Name"), "Schola");
     assert_eq!(line(&text, "Scores"), "3 (0.0 kB of PDFs)");
     assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
     assert!(text.contains(" 400-499 Post: 0\n"), "{text}");
     assert!(text.contains(" outside them: 1\n"), "{text}");
-    assert!(
-        line(&text, "OCR text").starts_with("empty for 2 "),
-        "{text}"
-    );
+    assert_eq!(line(&text, "No text"), "2, for `notae ocr` to read");
     assert_eq!(line(&text, "Drawings"), "0 chant, 1 modern");
     assert_eq!(line(&text, ".notae/"), "up to date");
     assert_eq!(tree(dir.path()), before, "reads only");
+}
+
+#[test]
+fn info_counts_only_what_ocr_would_read() {
+    let dir = built();
+    let no_text = |reader: &(dyn PageReader + Sync)| {
+        let text = info(dir.path(), &Fakes, reader).expect("info");
+        line(&text, "No text").to_owned()
+    };
+    assert_eq!(no_text(&NoReader), "unknown: cannot run pdftotext");
+    // One with text of its own, one that cannot be read, and one that has no row.
+    write(
+        dir.path(),
+        &[
+            ("302 - B.pdf", "has text"),
+            ("inne pieśni/7 - C.pdf", "broken"),
+            ("8 - D.pdf", "d"),
+        ],
+    );
+    assert_eq!(
+        no_text(&Fakes),
+        "0, for `notae ocr` to read; 1 PDF could not be read"
+    );
+}
+
+#[test]
+fn info_shows_an_index_it_cannot_read() {
+    for dir in [built(), folder(&LIBRARY)] {
+        write(
+            dir.path(),
+            &[("Indeks.csv", "ID,Nazwa pliku\nx,301 - A.pdf\n")],
+        );
+        let (code, stdout, stderr) = notae(dir.path(), &["info"]);
+        assert_eq!(code, Some(1), "{stdout}");
+        assert!(stderr.contains("Indeks.csv: bad ID `x`"), "{stderr}");
+    }
 }
 
 #[test]
@@ -348,14 +480,14 @@ fn info_says_when_the_sidecar_is_old_or_missing() {
     for (i, edit) in edits.iter().enumerate() {
         let dir = built();
         edit(dir.path());
-        let text = info(dir.path(), &Fakes).expect("info");
+        let text = info(dir.path(), &Fakes, &Fakes).expect("info");
         assert!(
             line(&text, ".notae/").starts_with("not up to date"),
             "{i}: {text}"
         );
     }
     let dir = folder(&LIBRARY);
-    let text = info(dir.path(), &Fakes).expect("info");
+    let text = info(dir.path(), &Fakes, &Fakes).expect("info");
     assert!(line(&text, ".notae/").starts_with("missing"), "{text}");
     assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
 }
@@ -371,9 +503,16 @@ fn info_reads_a_package() {
             .errors
             .is_empty()
     );
-    let text = info(&package, &Fakes).expect("info");
+    let text = info(&package, &Fakes, &Fakes).expect("info");
     assert_eq!(line(&text, "Sections"), "300-399 Adwent: 2");
-    assert_eq!(text, info(dir.path(), &Fakes).expect("info"));
+    let wanted = "2 without text in library.json; a PDF may have text of its own";
+    assert_eq!(line(&text, "No text"), wanted);
+    let rest = |text: &str| {
+        let lines = text.lines().filter(|l| !l.starts_with("No text"));
+        lines.map(str::to_owned).collect::<Vec<_>>()
+    };
+    let folder = info(dir.path(), &Fakes, &Fakes).expect("info");
+    assert_eq!(rest(&text), rest(&folder));
 }
 
 #[test]
@@ -384,7 +523,9 @@ fn info_refuses_an_unsafe_package() {
     zip.start_file("../a.pdf", zip::write::SimpleFileOptions::default())
         .expect("start");
     zip.finish().expect("finish");
-    let error = info(&package, &Fakes).expect_err("unsafe").to_string();
+    let error = info(&package, &Fakes, &Fakes)
+        .expect_err("unsafe")
+        .to_string();
     assert!(error.contains("unsafe name"), "{error}");
 }
 
@@ -431,11 +572,59 @@ fn clean_then_build_gives_the_same_library() {
         report.notes.iter().any(|n| n.contains("kB")),
         "says how much it freed: {report:?}"
     );
+    assert!(
+        report.notes[0].contains("3 thumbnails, 1 drawing,"),
+        "{report:?}"
+    );
     build(dir.path());
     assert_eq!(tree(dir.path()), library);
     clean(dir.path()).expect("clean");
     let report = clean(dir.path()).expect("nothing left to clean");
     assert_eq!(report.notes, ["Nothing to remove."]);
+}
+
+#[test]
+fn clean_refuses_a_sidecar_that_is_not_ours() {
+    let dir = built();
+    write(dir.path(), &[(".notae/library.json", r#"{"books":[]}"#)]);
+    let before = tree(dir.path());
+    let error = clean(dir.path()).expect_err("refused").to_string();
+    assert!(error.contains(".notae/library.json"), "{error}");
+    assert_eq!(tree(dir.path()), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read_does_not_hide_the_library() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = folder(&[("locked/x.txt", "x")]);
+    let locked = dir.path().join("locked");
+    let mode =
+        |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).expect("chmod");
+    mode(0o000);
+    let readable = fs::read_dir(&locked).is_ok();
+    let results = ["check", "pack", "info", "clean"].map(|c| notae(dir.path(), &[c]));
+    mode(0o755);
+    // Root reads everything, so there is nothing to test.
+    if readable {
+        return;
+    }
+    for (code, _, stderr) in results {
+        assert_eq!(code, Some(1));
+        assert!(stderr.contains("notae init"), "{stderr}");
+    }
+}
+
+#[test]
+fn clean_needs_only_the_sidecar_or_the_staging_folder() {
+    for made in [".notae/thumbnails/mine.txt", ".notae-staging/left.png"] {
+        let dir = folder(&[(made, "x")]);
+        clean(dir.path()).expect("clean");
+        assert!(!dir.path().join(".notae-staging").exists());
+    }
+    // PDFs alone are no reason to look through the folder.
+    let dir = folder(&[("deep/1 - A.pdf", "a")]);
+    assert!(clean(dir.path()).is_err());
 }
 
 #[cfg(unix)]

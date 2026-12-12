@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use notae_domain::{SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS};
+use notae_domain::{SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SidecarFile};
 
-use crate::build::{STAGING_DIR, is_sha256, require_library};
+use crate::build::{CSV_NAME, LAYOUT_NAME, STAGING_DIR, is_sha256, no_library};
 use crate::check::NOTATION_FILES;
 use crate::{Report, ToolError, size_text};
 
@@ -14,14 +14,35 @@ use crate::{Report, ToolError, size_text};
 ///
 /// # Errors
 /// Returns an error when the folder is not a library, when `.notae` or the staging folder is a
-/// link, or when a file cannot be removed.
+/// link, when library.json is not one that `build` wrote, or when a file cannot be removed.
 pub fn clean(library: &Path) -> Result<Report, ToolError> {
-    require_library(library)?;
+    let has = |name: &str| fs::symlink_metadata(library.join(name)).is_ok();
+    if !has(SIDECAR_DIR) && !has(STAGING_DIR) {
+        if !has(CSV_NAME) && !has(LAYOUT_NAME) {
+            return Err(no_library(library, "is not a library"));
+        }
+        return Ok(Report {
+            notes: vec!["Nothing to remove.".to_owned()],
+            ..Report::default()
+        });
+    }
     for name in [SIDECAR_DIR, STAGING_DIR] {
         if fs::symlink_metadata(library.join(name)).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err(ToolError::new(
                 name,
                 "is a symbolic link; nothing was removed",
+            ));
+        }
+    }
+    if has(SIDECAR_FILE) {
+        let path = library.join(SIDECAR_FILE);
+        let ours = is_file(&path)
+            && fs::read(&path)
+                .is_ok_and(|bytes| serde_json::from_slice::<SidecarFile>(&bytes).is_ok());
+        if !ours {
+            return Err(ToolError::new(
+                SIDECAR_FILE,
+                "is not one that `notae build` wrote; nothing was removed",
             ));
         }
     }
@@ -47,8 +68,8 @@ pub fn clean(library: &Path) -> Result<Report, ToolError> {
     let mut freed = 0;
     for (files, what) in [
         (index, "library.json"),
-        (thumbnails, "thumbnails"),
-        (drawings, "drawings"),
+        (thumbnails, "thumbnail"),
+        (drawings, "drawing"),
     ] {
         for path in &files {
             freed += size(path)?;
@@ -57,7 +78,8 @@ pub fn clean(library: &Path) -> Result<Report, ToolError> {
         match files.len() {
             0 => {}
             _ if what == "library.json" => removed.push(what.to_owned()),
-            n => removed.push(format!("{n} {what}")),
+            1 => removed.push(format!("1 {what}")),
+            n => removed.push(format!("{n} {what}s")),
         }
     }
     let staging = library.join(STAGING_DIR);

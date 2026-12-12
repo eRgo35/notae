@@ -125,14 +125,14 @@ fn run(program: &str, command: &mut Command) -> Result<String, ReadError> {
     }
 }
 
-/// A scratch folder for page images, removed when dropped.
-struct Scratch(std::path::PathBuf);
+/// A new folder for temporary files, removed when dropped.
+pub(crate) struct Scratch(pub(crate) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let serial = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("notae-ocr-{}-{serial}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("notae-{}-{serial}", std::process::id()));
         fs::create_dir(&dir).map_err(|e| format!("cannot create a temporary folder: {e}"))?;
         Ok(Self(dir))
     }

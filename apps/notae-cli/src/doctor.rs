@@ -1,11 +1,11 @@
 //! `notae doctor`: the external programs, the one list of them, and whether they are there.
 
-use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::check::one_line;
-use crate::notation::wait;
+use crate::notation::run_to_file;
+use crate::ocr::Scratch;
 
 /// An external program. Only this file can make one, so whatever the tool runs is in [`PROGRAMS`].
 pub(crate) struct Program {
@@ -43,7 +43,7 @@ const PROGRAMS: [Program; 9] = [
         "build, check, pack and info, for scores with page sets",
     ),
     Program::new("pdffonts", "-v", "check, pack"),
-    Program::new("pdftotext", "-v", "ocr"),
+    Program::new("pdftotext", "-v", "ocr, info"),
     Program::new("tesseract", "--version", "ocr"),
     Program::new("lilypond", "--version", "build --notation (modern)"),
     Program::new("pdfunite", "-v", "build --notation (modern)"),
@@ -67,31 +67,30 @@ const LIMIT: Duration = Duration::from_secs(10);
 /// A line for each external program: its version or what is wrong, and the commands that need it.
 /// Also returns whether those that every build needs work.
 pub fn doctor() -> (String, bool) {
-    let mut lines = Vec::new();
-    let mut can_build = true;
-    for program in &PROGRAMS {
-        let version = answer(program.command().arg(program.version_flag), LIMIT);
-        can_build &= version.is_ok() || !program.always;
-        let works = version.is_ok();
-        let version = version.map(|text| {
-            let first = text.lines().find(|line| !line.trim().is_empty());
-            first.map_or_else(|| "installed".to_owned(), one_line)
-        });
-        lines.push((program.name, version, program.needed_by));
-        if program.name == TESSERACT.name && works {
-            let languages = answer(program.command().arg("--list-langs"), LIMIT);
-            let polish = languages.and_then(|text| {
-                if text.lines().any(|line| line.trim() == "pol") {
-                    Ok("installed".to_owned())
-                } else {
-                    Err("not found".to_owned())
-                }
-            });
-            lines.push(("  pol", polish, "ocr, unless --lang names another"));
-        }
-    }
-    let lines: Vec<(&str, String, &str)> = lines
+    report(&PROGRAMS, LIMIT)
+}
+
+/// A program's name, its version or else what is wrong, and the commands that need it.
+type Line = (&'static str, Result<String, String>, &'static str);
+
+fn report(programs: &[Program], limit: Duration) -> (String, bool) {
+    // All at once, so that several that hang take no longer than one.
+    let answers: Vec<Vec<Line>> = std::thread::scope(|scope| {
+        let running: Vec<_> = programs
+            .iter()
+            .map(|program| scope.spawn(move || ask(program, limit)))
+            .collect();
+        let ended = running.into_iter().map(|thread| thread.join());
+        ended
+            .map(|lines| lines.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    let can_build = programs.iter().zip(&answers).all(|(program, lines)| {
+        !program.always || lines.first().is_some_and(|(_, state, _)| state.is_ok())
+    });
+    let lines: Vec<(&str, String, &str)> = answers
         .into_iter()
+        .flatten()
         .map(|(name, state, needed_by)| (name, state.unwrap_or_else(|why| why), needed_by))
         .collect();
     let width = lines
@@ -106,31 +105,38 @@ pub fn doctor() -> (String, bool) {
     (text, can_build)
 }
 
+/// The line of one program and, below Tesseract's, one for its Polish data.
+fn ask(program: &Program, limit: Duration) -> Vec<Line> {
+    let version = answer(program.command().arg(program.version_flag), limit).map(|text| {
+        let first = text.lines().find(|line| !line.trim().is_empty());
+        first.map_or_else(|| "installed".to_owned(), one_line)
+    });
+    let works = version.is_ok();
+    let mut lines = vec![(program.name, version, program.needed_by)];
+    if program.name == TESSERACT.name && works {
+        let languages = answer(program.command().arg("--list-langs"), limit);
+        let polish = languages.and_then(|text| {
+            if text.lines().any(|line| line.trim() == "pol") {
+                Ok("installed".to_owned())
+            } else {
+                Err("not found".to_owned())
+            }
+        });
+        lines.push(("  pol", polish, "ocr, unless --lang names another"));
+    }
+    lines
+}
+
 /// What a program prints within `limit`, or why it does not work.
 fn answer(command: &mut Command, limit: Duration) -> Result<String, String> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => "not found".to_owned(),
-            _ => format!("does not run: {e}"),
-        })?;
-    let Some(status) = wait(&mut child, limit)? else {
-        return Err("does not answer".to_owned());
-    };
-    let mut bytes = Vec::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        stdout.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-    }
-    if let Some(mut stderr) = child.stderr.take() {
-        stderr.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-    }
-    if status.success() {
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
-    } else {
-        Err(format!("does not run ({status})"))
+    let work = Scratch::new()?;
+    let output = work.0.join("output.txt");
+    match run_to_file(command.stdin(Stdio::null()), &output, limit) {
+        Ok(Some((status, text))) if status.success() => Ok(text),
+        Ok(Some((status, _))) => Err(format!("does not run ({status})")),
+        Ok(None) => Err("does not answer".to_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("not found".to_owned()),
+        Err(e) => Err(format!("does not run: {e}")),
     }
 }
 
@@ -177,5 +183,30 @@ mod tests {
         );
         let missing = answer(&mut Command::new("notae-no-such-program"), LIMIT);
         assert_eq!(missing, Err("not found".to_owned()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::disallowed_methods, reason = "tests read the native clock")]
+    fn a_child_that_keeps_the_output_open_does_not_block() {
+        let started = std::time::Instant::now();
+        let mut command = Command::new("sh");
+        let text = answer(command.args(["-c", "sleep 5 & echo 1.2"]), LIMIT);
+        assert_eq!(text, Ok("1.2\n".to_owned()));
+        assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::disallowed_methods, reason = "tests read the native clock")]
+    fn hanging_programs_do_not_add_up_and_keep_their_order() {
+        let programs = ["a", "b", "c", "d", "e", "f"].map(|by| Program::new("sleep", "60", by));
+        let started = std::time::Instant::now();
+        let (text, can_build) = report(&programs, Duration::from_millis(500));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(can_build);
+        let wanted =
+            ["a", "b", "c", "d", "e", "f"].map(|by| format!("sleep      does not answer  {by}\n"));
+        assert_eq!(text, wanted.concat());
     }
 }

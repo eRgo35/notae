@@ -193,19 +193,14 @@ fn program(name: &str, work: &Path) -> Command {
     command
 }
 
-/// Runs a [`program`] for at most `limit`. Its output goes to a file, so it never waits for a reader.
+/// Runs a [`program`] for at most `limit`.
 fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let work = command.get_current_dir().unwrap_or(Path::new("."));
     let output = work.join("notae-output.txt");
-    let file = File::create(&output).map_err(|e| e.to_string())?;
-    let errors = file.try_clone().map_err(|e| e.to_string())?;
-    let mut child = command
-        .stdout(file)
-        .stderr(errors)
-        .spawn()
-        .map_err(|e| format!("cannot run {name}: {e}"))?;
-    let Some(status) = wait(&mut child, limit)? else {
+    let ended =
+        run_to_file(command, &output, limit).map_err(|e| format!("cannot run {name}: {e}"))?;
+    let Some((status, text)) = ended else {
         let seconds = limit.as_secs_f32();
         return Err(format!(
             "{name} was stopped: it did not end in {seconds} seconds"
@@ -214,8 +209,6 @@ fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     if status.success() {
         return Ok(());
     }
-    let text = fs::read(&output).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&text);
     if text.contains("Unable to find gregorio executable") {
         return Err(
             "TeX could not run gregorio: it must be in shell_escape_commands in texmf.cnf and have GregorioTeX's version"
@@ -226,19 +219,29 @@ fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     Err(format!("{name} failed: {why}"))
 }
 
-/// Waits for a program to end, or stops it after `limit` and returns `None`.
+/// Runs a command and returns how it ended and all it printed, or stops it after `limit` and
+/// returns `None`. The output goes to the file `output`, so the command never waits for a reader,
+/// and a program it leaves behind keeps nobody waiting.
 #[allow(
     clippy::disallowed_methods,
     reason = "a PC tool that starts programs is never built for wasm32"
 )]
-pub(crate) fn wait(child: &mut Child, limit: Duration) -> Result<Option<ExitStatus>, String> {
+pub(crate) fn run_to_file(
+    command: &mut Command,
+    output: &Path,
+    limit: Duration,
+) -> std::io::Result<Option<(ExitStatus, String)>> {
+    let file = File::create(output)?;
+    let errors = file.try_clone()?;
     let started = Instant::now();
+    let mut child = command.stdout(file).stderr(errors).spawn()?;
     loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            return Ok(Some(status));
+        if let Some(status) = child.try_wait()? {
+            let text = String::from_utf8_lossy(&fs::read(output)?).into_owned();
+            return Ok(Some((status, text)));
         }
         if started.elapsed() >= limit {
-            stop(child);
+            stop(&mut child);
             return Ok(None);
         }
         std::thread::sleep(Duration::from_millis(20));

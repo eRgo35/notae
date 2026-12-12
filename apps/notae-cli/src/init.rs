@@ -7,7 +7,7 @@ use std::path::Path;
 
 use notae_domain::{Layout, parse_filename};
 
-use crate::build::{CSV_NAME, LAYOUT_NAME, collect_pdfs};
+use crate::build::{CSV_NAME, LAYOUT_NAME, collect_pdfs, score_number};
 use crate::index_csv::COLUMNS;
 use crate::{Report, ToolError};
 
@@ -49,16 +49,23 @@ fn index(pdfs: &[String], warnings: &mut Vec<String>) -> Result<Vec<u8>, csv::Er
     let mut writer = csv::Writer::from_writer(b"\xEF\xBB\xBF".to_vec());
     writer.write_record(COLUMNS)?;
     let mut numbers: BTreeMap<u32, &str> = BTreeMap::new();
-    for rel in pdfs {
-        if rel.trim() != rel {
-            warnings.push(format!(
-                "{rel:?}: no row in {CSV_NAME}, because its name starts with a space"
-            ));
-            continue;
+    let number = |rel: &str| score_number(rel, None);
+    let (left_out, listed): (Vec<_>, Vec<_>) = pdfs
+        .iter()
+        .map(|rel| (rel, why_no_row(rel)))
+        .partition(|(_, why)| why.is_some());
+    for (rel, why) in left_out {
+        let why = why.unwrap_or_default();
+        warnings.push(format!(
+            "{rel:?}: no row in {CSV_NAME}, because its name {why}; rename it"
+        ));
+        // `build` gives a score without a row the number in its name.
+        if let Some(n) = number(rel) {
+            numbers.entry(n).or_insert(rel);
         }
-        let file_name = rel.rsplit('/').next().unwrap_or(rel);
-        let parsed = parse_filename(file_name);
-        let mut number = parsed.id().map(|id| id.get());
+    }
+    for (rel, _) in listed {
+        let mut number = number(rel);
         if let Some(n) = number {
             if let Some(first) = numbers.get(&n) {
                 warnings.push(format!(
@@ -69,15 +76,10 @@ fn index(pdfs: &[String], warnings: &mut Vec<String>) -> Result<Vec<u8>, csv::Er
                 numbers.insert(n, rel);
             }
         }
-        // A spreadsheet would read such a title as a formula.
-        let formula = |c: char| "=+-@".contains(c);
-        let title = if file_name.starts_with(formula) {
-            parsed
-                .title()
-                .trim_start_matches(|c: char| formula(c) || c.is_whitespace())
-        } else {
-            parsed.title()
-        };
+        let parsed = parse_filename(rel.rsplit('/').next().unwrap_or(rel));
+        let title = parsed
+            .title()
+            .trim_start_matches(|c: char| FORMULA.contains(&c) || c.is_whitespace());
         let number = number.map(|n| n.to_string()).unwrap_or_default();
         writer.write_record(COLUMNS.map(|column| match column {
             "ID" => number.as_str(),
@@ -87,6 +89,22 @@ fn index(pdfs: &[String], warnings: &mut Vec<String>) -> Result<Vec<u8>, csv::Er
         }))?;
     }
     writer.into_inner().map_err(|e| e.into_error().into())
+}
+
+/// What a spreadsheet reads as the start of a formula.
+const FORMULA: [char; 4] = ['=', '+', '-', '@'];
+
+/// Why a score's path cannot be a cell of the index, if it cannot.
+fn why_no_row(rel: &str) -> Option<&'static str> {
+    if rel.chars().any(char::is_control) {
+        Some("has a control character")
+    } else if rel.trim() != rel {
+        Some("starts with a space")
+    } else if rel.starts_with(FORMULA) {
+        Some("starts like a formula")
+    } else {
+        None
+    }
 }
 
 /// Writes a file that does not exist yet. Returns whether it did, and says so in the notes.

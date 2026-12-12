@@ -197,7 +197,8 @@ pub(crate) fn source_problems(archive: &ZipArchive<File>) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|name| {
             let first = name.split('/').next().unwrap_or_default();
-            first.to_lowercase() == SOURCES_DIR
+            // Windows drops the dots and spaces at the end of a name.
+            first.trim_end_matches(['.', ' ']).to_lowercase() == SOURCES_DIR
         })
         .map(|name| format!("unsafe name {name:?}: a package must not bring {SOURCES_DIR}/"))
         .collect()
@@ -482,6 +483,15 @@ pub fn check_with(
     Ok(found.report)
 }
 
+/// Whether the file is a ZIP that is safe to read and holds a library.json.
+pub(crate) fn is_package(path: &Path) -> bool {
+    let Ok(Source::Zip { mut archive, names }) = Source::open(path) else {
+        return false;
+    };
+    archive_problems(&mut archive).is_empty()
+        && read_sidecar(&mut Source::Zip { archive, names }, &mut Report::default()).is_some()
+}
+
 /// A source that was checked, all but its fonts.
 pub(crate) struct Inspected {
     pub(crate) src: Source,
@@ -498,6 +508,8 @@ pub(crate) struct Contents {
     pub(crate) layout: Option<notae_domain::Layout>,
     /// `Indeks.csv`.
     pub(crate) rows: Option<Rows>,
+    /// Why `Indeks.csv` could not be read, if it is there.
+    pub(crate) index_error: Option<String>,
     /// `.notae/library.json`.
     pub(crate) sidecar: Option<SidecarFile>,
     /// The warnings that another build would clear.
@@ -540,7 +552,12 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
     }
 
     let layout = read_layout_file(&mut src, &mut report);
+    let before = report.errors.len();
     let rows = read_rows(&mut src, &scores.pdfs, &mut report);
+    let index_error = match rows {
+        Some(_) => None,
+        None => report.errors.get(before).cloned(),
+    };
     let sidecar = read_sidecar(&mut src, &mut report);
 
     // What `build` would write for each score's page sets now; left out when the sets are bad.
@@ -601,6 +618,7 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
             pdfs: scores.pdfs,
             layout,
             rows,
+            index_error,
             sidecar,
             stale,
         }),

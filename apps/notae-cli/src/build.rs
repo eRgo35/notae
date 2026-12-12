@@ -27,12 +27,27 @@ pub(crate) fn require_library(folder: &Path) -> Result<(), ToolError> {
     if [CSV_NAME, LAYOUT_NAME, SIDECAR_DIR].iter().any(has) {
         return Ok(());
     }
-    let mut pdfs = Vec::new();
-    collect_pdfs(folder, folder, &mut pdfs, &mut Vec::new())?;
-    if pdfs.is_empty() {
-        return Err(no_library(folder, "is not a library"));
+    if has_pdf(folder, true) {
+        return Ok(());
     }
-    Ok(())
+    Err(no_library(folder, "is not a library"))
+}
+
+/// Whether [`collect_pdfs`] would find a score, as far as the folders can be read.
+fn has_pdf(dir: &Path, is_root: bool) -> bool {
+    let items = fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut folders = Vec::new();
+    for item in items {
+        let name = item.file_name().to_string_lossy().into_owned();
+        match item.file_type() {
+            Ok(kind) if kind.is_file() && name.to_lowercase().ends_with(".pdf") => return true,
+            Ok(kind) if kind.is_dir() && !(is_root && is_skipped_root(&name)) => {
+                folders.push(item.path());
+            }
+            _ => {}
+        }
+    }
+    folders.iter().any(|folder| has_pdf(folder, false))
 }
 
 /// Fails for a folder that has no `Indeks.csv`.
@@ -44,7 +59,7 @@ pub(crate) fn require_index(folder: &Path) -> Result<(), ToolError> {
 }
 
 /// Names the folder in full, as it is often the current one, and says how to start a library.
-fn no_library(folder: &Path, why: &str) -> ToolError {
+pub(crate) fn no_library(folder: &Path, why: &str) -> ToolError {
     match fs::canonicalize(folder) {
         Ok(full) => ToolError(format!(
             "{} {why}; run `notae init` there to start one",

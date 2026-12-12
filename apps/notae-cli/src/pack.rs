@@ -13,7 +13,8 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::build::{hex, require_library};
 use crate::check::{
-    FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, source_problems,
+    FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, is_package,
+    source_problems,
 };
 use crate::notation::SOURCES_DIR;
 use crate::pages::PageCounter;
@@ -22,7 +23,8 @@ use crate::{Report, ToolError};
 /// The package `notae pack` writes when it is given no name: the library folder's, in the current folder.
 ///
 /// # Errors
-/// Returns an error when the folder cannot be found or has no name.
+/// Returns an error when the folder cannot be found or has no name, or when something other than
+/// a Notae package has the package's name.
 pub fn default_output(library: &Path) -> Result<PathBuf, ToolError> {
     let ctx = library.display().to_string();
     let full = fs::canonicalize(library).map_err(|e| ToolError::new(&ctx, e))?;
@@ -31,7 +33,14 @@ pub fn default_output(library: &Path) -> Result<PathBuf, ToolError> {
         .ok_or_else(|| ToolError::new(&ctx, "has no name; name the package with -o"))?
         .to_owned();
     name.push(".ntz");
-    Ok(name.into())
+    let out = PathBuf::from(name);
+    if fs::symlink_metadata(&out).is_ok() && !(is_regular_file(&out) && is_package(&out)) {
+        return Err(ToolError::new(
+            &out.display().to_string(),
+            "exists and is not a Notae package; name the package with -o",
+        ));
+    }
+    Ok(out)
 }
 
 /// Checks `library`, then writes the package to `out`, leaving out the scores numbered in `exclude`.
