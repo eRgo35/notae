@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
+import com.c2yz.notae.core.PageSpan
+import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerNotation
 import java.io.Closeable
 import java.io.FileNotFoundException
@@ -36,34 +38,53 @@ interface PageSource : Closeable {
     suspend fun render(index: Int, widthPx: Int): ImageBitmap
 }
 
-/** [pageCount] pages of [source] from page [first] on, numbered from 0; closing the range closes [source]. */
-class PageRange(val source: PageSource, val first: Int, override val pageCount: Int) : PageSource {
-    override fun pageAspect(index: Int): Float = source.pageAspect(index + first)
+/** The pages of [source] at the 0-based [indices], in that order, numbered from 0; closing the range closes [source]. */
+class PageRange(val source: PageSource, private val indices: List<Int>) : PageSource {
+    override val pageCount: Int get() = indices.size
 
-    override fun pageWidthPoints(index: Int): Float = source.pageWidthPoints(index + first)
+    /** The index in the PDF of page [shown] of this range. */
+    fun pdfIndex(shown: Int): Int = indices[shown]
 
-    override suspend fun render(index: Int, widthPx: Int): ImageBitmap = source.render(index + first, widthPx)
+    override fun pageAspect(index: Int): Float = source.pageAspect(pdfIndex(index))
+
+    override fun pageWidthPoints(index: Int): Float = source.pageWidthPoints(pdfIndex(index))
+
+    override suspend fun render(index: Int, widthPx: Int): ImageBitmap = source.render(pdfIndex(index), widthPx)
 
     override fun close() = source.close()
 }
 
-/** The index in the PDF of page [shown] of this range. */
-fun PageRange.pdfIndex(shown: Int): Int = first + shown
-
 /**
- * The part of [source] in [notation], when the modern notation starts on the 1-based page [modernFromPage]: the chant
- * is the pages before it, the modern notation the pages from it. Null when there is no split, or it is not within
- * pages 2 to the last, so the whole score is shown.
+ * The pages of [source] that [viewer]'s score shows in [notation]: those of its page sets, or with no sets the chant
+ * before the page where the modern notation starts and the modern notation from it; All is every page. Null, so the
+ * whole score is shown with no choice, when it has neither, a set goes past the end of the PDF, or the split is not
+ * within pages 2 to the last.
  */
-fun notationRange(source: PageSource, modernFromPage: Int?, notation: ViewerNotation): PageRange? {
-    if (modernFromPage == null || modernFromPage < 2 || modernFromPage > source.pageCount) return null
-    val split = modernFromPage - 1
-    return when (notation) {
-        ViewerNotation.CHANT -> PageRange(source, 0, split)
-        ViewerNotation.MODERN -> PageRange(source, split, source.pageCount - split)
-        ViewerNotation.ALL -> PageRange(source, 0, source.pageCount)
+fun notationPages(source: PageSource, viewer: Viewer, notation: ViewerNotation): PageRange? {
+    val all = List(source.pageCount) { it }
+    val chantSet = viewer.chantPages
+    val modernSet = viewer.modernPages
+    val (chant, modern) = if (chantSet != null && modernSet != null) {
+        // Before the spans are expanded: one may reach the largest UInt.
+        if ((chantSet + modernSet).any { it.to > all.size.toUInt() }) return null
+        pdfIndices(chantSet) to pdfIndices(modernSet)
+    } else {
+        val split = (viewer.modernFromPage?.toInt() ?: return null) - 1
+        if (split !in 1 until all.size) return null
+        all.take(split) to all.drop(split)
     }
+    return PageRange(
+        source,
+        when (notation) {
+            ViewerNotation.CHANT -> chant
+            ViewerNotation.MODERN -> modern
+            ViewerNotation.ALL -> all
+        },
+    )
 }
+
+/** The 0-based pages of [spans], in order. */
+private fun pdfIndices(spans: List<PageSpan>): List<Int> = spans.flatMap { it.from.toInt() - 1 until it.to.toInt() }
 
 /** Opens the PDF at `relativePath` below the library tree `treeUri`; throws what the provider or the PDF throws. */
 typealias PageSourceFactory = suspend (treeUri: String, relativePath: String) -> PageSource

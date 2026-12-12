@@ -381,6 +381,7 @@
     <string name="viewer_view_notation">Zapis</string>
     <string name="viewer_view_notation_chant">Chorałowy</string>
     <string name="viewer_view_notation_modern">Współczesny</string>
+    <string name="viewer_view_notation_all">Wszystkie strony</string>
     <string name="viewer_view_layout">Układ</string>
     <string name="viewer_view_pages">Strony</string>
     <string name="viewer_view_scroll">Przewijanie</string>

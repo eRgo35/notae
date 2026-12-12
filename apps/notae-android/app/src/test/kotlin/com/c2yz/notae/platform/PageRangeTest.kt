@@ -1,7 +1,9 @@
 package com.c2yz.notae.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.c2yz.notae.core.PageSpan
 import com.c2yz.notae.core.ViewerNotation
+import com.c2yz.notae.ui.library.Fixture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,16 +38,25 @@ class PageRangeTest {
         }
     }
 
+    private fun split(modernFrom: Int?) = Fixture.viewer().copy(modernFromPage = modernFrom?.toUInt())
+
+    /** A score with the given page sets, and a split they win over. */
+    private fun sets(chant: List<PageSpan>, modern: List<PageSpan>) = split(2).copy(chantPages = chant, modernPages = modern)
+
+    private fun span(from: Int, to: Int) = PageSpan(from.toUInt(), to.toUInt())
+
+    private fun PageRange.pdfPages() = List(pageCount) { pdfIndex(it) }
+
     @Test
     fun chantShowsPagesBeforeSplit() {
-        val range = notationRange(Six(), 3, ViewerNotation.CHANT)!!
+        val range = notationPages(Six(), split(3), ViewerNotation.CHANT)!!
         assertEquals(2, range.pageCount)
         assertEquals(1, range.pdfIndex(1))
     }
 
     @Test
     fun modernShowsPagesFromSplit() {
-        val range = notationRange(Six(), 3, ViewerNotation.MODERN)!!
+        val range = notationPages(Six(), split(3), ViewerNotation.MODERN)!!
         assertEquals(4, range.pageCount)
         assertEquals(2, range.pdfIndex(0))
         assertEquals(3f, range.pageAspect(0), 0f)
@@ -54,7 +65,7 @@ class PageRangeTest {
 
     @Test
     fun allShowsTheWholePdf() {
-        val range = notationRange(Six(), 3, ViewerNotation.ALL)!!
+        val range = notationPages(Six(), split(3), ViewerNotation.ALL)!!
         assertEquals(6, range.pageCount)
         assertEquals(0, range.pdfIndex(0))
     }
@@ -62,25 +73,61 @@ class PageRangeTest {
     @Test
     fun mapsShownIndexToPdfIndex() = runBlocking {
         val source = Six()
-        notationRange(source, 3, ViewerNotation.MODERN)!!.render(1, 50)
+        notationPages(source, split(3), ViewerNotation.MODERN)!!.render(1, 50)
         assertEquals(listOf(3), source.rendered)
     }
 
     @Test
     fun closingTheRangeClosesTheSource() {
         val source = Six()
-        notationRange(source, 3, ViewerNotation.CHANT)!!.close()
+        notationPages(source, split(3), ViewerNotation.CHANT)!!.close()
         assertTrue(source.closed)
     }
 
     @Test
     fun invalidSplitShowsAllPages() {
         val source = Six()
-        for (split in listOf(null, 1, 7)) {
-            assertNull(notationRange(source, split, ViewerNotation.CHANT))
-            assertNull(notationRange(source, split, ViewerNotation.MODERN))
+        for (from in listOf(null, 1, 7)) {
+            assertNull(notationPages(source, split(from), ViewerNotation.CHANT))
+            assertNull(notationPages(source, split(from), ViewerNotation.MODERN))
         }
-        assertEquals(1, notationRange(source, 6, ViewerNotation.MODERN)!!.pageCount)
-        assertNotNull(notationRange(source, 2, ViewerNotation.CHANT))
+        assertEquals(1, notationPages(source, split(6), ViewerNotation.MODERN)!!.pageCount)
+        assertNotNull(notationPages(source, split(2), ViewerNotation.CHANT))
+    }
+
+    @Test
+    fun overlappingSetsShowSharedPagesInBoth() = runBlocking {
+        val source = Six()
+        val viewer = sets(listOf(span(1, 2), span(5, 5)), listOf(span(2, 3), span(5, 6)))
+        assertEquals(listOf(0, 1, 4), notationPages(source, viewer, ViewerNotation.CHANT)!!.pdfPages())
+        val modern = notationPages(source, viewer, ViewerNotation.MODERN)!!
+        assertEquals(listOf(1, 2, 4, 5), modern.pdfPages())
+        assertEquals(5f, modern.pageAspect(2), 0f)
+        assertEquals(104f, modern.pageWidthPoints(2), 0f)
+        modern.render(2, 50)
+        assertEquals(listOf(4), source.rendered)
+    }
+
+    @Test
+    fun pagesShowInTheOrderOfTheRanges() {
+        val viewer = sets(listOf(span(5, 6), span(1, 1), span(5, 5)), listOf(span(1, 6)))
+        assertEquals(listOf(4, 5, 0, 4), notationPages(Six(), viewer, ViewerNotation.CHANT)!!.pdfPages())
+    }
+
+    @Test
+    fun allPagesShowsThePdf() {
+        val viewer = sets(listOf(span(3, 3)), listOf(span(5, 5))).copy(modernFromPage = null)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), notationPages(Six(), viewer, ViewerNotation.ALL)!!.pdfPages())
+    }
+
+    @Test
+    fun pageSetPastTheEndShowsAllPages() {
+        val valid = listOf(span(1, 2))
+        for (past in listOf(listOf(span(3, 7)), listOf(span(1, 1), PageSpan(7u, UInt.MAX_VALUE)))) {
+            for (notation in ViewerNotation.entries) {
+                assertNull("chant $past", notationPages(Six(), sets(past, valid), notation))
+                assertNull("modern $past", notationPages(Six(), sets(valid, past), notation))
+            }
+        }
     }
 }

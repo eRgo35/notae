@@ -63,8 +63,7 @@ import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.platform.PageSourceFactory
 import com.c2yz.notae.platform.PdfPageSource
-import com.c2yz.notae.platform.notationRange
-import com.c2yz.notae.platform.pdfIndex
+import com.c2yz.notae.platform.notationPages
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.IconButton
@@ -100,8 +99,9 @@ import kotlinx.coroutines.withContext
  * the page hides or shows the bar, and the screen stays on while the viewer shows. In a set, turning past the last
  * page opens the next piece and turning before the first opens the previous one at its last page; a short cue names
  * the piece and its place, or says the set ends there. [openPages] opens the score's pages; by default with
- * [PdfPageSource]. A chant score with a valid split shows only the part in the stored notation (Chant or Modern, picked
- * in the View menu); page numbers on screen count within that part, while drawings stay on their PDF pages.
+ * [PdfPageSource]. A chant score with valid page sets or a valid split shows only the pages of the stored notation
+ * (Chant, Modern or All pages, picked in the View menu); page numbers on screen count within those pages, while
+ * drawings stay on their PDF pages.
  */
 @Composable
 fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSourceFactory? = null, layout: LayoutPrefs? = null) {
@@ -128,9 +128,9 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         val opened = source
         onDispose { opened?.close() }
     }
-    // The part of a chant score in the stored notation, or null for the whole score. Only the source above is closed.
-    val modernFromPage = viewer.modernFromPage?.toInt()
-    val range = remember(source, modernFromPage, notation) { source?.let { notationRange(it, modernFromPage, notation) } }
+    // The pages of a chant score in the stored notation, or null for the whole score. Only the source above is closed.
+    val parts = listOf(viewer.chantPages, viewer.modernPages, viewer.modernFromPage)
+    val range = remember(source, parts, notation) { source?.let { notationPages(it, viewer, notation) } }
     val shown: PageSource? = range ?: source
     val pdfIndex = { index: Int -> range?.pdfIndex(index) ?: index }
     val view = LocalView.current
@@ -150,7 +150,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowHeightClass(),
     )
     // The first page on screen, kept across a rotation that changes how pages pair.
-    var page by rememberSaveable(piece, notation, modernFromPage) { mutableIntStateOf(0) }
+    var page by rememberSaveable(piece, notation, parts) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
     val zoom = remember(piece, notation) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
@@ -242,10 +242,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val wide = windowWidthClass() == WidthClass.EXPANDED
     val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
     val pageCount = shown?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
-    // With a valid split the bar names the part on screen, before the page count.
-    val notationLabel = range?.let {
-        stringResource(if (notation == ViewerNotation.MODERN) R.string.viewer_view_notation_modern else R.string.viewer_view_notation_chant)
-    }
+    // With page sets or a split the bar names the part on screen, before the page count.
+    val notationLabel = range?.let { notationName(notation) }
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -284,15 +282,26 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                     val setName = viewer.setName
                     val setPlace = setName?.let { name -> place?.let { stringResource(R.string.viewer_set_place, name, it.position.toInt(), it.total.toInt()) } }
                     // On a phone the notation and the page count end the line under the title, so the title keeps its
-                    // room; a long set name gives way to them.
+                    // room; a long set name gives way to them, then the notation to the page count.
                     Row {
                         setPlace?.let {
                             Text(it, Modifier.weight(1f, fill = false), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (compact) {
-                            notationLabel?.let { Text(if (setPlace != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1) }
-                            pageCount?.let {
-                                Text(if (setPlace != null || notationLabel != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1)
+                            Row {
+                                notationLabel?.let {
+                                    Text(
+                                        if (setPlace != null) " · $it" else it,
+                                        Modifier.weight(1f, fill = false),
+                                        color = c.muted,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                pageCount?.let {
+                                    Text(if (setPlace != null || notationLabel != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1)
+                                }
                             }
                         }
                     }

@@ -374,6 +374,7 @@
     <string name="viewer_view_notation">Notation</string>
     <string name="viewer_view_notation_chant">Chant</string>
     <string name="viewer_view_notation_modern">Modern</string>
+    <string name="viewer_view_notation_all">All pages</string>
     <string name="viewer_view_layout">Layout</string>
     <string name="viewer_view_pages">Pages</string>
     <string name="viewer_view_scroll">Scroll</string>
