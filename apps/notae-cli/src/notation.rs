@@ -6,9 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,9 +15,10 @@ use std::time::{Duration, Instant};
 use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry, SidecarFile};
 use sha2::{Digest, Sha256};
 
-use crate::build::hex;
+use crate::build::{hex, is_sha256};
 use crate::check::{NOTATION_FILES, one_line};
-use crate::{Report, ToolError};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFUNITE};
+use crate::{Report, ToolError, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
 const DRAWING_VERSION: &str = "1";
@@ -32,10 +32,10 @@ const KEPT: &str = "drawings that need it stay as they are";
 
 /// A kind of native notation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind {
+enum Kind {
     /// Square notation, drawn from a `.tex` file that uses Gregorio.
     Chant,
-    /// Modern notation, drawn from a `.ly` file.
+    /// Modern notation, drawn from a `.ly` or a MusicXML file.
     Modern,
 }
 
@@ -49,12 +49,32 @@ impl Kind {
         }
     }
 
-    fn extension(self) -> &'static str {
+    /// The extensions of its sources and what they are written in, the best source first.
+    fn extensions(self) -> &'static [(&'static str, Format)] {
         match self {
-            Self::Chant => "tex",
-            Self::Modern => "ly",
+            Self::Chant => &[("tex", Format::Gregorio)],
+            Self::Modern => &[
+                ("ly", Format::LilyPond),
+                ("musicxml", Format::MusicXml),
+                ("mxl", Format::MusicXml),
+            ],
         }
     }
+}
+
+/// What a source is written in, and so the programs that draw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// LaTeX that uses Gregorio: `.tex`.
+    Gregorio,
+    /// LilyPond: `.ly`.
+    LilyPond,
+    /// MusicXML: `.musicxml`, or `.mxl` when compressed, in any letter case.
+    MusicXml,
+}
+
+impl Format {
+    const ALL: [Self; 3] = [Self::Gregorio, Self::LilyPond, Self::MusicXml];
 }
 
 /// Draws a score's source as a PDF with one line of music per page.
@@ -65,17 +85,24 @@ pub trait Engraver: Sync {
     /// Returns a message describing why drawing failed.
     fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String>;
 
+    /// Draws the MusicXML file `source`, which is compressed if its extension is `.mxl`, to
+    /// exactly `out`.
+    ///
+    /// # Errors
+    /// Returns a message describing why drawing failed.
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String>;
+
     /// Draws the LaTeX file `source`, which uses Gregorio, to exactly `out`; its folder is the search path.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
     fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String>;
 
-    /// Names a program that drawing this kind needs and that is not installed.
-    fn missing(&self, kind: Kind) -> Option<&'static str>;
+    /// Names a program that drawing this format needs and that is not installed.
+    fn missing(&self, format: Format) -> Option<&'static str>;
 }
 
-/// The real engraver: LilyPond with `pdfunite`, and LuaLaTeX with Gregorio.
+/// The real engraver: LilyPond with `musicxml2ly` and `pdfunite`, and LuaLaTeX with Gregorio.
 pub struct Programs;
 
 /// Loads the cutting function and makes it the page builder's output, without touching the
@@ -83,33 +110,51 @@ pub struct Programs;
 /// `/ID`, which would depend on the folder.
 const CHANT_HOOKS: &str = r"\pdfvariable suppressoptionalinfo 512 \AddToHook{begindocument/before}{\RequirePackage{geometry}\geometry{papersize={420pt,16000pt},margin=10pt}}\AddToHook{begindocument/end}{\directlua{dofile('notae-lines.lua')}\output={\directlua{notae_cut()}\setbox255\box255 \deadcycles0 }}\input{notae-source.tex}";
 
+/// Added to `modern-lines.ly` for MusicXML, which comes without the paper and the breaks it was
+/// laid out for: lines as wide as in the maintainer's own LilyPond scores, and words
+/// and hyphens that do not run together.
+const MUSICXML_SETTINGS: &str = r"
+\paper { line-width = 177\mm }
+\layout {
+  \context {
+    \Lyrics
+    \override LyricSpace.minimum-distance = #1.2
+    \override LyricHyphen.minimum-distance = #1.2
+  }
+}
+";
+
 impl Engraver for Programs {
     fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String> {
         in_work_folder(source, out, |sources, work| {
             // Nothing of the file's name reaches LilyPond.
             fs::copy(source, work.join("source.ly")).map_err(|e| e.to_string())?;
-            fs::write(work.join("notae-lines.ly"), include_str!("modern-lines.ly"))
-                .map_err(|e| e.to_string())?;
-            run(
-                program("lilypond", work)
-                    .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
-                    .arg("-dinclude-settings=notae-lines.ly")
-                    .arg("-dseparate-page-formats=pdf")
-                    .arg("-I")
-                    .arg(sources)
-                    .args(["-o", "source", "source.ly"]),
+            draw_lines(sources, work, "", out)
+        })
+    }
+
+    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
+        in_work_folder(source, out, |sources, work| {
+            let compressed = source
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("mxl"));
+            let copy = if compressed {
+                "score.mxl"
+            } else {
+                "score.musicxml"
+            };
+            fs::copy(source, work.join(copy)).map_err(|e| e.to_string())?;
+            let printed = run(
+                program(MUSICXML2LY.name, work)
+                    .args(["--no-page-layout", "--loglevel=ERROR"])
+                    .args(["-o", "source.ly", copy]),
                 LIMIT,
             )?;
-            let lines: Vec<String> = (1..)
-                .map(|n| format!("line-{n}.pdf"))
-                .take_while(|name| work.join(name).is_file())
-                .collect();
-            if lines.is_empty() {
-                return Err("lilypond wrote no lines".to_owned());
+            // It can end well after an error.
+            if let Some(error) = printed.lines().find(|line| line.contains("error:")) {
+                return Err(format!("musicxml2ly failed: {}", one_line(error)));
             }
-            run(program("pdfunite", work).args(lines).arg("all.pdf"), LIMIT)?;
-            fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
-            Ok(())
+            draw_lines(sources, work, MUSICXML_SETTINGS, out)
         })
     }
 
@@ -127,7 +172,7 @@ impl Engraver for Programs {
             let mut before = None;
             for _ in 0..3 {
                 run(
-                    program("lualatex", work)
+                    program(LUALATEX.name, work)
                         .args(["-interaction=nonstopmode", "-halt-on-error"])
                         .args(["-shell-restricted", "-jobname=notae-out", CHANT_HOOKS]),
                     LIMIT,
@@ -145,19 +190,51 @@ impl Engraver for Programs {
         })
     }
 
-    fn missing(&self, kind: Kind) -> Option<&'static str> {
-        let programs = match kind {
-            Kind::Chant => ["lualatex", "gregorio"],
-            Kind::Modern => ["lilypond", "pdfunite"],
+    fn missing(&self, format: Format) -> Option<&'static str> {
+        let programs = match format {
+            Format::Gregorio => [LUALATEX, GREGORIO].as_slice(),
+            Format::LilyPond => &[LILYPOND, PDFUNITE],
+            Format::MusicXml => &[LILYPOND, PDFUNITE, MUSICXML2LY],
         };
-        programs.into_iter().find(|program| {
-            let started = Command::new(program)
+        let missing = programs.iter().find(|program| {
+            let started = program
+                .command()
                 .arg("--version")
                 .stdin(Stdio::null())
                 .output();
             started.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-        })
+        });
+        missing.map(|program| program.name)
     }
+}
+
+/// Draws `source.ly` in the work folder line by line to `out`, with `settings` before it.
+fn draw_lines(sources: &Path, work: &Path, settings: &str, out: &Path) -> Result<(), String> {
+    let lines = [include_str!("modern-lines.ly"), settings].concat();
+    fs::write(work.join("notae-lines.ly"), lines).map_err(|e| e.to_string())?;
+    run(
+        program(LILYPOND.name, work)
+            .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
+            .arg("-dinclude-settings=notae-lines.ly")
+            .arg("-dseparate-page-formats=pdf")
+            .arg("-I")
+            .arg(sources)
+            .args(["-o", "source", "source.ly"]),
+        LIMIT,
+    )?;
+    let lines: Vec<String> = (1..)
+        .map(|n| format!("line-{n}.pdf"))
+        .take_while(|name| work.join(name).is_file())
+        .collect();
+    if lines.is_empty() {
+        return Err("lilypond wrote no lines".to_owned());
+    }
+    run(
+        program(PDFUNITE.name, work).args(lines).arg("all.pdf"),
+        LIMIT,
+    )?;
+    fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Gives `draw` the folder of `source` and a new folder beside `out`, which is removed at the end.
@@ -188,41 +265,22 @@ fn program(name: &str, work: &Path) -> Command {
     command
 }
 
-/// Runs a [`program`] for at most `limit`. Its output goes to a file, so it never waits for a reader.
-#[allow(
-    clippy::disallowed_methods,
-    reason = "a PC tool that starts programs is never built for wasm32"
-)]
-fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
+/// Runs a [`program`] for at most `limit` and returns all it printed.
+fn run(command: &mut Command, limit: Duration) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let work = command.get_current_dir().unwrap_or(Path::new("."));
     let output = work.join("notae-output.txt");
-    let file = File::create(&output).map_err(|e| e.to_string())?;
-    let errors = file.try_clone().map_err(|e| e.to_string())?;
-    let started = Instant::now();
-    let mut child = command
-        .stdout(file)
-        .stderr(errors)
-        .spawn()
-        .map_err(|e| format!("cannot run {name}: {e}"))?;
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-            break status;
-        }
-        if started.elapsed() >= limit {
-            stop(&mut child);
-            let seconds = limit.as_secs_f32();
-            return Err(format!(
-                "{name} was stopped: it did not end in {seconds} seconds"
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let ended =
+        run_to_file(command, &output, limit).map_err(|e| format!("cannot run {name}: {e}"))?;
+    let Some((status, text)) = ended else {
+        let seconds = limit.as_secs_f32();
+        return Err(format!(
+            "{name} was stopped: it did not end in {seconds} seconds"
+        ));
     };
     if status.success() {
-        return Ok(());
+        return Ok(text);
     }
-    let text = fs::read(&output).map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&text);
     if text.contains("Unable to find gregorio executable") {
         return Err(
             "TeX could not run gregorio: it must be in shell_escape_commands in texmf.cnf and have GregorioTeX's version"
@@ -231,6 +289,35 @@ fn run(command: &mut Command, limit: Duration) -> Result<(), String> {
     }
     let why = useful_line(&text).map_or_else(|| status.to_string(), one_line);
     Err(format!("{name} failed: {why}"))
+}
+
+/// Runs a command and returns how it ended and all it printed, or stops it after `limit` and
+/// returns `None`. The output goes to the file `output`, so the command never waits for a reader,
+/// and a program it leaves behind keeps nobody waiting.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a PC tool that starts programs is never built for wasm32"
+)]
+pub(crate) fn run_to_file(
+    command: &mut Command,
+    output: &Path,
+    limit: Duration,
+) -> std::io::Result<Option<(ExitStatus, String)>> {
+    let file = File::create(output)?;
+    let errors = file.try_clone()?;
+    let started = Instant::now();
+    let mut child = command.stdout(file).stderr(errors).spawn()?;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let text = String::from_utf8_lossy(&fs::read(output)?).into_owned();
+            return Ok(Some((status, text)));
+        }
+        if started.elapsed() >= limit {
+            stop(&mut child);
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Kills a program and what it started, such as the gregorio of a lualatex. The latter is found
@@ -304,10 +391,26 @@ impl Sources {
             let parts: Option<Vec<&str>> = file.iter().map(|part| part.to_str()).collect();
             Some(parts?.join("/"))
         });
-        Ok(Self {
-            files: names.collect(),
-            dir,
-        })
+        let mut files: Vec<String> = names.collect();
+        files.sort();
+        Ok(Self { dir, files })
+    }
+
+    /// A score's sources of this kind, the one to draw first.
+    fn of(&self, score: &str, kind: Kind) -> Vec<(&str, Format)> {
+        let mut found = Vec::new();
+        for &(wanted, format) in kind.extensions() {
+            let same = |extension: &str| {
+                extension == wanted
+                    || format == Format::MusicXml && extension.eq_ignore_ascii_case(wanted)
+            };
+            let files = self.files.iter().filter(|file| {
+                file.rsplit_once('.')
+                    .is_some_and(|(name, extension)| name == stem(score) && same(extension))
+            });
+            found.extend(files.map(|file| (&**file, format)));
+        }
+        found
     }
 
     fn read(&self, file: &str) -> Result<Vec<u8>, ToolError> {
@@ -334,19 +437,24 @@ impl Sources {
     }
 
     /// The digest of what a source is drawn from, or `None` when it has no notes.
-    fn drawn_from(&self, source: &str, kind: Kind) -> Result<Option<String>, ToolError> {
-        if kind == Kind::Chant && !self.is_chant(source)? {
+    fn drawn_from(&self, source: &str, format: Format) -> Result<Option<String>, ToolError> {
+        if format == Format::Gregorio && !self.is_chant(source)? {
             return Ok(None);
         }
-        self.digest(source).map(Some)
+        self.digest(source, format).map(Some)
     }
 
     /// The SHA-256 of all that a source is drawn from: the source, the shared styles (`.ily` and
     /// `.sty`), and every file one of these names, directly or through another.
     /// A stem that only looks like a name costs a drawing that was not needed.
-    fn digest(&self, source: &str) -> Result<String, ToolError> {
+    /// MusicXML names no other file.
+    fn digest(&self, source: &str, format: Format) -> Result<String, ToolError> {
+        let others = match format {
+            Format::MusicXml => &[],
+            Format::Gregorio | Format::LilyPond => &*self.files,
+        };
         let shared = |f: &&String| f.ends_with(".ily") || f.ends_with(".sty");
-        let mut waiting: Vec<&str> = self.files.iter().filter(shared).map(|f| &**f).collect();
+        let mut waiting: Vec<&str> = others.iter().filter(shared).map(|f| &**f).collect();
         waiting.push(source);
         let mut taken: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
         while let Some(file) = waiting.pop() {
@@ -356,7 +464,7 @@ impl Sources {
             let bytes = self.read(file)?;
             let text = String::from_utf8_lossy(&bytes);
             waiting.extend(
-                self.files
+                others
                     .iter()
                     .filter(|f| !taken.contains_key(f.as_str()) && names_file(&text, f))
                     .map(|f| &**f),
@@ -447,6 +555,7 @@ struct Job {
     path: String,
     sha256: String,
     kind: Kind,
+    format: Format,
     source: PathBuf,
     digest: String,
     /// Where it is drawn first.
@@ -485,21 +594,26 @@ pub(crate) fn draw(
     let mut current: BTreeMap<(String, Kind), String> = BTreeMap::new();
     let mut jobs: Vec<Job> = Vec::new();
     let mut without_notes: Vec<String> = Vec::new();
+    let mut not_used: BTreeSet<String> = BTreeSet::new();
     // Each once, though a shared style that cannot be read is in the way of every score.
     let mut unreadable: BTreeSet<String> = BTreeSet::new();
     let mut not_drawn = 0;
     for entry in entries.iter() {
         for kind in Kind::ALL {
-            let source = format!("{}.{}", stem(&entry.path), kind.extension());
             let key = (entry.sha256.clone(), kind);
             let known = current.contains_key(&key)
                 || jobs
                     .iter()
                     .any(|job| job.sha256 == entry.sha256 && job.kind == kind);
-            if known || !sources.files.contains(&source) {
+            let found = sources.of(&entry.path, kind);
+            let Some((&(source, format), others)) = found.split_first() else {
+                continue;
+            };
+            if known {
                 continue;
             }
-            let digest = match sources.drawn_from(&source, kind) {
+            not_used.extend(others.iter().map(|(file, _)| format!("{file:?}")));
+            let digest = match sources.drawn_from(source, format) {
                 Ok(Some(digest)) => digest,
                 Ok(None) => {
                     without_notes.push(format!("{source:?}"));
@@ -522,7 +636,8 @@ pub(crate) fn draw(
                 path: entry.path.clone(),
                 sha256: entry.sha256.clone(),
                 kind,
-                source: sources.dir.join(&source),
+                format,
+                source: sources.dir.join(source),
                 digest,
                 temp: staging.join(format!("{}-{}.pdf", entry.sha256, kind.name())),
             });
@@ -533,15 +648,16 @@ pub(crate) fn draw(
 
     let mut staged = Vec::new();
     if let Some(engraver) = engraver {
-        for kind in Kind::ALL {
-            if jobs.iter().any(|job| job.kind == kind)
-                && let Some(program) = engraver.missing(kind)
-            {
-                report
-                    .errors
-                    .push(format!("{program} is not installed; --notation needs it"));
-            }
-        }
+        // A program that two formats need is named once.
+        let missing: BTreeSet<&str> = Format::ALL
+            .into_iter()
+            .filter(|format| jobs.iter().any(|job| job.format == *format))
+            .filter_map(|format| engraver.missing(format))
+            .collect();
+        let errors = missing
+            .iter()
+            .map(|program| format!("{program} is not installed; --notation needs it"));
+        report.errors.extend(errors);
         if !report.errors.is_empty() {
             return Ok(Vec::new());
         }
@@ -572,6 +688,12 @@ pub(crate) fn draw(
                 .notes
                 .push(format!("without notes: {}", without_notes.join(", ")));
         }
+        if !not_used.is_empty() {
+            report.notes.push(format!(
+                "not used, as the score has a better source: {}",
+                Vec::from_iter(not_used).join(", ")
+            ));
+        }
     }
 
     set_notation(entries, &current);
@@ -600,12 +722,12 @@ pub(crate) fn outdated(library: &Path, scores: &[SidecarEntry]) -> Vec<String> {
     for entry in scores {
         let notation = entry.notation.clone().unwrap_or_default();
         for (kind, digest) in Kind::ALL.into_iter().zip([notation.chant, notation.modern]) {
-            let source = format!("{}.{}", stem(&entry.path), kind.extension());
-            if digest.is_none() || !sources.files.contains(&source) {
+            let found = sources.of(&entry.path, kind);
+            let (Some(&(source, format)), Some(digest)) = (found.first(), digest) else {
                 continue;
-            }
-            let warning = match sources.digest(&source) {
-                Ok(now) if Some(&now) == digest.as_ref() => continue,
+            };
+            let warning = match sources.digest(source, format) {
+                Ok(now) if now == digest => continue,
                 Ok(_) => format!(
                     "{:?}: the {} drawing is older than its source; run `notae build --notation`",
                     entry.path,
@@ -636,15 +758,13 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
                     let result = draw_one(job, engraver);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     done.insert(i, result);
-                    // Nobody may be reading: `notae build … 2>&1 | head`.
-                    let _ = writeln!(
-                        std::io::stderr(),
+                    say(format_args!(
                         "[{}/{}] {:?} {}",
                         done.len(),
                         jobs.len(),
                         job.path,
                         job.kind.name()
-                    );
+                    ));
                 }
             });
         }
@@ -654,9 +774,10 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
 }
 
 fn draw_one(job: &Job, engraver: &dyn Engraver) -> Result<(), String> {
-    match job.kind {
-        Kind::Chant => engraver.gregorio(&job.source, &job.temp),
-        Kind::Modern => engraver.lilypond(&job.source, &job.temp),
+    match job.format {
+        Format::Gregorio => engraver.gregorio(&job.source, &job.temp),
+        Format::LilyPond => engraver.lilypond(&job.source, &job.temp),
+        Format::MusicXml => engraver.musicxml(&job.source, &job.temp),
     }?;
     match fs::metadata(&job.temp) {
         Ok(m) if m.is_file() && m.len() > 0 => Ok(()),
@@ -693,9 +814,7 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
     for item in list {
         let item = item.map_err(|e| ToolError::new(ctx, e))?;
         let name = item.file_name().to_string_lossy().into_owned();
-        let is_hash =
-            name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        if !is_hash || !item.file_type().is_ok_and(|t| t.is_dir()) {
+        if !is_sha256(&name) || !item.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
         let notation = scores
@@ -725,7 +844,7 @@ mod tests {
     /// Runs a shell script in `dir` for at most `limit`.
     #[cfg(unix)]
     fn sh(dir: &Path, script: &str, limit: Duration) -> Result<(), String> {
-        run(program("sh", dir).args(["-c", script]), limit)
+        run(program("sh", dir).args(["-c", script]), limit).map(drop)
     }
 
     #[cfg(unix)]

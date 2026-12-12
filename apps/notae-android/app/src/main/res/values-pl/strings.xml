@@ -226,7 +226,7 @@
     <string name="settings_maintenance">Stan biblioteki</string>
     <string name="settings_indexed">Zindeksowane utwory</string>
     <string name="settings_no_text">Pliki PDF bez tekstu do wyszukiwania</string>
-    <string name="settings_no_text_hint">Ich tekstu piosenek nie da się przeszukać; tytuły, kompozytorów i tagi tak.</string>
+    <string name="settings_no_text_hint">Ich tekstu nie da się przeszukać; tytuły, kompozytorów i tagi tak. Tekst doda polecenie notae ocr na komputerze.</string>
     <string name="settings_last_scan">Ostatnie skanowanie</string>
     <string name="settings_no_scan">Brak skanowania w tej sesji</string>
     <string name="settings_scan_summary">dodano: %1$d, zaktualizowano: %2$d, przeniesiono: %3$d, usunięto: %4$d</string>

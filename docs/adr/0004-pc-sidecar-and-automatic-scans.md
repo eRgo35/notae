@@ -3,6 +3,7 @@
 - **Status:** Accepted (2026-11-22; maintainer decisions for 0.8.0)
 - **Issues:** #55 (preloaded text)
 - **Supersedes:** the sidecar removal in ADR 0002 item 8, in part (the sidecar returns, in a new form), and the rule in ADR 0001 that all work is "started by the user", which now applies to OCR only.
+- **Continued in:** [ADR 0007](0007-notae-package.md): since 0.17.0 the PC tool is `notae`, and the sidecar can travel in a `.ntz` package.
 - **Design:** [`docs/superpowers/specs/2026-11-22-fast-scan-and-pc-sidecar-design.md`](../superpowers/specs/2026-11-22-fast-scan-and-pc-sidecar-design.md)
 
 ## Context

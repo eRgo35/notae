@@ -74,7 +74,8 @@ setting hands them to the viewer you already use instead.
 - Parses `<number> - <title>.pdf` file names and re-indexes incrementally by
   SHA-256 content hash, so a renamed file stays one record.
 - Reads a PDF's own text layer on-device on Android 15 (API 35) and later.
-  Scanned PDFs have no searchable text until on-device OCR exists. PDFs from
+  Scanned PDFs have no text to search until `notae ocr` adds it
+  [on a PC](#preparing-a-library-on-a-pc). PDFs from
   LilyPond's default backend with a TrueType text font carry no Unicode map, so
   letters such as ü can come out wrong in search; engrave them with
   `lilypond -dbackend=cairo`. A failing
@@ -133,8 +134,9 @@ flowchart LR
     end
 ```
 
-Notae never syncs or uploads anything. There is no on-device OCR yet;
-[ADR 0001](docs/adr/0001-on-device-ocr.md) accepts it as a manual, foreground step ([#28](https://github.com/eRgo35/notae/issues/28)), not yet built.
+Notae never syncs or uploads anything. The apps do not recognise text in scans:
+that happens on the PC, with `notae ocr`
+([ADR 0007](docs/adr/0007-notae-package.md)).
 
 ## Install
 
@@ -195,7 +197,7 @@ and title for free; other names work and simply have no number.
 
 **2. Open Notae and choose the folder.** Tap **Choose score folder**, pick the
 folder in the Android picker and allow access. Notae then scans the folder and
-indexes the PDFs. Got the scores as a ZIP, or as a link to one? Tap **Import
+indexes the PDFs. Got the scores as a ZIP or a `.ntz` package, or as a link to one? Tap **Import
 scores from a ZIP**: **Choose ZIP file**, or paste the link and tap **Open in
 browser**, let the browser download it, and come back (or share the file to
 Notae). Importing a newer ZIP later replaces the scores and keeps your
@@ -231,33 +233,54 @@ app installed until you have checked that 0.5.0 has what you need.
 
 ### Preparing a library on a PC
 
-A big library scans slowly on a tablet. You can prepare it on a PC instead:
+A big library scans slowly on a tablet, and a tablet cannot read the words in a scan. `notae`, the PC tool, prepares
+the library once for all devices and packs it into one `.ntz` file. Install it from this repository:
 
 ```sh
-cargo run -p notae-cli -- build <library-folder>
+cargo install --locked --path apps/notae-cli
 ```
 
-The `notae` tool needs `pdftoppm` (from poppler), and `pdfinfo` when a score has page sets. It reads `Indeks.csv` in the folder
-with the columns `ID`, `Tytuł`, `Autor`, `Rodzaj`, `Tagi` (values separated
-by `;`), `Tekst OCR`, `Strony chorałowe`, `Strony współczesne`, `Zapis współczesny od strony` and `Nazwa pliku`. Only
-`Nazwa pliku` is required; the others are optional, but a non-numeric `ID` is
-an error, and so is a `Zapis współczesny od strony` that is not a positive
-integer. `Zapis współczesny od strony` is the page where a PDF's modern
-notation starts (it becomes `modern_from_page` in `library.json`); the
-viewer's View menu then offers Notation: Chant or Modern for that PDF.
-`Strony chorałowe` and `Strony współczesne` give the two page sets as ranges such
-as `1-2,5` (they become `chant_pages` and `modern_pages`); fill in both or neither, and
-keep every page inside the PDF. A `notae.json` in the folder (`name`, `scrollbar_step`,
-`sections`) is copied into `library.json` as `layout`. The tool
-writes `.notae/library.json` and `.notae/thumbnails/`. A missing CSV, a row without a
-PDF, a duplicate `Nazwa pliku` or a failed thumbnail is an error: the tool
-exits with a non-zero code and writes nothing. A PDF without a row is only a
-warning. `.notae/`, `sources/`, `skany/` (original scans) and `inne/` (other
-material) in the library root are skipped, here and in the app.
+It needs `pdftoppm` (from poppler); `notae doctor` lists the other programs, whether they are installed, and which
+commands need them.
 
-Copy the folder, `.notae/` included, to the tablet. Notae uses an entry when
-its path and size match. Commit `.notae/`. The tool leaves other files in it
-alone, so `git rm` the 0.3.0 `index.sqlite` and `manifest.json` once.
+**From a folder of PDFs to a package:**
+
+```sh
+cd my-library     # a folder of PDFs, named `<number> - <title>.pdf` where you can
+notae init        # writes Indeks.csv, with a row for each PDF, and notae.json
+notae ocr         # optional: reads the words of scans into Indeks.csv
+notae build       # writes .notae/: what the apps read, and the thumbnails
+notae check       # says what is wrong, if anything
+notae pack        # writes my-library.ntz
+```
+
+Between `init` and `build`, open `Indeks.csv` in a spreadsheet and fill in what you know: composer, tags, and the
+pages of the chant and of the modern notation. Save it as CSV in UTF-8, separated by commas. Sections go into
+`notae.json`. After every change, run `notae build` and `notae pack` again. Then copy the `.ntz` to the tablet and
+open it there as you would a ZIP, or put it behind a link. You can also copy the folder itself, `.notae/` included.
+
+| Command | What it does | Programs it needs |
+| --- | --- | --- |
+| `notae init` | Writes `Indeks.csv` and `notae.json` for a folder of PDFs. Files that exist stay as they are. | none |
+| `notae build` | Writes `.notae/`. An error in the library stops it, and nothing is written. | `pdftoppm`; `pdfinfo` if a score has page sets |
+| `notae build --notation` | Also draws the scores line by line from `sources/`. **It runs the code in `sources/`.** | the same, and for LilyPond (`.ly`) `lilypond` and `pdfunite`; for MusicXML also `musicxml2ly`; for chant (`.tex`) `lualatex` and `gregorio` |
+| `notae check` | Checks a folder, `.zip` or `.ntz` and changes nothing. | `pdffonts`; `pdfinfo` if a score has page sets |
+| `notae pack` | Checks the library, then writes the package. `-o` names it, and `--exclude 600-899` leaves numbers out. | as `check` |
+| `notae unpack` | Extracts a package into a new or empty folder. | none |
+| `notae ocr` | Fills the empty `Tekst OCR` cells of `Indeks.csv` for PDFs without text. `--lang` picks the language; without it, Polish. | `pdftotext`, `pdftoppm`, `tesseract` with the language's data |
+| `notae info` | Describes a folder or a package: sections, scores without text, drawings. | `pdftotext`; `pdfinfo` if a score has page sets |
+| `notae doctor` | Lists these programs, their versions and the commands that need them. | none |
+| `notae clean` | Removes what `notae build` wrote. | none |
+
+Every command but `unpack` and `doctor` works on the current folder unless you name another. `notae <command> --help`
+says more. The exit code is 0 when all is well or there are only warnings, and 1 when there are errors.
+
+> [!WARNING]
+> `notae build --notation` runs the code in `sources/`: LilyPond and LaTeX files are programs. Use it only with
+> sources you trust. Without `--notation` nothing in `sources/` is run.
+
+The columns of `Indeks.csv`, `notae.json`, the folders that are skipped and the limits are in
+[`docs/package-format.md`](docs/package-format.md). If you keep the library in git, commit `.notae/`.
 
 ## Build from source
 
@@ -320,7 +343,7 @@ crates/
   notae-app-core/   The app logic (state, stores, browse, search, sets,
                     scans) behind a UniFFI API for the Kotlin app.
 apps/
-  notae-cli/        The `notae` PC tool; `notae build` writes the .notae/ sidecar.
+  notae-cli/        The `notae` PC tool: builds, checks and packs a library.
   notae-android/    The Android app (Gradle): Jetpack Compose UI and the
                     Storage Access Framework, PDF and speech platform code.
 docs/               Release procedure, engineering standards, debugging guide,
@@ -376,6 +399,8 @@ privately.
   set, ...).
 - [`CONTRIBUTING.md`](CONTRIBUTING.md#development-workflow): setup, quality
   gates and the development workflow from issue to release.
+- [`docs/package-format.md`](docs/package-format.md): the `.ntz` package,
+  `Indeks.csv`, `notae.json` and `library.json`.
 - [`docs/android-release.md`](docs/android-release.md): cutting a release,
   signing and verification.
 - [`docs/android-debugging.md`](docs/android-debugging.md): emulator setup,
@@ -398,10 +423,9 @@ What comes next is in [`ROADMAP.md`](ROADMAP.md).
 - **0.7.0 is verified with host tests and screenshot tests only;** its
   animations, sharing between devices and the phone layouts have not been checked on a device or an
   emulator yet, and the Galaxy Tab S10 FE+ check is pending.
-- **No on-device OCR.** Scanned PDFs are found by file name only
-  ([#28](https://github.com/eRgo35/notae/issues/28),
-  [ADR 0001](docs/adr/0001-on-device-ocr.md)). The desktop indexer and its
-  OCR were removed in 0.5.0.
+- **No OCR on the device**, by design. The words of a scan can be searched only
+  if the library was prepared on a PC with `notae ocr`
+  ([ADR 0007](docs/adr/0007-notae-package.md)).
 - **Platforms:** Notae runs on Android phones and tablets, and the release is
   arm64 (minSdk 26). There is no desktop, iOS, Windows or macOS build.
 - **No cloud sync**, by design. Drawings are an overlay kept by Notae; they

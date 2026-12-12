@@ -10,6 +10,20 @@ use crate::ToolError;
 const CHANT_SET: &str = "Strony chorałowe";
 const MODERN_SET: &str = "Strony współczesne";
 
+/// Every column the tool reads, in the order `notae init` writes them.
+pub(crate) const COLUMNS: [&str; 10] = [
+    "ID",
+    "Tytuł",
+    "Autor",
+    "Rodzaj",
+    "Tagi",
+    "Nazwa pliku",
+    "Tekst OCR",
+    "Zapis współczesny od strony",
+    CHANT_SET,
+    MODERN_SET,
+];
+
 /// The catalogue fields of one `Indeks.csv` row.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CsvRow {

@@ -11,21 +11,23 @@ The hand-written release notes for each version live in
 
 ### Added
 
-- Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
+- Dragging the library's scrollbar shows the top row's score number, rounded down to a multiple of ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
 - `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
 - The viewer shows each notation's own pages when the library gives them (`Strony chorałowe`, `Strony współczesne`), also when the two overlap, and the View menu's Notation choice gains **All pages** (#114).
-- When the library's package gives sections, All scores and a composer's scores get a heading above each, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step. Previous and Next in the details, and the web app's list, follow the same order (#112).
+- When the library's package gives sections, All scores and a composer's scores get a heading above each section, in the grid and the list, with the scores outside them last under **Other**; the scrollbar's bubble names the section, as `Boże Narodzenie · 310`, and rounds numbers down to the library's own step. Previous and Next in the details, and the web app's list, follow the same order (#112).
 - Notae opens `.ntz` packages as it does ZIP files, from the device or a link. The scan's banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it; its scores still open. The web app takes `.ntz` files too (#116).
 - **Line by line** in the View menu shows a score that has native notation in the library as one scrolling column of lines as wide as the screen, with zoom, in the chosen notation. It is off until you switch it on; drawings stay with the PDF (#115).
-- `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings any (#115).
-- The web app's viewer shows each notation's own pages too, and its View menu has **All pages** (#80).
-- The web app's library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
-- The web app's viewer has **Line by line** too: a score's native notation as one scrolling column, without zoom (#80).
+- `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings a `sources/` folder (#115).
+- `notae build --notation` also draws MusicXML, such as MuseScore and Audiveris export: a `.musicxml` or `.mxl` file in `sources/` is converted with LilyPond's `musicxml2ly` and drawn as modern notation. Page size and line breaks are LilyPond's, not those of the export. If a score also has a `.ly` file, that one is drawn (#52).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
+- `notae` works from the library folder like cargo: the folder of `build`, `check`, `pack` and `ocr` defaults to the current one, and `pack` without `-o` writes `<folder name>.ntz` there. New commands: `init` writes `Indeks.csv` and `notae.json` for a folder of PDFs, `info` describes a library or package, `doctor` lists the external programs and who needs them, and `clean` removes what `build` writes (#116).
+- The web app's viewer also shows each notation's own pages, with **All pages** in its View menu, and has **Line by line**, without zoom. Its library shows the package's section headings, its banner says when a package has problems, and an `.ntz` without library data says so after the import, also when a short link leads to it (#80).
+- The package format is described in [`docs/package-format.md`](docs/package-format.md), and the README shows the way from a folder of PDFs to a package (#116).
 
 ### Changed
 
 - A library link's requests to the Notae library servers (`files.c2yz.com`, `czyz.icu`) carry the app key `X-Notae-Key`; other hosts never get it (#113).
+- In Settings, the hint under **PDFs without searchable text** says that `notae ocr` on a PC adds the text. Text recognition stays on the PC and is no longer planned for the device (#28, #60).
 - **Breaking:** the `notae-sidecar` PC tool is now `notae` (`apps/notae-cli`): run `notae build <folder>`. It also reads `notae.json` (library layout) and the `Strony chorałowe` and `Strony współczesne` page-set columns of `Indeks.csv` (#116).
 
 ### Fixed

@@ -69,7 +69,7 @@ An invalid `layout` or page set is ignored with a warning in the scan summary; t
 
 ## Page sets (#114)
 
-`Indeks.csv` gains `Strony chorałowe` and `Strony współczesne`, written as `1-2,5`. Ranges may overlap. Where both are empty, `Zapis współczesny od strony` works as today. Filling in only one of the two is an error, as is a page past the end of the PDF. A page in neither set is hidden in both views and `notae check` warns about it. The viewer gets a third choice, **All pages**, so a hidden page can always be reached; a search hit on a page outside the current set opens in All pages.
+`Indeks.csv` gains `Strony chorałowe` and `Strony współczesne`, written as `1-2,5`. Ranges may overlap. Where both are empty, `Zapis współczesny od strony` works as today. Filling in only one of the two is an error, as is a page past the end of the PDF. A page in neither set is hidden in both views and `notae check` warns about it. The viewer gets a third choice, **All pages**, so a hidden page can always be reached. Search finds scores, not pages, so a hit never changes the choice.
 
 ## Sections (#112)
 

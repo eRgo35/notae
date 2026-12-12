@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use notae_domain::{
@@ -16,8 +15,9 @@ use zip::ZipArchive;
 
 use crate::build::{
     CSV_NAME, LAYOUT_NAME, PageSets, collect_pdfs, entry, hex, is_skipped_root, parse_layout,
-    plain_split, score_number,
+    plain_split, require_library, score_number,
 };
+use crate::doctor::PDFFONTS;
 use crate::index_csv::{CsvRow, read_index};
 use crate::notation::{SOURCES_DIR, outdated};
 use crate::pages::PageCounter;
@@ -65,7 +65,7 @@ pub struct Pdffonts;
 
 impl FontChecker for Pdffonts {
     fn without_unicode(&self, pdf: &Path) -> Result<Vec<String>, FontsError> {
-        let output = Command::new("pdffonts").arg(pdf).output().map_err(|e| {
+        let output = PDFFONTS.command().arg(pdf).output().map_err(|e| {
             let message = format!("cannot run pdffonts: {e}");
             if e.kind() == std::io::ErrorKind::NotFound {
                 FontsError::Missing(message)
@@ -197,7 +197,8 @@ pub(crate) fn source_problems(archive: &ZipArchive<File>) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|name| {
             let first = name.split('/').next().unwrap_or_default();
-            first.to_lowercase() == SOURCES_DIR
+            // Windows drops the dots and spaces at the end of a name.
+            first.trim_end_matches(['.', ' ']).to_lowercase() == SOURCES_DIR
         })
         .map(|name| format!("unsafe name {name:?}: a package must not bring {SOURCES_DIR}/"))
         .collect()
@@ -292,7 +293,7 @@ impl Drop for TempFile {
 }
 
 /// What `check` reads: a folder, or an archive that is read in place.
-enum Source {
+pub(crate) enum Source {
     Dir(PathBuf),
     Zip {
         archive: ZipArchive<File>,
@@ -323,7 +324,7 @@ impl Source {
     }
 
     /// Whether a file of this name is there.
-    fn has(&self, name: &str) -> bool {
+    pub(crate) fn has(&self, name: &str) -> bool {
         match self {
             Self::Dir(root) => root.join(name).is_file(),
             Self::Zip { names, .. } => names.contains(name),
@@ -341,7 +342,7 @@ impl Source {
     }
 
     /// The size the file declares, before any of it is read.
-    fn declared_size(&mut self, name: &str) -> Result<u64, String> {
+    pub(crate) fn declared_size(&mut self, name: &str) -> Result<u64, String> {
         match self {
             Self::Dir(root) => fs::metadata(root.join(name))
                 .map(|m| m.len())
@@ -475,12 +476,61 @@ pub fn check_with(
     fonts: &dyn FontChecker,
     pages: &dyn PageCounter,
 ) -> Result<Report, ToolError> {
+    let mut found = inspect(source, pages)?;
+    if let Some(contents) = &found.contents {
+        check_fonts(&mut found.src, &contents.pdfs, fonts, &mut found.report);
+    }
+    Ok(found.report)
+}
+
+/// Whether the file is a ZIP that is safe to read and holds a library.json.
+pub(crate) fn is_package(path: &Path) -> bool {
+    let Ok(Source::Zip { mut archive, names }) = Source::open(path) else {
+        return false;
+    };
+    archive_problems(&mut archive).is_empty()
+        && read_sidecar(&mut Source::Zip { archive, names }, &mut Report::default()).is_some()
+}
+
+/// A source that was checked, all but its fonts.
+pub(crate) struct Inspected {
+    pub(crate) src: Source,
+    pub(crate) report: Report,
+    /// `None` when the archive is not safe to read.
+    pub(crate) contents: Option<Contents>,
+}
+
+/// What a source holds, as far as it could be read.
+pub(crate) struct Contents {
+    /// Paths of the scores, sorted.
+    pub(crate) pdfs: Vec<String>,
+    /// `notae.json`.
+    pub(crate) layout: Option<notae_domain::Layout>,
+    /// `Indeks.csv`.
+    pub(crate) rows: Option<Rows>,
+    /// Why `Indeks.csv` could not be read, if it is there.
+    pub(crate) index_error: Option<String>,
+    /// `.notae/library.json`.
+    pub(crate) sidecar: Option<SidecarFile>,
+    /// The warnings that another build would clear.
+    pub(crate) stale: usize,
+}
+
+/// Reads and checks a source, all but its fonts.
+pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspected, ToolError> {
     let mut src = Source::open(source)?;
     let mut report = Report::default();
+    if matches!(src, Source::Dir(_)) {
+        require_library(source)?;
+    }
     if let Source::Zip { archive, .. } = &mut src {
         report.errors = archive_problems(archive);
         if !report.errors.is_empty() {
-            return Ok(report);
+            return Ok(Inspected {
+                src,
+                report,
+                contents: None,
+            });
         }
     }
     let (pdfs, links) = src.pdfs()?;
@@ -502,7 +552,12 @@ pub fn check_with(
     }
 
     let layout = read_layout_file(&mut src, &mut report);
+    let before = report.errors.len();
     let rows = read_rows(&mut src, &scores.pdfs, &mut report);
+    let index_error = match rows {
+        Some(_) => None,
+        None => report.errors.get(before).cloned(),
+    };
     let sidecar = read_sidecar(&mut src, &mut report);
 
     // What `build` would write for each score's page sets now; left out when the sets are bad.
@@ -544,8 +599,9 @@ pub fn check_with(
         duplicate_numbers(numbers, &mut report);
     }
 
+    let mut stale = 0;
     if let Some(file) = &sidecar {
-        check_sidecar(
+        stale = check_sidecar(
             &mut src,
             file,
             rows.as_ref().map(|r| (r, &expected)),
@@ -555,9 +611,18 @@ pub fn check_with(
             &mut report,
         );
     }
-
-    check_fonts(&mut src, &scores.pdfs, fonts, &mut report);
-    Ok(report)
+    Ok(Inspected {
+        src,
+        report,
+        contents: Some(Contents {
+            pdfs: scores.pdfs,
+            layout,
+            rows,
+            index_error,
+            sidecar,
+            stale,
+        }),
+    })
 }
 
 fn duplicate_numbers<'a>(
@@ -597,7 +662,7 @@ fn read_layout_file(src: &mut Source, report: &mut Report) -> Option<notae_domai
     }
 }
 
-type Rows = HashMap<String, CsvRow>;
+pub(crate) type Rows = HashMap<String, CsvRow>;
 
 /// Reads `Indeks.csv` where there is one, and compares its rows with the PDFs.
 fn read_rows(src: &mut Source, pdfs: &[String], report: &mut Report) -> Option<Rows> {
@@ -714,7 +779,8 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
 /// The only files taken from a `.notae/notation/<sha256>/` folder.
 pub(crate) const NOTATION_FILES: [&str; 2] = ["chant.pdf", "modern.pdf"];
 
-/// Compares `library.json` with the files, the index and the layout it was built from.
+/// Compares `library.json` with the files, the index and the layout it was built from. Returns
+/// how many of its warnings another build would clear.
 fn check_sidecar(
     src: &mut Source,
     file: &SidecarFile,
@@ -723,8 +789,9 @@ fn check_sidecar(
     pages: &dyn PageCounter,
     scores: &mut Scores,
     report: &mut Report,
-) {
+) -> usize {
     check_links(src, file, report);
+    let mut stale = 0;
     let found: BTreeSet<String> = scores.pdfs.iter().cloned().collect();
     let mut listed = BTreeSet::new();
     let mut thumbnails = BTreeSet::new();
@@ -773,6 +840,7 @@ fn check_sidecar(
             && !src.has(&format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256))
         {
             report.warnings.push(format!("{path:?}: no thumbnail"));
+            stale += 1;
         }
         let notation = entry.notation.clone().unwrap_or_default();
         for (drawn_from, name) in [notation.chant, notation.modern]
@@ -785,6 +853,7 @@ fn check_sidecar(
                 report
                     .warnings
                     .push(format!("{path:?}: no {name} notation"));
+                stale += 1;
             }
         }
         match (&entry.chant_pages, &entry.modern_pages) {
@@ -808,7 +877,9 @@ fn check_sidecar(
     }
     duplicate_numbers(numbers.into_iter(), report);
     if let Source::Dir(root) = src {
-        report.warnings.extend(outdated(root, &file.scores));
+        let outdated = outdated(root, &file.scores);
+        stale += outdated.len();
+        report.warnings.extend(outdated);
     }
     for rel in scores
         .pdfs
@@ -825,6 +896,7 @@ fn check_sidecar(
             ));
         }
     }
+    stale
 }
 
 /// What `build` would write now for a score whose bytes are the ones listed. Its notation is
