@@ -614,7 +614,7 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
     write(
         dir.path(),
         &[
-            ("sources/302 - B.MXL", "good"),
+            ("sources/302 - B.MusicXML", "good"),
             ("sources/7 - C.musicxml", "bad"),
         ],
     );
@@ -634,10 +634,39 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
     let drawn = tree(&dir.path().join(".notae/notation"));
     assert_eq!(drawn.len(), 4, "two files in their folders: {drawn:?}");
     assert!(
-        drawn.values().any(|pdf| pdf == b"goodfrom score.mxl\n"),
+        drawn
+            .values()
+            .any(|pdf| pdf == b"goodfrom score.musicxml\n"),
         "{drawn:?}"
     );
     assert_eq!(tree(&dir.path().join("sources")), sources);
+}
+
+#[cfg(unix)]
+#[test]
+fn code_in_a_converted_score_never_reaches_lilypond() {
+    let dir = folder(&LIBRARY);
+    let ran = dir.path().join("ran");
+    let converted = "x = \"fine\" #(system \"touch everything and then some more\")\n";
+    write(dir.path(), &[("sources/302 - B.musicxml", converted)]);
+    fs::remove_file(dir.path().join("sources/301 - A.ly")).expect("remove");
+    let lilypond = format!("[ \"$1\" = --version ] || touch {}", ran.display());
+    let programs = programs(&[
+        DRAWING[0],
+        DRAWING[2],
+        ("lilypond", &lilypond),
+        (
+            "musicxml2ly",
+            "[ \"$1\" = --version ] || cp score.musicxml source.ly",
+        ),
+    ]);
+    let (code, _, text) = notae_with(dir.path(), &["build", "--notation"], programs.path());
+    assert_eq!(code, Some(0), "{text}");
+    let wanted = "\"302 - B.pdf\": the modern notation was not drawn: has something Notae does \
+        not draw safely: #(system \"touch everything and then some more\")\n";
+    assert!(text.contains(wanted), "{text}");
+    assert!(!ran.exists(), "LilyPond was started");
+    assert!(!dir.path().join(".notae/notation").exists());
 }
 
 #[test]

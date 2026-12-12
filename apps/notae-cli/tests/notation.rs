@@ -863,18 +863,144 @@ fn renders_real_musicxml_at_the_width_of_the_other_scores() {
         fs::remove_file(&source).expect("remove");
         fs::remove_file(&out).expect("remove");
     }
-    for (name, content) in [
-        ("empty.musicxml", ""),
-        ("cut.musicxml", &MELODY[..2000]),
-        ("no-music.musicxml", "<score-timewise/>"),
-        ("plain.mxl", MELODY),
+    for (name, content, why) in [
+        ("empty.musicxml", "", "musicxml2ly failed"),
+        ("cut.musicxml", &MELODY[..2000], "musicxml2ly failed"),
+        (
+            "no-music.musicxml",
+            "<score-partwise/>",
+            "musicxml2ly failed",
+        ),
+        ("by-time.musicxml", "<score-timewise/>", "score-timewise"),
+        ("plain.mxl", MELODY, "not a compressed MusicXML file"),
     ] {
         let source = dir.path().join(name);
         fs::write(&source, content).expect("write");
         let error = Programs.musicxml(&source, &out).expect_err(name);
-        assert!(error.contains("musicxml2ly failed"), "{name}: {error}");
+        assert!(error.contains(why), "{name}: {error}");
         assert!(!out.exists(), "{name}");
         fs::remove_file(&source).expect("remove");
     }
     assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 0);
+}
+
+/// One bar of music with this title, before its note `before` and in it `inside`.
+fn bar(title: &str, before: &str, inside: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><score-partwise version=\"4.0\">\
+         <work><work-title>{title}</work-title></work><part-list><score-part id=\"P1\">\
+         <part-name>S</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\">\
+         <attributes><divisions>1</divisions></attributes>{before}<note><pitch><step>G</step>\
+         <octave>4</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type>\
+         <notations>{inside}</notations></note></measure></part></score-partwise>"
+    )
+}
+
+/// Needs LilyPond: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs musicxml2ly and LilyPond"]
+fn code_in_real_musicxml_does_not_run() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let hit = dir.path().join("hit");
+    let scheme = format!("(mkdir (symbol->string (quote {})))", hit.display());
+    let python = format!("__import__('os').mkdir('{}')", hit.display());
+    let chord = |alter: &str| {
+        format!("<harmony><root><root-step>C</root-step>{alter}</root><kind>major</kind></harmony>")
+    };
+    let payloads = [
+        (
+            "dynamics",
+            bar(
+                "T",
+                &format!(
+                    "<direction><direction-type><dynamics><other-dynamics>{scheme}\
+                     </other-dynamics></dynamics></direction-type></direction>"
+                ),
+                "",
+            ),
+        ),
+        (
+            "alter",
+            bar(
+                "T",
+                &chord(&format!("<root-alter>{python}</root-alter>")),
+                "",
+            ),
+        ),
+        (
+            "alter attribute",
+            bar(
+                "T",
+                &chord(&format!("<root-alter _data=\"{python}\">1</root-alter>")),
+                "",
+            ),
+        ),
+        ("closes a string", bar(&format!("a\"\n #{scheme}"), "", "")),
+        (
+            "leaves a comment",
+            bar(
+                "T",
+                &format!("<sound tempo=\"{}&#10;#{scheme}\"/>", "1".repeat(50)),
+                "",
+            ),
+        ),
+    ];
+    let source = dir.path().join("a.musicxml");
+    for (name, score) in payloads {
+        fs::write(&source, score).expect("write");
+        // Without Notae's checks it does run.
+        for (program, args) in [
+            ("musicxml2ly", ["--npl", "-o", "a.ly", "a.musicxml"]),
+            ("lilypond", ["-s", "-o", "a", "a.ly"]),
+        ] {
+            std::process::Command::new(program)
+                .args(args)
+                .current_dir(dir.path())
+                .output()
+                .expect("runs");
+        }
+        assert!(hit.exists(), "{name}: the payload does nothing");
+        fs::remove_dir(&hit).expect("remove");
+
+        let out = dir.path().join("out.pdf");
+        let error = Programs.musicxml(&source, &out).expect_err(name);
+        assert!(
+            error.starts_with("has something Notae does not draw safely: "),
+            "{name}: {error}"
+        );
+        assert!(!hit.exists(), "{name}: it ran");
+        assert!(!out.exists(), "{name}");
+    }
+}
+
+/// Needs LilyPond: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs musicxml2ly and LilyPond"]
+fn what_musicxml2ly_defines_itself_still_draws() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let words = |kind: &str, text: &str| {
+        format!("<direction><direction-type>{kind}{text}</direction-type></direction>")
+    };
+    let before = [
+        words("<rehearsal enclosure=\"square\">", "A</rehearsal>"),
+        words(
+            "<words>",
+            "più </words></direction-type><direction-type><dynamics><f/></dynamics>",
+        ),
+        words(
+            "<dynamics>",
+            "<other-dynamics>sfpp</other-dynamics></dynamics>",
+        ),
+        words("<words>", "#(exit) 100% \\include \"x\" $5</words>"),
+        words("<bracket type=\"start\" line-end=\"up\" number=\"1\"/>", ""),
+    ]
+    .concat();
+    let inside = "<ornaments><trill-mark/><accidental-mark>flat</accidental-mark></ornaments>\
+        <technical><fingering>1</fingering><fingering substitution=\"yes\">2</fingering></technical>\
+        <technical><harmonic/></technical><articulations><accent/></articulations><fermata/>";
+    let source = dir.path().join("a.musicxml");
+    fs::write(&source, bar("C# %{ \\\\", &before, inside)).expect("write");
+    let out = dir.path().join("out.pdf");
+    Programs.musicxml(&source, &out).expect("draws");
+    assert_eq!(widths(&out).len(), 2);
 }

@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use crate::build::{hex, is_sha256};
 use crate::check::{NOTATION_FILES, one_line};
 use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFUNITE};
-use crate::{Report, ToolError, say};
+use crate::{Report, ToolError, musicxml, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
 const DRAWING_VERSION: &str = "1";
@@ -135,25 +135,21 @@ impl Engraver for Programs {
 
     fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
         in_work_folder(source, out, |sources, work| {
-            let compressed = source
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("mxl"));
-            let copy = if compressed {
-                "score.mxl"
-            } else {
-                "score.musicxml"
-            };
-            fs::copy(source, work.join(copy)).map_err(|e| e.to_string())?;
+            let score = musicxml::read(source)?;
+            fs::write(work.join("score.musicxml"), score).map_err(|e| e.to_string())?;
             let printed = run(
                 program(MUSICXML2LY.name, work)
                     .args(["--no-page-layout", "--loglevel=ERROR"])
-                    .args(["-o", "source.ly", copy]),
+                    .args(["-o", "source.ly", "score.musicxml"]),
                 LIMIT,
             )?;
             // It can end well after an error.
             if let Some(error) = printed.lines().find(|line| line.contains("error:")) {
                 return Err(format!("musicxml2ly failed: {}", one_line(error)));
             }
+            let converted = fs::read_to_string(work.join("source.ly"))
+                .map_err(|e| format!("reading what musicxml2ly wrote: {e}"))?;
+            musicxml::check_converted(&converted)?;
             draw_lines(sources, work, MUSICXML_SETTINGS, out)
         })
     }
@@ -260,6 +256,8 @@ fn program(name: &str, work: &Path) -> Command {
         .stdin(Stdio::null())
         .env("SOURCE_DATE_EPOCH", "0")
         .env("FORCE_SOURCE_DATE", "1")
+        // Messages in English, because they are searched. The locale and its UTF-8 stay.
+        .env("LANGUAGE", "en")
         // TeX would break its messages at 79 characters.
         .env("max_print_line", "1000");
     command
@@ -473,6 +471,9 @@ impl Sources {
         }
         let mut hasher = Sha256::new();
         hasher.update(DRAWING_VERSION);
+        if format == Format::MusicXml {
+            hasher.update(MUSICXML_SETTINGS);
+        }
         for (file, bytes) in taken {
             for part in [file.as_bytes(), &bytes] {
                 hasher.update((part.len() as u64).to_le_bytes());
@@ -913,6 +914,39 @@ mod tests {
         assert!(!path("to/gabc/back").exists());
         let copied = fs::symlink_metadata(path("to/gabc")).expect("metadata");
         assert!(copied.is_dir(), "a folder of its own, not the link");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn programs_speak_english() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let error = sh(dir.path(), "echo \"<$LANGUAGE>\"; exit 1", LIMIT).expect_err("fails");
+        assert_eq!(error, "sh failed: <en>");
+    }
+
+    #[test]
+    fn the_settings_count_only_in_a_musicxml_digest() {
+        let dir = tempfile::tempdir().expect("tmp");
+        fs::create_dir(dir.path().join(SOURCES_DIR)).expect("mkdir");
+        let digest = |name: &str, format| {
+            fs::write(dir.path().join(SOURCES_DIR).join(name), "text").expect("write");
+            let sources = Sources::open(dir.path()).expect("open");
+            sources.digest(name, format).expect("digest")
+        };
+        let expected = |start: &str, name: &str| {
+            let mut bytes = start.as_bytes().to_vec();
+            for part in [name, "text"] {
+                bytes.extend((part.len() as u64).to_le_bytes());
+                bytes.extend(part.as_bytes());
+            }
+            hex(&Sha256::digest(bytes))
+        };
+        assert_eq!(digest("a.ly", Format::LilyPond), expected("1", "a.ly"));
+        assert_eq!(digest("a.tex", Format::Gregorio), expected("1", "a.tex"));
+        assert_eq!(
+            digest("a.mxl", Format::MusicXml),
+            expected(&format!("1{MUSICXML_SETTINGS}"), "a.mxl")
+        );
     }
 
     #[test]

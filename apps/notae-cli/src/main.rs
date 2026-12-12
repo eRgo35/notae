@@ -37,7 +37,8 @@ enum Command {
         #[arg(default_value = ".")]
         folder: PathBuf,
         /// Also draw the scores line by line from `sources/` (LilyPond, MusicXML, or LaTeX with
-        /// Gregorio). This runs the code in `sources/`, so use it only with sources you trust.
+        /// Gregorio). This runs the code in the `.ly` and `.tex` files there, so use it only with
+        /// sources you trust.
         #[arg(long)]
         notation: bool,
     },
