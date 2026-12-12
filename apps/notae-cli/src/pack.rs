@@ -2,14 +2,16 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use notae_domain::{SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SidecarFile};
+use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
-use crate::check::{FontChecker, archive_problems, check_with, copy_declared};
+use crate::build::hex;
+use crate::check::{FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
 
@@ -59,19 +61,54 @@ pub fn pack_with(
     };
 
     // What goes in: the scores, what library.json refers to, and library.json itself.
-    let mut files: BTreeMap<String, Option<PathBuf>> = BTreeMap::new();
-    files.insert(SIDECAR_FILE.to_owned(), None);
+    // `check` has refused links and any listed path that is not a score.
+    let mut files: BTreeMap<String, Item> = BTreeMap::new();
+    files.insert(SIDECAR_FILE.to_owned(), Item::default());
     for entry in &file.scores {
-        files.insert(entry.path.clone(), Some(library.join(&entry.path)));
+        files.insert(
+            entry.path.clone(),
+            Item {
+                path: Some(library.join(&entry.path)),
+                expect: Some((entry.size, entry.sha256.clone())),
+            },
+        );
         let thumbnail = format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256);
-        if library.join(&thumbnail).is_file() {
-            files.insert(thumbnail.clone(), Some(library.join(thumbnail)));
+        if is_regular_file(&library.join(&thumbnail)) {
+            files.insert(
+                thumbnail.clone(),
+                Item {
+                    path: Some(library.join(thumbnail)),
+                    expect: None,
+                },
+            );
         }
-        let notation = format!("{SIDECAR_DIR}/notation/{}", entry.sha256);
-        list_files(library, &notation, &mut files).map_err(|e| ToolError::new(ctx, e))?;
+        for name in NOTATION_FILES {
+            let notation = format!("{SIDECAR_DIR}/notation/{}/{name}", entry.sha256);
+            if is_regular_file(&library.join(&notation)) {
+                files.insert(
+                    notation.clone(),
+                    Item {
+                        path: Some(library.join(notation)),
+                        expect: None,
+                    },
+                );
+            }
+        }
     }
     write_package(out, &files, &json)?;
     Ok(report)
+}
+
+/// What goes into a package under one name: a file (with the size and hash it must still have), or library.json.
+#[derive(Default)]
+struct Item {
+    path: Option<PathBuf>,
+    expect: Option<(u64, String)>,
+}
+
+/// A regular file that is not a symbolic link.
+fn is_regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
 }
 
 /// Refuses an output path that would overwrite or be read as part of the library.
@@ -97,20 +134,25 @@ fn check_output(root: &Path, out: &Path) -> Result<(), ToolError> {
     Ok(())
 }
 
-/// Removes the scores numbered in `exclude`, and the sections left with none of the kept ones.
+/// Removes the scores numbered in `exclude`, and a section that held one of them and holds no kept one.
 fn exclude_numbers(file: &mut SidecarFile, exclude: &[(u32, u32)]) -> Result<(), ToolError> {
-    file.scores.retain(|e| {
-        !e.number
-            .is_some_and(|n| exclude.iter().any(|&(a, b)| (a..=b).contains(&n)))
-    });
+    let excluded = |n: u32| exclude.iter().any(|&(a, b)| (a..=b).contains(&n));
+    let dropped: Vec<u32> = file
+        .scores
+        .iter()
+        .filter_map(|e| e.number)
+        .filter(|&n| excluded(n))
+        .collect();
+    file.scores.retain(|e| !e.number.is_some_and(excluded));
     let layout = file
         .layout()
         .map_err(|e| ToolError::new("reading the layout", e))?;
     if let Some(mut layout) = layout {
         let kept: Vec<u32> = file.scores.iter().filter_map(|e| e.number).collect();
-        layout
-            .sections
-            .retain(|s| kept.iter().any(|n| (s.from..=s.to).contains(n)));
+        layout.sections.retain(|s| {
+            let range = s.from..=s.to;
+            !(dropped.iter().any(|n| range.contains(n)) && !kept.iter().any(|n| range.contains(n)))
+        });
         file.layout = Some(
             serde_json::to_value(layout)
                 .map_err(|e| ToolError::new("serializing the layout", e))?,
@@ -119,63 +161,57 @@ fn exclude_numbers(file: &mut SidecarFile, exclude: &[(u32, u32)]) -> Result<(),
     Ok(())
 }
 
-/// Adds every regular file under `library/dir` to `files`.
-fn list_files(
-    library: &Path,
-    dir: &str,
-    files: &mut BTreeMap<String, Option<PathBuf>>,
-) -> io::Result<()> {
-    let list = match fs::read_dir(library.join(dir)) {
-        Ok(list) => list,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    for item in list {
-        let item = item?;
-        let name = format!("{dir}/{}", item.file_name().to_string_lossy());
-        let kind = item.file_type()?;
-        if kind.is_dir() {
-            list_files(library, &name, files)?;
-        } else if kind.is_file() {
-            files.insert(name, Some(item.path()));
-        }
-    }
-    Ok(())
-}
-
 /// Writes the entries, sorted, to a temporary file beside `out`, then renames it over `out`.
 fn write_package(
     out: &Path,
-    files: &BTreeMap<String, Option<PathBuf>>,
+    files: &BTreeMap<String, Item>,
     library_json: &[u8],
 ) -> Result<(), ToolError> {
     let ctx = "writing the package";
-    let name = out
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let temp = out.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    let result = write_entries(&temp, files, library_json)
+    let (file, temp) = create_temp(out).map_err(|e| ToolError::new(ctx, e))?;
+    let result = write_entries(file, files, library_json)
         .and_then(|()| fs::rename(&temp, out).map_err(|e| e.to_string()));
     if let Err(e) = result {
+        // The file is ours: it was just created.
         let _ = fs::remove_file(&temp);
         return Err(ToolError::new(ctx, e));
     }
     Ok(())
 }
 
+/// Creates a new file beside `out` with a name nobody has taken.
+fn create_temp(out: &Path) -> io::Result<(File, PathBuf)> {
+    let name = out
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let pid = std::process::id();
+    for n in 0..1000 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!(".{n}")
+        };
+        let path = out.with_file_name(format!(".{name}.{pid}{suffix}.tmp"));
+        match File::options().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((file, path)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free temporary file name",
+    ))
+}
+
 fn write_entries(
-    temp: &Path,
-    files: &BTreeMap<String, Option<PathBuf>>,
+    file: File,
+    files: &BTreeMap<String, Item>,
     library_json: &[u8],
 ) -> Result<(), String> {
-    let file = File::options()
-        .write(true)
-        .create_new(true)
-        .open(temp)
-        .map_err(|e| e.to_string())?;
     let mut zip = ZipWriter::new(file);
-    for (name, source) in files {
+    for (name, item) in files {
         // PDFs and PNGs are already compressed; JSON is not.
         let method = if name.ends_with(".json") {
             CompressionMethod::Deflated
@@ -187,16 +223,40 @@ fn write_entries(
             .last_modified_time(DateTime::default())
             .unix_permissions(0o644);
         zip.start_file(name, options).map_err(|e| e.to_string())?;
-        match source {
+        match &item.path {
             Some(path) => {
-                let mut input = File::open(path).map_err(|e| format!("{name}: {e}"))?;
-                io::copy(&mut input, &mut zip).map_err(|e| format!("{name}: {e}"))?;
+                let mut input = File::open(path).map_err(|e| format!("{name:?}: {e}"))?;
+                let (size, sha) =
+                    copy_hashed(&mut input, &mut zip).map_err(|e| format!("{name:?}: {e}"))?;
+                if item
+                    .expect
+                    .as_ref()
+                    .is_some_and(|(s, h)| *s != size || *h != sha)
+                {
+                    return Err(format!("{name:?} changed since it was checked"));
+                }
             }
             None => zip.write_all(library_json).map_err(|e| e.to_string())?,
         }
     }
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Copies everything from `input` to `output`, returning its size and SHA-256.
+fn copy_hashed(input: &mut impl Read, output: &mut impl Write) -> io::Result<(u64, String)> {
+    let mut hasher = Sha256::new();
+    let mut size = 0u64;
+    let mut buffer = [0u8; 8192];
+    loop {
+        let n = input.read(&mut buffer)?;
+        if n == 0 {
+            return Ok((size, hex(&hasher.finalize())));
+        }
+        hasher.update(&buffer[..n]);
+        output.write_all(&buffer[..n])?;
+        size += n as u64;
+    }
 }
 
 /// Extracts `package` into a new or empty `folder`.
@@ -294,6 +354,28 @@ fn make_dir(dir: &Path, created: &mut Vec<PathBuf>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_score_that_changed_since_the_check_fails_the_pack_and_leaves_the_output_alone() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let score = dir.path().join("a.pdf");
+        fs::write(&score, b"changed after the check").expect("write");
+        let mut files = BTreeMap::new();
+        files.insert(SIDECAR_FILE.to_owned(), Item::default());
+        files.insert(
+            "a.pdf".to_owned(),
+            Item {
+                path: Some(score),
+                expect: Some((3, "00".repeat(32))),
+            },
+        );
+        let out = dir.path().join("out.ntz");
+        fs::write(&out, b"old").expect("old");
+        assert!(write_package(&out, &files, b"{}").is_err());
+        assert_eq!(fs::read(&out).expect("old"), b"old");
+        let left = fs::read_dir(dir.path()).expect("list").count();
+        assert_eq!(left, 2, "no temporary file stays");
+    }
 
     #[test]
     fn a_relative_folder_has_an_empty_parent_that_needs_no_creating() {

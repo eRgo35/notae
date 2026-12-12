@@ -10,6 +10,7 @@ use notae_cli::{
     FontChecker, FontsError, PageCounter, Renderer, Report, check_with, pack_with, run, unpack,
 };
 use notae_domain::SidecarFile;
+use sha2::Digest;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -168,6 +169,15 @@ fn pack_twice_is_byte_identical() {
     let (a, b) = (out.path().join("a.ntz"), out.path().join("b.ntz"));
     let first = pack_to(dir.path(), &a, &[]);
     assert!(first.errors.is_empty(), "{:?}", first.errors);
+    // Nothing about the files' times or the run may reach the bytes.
+    let later = std::time::UNIX_EPOCH + std::time::Duration::from_secs(2_000_000_000);
+    for path in tree(dir.path()).keys() {
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.path().join(path))
+            .expect("open");
+        file.set_modified(later).expect("set mtime");
+    }
     pack_to(dir.path(), &b, &[]);
     assert_eq!(fs::read(&a).expect("a"), fs::read(&b).expect("b"));
 }
@@ -479,9 +489,11 @@ fn unpack_stops_at_the_declared_size() {
     let bytes = zip.finish().expect("finish").into_inner();
     let package = zip_file(scratch.path(), "bomb.ntz", &declare_size(&bytes, 10));
     let target = scratch.path().join("t");
-    let err = unpack(&package, &target).expect_err("more than declared");
-    // (The zip crate may refuse it first; `copy_declared` is tested in src/check.rs.)
-    let _ = err;
+    let err = unpack(&package, &target)
+        .expect_err("more than declared")
+        .to_string();
+    // The zip crate or `copy_declared` stops it; either way it names the entry and the declared size.
+    assert!(err.contains("big.pdf") && err.contains("declare"), "{err}");
     assert!(!target.exists(), "what the run created is removed");
     // The honest package is fine.
     let ok = zip_file(scratch.path(), "ok.ntz", &bytes);
@@ -520,7 +532,7 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     ]);
     let report = check_dir(dir.path());
     assert!(
-        has(&report.errors, "row without a PDF: gone.pdf"),
+        has(&report.errors, "row without a PDF: \"gone.pdf\""),
         "{report:?}"
     );
 
@@ -589,11 +601,14 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     write(dir.path(), &[("4 - D.pdf", "new")]);
     let report = check_dir(dir.path());
     assert!(
-        has(&report.errors, "1 - A.pdf: does not match"),
+        has(&report.errors, "\"1 - A.pdf\": does not match"),
         "{report:?}"
     );
-    assert!(has(&report.errors, "2 - B.pdf: listed in"), "{report:?}");
-    assert!(has(&report.errors, "4 - D.pdf: not in"), "{report:?}");
+    assert!(
+        has(&report.errors, "\"2 - B.pdf\": listed in"),
+        "{report:?}"
+    );
+    assert!(has(&report.errors, "\"4 - D.pdf\": not in"), "{report:?}");
 
     // Warning: a PDF without a row.
     let dir = library(&[
@@ -603,7 +618,7 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     ]);
     let report = check_dir(dir.path());
     assert!(report.errors.is_empty(), "{report:?}");
-    assert!(has(&report.warnings, "2 - B.pdf: no row"), "{report:?}");
+    assert!(has(&report.warnings, "\"2 - B.pdf\": no row"), "{report:?}");
 
     // Warning: a page in neither set (four pages, sets cover 1-3 and 2).
     let dir = library(&[
@@ -632,7 +647,7 @@ fn check_reports_each_error_and_warning_of_the_spec() {
     let report = check_dir(dir.path());
     assert!(report.errors.is_empty(), "{report:?}");
     assert!(
-        has(&report.warnings, "1 - A.pdf: font Broken-Font"),
+        has(&report.warnings, "\"1 - A.pdf\": font Broken-Font"),
         "{report:?}"
     );
     let report = check_with(dir.path(), &NoFonts, &FakePages(4)).expect("check");
@@ -755,4 +770,356 @@ fn read_entry_text_is_what_was_packed() {
         text,
         fs::read_to_string(dir.path().join(".notae/library.json")).expect("file")
     );
+}
+
+// ---- fix round 1 ----
+
+use std::os::unix::fs::symlink;
+
+fn sidecar_edit(dir: &Path, edit: impl FnOnce(&mut serde_json::Value)) {
+    let path = dir.join(".notae/library.json");
+    let mut value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+    edit(&mut value);
+    fs::write(&path, value.to_string()).expect("write");
+}
+
+fn sha_of(dir: &Path, name: &str) -> String {
+    sidecar(dir)
+        .scores
+        .iter()
+        .find(|s| s.path == name)
+        .map(|s| s.sha256.clone())
+        .expect("entry")
+}
+
+#[test]
+fn check_reads_the_index_beside_a_library_json() {
+    let dir = built(&[("1 - A.pdf", "a"), ("2 - B.pdf", "b")]);
+    write(
+        dir.path(),
+        &[("Indeks.csv", "ID,Nazwa pliku\n1,1 - A.pdf\n1,2 - B.pdf\n")],
+    );
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "number 1 used by"), "{report:?}");
+
+    let dir = built(&[("1 - A.pdf", "a")]);
+    write(
+        dir.path(),
+        &[(
+            "Indeks.csv",
+            "ID,Nazwa pliku,Strony chorałowe,Strony współczesne\n1,1 - A.pdf,1-2,9-9\n",
+        )],
+    );
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "past the end"), "{report:?}");
+}
+
+#[test]
+fn check_says_to_build_again_when_the_index_or_layout_changed() {
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let clean = check_dir(dir.path());
+    assert!(clean.errors.is_empty(), "{clean:?}");
+    write(
+        dir.path(),
+        &[(
+            "Indeks.csv",
+            "ID,Tytuł,Nazwa pliku\n1,New title,1 - A.pdf\n",
+        )],
+    );
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "notae build"), "{report:?}");
+
+    let dir = built(&[("1 - A.pdf", "a")]);
+    write(dir.path(), &[("notae.json", r#"{"name":"New"}"#)]);
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "notae build"), "{report:?}");
+}
+
+#[test]
+fn exclude_keeps_a_section_it_did_not_touch() {
+    let layout = r#"{"sections":[
+        {"from":300,"to":399,"name":"Keep"},
+        {"from":600,"to":699,"name":"Gone"},
+        {"from":1000,"to":1099,"name":"No scores"}]}"#;
+    let dir = built(&[
+        ("310 - Keep.pdf", "k"),
+        ("650 - Out.pdf", "o"),
+        ("notae.json", layout),
+    ]);
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let report = pack_to(dir.path(), &path, &[(600, 699)]);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let target = out.path().join("t");
+    unpack(&path, &target).expect("unpack");
+    let layout = sidecar(&target).layout().expect("ok").expect("some");
+    let names: Vec<_> = layout.sections.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Keep", "No scores"]);
+}
+
+#[test]
+fn a_listed_path_that_is_not_a_score_is_an_error_and_is_not_packed() {
+    let outside = tempfile::tempdir().expect("tmp");
+    fs::write(outside.path().join("secret.pdf"), "secret").expect("write");
+    let template = sidecar(built(&[("1 - A.pdf", "a")]).path()).scores[0].clone();
+    for listed in ["sources/s.pdf", "Indeks.csv", "link.pdf"] {
+        let again = built(&[("1 - A.pdf", "a")]);
+        if listed == "sources/s.pdf" {
+            write(again.path(), &[("sources/s.pdf", "source")]);
+        }
+        if listed == "link.pdf" {
+            symlink(
+                outside.path().join("secret.pdf"),
+                again.path().join("link.pdf"),
+            )
+            .expect("link");
+        }
+        sidecar_edit(again.path(), |v| {
+            let mut extra = serde_json::to_value(&template).expect("value");
+            let content = fs::read(again.path().join(listed)).expect("listed file");
+            extra["path"] = serde_json::json!(listed);
+            extra["number"] = serde_json::Value::Null;
+            extra["size"] = serde_json::json!(content.len());
+            extra["sha256"] = serde_json::json!(
+                sha2::Sha256::digest(&content)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect::<String>()
+            );
+            v["scores"].as_array_mut().expect("scores").push(extra);
+        });
+        let report = check_dir(again.path());
+        assert!(has(&report.errors, "not a score"), "{listed}: {report:?}");
+        let out = tempfile::tempdir().expect("tmp");
+        let path = out.path().join("a.ntz");
+        let report = pack_to(again.path(), &path, &[]);
+        assert!(!report.errors.is_empty(), "{listed}");
+        assert!(!path.exists(), "{listed}");
+    }
+}
+
+#[test]
+fn only_chant_and_modern_pdfs_come_from_a_notation_folder() {
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let sha = sha_of(dir.path(), "1 - A.pdf");
+    let folder = format!(".notae/notation/{sha}");
+    write(
+        dir.path(),
+        &[
+            (&format!("{folder}/chant.pdf"), "c"),
+            (&format!("{folder}/modern.pdf"), "m"),
+            (&format!("{folder}/other.txt"), "x"),
+            (&format!("{folder}/deeper/chant.pdf"), "x"),
+        ],
+    );
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let report = pack_to(dir.path(), &path, &[]);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let notation: Vec<_> = entries(&path)
+        .into_iter()
+        .filter(|n| n.contains("notation"))
+        .collect();
+    assert_eq!(
+        notation,
+        [
+            format!("{folder}/chant.pdf"),
+            format!("{folder}/modern.pdf")
+        ]
+    );
+}
+
+#[test]
+fn names_that_conflict_are_refused_by_check_and_unpack() {
+    let scratch = tempfile::tempdir().expect("tmp");
+    type Case<'a> = (&'a str, Vec<(&'a str, &'a [u8])>);
+    let cases: Vec<Case> = vec![
+        (
+            "file as folder",
+            vec![("x.pdf", b"a"), ("x.pdf/y.pdf", b"b")],
+        ),
+        ("folder then file", vec![("x.pdf/", b""), ("x.pdf", b"b")]),
+        ("nul", vec![("a\0b.pdf", b"a")]),
+        ("newline", vec![("a\nb.pdf", b"a")]),
+        ("escape", vec![("a\u{1b}[2Jb.pdf", b"a")]),
+        ("same lowercase", vec![("A.pdf", b"a"), ("a.pdf", b"b")]),
+    ];
+    for (i, (what, entries)) in cases.iter().enumerate() {
+        let package = zip_file(scratch.path(), &format!("c{i}.ntz"), &zip_of(entries));
+        let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+        assert!(!report.errors.is_empty(), "{what}: check");
+        let target = scratch.path().join(format!("t{i}"));
+        assert!(unpack(&package, &target).is_err(), "{what}: unpack");
+        assert!(!target.exists(), "{what}: nothing written");
+    }
+}
+
+#[test]
+fn a_package_over_the_limits_is_refused_before_anything_is_read() {
+    let scratch = tempfile::tempdir().expect("tmp");
+    // One entry that declares more than 1 GiB.
+    let bytes = declare_size(&zip_of(&[("big.pdf", b"x")]), 0x8000_0000);
+    let package = zip_file(scratch.path(), "big.ntz", &bytes);
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert!(has(&report.errors, "limit"), "{report:?}");
+    let target = scratch.path().join("t");
+    assert!(unpack(&package, &target).is_err());
+    assert!(!target.exists());
+
+    // Nine entries of 1 GiB each are over 8 GiB in all.
+    let names: Vec<String> = (0..9).map(|i| format!("{i}.pdf")).collect();
+    let list: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+    let bytes = declare_size(&zip_of(&list), 1 << 30);
+    let package = zip_file(scratch.path(), "total.ntz", &bytes);
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert!(has(&report.errors, "limit"), "{report:?}");
+
+    // More than 100 000 entries.
+    let names: Vec<String> = (0..100_001).map(|i| format!("{i}.pdf")).collect();
+    let list: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b""[..])).collect();
+    let package = zip_file(scratch.path(), "many.ntz", &zip_of(&list));
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert!(has(&report.errors, "limit"), "{report:?}");
+
+    // Metadata that declares more than 64 MiB is not read into memory.
+    let bytes = declare_size(&zip_of(&[(".notae/library.json", b"{}")]), 70_000_000);
+    let package = zip_file(scratch.path(), "meta.ntz", &bytes);
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert!(has(&report.errors, "limit"), "{report:?}");
+}
+
+#[test]
+fn symlinks_among_what_would_be_packed_are_errors() {
+    let outside = tempfile::tempdir().expect("tmp");
+    fs::write(outside.path().join("o.png"), "outside").expect("write");
+    // A thumbnail that is a link.
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let sha = sha_of(dir.path(), "1 - A.pdf");
+    let thumb = dir.path().join(format!(".notae/thumbnails/{sha}.png"));
+    fs::remove_file(&thumb).expect("rm");
+    symlink(outside.path().join("o.png"), &thumb).expect("link");
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "symbolic link"), "{report:?}");
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let report = pack_to(dir.path(), &path, &[]);
+    assert!(has(&report.errors, "symbolic link"), "{report:?}");
+    assert!(!path.exists());
+
+    // The thumbnails folder, and a notation file, are links.
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let moved = dir.path().join(".notae/real");
+    fs::rename(dir.path().join(".notae/thumbnails"), &moved).expect("mv");
+    symlink(&moved, dir.path().join(".notae/thumbnails")).expect("link");
+    assert!(has(&check_dir(dir.path()).errors, "symbolic link"));
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let sha = sha_of(dir.path(), "1 - A.pdf");
+    let folder = dir.path().join(format!(".notae/notation/{sha}"));
+    fs::create_dir_all(&folder).expect("mkdir");
+    symlink(outside.path().join("o.png"), folder.join("chant.pdf")).expect("link");
+    assert!(has(&check_dir(dir.path()).errors, "symbolic link"));
+
+    // The library folder itself may be a link.
+    let dir = built(&[("1 - A.pdf", "a")]);
+    let holder = tempfile::tempdir().expect("tmp");
+    let link = holder.path().join("lib");
+    symlink(dir.path(), &link).expect("link");
+    let out = holder.path().join("a.ntz");
+    let report = pack_to(&link, &out, &[]);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(out.exists());
+}
+
+#[test]
+fn a_wrong_version_and_a_path_listed_twice_are_errors() {
+    let dir = built(&[("1 - A.pdf", "a")]);
+    sidecar_edit(dir.path(), |v| v["version"] = serde_json::json!(2));
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "version"), "{report:?}");
+
+    let dir = built(&[("1 - A.pdf", "a")]);
+    sidecar_edit(dir.path(), |v| {
+        let first = v["scores"][0].clone();
+        v["scores"].as_array_mut().expect("scores").push(first);
+    });
+    let report = check_dir(dir.path());
+    assert!(has(&report.errors, "listed twice"), "{report:?}");
+}
+
+#[test]
+fn a_folder_with_no_sidecar_gets_the_name_checks_too() {
+    let dir = library(&[("1 - A.pdf", "a"), ("b\\c.pdf", "b"), ("d\ne.pdf", "c")]);
+    let report = check_dir(dir.path());
+    let unsafe_count = report
+        .errors
+        .iter()
+        .filter(|e| e.contains("unsafe name"))
+        .count();
+    assert_eq!(unsafe_count, 2, "{report:?}");
+}
+
+#[test]
+fn csv_errors_from_an_archive_name_the_file_not_a_temporary_path() {
+    let scratch = tempfile::tempdir().expect("tmp");
+    let package = zip_file(
+        scratch.path(),
+        "p.zip",
+        &zip_of(&[("1 - A.pdf", b"a"), ("Indeks.csv", b"ID,Tytul\n1,x\n")]),
+    );
+    let report = check_with(&package, &FakeFonts, &FakePages(4)).expect("check");
+    assert!(has(&report.errors, "Indeks.csv"), "{report:?}");
+    assert!(
+        !report.errors.iter().any(|e| e.contains("notae-check")),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn names_in_messages_cannot_fake_output() {
+    // A score whose name has a line break and an escape, with a catalogue that lacks it.
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("Indeks.csv", "ID,Nazwa pliku\n1,1 - A.pdf\n"),
+    ]);
+    fs::write(dir.path().join("2 - B\nerror: fake.pdf"), "b").expect("write");
+    let report = check_dir(dir.path());
+    assert!(!report.warnings.is_empty() || !report.errors.is_empty());
+    for line in report.warnings.iter().chain(&report.errors) {
+        assert!(!line.chars().any(char::is_control), "{line:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_write_failure_after_a_clean_check_leaves_the_old_output_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = built(&BASIC);
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    fs::write(&path, b"old").expect("old");
+    // No new file can be made beside the output.
+    fs::set_permissions(out.path(), fs::Permissions::from_mode(0o555)).expect("chmod");
+    let blocked = fs::File::create(out.path().join("probe")).is_err();
+    let result = pack_with(dir.path(), &path, &[], &FakeFonts, &FakePages(4));
+    fs::set_permissions(out.path(), fs::Permissions::from_mode(0o755)).expect("chmod");
+    if blocked {
+        assert!(result.is_err(), "the write failed");
+        assert_eq!(fs::read(&path).expect("old"), b"old");
+    }
+}
+
+#[test]
+fn a_temporary_file_that_is_not_ours_is_left_alone() {
+    let dir = built(&BASIC);
+    let out = tempfile::tempdir().expect("tmp");
+    let path = out.path().join("a.ntz");
+    let taken = out
+        .path()
+        .join(format!(".a.ntz.{}.tmp", std::process::id()));
+    fs::write(&taken, b"not ours").expect("write");
+    let report = pack_to(dir.path(), &path, &[]);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(fs::read(&taken).expect("kept"), b"not ours");
+    assert!(path.exists());
 }

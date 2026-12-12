@@ -1,6 +1,6 @@
 //! Checking a library folder, ZIP or package.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -8,18 +8,38 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use notae_domain::{
-    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SidecarEntry, SidecarFile,
-    validate_page_ranges,
+    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry,
+    SidecarFile, validate_page_ranges,
 };
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::build::{
-    CSV_NAME, LAYOUT_NAME, SKIPPED_ROOT_DIRS, collect_pdfs, hex, parse_layout, score_number,
+    CSV_NAME, LAYOUT_NAME, PageSets, SKIPPED_ROOT_DIRS, collect_pdfs, entry, hex, parse_layout,
+    plain_split, score_number,
 };
 use crate::index_csv::{CsvRow, read_index};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
+
+/// Metadata files read into memory may declare at most this many bytes.
+pub(crate) const MAX_METADATA: u64 = 64 << 20;
+/// An archive may hold at most this many entries.
+pub(crate) const MAX_ENTRIES: usize = 100_000;
+/// An archive entry may declare at most this many bytes.
+pub(crate) const MAX_ENTRY: u64 = 1 << 30;
+/// An archive may declare at most this many bytes in all.
+pub(crate) const MAX_TOTAL: u64 = 8 << 30;
+
+/// Text from a program on one line, with no control characters.
+fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// Why `pdffonts` gave no answer.
 #[derive(Debug)]
@@ -56,7 +76,7 @@ impl FontChecker for Pdffonts {
             return Err(FontsError::Failed(format!(
                 "pdffonts failed ({}): {}",
                 output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
+                one_line(&String::from_utf8_lossy(&output.stderr))
             )));
         }
         Ok(fonts_without_unicode(&String::from_utf8_lossy(
@@ -85,6 +105,9 @@ pub(crate) fn unsafe_name(name: &str) -> Option<&'static str> {
     if name.is_empty() {
         return Some("empty");
     }
+    if name.chars().any(char::is_control) {
+        return Some("has a control character");
+    }
     if name.contains('\\') {
         return Some("has a backslash");
     }
@@ -108,14 +131,24 @@ pub(crate) fn unsafe_name(name: &str) -> Option<&'static str> {
     None
 }
 
-/// Problems that make a whole archive unsafe to read or extract: names, symlinks and duplicates.
+/// Problems that make a whole archive unsafe to read or extract: limits, names, symlinks, conflicts and duplicates.
 pub(crate) fn archive_problems(archive: &mut ZipArchive<File>) -> Vec<String> {
     let mut problems = Vec::new();
+    if archive.len() > MAX_ENTRIES {
+        problems.push(format!(
+            "the archive has {} entries, over the limit of {MAX_ENTRIES}",
+            archive.len()
+        ));
+        return problems;
+    }
+    let mut total = 0u64;
+    // (name without a trailing slash, is a folder)
+    let mut names: Vec<(String, bool)> = Vec::new();
     for i in 0..archive.len() {
         let entry = match archive.by_index_raw(i) {
             Ok(entry) => entry,
             Err(e) => {
-                problems.push(format!("entry {i}: {e}"));
+                problems.push(format!("entry {i}: {}", one_line(&e.to_string())));
                 continue;
             }
         };
@@ -128,12 +161,55 @@ pub(crate) fn archive_problems(archive: &mut ZipArchive<File>) -> Vec<String> {
         };
         if let Some(why) = unsafe_name(&name) {
             problems.push(format!("unsafe name {name:?}: {why}"));
-        } else if entry.is_symlink() {
+            continue;
+        }
+        if entry.is_symlink() {
             problems.push(format!("unsafe entry {name:?}: a symbolic link"));
         }
+        if entry.size() > MAX_ENTRY {
+            problems.push(format!(
+                "{name:?} declares {} bytes, over the limit of {MAX_ENTRY}",
+                entry.size()
+            ));
+        }
+        total = total.saturating_add(entry.size());
+        let is_dir = name.ends_with('/');
+        names.push((name.trim_end_matches('/').to_owned(), is_dir));
+    }
+    if total > MAX_TOTAL {
+        problems.push(format!(
+            "the archive declares {total} bytes in all, over the limit of {MAX_TOTAL}"
+        ));
     }
     if archive.has_duplicate_names() {
         problems.push("the archive lists a name twice".to_owned());
+    }
+    problems.extend(name_conflicts(&names));
+    problems
+}
+
+/// A file that is also a folder, and names that differ only in case.
+fn name_conflicts(names: &[(String, bool)]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut folders: BTreeSet<&str> = BTreeSet::new();
+    for (name, is_dir) in names {
+        for (at, _) in name.match_indices('/') {
+            folders.insert(&name[..at]);
+        }
+        if *is_dir {
+            folders.insert(name);
+        }
+    }
+    let mut lower: HashMap<String, &str> = HashMap::new();
+    for (name, is_dir) in names {
+        if !is_dir && folders.contains(name.as_str()) {
+            problems.push(format!("{name:?} is both a file and a folder"));
+        }
+        if let Some(first) = lower.insert(name.to_lowercase(), name)
+            && first != name
+        {
+            problems.push(format!("{first:?} and {name:?} differ only in case"));
+        }
     }
     problems
 }
@@ -217,11 +293,14 @@ impl Source {
         let file = File::open(path).map_err(|e| ToolError::new(&ctx, e))?;
         let mut archive = ZipArchive::new(file).map_err(|e| ToolError::new(&ctx, e))?;
         let mut names = BTreeSet::new();
-        for i in 0..archive.len() {
-            if let Ok(entry) = archive.by_index_raw(i)
-                && let Ok(name) = entry.name()
-            {
-                names.insert(name.into_owned());
+        // Only a bounded archive is walked; `archive_problems` refuses the rest.
+        if archive.len() <= MAX_ENTRIES {
+            for i in 0..archive.len() {
+                if let Ok(entry) = archive.by_index_raw(i)
+                    && let Ok(name) = entry.name()
+                {
+                    names.insert(name.into_owned());
+                }
             }
         }
         Ok(Self::Zip { archive, names })
@@ -232,6 +311,29 @@ impl Source {
         match self {
             Self::Dir(root) => root.join(name).is_file(),
             Self::Zip { names, .. } => names.contains(name),
+        }
+    }
+
+    /// Whether this is a symbolic link in a folder (an archive's are refused when it is opened).
+    fn is_symlink(&self, name: &str) -> bool {
+        match self {
+            Self::Dir(root) => {
+                fs::symlink_metadata(root.join(name)).is_ok_and(|m| m.file_type().is_symlink())
+            }
+            Self::Zip { .. } => false,
+        }
+    }
+
+    /// The size the file declares, before any of it is read.
+    fn declared_size(&mut self, name: &str) -> Result<u64, String> {
+        match self {
+            Self::Dir(root) => fs::metadata(root.join(name))
+                .map(|m| m.len())
+                .map_err(|e| e.to_string()),
+            Self::Zip { archive, .. } => archive
+                .by_name(name)
+                .map(|e| e.size())
+                .map_err(|e| e.to_string()),
         }
     }
 
@@ -275,13 +377,25 @@ impl Source {
         }
     }
 
+    /// Reads a metadata file into memory, if it declares no more than [`MAX_METADATA`].
     fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        self.within_metadata_limit(name)?;
         let mut bytes = Vec::new();
         self.stream(name, &mut |chunk| {
             bytes.extend_from_slice(chunk);
             Ok(())
         })?;
         Ok(bytes)
+    }
+
+    fn within_metadata_limit(&mut self, name: &str) -> Result<(), String> {
+        let size = self.declared_size(name)?;
+        if size > MAX_METADATA {
+            return Err(format!(
+                "declares {size} bytes, over the limit of {MAX_METADATA}"
+            ));
+        }
+        Ok(())
     }
 
     /// The size and lowercase hex SHA-256 of the file.
@@ -311,6 +425,13 @@ impl Source {
     }
 }
 
+/// Adds `message` unless it is already there: the index and library.json can both say the same thing.
+fn add(list: &mut Vec<String>, message: String) {
+    if !list.contains(&message) {
+        list.push(message);
+    }
+}
+
 /// Checks a folder, `.zip` or `.ntz` and changes nothing.
 ///
 /// # Errors
@@ -318,6 +439,14 @@ impl Source {
 /// its content is collected in the [`Report`].
 pub fn check(source: &Path) -> Result<Report, ToolError> {
     check_with(source, &Pdffonts, &crate::Pdfinfo)
+}
+
+/// What is known about the PDFs while a source is checked.
+struct Scores {
+    /// Library-relative paths of the scores, sorted.
+    pdfs: Vec<String>,
+    /// Page counts already asked for.
+    counts: HashMap<String, u32>,
 }
 
 /// [`check`] with the external programs given.
@@ -337,98 +466,154 @@ pub fn check_with(
             return Ok(report);
         }
     }
-    let pdfs = src.pdfs()?;
-
-    if src.has(LAYOUT_NAME) {
-        match src.read(LAYOUT_NAME) {
-            Ok(bytes) => {
-                if let Err(e) = parse_layout(&bytes) {
-                    report.errors.push(e.to_string());
-                }
+    let mut scores = Scores {
+        pdfs: src.pdfs()?,
+        counts: HashMap::new(),
+    };
+    if matches!(src, Source::Dir(_)) {
+        for rel in &scores.pdfs {
+            if let Some(why) = unsafe_name(rel) {
+                report.errors.push(format!("unsafe name {rel:?}: {why}"));
             }
-            Err(e) => report.errors.push(format!("{LAYOUT_NAME}: {e}")),
         }
     }
 
-    let rows = read_rows(&mut src, &pdfs, &mut report);
+    let layout = read_layout_file(&mut src, &mut report);
+    let rows = read_rows(&mut src, &scores.pdfs, &mut report);
     let sidecar = read_sidecar(&mut src, &mut report);
 
-    // The numbers a library uses: what library.json says, or else what `build` would write.
-    let numbers: Vec<(&str, Option<u32>)> = match &sidecar {
-        Some(file) => file
-            .scores
+    // What `build` would write for each score's page sets now; left out when the sets are bad.
+    let mut expected: HashMap<String, Option<PageSets>> = HashMap::new();
+    if let Some(rows) = &rows {
+        let pdfs = scores.pdfs.clone();
+        for rel in &pdfs {
+            let sets = rows
+                .get(rel)
+                .and_then(|row| row.chant_pages.as_ref().zip(row.modern_pages.as_ref()));
+            match sets {
+                None => {
+                    expected.insert(rel.clone(), None);
+                }
+                Some((chant, modern)) => {
+                    if let Some(ok) = check_sets(
+                        &mut src,
+                        rel,
+                        chant,
+                        modern,
+                        pages,
+                        &mut scores,
+                        &mut report,
+                    ) {
+                        expected.insert(rel.clone(), Some(ok));
+                    }
+                }
+            }
+        }
+        let numbers = pdfs
             .iter()
-            .map(|e| (e.path.as_str(), e.number))
-            .collect(),
-        None => pdfs
+            .map(|rel| (rel.as_str(), score_number(rel, rows.get(rel))));
+        duplicate_numbers(numbers, &mut report);
+    } else if sidecar.is_none() {
+        let numbers = scores
+            .pdfs
             .iter()
-            .map(|rel| {
-                let row = rows.as_ref().and_then(|r| r.get(rel));
-                (rel.as_str(), score_number(rel, row))
-            })
-            .collect(),
-    };
+            .map(|rel| (rel.as_str(), score_number(rel, None)));
+        duplicate_numbers(numbers, &mut report);
+    }
+
+    if let Some(file) = &sidecar {
+        check_sidecar(
+            &mut src,
+            file,
+            rows.as_ref().map(|r| (r, &expected)),
+            layout.as_ref(),
+            pages,
+            &mut scores,
+            &mut report,
+        );
+    }
+
+    check_fonts(&mut src, &scores.pdfs, fonts, &mut report);
+    Ok(report)
+}
+
+fn duplicate_numbers<'a>(
+    numbers: impl Iterator<Item = (&'a str, Option<u32>)>,
+    report: &mut Report,
+) {
     let mut used: BTreeMap<u32, &str> = BTreeMap::new();
     for (path, number) in numbers {
         if let Some(n) = number
             && let Some(first) = used.insert(n, path)
         {
-            report
-                .errors
-                .push(format!("number {n} used by {first} and {path}"));
+            add(
+                &mut report.errors,
+                format!("number {n} used by {first:?} and {path:?}"),
+            );
         }
     }
-
-    match &sidecar {
-        Some(file) => check_sidecar(&mut src, file, &pdfs, pages, &mut report),
-        None => {
-            for rel in &pdfs {
-                let sets = rows
-                    .as_ref()
-                    .and_then(|r| r.get(rel))
-                    .and_then(|row| row.chant_pages.as_ref().zip(row.modern_pages.as_ref()));
-                if let Some((chant, modern)) = sets {
-                    check_sets(&mut src, rel, chant, modern, pages, &mut report);
-                }
-            }
-        }
-    }
-
-    check_fonts(&mut src, &pdfs, fonts, &mut report);
-    Ok(report)
 }
 
+/// Reads and validates `notae.json` where there is one.
+fn read_layout_file(src: &mut Source, report: &mut Report) -> Option<notae_domain::Layout> {
+    if !src.has(LAYOUT_NAME) {
+        return None;
+    }
+    match src.read(LAYOUT_NAME) {
+        Ok(bytes) => match parse_layout(&bytes) {
+            Ok(layout) => Some(layout),
+            Err(e) => {
+                report.errors.push(one_line(&e.to_string()));
+                None
+            }
+        },
+        Err(e) => {
+            report.errors.push(format!("{LAYOUT_NAME}: {e}"));
+            None
+        }
+    }
+}
+
+type Rows = HashMap<String, CsvRow>;
+
 /// Reads `Indeks.csv` where there is one, and compares its rows with the PDFs.
-fn read_rows(
-    src: &mut Source,
-    pdfs: &[String],
-    report: &mut Report,
-) -> Option<std::collections::HashMap<String, CsvRow>> {
+fn read_rows(src: &mut Source, pdfs: &[String], report: &mut Report) -> Option<Rows> {
     if !src.has(CSV_NAME) {
         return None;
     }
-    let rows = match src.with_path(CSV_NAME, read_index) {
+    if let Err(e) = src.within_metadata_limit(CSV_NAME) {
+        report.errors.push(format!("{CSV_NAME}: {e}"));
+        return None;
+    }
+    let rows = src.with_path(CSV_NAME, |path| {
+        // The path may be a temporary copy: name the file, not the copy.
+        read_index(path)
+            .map_err(|e| one_line(&e.to_string()).replace(&path.display().to_string(), CSV_NAME))
+    });
+    let rows = match rows {
         Ok(Ok(rows)) => rows,
-        Ok(Err(e)) => {
-            report.errors.push(e.to_string());
-            return None;
-        }
-        Err(e) => {
-            report.errors.push(format!("{CSV_NAME}: {e}"));
+        Ok(Err(e)) | Err(e) => {
+            report.errors.push(e);
             return None;
         }
     };
+    let known: BTreeSet<&str> = pdfs.iter().map(String::as_str).collect();
     for rel in pdfs {
         if !rows.contains_key(rel) {
-            report.warnings.push(format!("{rel}: no row in {CSV_NAME}"));
+            report
+                .warnings
+                .push(format!("{rel:?}: no row in {CSV_NAME}"));
         }
     }
-    let mut orphans: Vec<_> = rows.keys().filter(|k| !pdfs.contains(k)).collect();
+    let mut orphans: Vec<_> = rows
+        .keys()
+        .filter(|k| !known.contains(k.as_str()))
+        .collect();
     orphans.sort();
     for name in orphans {
         report
             .errors
-            .push(format!("{CSV_NAME} row without a PDF: {name}"));
+            .push(format!("{CSV_NAME} row without a PDF: {name:?}"));
     }
     Some(rows)
 }
@@ -436,6 +621,12 @@ fn read_rows(
 /// Reads `.notae/library.json` where there is one.
 fn read_sidecar(src: &mut Source, report: &mut Report) -> Option<SidecarFile> {
     if !src.has(SIDECAR_FILE) {
+        return None;
+    }
+    if src.is_symlink(SIDECAR_FILE) {
+        report
+            .errors
+            .push(format!("{SIDECAR_FILE} is a symbolic link"));
         return None;
     }
     let bytes = match src.read(SIDECAR_FILE) {
@@ -448,106 +639,203 @@ fn read_sidecar(src: &mut Source, report: &mut Report) -> Option<SidecarFile> {
     let file: SidecarFile = match serde_json::from_slice(&bytes) {
         Ok(file) => file,
         Err(e) => {
-            report.errors.push(format!("{SIDECAR_FILE}: {e}"));
+            report
+                .errors
+                .push(format!("{SIDECAR_FILE}: {}", one_line(&e.to_string())));
             return None;
         }
     };
+    if file.version != SIDECAR_VERSION {
+        report.errors.push(format!(
+            "{SIDECAR_FILE}: version {} is not the {SIDECAR_VERSION} this tool reads",
+            file.version
+        ));
+    }
     if let Err(e) = file.layout() {
         report.errors.push(format!("{SIDECAR_FILE}: layout: {e}"));
     }
     Some(file)
 }
 
-/// Compares `library.json` with the files it describes.
+/// Folders and files of `.notae/` that must not be symbolic links, because they are packed.
+fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
+    for dir in [
+        SIDECAR_DIR.to_owned(),
+        SIDECAR_THUMBNAILS.to_owned(),
+        format!("{SIDECAR_DIR}/notation"),
+    ] {
+        if src.is_symlink(&dir) {
+            report.errors.push(format!("{dir} is a symbolic link"));
+        }
+    }
+    for entry in &file.scores {
+        let mut packed = vec![format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256)];
+        for name in NOTATION_FILES {
+            packed.push(format!("{SIDECAR_DIR}/notation/{}/{name}", entry.sha256));
+        }
+        for path in packed {
+            if src.is_symlink(&path) {
+                add(&mut report.errors, format!("{path} is a symbolic link"));
+            }
+        }
+    }
+}
+
+/// The only files taken from a `.notae/notation/<sha256>/` folder.
+pub(crate) const NOTATION_FILES: [&str; 2] = ["chant.pdf", "modern.pdf"];
+
+/// Compares `library.json` with the files, the index and the layout it was built from.
 fn check_sidecar(
     src: &mut Source,
     file: &SidecarFile,
-    pdfs: &[String],
+    index: Option<(&Rows, &HashMap<String, Option<PageSets>>)>,
+    layout: Option<&notae_domain::Layout>,
     pages: &dyn PageCounter,
+    scores: &mut Scores,
     report: &mut Report,
 ) {
+    check_links(src, file, report);
+    let found: BTreeSet<String> = scores.pdfs.iter().cloned().collect();
     let mut listed = BTreeSet::new();
     let mut thumbnails = BTreeSet::new();
+    let mut numbers = Vec::new();
     for entry in &file.scores {
         let path = entry.path.as_str();
-        listed.insert(path);
+        numbers.push((path, entry.number));
         if let Some(why) = unsafe_name(path) {
             report
                 .errors
                 .push(format!("{SIDECAR_FILE}: unsafe name {path:?}: {why}"));
             continue;
         }
+        if !listed.insert(path) {
+            report
+                .errors
+                .push(format!("{path:?}: listed twice in library.json"));
+            continue;
+        }
         if !src.has(path) {
             report
                 .errors
-                .push(format!("{path}: listed in library.json but missing"));
+                .push(format!("{path:?}: listed in library.json but missing"));
             continue;
         }
-        match src.digest(path) {
-            Ok((size, sha)) if size == entry.size && sha == entry.sha256 => {}
-            Ok(_) => report.errors.push(format!(
-                "{path}: does not match library.json (size or SHA-256)"
-            )),
-            Err(e) => report.errors.push(format!("{path}: {e}")),
+        if !found.contains(path) {
+            report.errors.push(format!(
+                "{path:?}: listed in library.json but not a score of this library"
+            ));
+            continue;
         }
+        let matches = match src.digest(path) {
+            Ok((size, sha)) if size == entry.size && sha == entry.sha256 => true,
+            Ok(_) => {
+                report.errors.push(format!(
+                    "{path:?}: does not match library.json (size or SHA-256)"
+                ));
+                false
+            }
+            Err(e) => {
+                report.errors.push(format!("{path:?}: {e}"));
+                false
+            }
+        };
         if thumbnails.insert(entry.sha256.as_str())
             && !src.has(&format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256))
         {
-            report.warnings.push(format!("{path}: no thumbnail"));
+            report.warnings.push(format!("{path:?}: no thumbnail"));
         }
-        check_entry_sets(src, entry, pages, report);
+        match (&entry.chant_pages, &entry.modern_pages) {
+            (Some(chant), Some(modern)) => {
+                check_sets(src, path, chant, modern, pages, scores, report);
+            }
+            (None, None) => {}
+            _ => report.errors.push(format!(
+                "{path:?}: only one of chant_pages and modern_pages is set"
+            )),
+        }
+        if let Some((rows, sets)) = index
+            && matches
+            && let Some(sets) = sets.get(path)
+            && entry_now(path, entry, rows.get(path), sets.clone()) != *entry
+        {
+            report.errors.push(format!(
+                "{path:?}: library.json does not match {CSV_NAME} any more; run `notae build`"
+            ));
+        }
     }
-    for rel in pdfs.iter().filter(|rel| !listed.contains(rel.as_str())) {
-        report.errors.push(format!("{rel}: not in library.json"));
+    duplicate_numbers(numbers.into_iter(), report);
+    for rel in scores
+        .pdfs
+        .iter()
+        .filter(|rel| !listed.contains(rel.as_str()))
+    {
+        report.errors.push(format!("{rel:?}: not in library.json"));
+    }
+    if src.has(LAYOUT_NAME) && layout.is_some() {
+        let wanted = layout.and_then(|l| serde_json::to_value(l).ok());
+        if wanted != file.layout {
+            report.errors.push(format!(
+                "library.json does not match {LAYOUT_NAME} any more; run `notae build`"
+            ));
+        }
     }
 }
 
-fn check_entry_sets(
+/// What `build` would write now for a score whose bytes are the ones listed.
+fn entry_now(
+    path: &str,
+    listed: &SidecarEntry,
+    row: Option<&CsvRow>,
+    sets: Option<PageSets>,
+) -> SidecarEntry {
+    entry(path, listed.size, listed.sha256.clone(), row, sets)
+}
+
+/// The page count of a score, asked of the counter once.
+fn page_count(
     src: &mut Source,
-    entry: &SidecarEntry,
+    rel: &str,
     pages: &dyn PageCounter,
-    report: &mut Report,
-) {
-    match (&entry.chant_pages, &entry.modern_pages) {
-        (Some(chant), Some(modern)) => {
-            check_sets(src, &entry.path, chant, modern, pages, report);
-        }
-        (None, None) => {}
-        _ => report.errors.push(format!(
-            "{}: only one of chant_pages and modern_pages is set",
-            entry.path
-        )),
+    scores: &mut Scores,
+) -> Result<u32, String> {
+    if let Some(&count) = scores.counts.get(rel) {
+        return Ok(count);
     }
+    let count = src.with_path(rel, |pdf| pages.pages(pdf))??;
+    scores.counts.insert(rel.to_owned(), count);
+    Ok(count)
 }
 
 /// Checks both sets against the PDF's page count, and warns about pages in neither.
+/// Returns the sets, with where modern notation starts when they are a plain split.
 fn check_sets(
     src: &mut Source,
     rel: &str,
     chant: &PageRanges,
     modern: &PageRanges,
     pages: &dyn PageCounter,
+    scores: &mut Scores,
     report: &mut Report,
-) {
-    let counted = src.with_path(rel, |pdf| pages.pages(pdf));
-    let count = match counted {
-        Ok(Ok(count)) => count,
-        Ok(Err(e)) | Err(e) => {
-            report.errors.push(format!("{rel}: {e}"));
-            return;
+) -> Option<PageSets> {
+    let count = match page_count(src, rel, pages, scores) {
+        Ok(count) => count,
+        Err(e) => {
+            add(&mut report.errors, format!("{rel:?}: {}", one_line(&e)));
+            return None;
         }
     };
     let mut valid = true;
     for (name, ranges) in [("Strony chorałowe", chant), ("Strony współczesne", modern)] {
         if let Err(e) = validate_page_ranges(ranges, Some(count)) {
-            report
-                .errors
-                .push(format!("{rel}: {name}: {e} ({count} pages)"));
+            add(
+                &mut report.errors,
+                format!("{rel:?}: {name}: {e} ({count} pages)"),
+            );
             valid = false;
         }
     }
     if !valid {
-        return;
+        return None;
     }
     let shown = |page: u32| {
         chant
@@ -557,10 +845,16 @@ fn check_sets(
     };
     let hidden: Vec<u32> = (1..=count).filter(|&p| !shown(p)).collect();
     if !hidden.is_empty() {
-        report
-            .warnings
-            .push(format!("{rel}: pages in neither set: {}", spans(&hidden)));
+        add(
+            &mut report.warnings,
+            format!("{rel:?}: pages in neither set: {}", spans(&hidden)),
+        );
     }
+    Some((
+        chant.clone(),
+        modern.clone(),
+        plain_split(chant, modern, count),
+    ))
 }
 
 /// `[4, 5, 6, 9]` as `4-6, 9`.
@@ -585,20 +879,28 @@ fn spans(pages: &[u32]) -> String {
 /// Warns about fonts with no Unicode map; a missing `pdffonts` is one warning.
 fn check_fonts(src: &mut Source, pdfs: &[String], fonts: &dyn FontChecker, report: &mut Report) {
     for rel in pdfs {
+        if unsafe_name(rel).is_some() {
+            continue;
+        }
         match src.with_path(rel, |pdf| fonts.without_unicode(pdf)) {
             Ok(Ok(names)) => {
                 for name in names {
-                    report
-                        .warnings
-                        .push(format!("{rel}: font {name} has no Unicode map"));
+                    report.warnings.push(format!(
+                        "{rel:?}: font {} has no Unicode map",
+                        name.escape_debug()
+                    ));
                 }
             }
             Ok(Err(FontsError::Missing(e))) => {
-                report.warnings.push(format!("fonts were not checked: {e}"));
+                report
+                    .warnings
+                    .push(format!("fonts were not checked: {}", one_line(&e)));
                 return;
             }
-            Ok(Err(FontsError::Failed(e))) => report.warnings.push(format!("{rel}: {e}")),
-            Err(e) => report.errors.push(format!("{rel}: {e}")),
+            Ok(Err(FontsError::Failed(e))) => {
+                report.warnings.push(format!("{rel:?}: {}", one_line(&e)))
+            }
+            Err(e) => report.errors.push(format!("{rel:?}: {}", one_line(&e))),
         }
     }
 }
@@ -621,6 +923,14 @@ ABCDEF+Bad                           CID TrueType      Identity-H       yes yes 
             ["ABCDEF+Bad".to_owned(), "[none]".to_owned()]
         );
         assert!(fonts_without_unicode("").is_empty());
+    }
+
+    #[test]
+    fn program_output_becomes_one_line_without_control_characters() {
+        assert_eq!(
+            one_line("Syntax Error\n  (12): \u{1b}[31mbad\r\n"),
+            "Syntax Error (12): [31mbad"
+        );
     }
 
     #[test]

@@ -103,7 +103,13 @@ pub fn run(
             }
             None => None,
         };
-        entries.push(entry(rel, &bytes, row.as_ref(), sets));
+        entries.push(entry(
+            rel,
+            bytes.len() as u64,
+            hex(&Sha256::digest(&bytes)),
+            row.as_ref(),
+            sets,
+        ));
     }
     let mut orphans: Vec<_> = rows.keys().cloned().collect();
     orphans.sort();
@@ -240,7 +246,7 @@ pub(crate) fn collect_pdfs(
 }
 
 /// A score's chant and modern page sets, and where modern starts when they are a plain split.
-type PageSets = (PageRanges, PageRanges, Option<u32>);
+pub(crate) type PageSets = (PageRanges, PageRanges, Option<u32>);
 
 /// Checks both sets against the PDF's page count; a problem goes to `errors`
 /// and the score gets no sets.
@@ -277,7 +283,7 @@ fn page_sets(
 
 /// The page where modern notation starts when the sets are a plain split of
 /// the PDF: chant exactly `1-k`, modern exactly `k+1` to the last of `count` pages.
-fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
+pub(crate) fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
     match (chant.as_slice(), modern.as_slice()) {
         (&[(1, k)], &[(from, to)]) if from == k + 1 && to == count => Some(from),
         _ => None,
@@ -299,7 +305,14 @@ pub(crate) fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) -> SidecarEntry {
+/// What `build` writes for one score, given its size, hash, catalogue row and page sets.
+pub(crate) fn entry(
+    rel: &str,
+    size: u64,
+    sha256: String,
+    row: Option<&CsvRow>,
+    sets: Option<PageSets>,
+) -> SidecarEntry {
     let file_name = rel.rsplit('/').next().unwrap_or(rel);
     let parsed = parse_filename(file_name);
     let number = score_number(rel, row);
@@ -316,8 +329,8 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) 
     };
     SidecarEntry {
         path: rel.to_owned(),
-        size: bytes.len() as u64,
-        sha256: hex(&Sha256::digest(bytes)),
+        size,
+        sha256,
         number,
         title: row.title.or_else(|| Some(parsed.title().to_owned())),
         composer: row.author,
