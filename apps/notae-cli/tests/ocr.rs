@@ -290,3 +290,21 @@ fn a_row_with_too_few_cells_is_an_error_naming_it_and_nothing_is_written() {
     );
     assert_eq!(csv_bytes(dir.path()), before);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_closed_stderr_does_not_stop_the_run() {
+    use std::process::Command;
+    let dir = library(b"Nazwa pliku,Tekst OCR\na.pdf,\n", &[("a.pdf", "x")]);
+    let (reader, writer) = std::io::pipe().expect("pipe");
+    drop(reader);
+    let status = Command::new(env!("CARGO_BIN_EXE_notae"))
+        .arg("ocr")
+        .arg(dir.path())
+        // No programs: after the progress line, the run ends with an error of its own.
+        .env("PATH", dir.path())
+        .stderr(writer)
+        .status()
+        .expect("run");
+    assert_eq!(status.code(), Some(1));
+}

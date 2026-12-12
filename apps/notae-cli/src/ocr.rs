@@ -6,10 +6,10 @@ use std::ops::Range;
 use std::path::Path;
 use std::process::Command;
 
-use crate::ToolError;
 use crate::build::{CSV_NAME, Report, collect_pdfs};
 use crate::index_csv::read_index;
 use crate::pack::create_temp;
+use crate::{ToolError, say};
 
 /// Why a PDF could not be read.
 #[derive(Debug)]
@@ -178,7 +178,7 @@ pub fn ocr(library: &Path, lang: &str, reader: &dyn PageReader) -> Result<Report
     let mut edits = Vec::new();
     for (i, (pdf, cell)) in todo.iter().enumerate() {
         let full = library.join(pdf);
-        eprintln!("[{}/{}] {pdf}", i + 1, todo.len());
+        say(format_args!("[{}/{}] {pdf}", i + 1, todo.len()));
         match reader.has_text(&full) {
             Ok(false) => {}
             Ok(true) => continue,

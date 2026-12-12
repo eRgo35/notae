@@ -6,7 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::build::hex;
 use crate::check::{NOTATION_FILES, one_line};
-use crate::{Report, ToolError};
+use crate::{Report, ToolError, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
 const DRAWING_VERSION: &str = "1";
@@ -636,15 +635,13 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
                     let result = draw_one(job, engraver);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     done.insert(i, result);
-                    // Nobody may be reading: `notae build … 2>&1 | head`.
-                    let _ = writeln!(
-                        std::io::stderr(),
+                    say(format_args!(
                         "[{}/{}] {:?} {}",
                         done.len(),
                         jobs.len(),
                         job.path,
                         job.kind.name()
-                    );
+                    ));
                 }
             });
         }

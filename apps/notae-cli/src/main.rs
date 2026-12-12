@@ -1,13 +1,12 @@
 //! `notae <command>`: the PC tool for a score library.
 
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use notae_cli::{
     Engraver, Pdfinfo, Pdftoppm, Programs, Report, Tesseract, ToolError, check, ocr, pack, run,
-    unpack,
+    say, unpack,
 };
 use notae_domain::parse_page_ranges;
 
@@ -86,7 +85,7 @@ fn main() -> ExitCode {
                 "nothing was written",
             ),
             Err(e) => {
-                eprintln!("error: --exclude: {e}");
+                say(format_args!("error: --exclude: {e}"));
                 ExitCode::from(1)
             }
         },
@@ -96,7 +95,7 @@ fn main() -> ExitCode {
         Command::Unpack { package, folder } => match unpack(&package, &folder) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("error: {e}");
+                say(format_args!("error: {e}"));
                 ExitCode::from(1)
             }
         },
@@ -128,9 +127,4 @@ fn finish(result: Result<Report, ToolError>, on_errors: &str) -> ExitCode {
             ExitCode::from(1)
         }
     }
-}
-
-/// Prints a line to stderr, where nobody may be reading: `notae build … 2>&1 | head`.
-fn say(line: std::fmt::Arguments) {
-    let _ = writeln!(std::io::stderr(), "{line}");
 }

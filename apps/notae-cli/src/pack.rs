@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use notae_domain::{SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SidecarFile};
 use sha2::{Digest, Sha256};
+use zip::read::ZipFile;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
@@ -14,6 +15,7 @@ use crate::build::hex;
 use crate::check::{
     FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, source_problems,
 };
+use crate::notation::SOURCES_DIR;
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
 
@@ -325,18 +327,22 @@ pub fn unpack(package: &Path, folder: &Path) -> Result<(), ToolError> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(ToolError::new(&ctx, e)),
     }
+    extract_or_undo(&mut archive, folder).map_err(|e| ToolError::new(&ctx, e))
+}
+
+/// Extracts the archive into `folder`; after a failure, nothing this created stays.
+fn extract_or_undo(archive: &mut ZipArchive<File>, folder: &Path) -> Result<(), String> {
     let mut created = Vec::new();
-    let result = extract(&mut archive, folder, &mut created);
-    if let Err(e) = result {
+    let result = extract(archive, folder, &mut created);
+    if result.is_err() {
         // Only what this run created, newest first; a folder that is not empty stays.
         for path in created.iter().rev() {
             if fs::remove_file(path).is_err() {
                 let _ = fs::remove_dir(path);
             }
         }
-        return Err(ToolError::new(&ctx, e));
     }
-    Ok(())
+    result
 }
 
 fn extract(
@@ -348,35 +354,50 @@ fn extract(
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
         let name = entry.name().map_err(|e| e.to_string())?.into_owned();
-        let mut target = folder.to_owned();
-        for part in name.split('/').filter(|part| !part.is_empty()) {
-            // A second guard after `archive_problems`: exactly one plain name.
-            let mut parts = Path::new(part).components();
-            match (parts.next(), parts.next()) {
-                (Some(Component::Normal(_)), None) => target.push(part),
-                _ => return Err(format!("unsafe name {name:?}")),
-            }
+        extract_entry(&mut entry, &name, folder, created)?;
+        // A file system may fold a name that `source_problems` let through, such as `sources.`.
+        if fs::symlink_metadata(folder.join(SOURCES_DIR)).is_ok() {
+            return Err(format!(
+                "unsafe name {name:?}: it comes out as {SOURCES_DIR}, which a package must not bring"
+            ));
         }
-        if entry.is_dir() {
-            make_dir(&target, created)?;
-            continue;
-        }
-        if let Some(parent) = target.parent() {
-            make_dir(parent, created)?;
-        }
-        let mut out = File::options()
-            .write(true)
-            .create_new(true)
-            .open(&target)
-            .map_err(|e| format!("{name}: {e}"))?;
-        created.push(target);
-        let size = entry.size();
-        copy_declared(&mut entry, size, &mut |chunk| {
-            out.write_all(chunk).map_err(|e| e.to_string())
-        })
-        .map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
+}
+
+/// Extracts one entry into `folder`.
+fn extract_entry(
+    entry: &mut ZipFile<'_, File>,
+    name: &str,
+    folder: &Path,
+    created: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let mut target = folder.to_owned();
+    for part in name.split('/').filter(|part| !part.is_empty()) {
+        // A second guard after `archive_problems`: exactly one plain name.
+        let mut parts = Path::new(part).components();
+        match (parts.next(), parts.next()) {
+            (Some(Component::Normal(_)), None) => target.push(part),
+            _ => return Err(format!("unsafe name {name:?}")),
+        }
+    }
+    if entry.is_dir() {
+        return make_dir(&target, created);
+    }
+    if let Some(parent) = target.parent() {
+        make_dir(parent, created)?;
+    }
+    let mut out = File::options()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| format!("{name}: {e}"))?;
+    created.push(target);
+    let size = entry.size();
+    copy_declared(entry, size, &mut |chunk| {
+        out.write_all(chunk).map_err(|e| e.to_string())
+    })
+    .map_err(|e| format!("{name}: {e}"))
 }
 
 /// Creates `dir` and the missing folders above it, recording each one made.
@@ -416,6 +437,30 @@ mod tests {
         assert_eq!(fs::read(&out).expect("old"), b"old");
         let left = fs::read_dir(dir.path()).expect("list").count();
         assert_eq!(left, 2, "no temporary file stays");
+    }
+
+    #[test]
+    fn an_entry_that_comes_out_as_sources_is_undone_and_named() {
+        // Other file systems fold `sources.` or `SOURCES` to `sources`. This one does not, so the
+        // entry has the plain name, and only the check on disk is run.
+        for name in ["sources/x.ly", "sources/", "sources"] {
+            let dir = tempfile::tempdir().expect("tmp");
+            let path = dir.path().join("a.ntz");
+            let mut zip = ZipWriter::new(File::create(&path).expect("create"));
+            let options = SimpleFileOptions::default();
+            zip.start_file("a.pdf", options).expect("start");
+            if name.ends_with('/') {
+                zip.add_directory(name, options).expect("folder");
+            } else {
+                zip.start_file(name, options).expect("start");
+            }
+            zip.finish().expect("finish");
+            let mut archive = ZipArchive::new(File::open(&path).expect("open")).expect("zip");
+            let folder = dir.path().join("out");
+            let error = extract_or_undo(&mut archive, &folder).expect_err(name);
+            assert!(error.contains(&format!("{name:?}")), "{error}");
+            assert!(!folder.exists(), "{name}: nothing stays");
+        }
     }
 
     #[test]

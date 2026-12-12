@@ -10,6 +10,7 @@ mod pages;
 mod thumbnails;
 
 use std::fmt;
+use std::io::Write;
 
 pub use build::{Report, read_layout, run};
 pub use check::{FontChecker, FontsError, Pdffonts, check, check_with};
@@ -19,6 +20,11 @@ pub use ocr::{PageReader, ReadError, Tesseract, ocr};
 pub use pack::{pack, pack_with, unpack};
 pub use pages::{PageCounter, Pdfinfo};
 pub use thumbnails::{Pdftoppm, Renderer};
+
+/// Prints a line to stderr, where nobody may be reading: `notae build … 2>&1 | head`.
+pub fn say(line: fmt::Arguments) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
 
 /// A failure that stops the tool before it can report per-file problems.
 #[derive(Debug)]
