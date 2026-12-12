@@ -292,8 +292,10 @@ internal class ScoreGroup(val heading: String?, val from: Long?, val entries: Li
 }
 
 /**
- * [entries], sorted by number, split into the [sections] that have any, each in its usual order; those outside every
- * section or without a number come last, under [other]. One group without a heading when no score is in a section.
+ * [entries] cut into the [sections] that have any; those outside every section or without a number come last, under
+ * [other]. The core lists them in this order already, so the groups are the list itself; each section is still gathered
+ * whole, as a search's hits can show here for a moment, and a section met twice would repeat a lazy key. One group
+ * without a heading when no score is in a section.
  */
 internal fun scoreGroups(entries: List<SetEntry>, sections: List<LibrarySection>, other: String): List<ScoreGroup> {
     val bySection = entries.groupBy { entry ->

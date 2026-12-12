@@ -37,7 +37,7 @@ use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
     LibrarySection, Neighbours, SectionContext, SetEntry, neighbours, row_id, section_rows,
-    set_entries,
+    set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
@@ -313,7 +313,7 @@ impl UiModel {
             | StorageState::Error(_) => None,
         };
         // It goes with the library it came from; the new library's worker sends its own.
-        self.library_layout = None;
+        self.set_library_layout(None);
         *self.storage.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
@@ -383,7 +383,21 @@ impl UiModel {
         self.library_keys
             .extend(rows.iter().map(|row| row.note_key.clone()));
         self.search_rows = rows;
+        self.order_rows();
         self.relink_saved_pieces();
+    }
+
+    /// Takes the library's layout; rows already here follow it at once.
+    fn set_library_layout(&mut self, layout: Option<Layout>) {
+        self.library_layout = layout;
+        self.order_rows();
+    }
+
+    /// Puts the whole library's rows in its sections' order; a search's hits keep their own.
+    fn order_rows(&mut self) {
+        if !self.rows_filtered {
+            sort_by_sections(&mut self.search_rows, self.library_layout.as_ref());
+        }
     }
 
     /// Keeps every store, the drawings and the thumbnails in `files`, under their standard
@@ -1717,7 +1731,7 @@ impl UiModel {
                 return Ok(());
             }
             OperationEvent::LibraryLayout(layout) => {
-                self.library_layout = layout;
+                self.set_library_layout(layout);
                 return Ok(());
             }
             OperationEvent::MetadataLoaded(metadata) => {

@@ -3055,6 +3055,29 @@ fn a_changed_layout_alone_reaches_the_snapshot() {
 }
 
 #[test]
+fn a_changed_layout_comes_with_the_rows_in_its_order() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave", "450 - Beta", "470 - Gamma", "510 - Delta"]);
+    let harness = start(dir.path(), platform);
+    assert_eq!(
+        titles(&open_and_scan(&harness)),
+        ["Beta", "Gamma", "Delta", "Ave"]
+    );
+
+    let layout = serde_json::json!({"sections": [
+        {"from": 460, "to": 499, "name": "Wielkanoc"},
+        {"from": 500, "to": 599, "name": "Adwent"},
+    ]});
+    serve_sidecar(&harness.platform, ave_entry("Ave", None), Some(layout));
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    harness.core.dispatch(Action::Rescan);
+    let sectioned = harness
+        .listener
+        .wait_for("the layout", |snapshot| snapshot.library_layout.is_some());
+    assert_eq!(titles(&sectioned), ["Gamma", "Delta", "Beta", "Ave"]);
+}
+
+#[test]
 fn a_library_that_does_not_open_shows_no_layout() {
     for error in [
         PlatformError::PermissionLost,
