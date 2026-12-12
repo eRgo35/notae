@@ -3053,3 +3053,68 @@ fn a_changed_layout_alone_reaches_the_snapshot() {
             })
     });
 }
+
+#[test]
+fn a_library_that_does_not_open_shows_no_layout() {
+    for error in [
+        PlatformError::PermissionLost,
+        PlatformError::Unavailable {
+            detail: "gone".to_owned(),
+        },
+    ] {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let platform = library_platform(&["Ave"]);
+        serve_sidecar(
+            &platform,
+            ave_entry("Ave", None),
+            Some(package_layout_json()),
+        );
+        let harness = start(dir.path(), platform);
+        assert!(open_and_scan(&harness).library_layout.is_some());
+
+        harness.platform.set_root(Err(error.clone()));
+        harness
+            .core
+            .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+        let setup = harness.listener.wait_for("the setup screen", |snapshot| {
+            matches!(snapshot.screen, Screen::Setup { .. })
+        });
+        assert_eq!(setup.library_layout, None, "{error:?}");
+    }
+}
+
+/// The package problems of the last finished scan, once no scan runs.
+fn scanned_problems(snapshot: &Snapshot) -> Option<u32> {
+    (!snapshot.banner.busy)
+        .then_some(snapshot.settings.latest_scan)
+        .flatten()
+        .map(|scan| scan.package_problems)
+}
+
+#[test]
+fn package_problems_alone_show_after_an_import_but_not_at_startup() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let layout = serde_json::json!("not a layout");
+    serve_sidecar(&platform, ave_entry("Ave", None), Some(layout));
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+
+    let harness = start(dir.path(), platform);
+    let restored = harness.listener.wait_for("the startup scan", |snapshot| {
+        scanned_problems(snapshot).is_some()
+    });
+    assert_eq!(scanned_problems(&restored), Some(1), "still in the summary");
+    assert_eq!(restored.banner.message, None);
+
+    // A ZIP import or a link download opens the library again, here with the same scores.
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    let imported = harness
+        .listener
+        .wait_for("the import's banner", is_finished);
+    assert_eq!(scanned_problems(&imported), Some(1));
+}

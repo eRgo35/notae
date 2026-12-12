@@ -112,11 +112,15 @@ pub fn parse_page_ranges(text: &str) -> Result<PageRanges, PackageError> {
     Ok(ranges)
 }
 
-/// Checks every range is 1-based, ordered and, when `page_count` is known, inside it.
+/// Checks there is a range and every range is 1-based, ordered and, when `page_count` is known,
+/// inside it.
 pub fn validate_page_ranges(
     ranges: &[(u32, u32)],
     page_count: Option<u32>,
 ) -> Result<(), PackageError> {
+    if ranges.is_empty() {
+        return Err(invalid("not a list of page pairs".to_owned()));
+    }
     for &(from, to) in ranges {
         if from == 0 || from > to {
             return Err(invalid(format!(

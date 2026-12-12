@@ -550,6 +550,12 @@ fn run_rescan(
     // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
     let last = match Reconciler::apply(plan, local) {
         Ok(report) => {
+            // Before the slow pass over the files: a process killed there leaves the new rows with
+            // their own layout.
+            let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
+            if let Err(error) = store_layout(local, layout.as_ref()) {
+                eprintln!("notae: cannot store the library layout: {error}");
+            }
             if !files.is_empty() {
                 send(
                     events,
@@ -650,10 +656,6 @@ fn run_rescan(
                     // Publish the whole-library count before `Completed`, which must stay the last
                     // event of a successful rescan.
                     send_indexed_count(local, events);
-                    let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
-                    if let Err(error) = store_layout(local, layout.as_ref()) {
-                        eprintln!("notae: cannot store the library layout: {error}");
-                    }
                     send(events, OperationEvent::LibraryLayout(layout));
                     OperationEvent::Completed {
                         summary,

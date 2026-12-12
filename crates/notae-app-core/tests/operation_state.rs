@@ -5,6 +5,7 @@ use notae_app_core::operations::events::OperationEvent;
 use notae_app_core::operations::rescan::OperationController;
 use notae_app_core::state::RescanPhase;
 use notae_app_core::text::StatusMessage;
+use notae_app_core::ui::AutomaticScan;
 use notae_domain::{
     IndexedNote, MetadataOrigin, NoteId, NoteMetadata, PdfFingerprint, RelativePdfPath,
     Sha256Digest,
@@ -1261,7 +1262,9 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
     use notae_app_core::state::OperationState;
 
     let mut model = opened_library();
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, RescanSummary::default());
     assert_eq!(model.state().operation(), &OperationState::Idle);
 
@@ -1270,7 +1273,9 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
         added: 2,
         ..RescanSummary::default()
     };
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, found);
     assert_eq!(
         model.state().operation(),
@@ -1279,12 +1284,42 @@ fn an_automatic_scan_that_changed_nothing_leaves_no_banner() {
 }
 
 #[test]
+fn package_problems_come_with_the_banner_of_other_changes() {
+    use notae_app_core::operations::events::RescanSummary;
+    use notae_app_core::state::OperationState;
+
+    for found in [
+        RescanSummary {
+            added: 2,
+            package_problems: 3,
+            ..RescanSummary::default()
+        },
+        RescanSummary {
+            sidecar_ignored: true,
+            ..RescanSummary::default()
+        },
+    ] {
+        let mut model = opened_library();
+        model
+            .start_automatic_rescan(AutomaticScan::Restored)
+            .expect("start scan");
+        finish_scan(&mut model, found);
+        assert_eq!(
+            model.state().operation(),
+            &OperationState::Completed { summary: found }
+        );
+    }
+}
+
+#[test]
 fn a_scan_the_user_started_confirms_even_without_changes() {
     use notae_app_core::operations::events::RescanSummary;
     use notae_app_core::state::OperationState;
 
     let mut model = opened_library();
-    model.start_automatic_rescan().expect("start scan");
+    model
+        .start_automatic_rescan(AutomaticScan::Opened)
+        .expect("start scan");
     finish_scan(&mut model, RescanSummary::default());
     model.start_rescan().expect("start scan");
     finish_scan(&mut model, RescanSummary::default());

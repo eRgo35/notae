@@ -72,7 +72,7 @@ use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::UiError;
-use crate::ui::{SetMove, StartupPresentation, StorageStateKindView, UiModel};
+use crate::ui::{AutomaticScan, SetMove, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::OpenScoresIn;
 
 /// How long the core thread waits for a worker event before it checks for other work.
@@ -186,7 +186,10 @@ impl NotaeCore {
     /// The folder picker returned a folder, with its permission already taken. The core thread
     /// (or the next [`NotaeCore::pump`]) checks and opens it, and saves it for the next launch.
     pub fn library_root_picked(&self, display_name: String, handle: String) {
-        self.shared.lock().open_request = Some(LibraryRoot::new(display_name, handle));
+        self.shared.lock().open_request = Some((
+            LibraryRoot::new(display_name, handle),
+            AutomaticScan::Opened,
+        ));
         if let Some(core_thread) = &self.core_thread {
             core_thread.thread().unpark();
         }
@@ -442,7 +445,7 @@ impl NotaeCore {
                 model,
                 operations: None,
                 root: None,
-                open_request: saved_root,
+                open_request: saved_root.map(|root| (root, AutomaticScan::Restored)),
                 revision: 0,
                 set_dialog: None,
                 export: None,
@@ -553,10 +556,10 @@ impl Shared {
             let mut state = self.lock();
             (state.open_request.take(), state.operations.clone())
         };
-        if let Some(root) = open_request {
+        if let Some((root, scan)) = open_request {
             // Not held across `open_root`, which hands the old worker to the new one.
             drop(controller);
-            self.open_root(root);
+            self.open_root(root, scan);
             return true;
         }
         let first = match (&controller, wait) {
@@ -613,7 +616,7 @@ impl Shared {
 
     /// Checks `root` with the platform and opens it with a new worker, or shows why it
     /// cannot be opened.
-    fn open_root(&self, root: LibraryRoot) {
+    fn open_root(&self, root: LibraryRoot, scan: AutomaticScan) {
         // One worker at a time writes the index: the old one is cancelled here and the new
         // one waits for it to stop. The core thread never waits for it, since it may be
         // blocked in a platform call.
@@ -649,7 +652,7 @@ impl Shared {
                         });
                     }
                     state.operations = Some(Arc::new(controller));
-                    state.begin_scan(true);
+                    state.begin_scan(Some(scan));
                     if let Some(file) = &self.root_file
                         && let Err(error) = save_root(file, &root)
                     {
@@ -720,8 +723,8 @@ struct CoreState {
     operations: Option<Arc<OperationController>>,
     /// The library folder last opened, whether it is open, lost or failed to open.
     root: Option<LibraryRoot>,
-    /// A folder the core thread should open next.
-    open_request: Option<LibraryRoot>,
+    /// A folder the core thread should open next, and what its first scan counts as.
+    open_request: Option<(LibraryRoot, AutomaticScan)>,
     revision: u64,
     set_dialog: Option<SetDialog>,
     export: Option<ExportStatus>,
@@ -842,14 +845,14 @@ impl CoreState {
     /// Starts a scan of the open library: the model shows it, the worker runs it. A scan
     /// already in progress is reported, not doubled.
     fn begin_rescan(&mut self) {
-        self.begin_scan(false);
+        self.begin_scan(None);
     }
 
     /// Starts a scan as [`Self::begin_rescan`]; an `automatic` one (on opening the library)
     /// leaves no banner when it changed nothing.
-    fn begin_scan(&mut self, automatic: bool) {
-        let started = if automatic {
-            self.model.start_automatic_rescan()
+    fn begin_scan(&mut self, automatic: Option<AutomaticScan>) {
+        let started = if let Some(scan) = automatic {
+            self.model.start_automatic_rescan(scan)
         } else {
             self.model.start_rescan()
         };

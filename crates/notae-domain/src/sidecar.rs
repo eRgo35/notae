@@ -94,9 +94,6 @@ impl SidecarEntry {
             }
         };
         for ranges in [chant, modern] {
-            if ranges.is_empty() {
-                return Err(PackageError::Invalid("a page set is empty".to_owned()));
-            }
             validate_page_ranges(ranges, None)?;
         }
         Ok(Some(PageSets {
@@ -106,11 +103,11 @@ impl SidecarEntry {
     }
 }
 
-/// Reads a page set that is not a list of page pairs as the invalid range 0-0, so it fails the
-/// validation of its own score and the rest of the file still parses.
+/// Reads a page set that is not a list of page pairs as an empty one, which
+/// [`validate_page_ranges`] refuses, so the rest of the file still parses.
 fn page_ranges<'de, D: Deserializer<'de>>(source: D) -> Result<Option<PageRanges>, D::Error> {
     let value = Option::<serde_json::Value>::deserialize(source)?;
-    Ok(value.map(|value| serde_json::from_value(value).unwrap_or_else(|_| vec![(0, 0)])))
+    Ok(value.map(|value| serde_json::from_value(value).unwrap_or_default()))
 }
 
 #[cfg(test)]
@@ -264,7 +261,8 @@ mod tests {
                     &format!(r#""text":null,"chant_pages":{set},"modern_pages":[[3,4]]"#),
                 );
             let e: SidecarEntry = serde_json::from_str(&json).expect(set);
-            assert!(e.page_sets().is_err(), "{set}");
+            let error = e.page_sets().expect_err(set).to_string();
+            assert!(error.contains("not a list of page pairs"), "{set}: {error}");
         }
     }
 }

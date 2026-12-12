@@ -875,3 +875,34 @@ fn page_sets_go_when_the_sidecar_drops_them() {
 
     assert_eq!(stored_sets(library), None);
 }
+
+#[test]
+fn the_layout_is_stored_with_the_rows_before_the_texts_are_read() {
+    let library = Library::new();
+    library.platform.set_entries(Ok(alpha_only()));
+    let layout = serde_json::json!({"sections": [{"from": 1, "to": 9, "name": "Advent"}]});
+    serve_json(&library.platform, sidecar_with_layout(Vec::new(), layout));
+    let release = library.platform.hold_text();
+    library.controller().start_rescan().expect("start rescan");
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while count(&library.platform.calls(), "text") == 0 {
+        assert!(std::time::Instant::now() < deadline, "no text was read");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // What a process killed here leaves behind.
+    let store = IndexStore::open(&library.database).expect("open index");
+    let rows = store.note_count().expect("count");
+    let layout = store.library_layout().expect("read layout");
+    drop(store);
+    drop(release);
+    library.last_event();
+
+    assert_eq!(rows, 1);
+    assert!(
+        layout
+            .as_deref()
+            .is_some_and(|text| text.contains("Advent")),
+        "{layout:?}"
+    );
+}
