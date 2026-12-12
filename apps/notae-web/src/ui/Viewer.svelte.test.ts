@@ -215,6 +215,24 @@ test('the menu hides the page choices while the view is on', async () => {
   expect(groups()).toEqual(['Layout', 'On screen', 'Scale']);
 });
 
+test('a choice made before the last one is stored keeps it', async () => {
+  show(viewerOf({ notes: null }));
+  const choose = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('dialog .choice')]
+      .find((button) => button.textContent?.trim() === name)!
+      .click();
+  // The layout stays as it was: the core has not answered yet.
+  choose('Scroll');
+  choose('2 pages');
+  choose('Fit width');
+  expect(actions.filter((action) => action.type === 'SetViewerLook').at(-1)).toEqual({
+    type: 'SetViewerLook',
+    layout: 'Scroll',
+    pages: 'Two',
+    scale: { type: 'FitWidth' },
+  });
+});
+
 test('a missing, broken or empty file leaves the PDF, and says so', async () => {
   show();
   await onPage(1);

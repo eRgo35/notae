@@ -116,6 +116,54 @@ test('opens a score, renders page 1, Escape closes', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
 });
 
+test('closing the score leaves the library where it was, with the details beside it', async ({
+  page,
+}) => {
+  // Wide, so the details stand beside the library and the grid loses columns; 150 scores need scrolling.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const zip = test.info().outputPath('many.zip');
+  const pdf = pdfOfPages(1);
+  // Each file differs, or the scan takes them for one score.
+  const distinct = (i: number) => Uint8Array.from([...pdf, ...new TextEncoder().encode(`%${i}\n`)]);
+  const names = Array.from({ length: 150 }, (_, i) => `Score ${String(i).padStart(3, '0')}.pdf`);
+  writeFileSync(zip, await makeZip(names.map((name, i) => ({ name, data: distinct(i) }))));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(zip);
+  await expect(page.getByRole('listitem')).toHaveCount(150, { timeout: 30_000 });
+  const score = page.getByRole('button', { name: 'Score 120' });
+  await score.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => document.documentElement.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+
+  await score.click();
+  await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
+  // The grid has fewer columns beside the details, and the score stays in view.
+  await expect(score).toBeInViewport();
+  const scrolledWith = await page.evaluate(() => document.documentElement.scrollTop);
+  // Scrolled a little, as a reader does: the place to come back to is not where the card was put.
+  await page.mouse.move(300, 300);
+  await page.mouse.wheel(0, -150);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollTop))
+    .toBeLessThan(scrolledWith);
+  // WebKit scrolls on for a moment after the wheel: the place counts once it rests.
+  const beside = await page.evaluate(async () => {
+    const root = document.documentElement;
+    let last = -1;
+    while (root.scrollTop !== last) {
+      last = root.scrollTop;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    return last;
+  });
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
+  await expect(score).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(beside);
+});
+
 test('keys and taps on the outer thirds turn the pages', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   await openTenPages(page);
@@ -153,7 +201,10 @@ test('scroll mode keeps canvases only near the screen', async ({ page }) => {
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   expect(await drawn(page)).toBeLessThanOrEqual(4);
 
-  await page.getByRole('img', { name: 'Page 7 of 10' }).scrollIntoViewIfNeeded();
+  // Going from two pages to one builds the list anew, which may take the page found first away.
+  await expect(() =>
+    page.getByRole('img', { name: 'Page 7 of 10' }).scrollIntoViewIfNeeded({ timeout: 1_000 }),
+  ).toPass();
   await expect(page.getByText('7 / 10')).toBeVisible();
   await expect.poll(() => drawn(page)).toBeGreaterThan(0);
   expect(await drawn(page)).toBeLessThanOrEqual(4);

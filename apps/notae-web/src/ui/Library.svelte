@@ -80,6 +80,10 @@
   $effect(() => {
     if (selectedId !== null) {
       lastSelected = selectedId;
+      // Beside the details the grid has fewer columns: the score moves, and stays in view.
+      rows
+        ?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
     } else if (lastSelected !== null) {
       rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();
       lastSelected = null;

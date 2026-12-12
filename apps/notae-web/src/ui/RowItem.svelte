@@ -70,6 +70,8 @@
   }
   .title {
     font-weight: 600;
+    /* The language's own hyphenation first (the page's `lang` follows the app); a break anywhere only when a word still does not fit. */
+    hyphens: auto;
     overflow-wrap: anywhere;
   }
   .byline {

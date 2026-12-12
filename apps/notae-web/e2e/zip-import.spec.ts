@@ -11,6 +11,14 @@ test('a ZIP file becomes the library and survives a reload', async ({ page }) =>
   await expect(page.getByRole('listitem')).toHaveCount(12);
 });
 
+test('the Welcome screen speaks of a ZIP or .ntz file, not a folder', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome to Notae' })).toBeVisible();
+  await expect(page.getByText('Import it from a ZIP or .ntz file.')).toBeVisible();
+  await expect(page.getByText('Notae keeps a copy in this browser.')).toBeVisible();
+  await expect(page.getByText(/folder/i)).toHaveCount(0);
+});
+
 test('a text file is refused with the Android message', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
