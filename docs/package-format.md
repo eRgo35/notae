@@ -132,8 +132,10 @@ Each entry of `scores`:
 | `chant_pages`, `modern_pages` | Page sets: lists of `[from, to]` pairs, both ends included. Both or neither. |
 | `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. |
 
-- An app uses an entry only if a PDF has the same path and size. It then trusts the `sha256` and does not read the file
-  to check it, so a wrong one attaches the wrong data.
+- An app uses an entry only if a PDF has the same path and size. For a new or changed PDF it then trusts the `sha256`
+  and does not read the file to check it, so a wrong one attaches the wrong data.
+- `notae pack` gives every file the same time, so a changed PDF of the same size shows only by its entry's `sha256`. When
+  that differs from the one the app has, the app reads the PDF, and uses the entry only if the PDF matches it.
 - What the user edited in the app wins over the entry.
 - `text` wins over the PDF's own text.
 - When the page sets are a plain split, `notae build` also writes `modern_from_page`, for 0.16.0.

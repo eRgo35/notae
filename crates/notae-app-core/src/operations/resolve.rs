@@ -31,7 +31,9 @@ pub(crate) struct Resolved {
 /// know its condition (`Inaccessible`, `InvalidPdf`, `DuplicateIdConflict`, the legacy
 /// `ImportMismatch`), so the file is resolved again and its text and thumbnail steps run.
 ///
-/// The sidecar entry of an unchanged file is attached only when its `sha256` is the stored one.
+/// Size and time alone do not settle it when the entry gives another `sha256` than the stored one:
+/// `notae pack` gives every file the same time. The file is then hashed, and the entry is attached
+/// only when it describes what is there, so an entry that is always wrong costs one hash each scan.
 ///
 /// Returns `None`, hashing nothing more, once `cancelled` answers `true` before a file is hashed.
 ///
@@ -65,26 +67,23 @@ pub(crate) fn resolve(
                 && fingerprint.modified() == pdf.modified
         });
         let from_entry = entry.and_then(|entry| Sha256Digest::parse(&entry.sha256).ok());
-        let condition = if let Some(fingerprint) = known {
-            resolved.unchanged.insert(pdf.path.clone());
-            FileCondition::Readable(PdfFingerprint::new(
-                fingerprint.sha256(),
-                pdf.size,
-                pdf.modified,
-            ))
-        } else if let Some(digest) = from_entry {
-            FileCondition::Readable(PdfFingerprint::new(digest, pdf.size, pdf.modified))
+        let stored_sha256 = known.map(PdfFingerprint::sha256);
+        let disputed =
+            stored_sha256.is_some() && from_entry.is_some() && stored_sha256 != from_entry;
+        let trusted = stored_sha256.or(from_entry).filter(|_| !disputed);
+        let condition = if let Some(sha256) = trusted {
+            FileCondition::Readable(PdfFingerprint::new(sha256, pdf.size, pdf.modified))
         } else if cancelled() {
             return Ok(None);
         } else {
             catalog.hash(&pdf.path, pdf.size, pdf.modified)?
         };
-        // Never attach an unchanged file to an entry that describes other content.
-        let entry = entry.filter(|entry| {
-            known.is_none_or(|fingerprint| {
-                Sha256Digest::parse(&entry.sha256).ok() == Some(fingerprint.sha256())
-            })
-        });
+        let sha256 = condition.fingerprint().map(PdfFingerprint::sha256);
+        if stored_sha256.is_some() && sha256 == stored_sha256 {
+            resolved.unchanged.insert(pdf.path.clone());
+        }
+        // Never attach a file the index knows to an entry that describes other content.
+        let entry = entry.filter(|_| stored_sha256.is_none() || sha256 == from_entry);
         if let Some(entry) = entry {
             let digest = entry_digest(entry);
             if local.sidecar_digest(&pdf.path).map_err(index_error)? != Some(digest) {

@@ -536,7 +536,9 @@ fn an_entry_for_other_content_is_not_applied_to_an_unchanged_file() {
     );
     let (_, calls) = library.scan();
 
-    assert_eq!(count(&calls, "hash"), 0);
+    // The file is read once, because the entry says that it changed; it did not.
+    assert_eq!(count(&calls, "hash"), 1);
+    assert_eq!(count(&calls, "text"), 0);
     let (store, _library) = library.into_store();
     assert_eq!(note_at(&store, "1 - Alpha.pdf").title(), "Alpha");
     let path = RelativePdfPath::new("1 - Alpha.pdf").expect("valid path");
@@ -1287,4 +1289,49 @@ fn every_new_number_is_stored_before_the_texts_are_read() {
     library.last_event();
 
     assert_eq!(held, [Some(15), Some(12), Some(8)]);
+}
+
+/// `notae pack` gives every file the same time, so only the entry says that this one changed.
+#[test]
+fn a_changed_score_of_the_same_size_and_time_is_read_again() {
+    let library = Library::new();
+    let path = "1 - Alpha.pdf";
+    assert_eq!(ALPHA.len(), BETA.len());
+    let packed = |bytes: &[u8], title: &str| {
+        let mut entry = sidecar_entry(path, bytes);
+        entry.title = Some(title.to_owned());
+        entry.text = Some(format!("text of {title}"));
+        library
+            .platform
+            .set_entries(Ok(vec![listed(path, bytes, Some(1))]));
+        let thumbnail = format!(".notae/thumbnails/{}.png", sha256_hex(bytes));
+        serve(
+            &library.platform,
+            vec![
+                (SIDECAR_FILE.to_owned(), sidecar(vec![entry])),
+                (thumbnail, title.as_bytes().to_vec()),
+            ],
+        );
+        library.scan()
+    };
+    packed(ALPHA, "Old");
+    let (summary, calls) = packed(BETA, "New");
+
+    assert_eq!(count(&calls, "hash"), 1);
+    assert_eq!((summary.updated, summary.package_problems), (1, 0));
+    let store = IndexStore::open(&library.database).expect("open index");
+    let note = note_at(&store, path);
+    assert_eq!(note.fingerprint().sha256().to_string(), sha256_hex(BETA));
+    assert_eq!(note.title(), "New");
+    let text = store.ocr_text(&note.fingerprint().sha256()).expect("text");
+    assert_eq!(
+        text.map(|text| text.text().to_owned()).as_deref(),
+        Some("text of New")
+    );
+    let cached = library.thumbnails.join(format!("{}.png", sha256_hex(BETA)));
+    assert_eq!(std::fs::read(cached).expect("thumbnail cached"), b"New");
+
+    let (summary, calls) = packed(BETA, "New");
+    assert_eq!(summary, RescanSummary::default());
+    assert_eq!(count(&calls, "hash") + count(&calls, "text"), 0);
 }
