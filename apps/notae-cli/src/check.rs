@@ -14,8 +14,8 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 use crate::build::{
-    CSV_NAME, LAYOUT_NAME, PageSets, collect_pdfs, entry, hex, is_skipped_root, parse_layout,
-    plain_split, require_library, score_number,
+    CSV_NAME, LAYOUT_NAME, PageSets, collect_pdfs, entry, hex, is_hidden, is_skipped_root,
+    parse_layout, plain_split, require_library, score_number,
 };
 use crate::doctor::PDFFONTS;
 use crate::index_csv::{CsvRow, read_index};
@@ -363,7 +363,8 @@ impl Source {
             Self::Zip { names, .. } => {
                 for name in names {
                     let first = name.split('/').next().unwrap_or_default();
-                    let skipped = name.contains('/') && is_skipped_root(first);
+                    let skipped = (name.contains('/') && is_skipped_root(first))
+                        || name.split('/').any(is_hidden);
                     if !skipped && name.to_lowercase().ends_with(".pdf") {
                         pdfs.push(name.clone());
                     }
@@ -532,6 +533,7 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
                 contents: None,
             });
         }
+        report.errors = source_problems(archive);
     }
     let (pdfs, links) = src.pdfs()?;
     for rel in &links {
@@ -570,6 +572,9 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
                 .and_then(|row| row.chant_pages.as_ref().zip(row.modern_pages.as_ref()));
             match sets {
                 None => {
+                    if let Some(from) = rows.get(rel).and_then(|row| row.modern_from_page) {
+                        check_split(&mut src, rel, from, pages, &mut scores, &mut report);
+                    }
                     expected.insert(rel.clone(), None);
                 }
                 Some((chant, modern)) => {
@@ -860,7 +865,11 @@ fn check_sidecar(
             (Some(chant), Some(modern)) => {
                 check_sets(src, path, chant, modern, pages, scores, report);
             }
-            (None, None) => {}
+            (None, None) => {
+                if let Some(from) = entry.modern_from_page {
+                    check_split(src, path, from, pages, scores, report);
+                }
+            }
             _ => report.errors.push(format!(
                 "{path:?}: only one of chant_pages and modern_pages is set"
             )),
@@ -928,6 +937,31 @@ fn page_count(
     Ok(count)
 }
 
+/// Checks that a page is left on both sides of where the modern notation starts: the viewer
+/// ignores any other start.
+fn check_split(
+    src: &mut Source,
+    rel: &str,
+    from: u32,
+    pages: &dyn PageCounter,
+    scores: &mut Scores,
+    report: &mut Report,
+) {
+    match page_count(src, rel, pages, scores) {
+        Ok(count) if (2..=count).contains(&from) => {}
+        Ok(count) => add(
+            &mut report.errors,
+            format!(
+                "{rel:?}: Zapis współczesny od strony: page {from} is not from 2 to the last ({count} pages)"
+            ),
+        ),
+        Err(e) => add(&mut report.errors, format!("{rel:?}: {}", one_line(&e))),
+    }
+}
+
+/// The most pages of one page set, repeats counted, that the viewer shows.
+const MAX_SET_PAGES: u64 = 10_000;
+
 /// Checks both sets against the PDF's page count, and warns about pages in neither.
 /// Returns the sets, with where modern notation starts when they are a plain split.
 fn check_sets(
@@ -952,6 +986,17 @@ fn check_sets(
             add(
                 &mut report.errors,
                 format!("{rel:?}: {name}: {e} ({count} pages)"),
+            );
+            valid = false;
+        } else if ranges
+            .iter()
+            .map(|&(a, b)| u64::from(b - a) + 1)
+            .sum::<u64>()
+            > MAX_SET_PAGES
+        {
+            add(
+                &mut report.errors,
+                format!("{rel:?}: {name}: over {MAX_SET_PAGES} pages, repeats counted"),
             );
             valid = false;
         }

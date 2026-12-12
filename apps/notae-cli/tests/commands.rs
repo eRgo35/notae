@@ -542,6 +542,7 @@ fn doctor_names_a_missing_program_and_its_commands() {
     for (program, command) in [
         ("pdftoppm", "build"),
         ("pdfinfo", "page sets"),
+        ("pdfinfo", "start page"),
         ("pdffonts", "check"),
         ("pdftotext", "ocr"),
         ("tesseract", "ocr"),

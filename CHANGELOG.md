@@ -12,7 +12,7 @@ The hand-written release notes for each version live in
 ### Added
 
 - Dragging the library's scrollbar shows the top row's score number, rounded down to ten, in a bubble beside the thumb; TalkBack reads it as the scrollbar's state (#111).
-- `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely (#116).
+- `notae check`, `notae pack` and `notae unpack` validate a library folder or ZIP, write it as a reproducible `.ntz` package (with `--exclude 600-899`), and extract one safely. `check` also finds what `unpack` refuses and page numbers that the viewer ignores. As in the apps, hidden files and folders and `__MACOSX` hold no scores (#116).
 - `notae build --notation` draws each score line by line from its source in `sources/`, `.ly` files with LilyPond and `.tex` files that use Gregorio with LuaLaTeX, into `.notae/notation/`. Only changed sources are drawn again. It runs the code in `sources/`, so use it only with sources you trust; `notae unpack` refuses a package that brings any (#115).
 - `notae build --notation` also draws MusicXML, such as MuseScore and Audiveris export: a `.musicxml` or `.mxl` file in `sources/` is converted with LilyPond's `musicxml2ly` and drawn as modern notation. Page size and line breaks are LilyPond's, not those of the export. If a score also has a `.ly` file, that one is drawn. Notae checks a MusicXML file first and does not draw one with anything in it that it does not know. Still use only sources from people you trust (#52).
 - `notae ocr` fills the empty `Tekst OCR` cells of `Indeks.csv` for scores whose PDF has no text, using Tesseract, and changes no other byte of the file (#116).
