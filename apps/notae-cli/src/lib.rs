@@ -3,6 +3,8 @@
 mod build;
 mod check;
 mod index_csv;
+mod notation;
+mod ocr;
 mod pack;
 mod pages;
 mod thumbnails;
@@ -12,6 +14,8 @@ use std::fmt;
 pub use build::{Report, read_layout, run};
 pub use check::{FontChecker, FontsError, Pdffonts, check, check_with};
 pub use index_csv::{CsvRow, read_index};
+pub use notation::{Engraver, Kind, Programs};
+pub use ocr::{PageReader, ReadError, Tesseract, ocr};
 pub use pack::{pack, pack_with, unpack};
 pub use pages::{PageCounter, Pdfinfo};
 pub use thumbnails::{Pdftoppm, Renderer};

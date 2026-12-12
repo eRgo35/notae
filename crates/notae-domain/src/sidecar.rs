@@ -12,6 +12,8 @@ pub const SIDECAR_DIR: &str = ".notae";
 pub const SIDECAR_FILE: &str = ".notae/library.json";
 /// Sidecar thumbnail directory, relative to the library root.
 pub const SIDECAR_THUMBNAILS: &str = ".notae/thumbnails";
+/// Native notation directory, relative to the library root: `<sha256>/<chant|modern>.pdf`.
+pub const SIDECAR_NOTATION: &str = ".notae/notation";
 
 /// The whole `library.json` document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +80,21 @@ pub struct SidecarEntry {
         deserialize_with = "page_ranges"
     )]
     pub modern_pages: Option<PageRanges>,
+    /// Native notation drawn for the score, when there is any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notation: Option<Notation>,
+}
+
+/// Which native notation files a score has, in [`SIDECAR_NOTATION`] under the score's SHA-256.
+/// Each value is the lowercase hex SHA-256 of what the file was drawn from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notation {
+    /// `chant.pdf`, drawn with Gregorio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chant: Option<String>,
+    /// `modern.pdf`, drawn with LilyPond.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modern: Option<String>,
 }
 
 impl SidecarEntry {
@@ -157,6 +174,7 @@ mod tests {
             modern_from_page,
             chant_pages: None,
             modern_pages: None,
+            notation: None,
         }
     }
 

@@ -58,7 +58,7 @@ impl PageCounter for FakePages {
 }
 
 fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError> {
-    run_with(library, renderer, &FakePages::new(4))
+    run_with(library, renderer, &FakePages::new(4), None)
 }
 
 fn fixture(dir: &Path) {
@@ -459,7 +459,7 @@ fn only_scores_with_sets_are_counted() {
     let dir = tempfile::tempdir().expect("tmp");
     fixture(dir.path());
     let pages = FakePages::new(4);
-    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    run_with(dir.path(), &FakeRenderer::new(), &pages, None).expect("run");
     assert!(pages.asked.borrow().is_empty());
 }
 
@@ -505,7 +505,7 @@ fn old_split_column_still_works() {
     let dir = tempfile::tempdir().expect("tmp");
     fixture(dir.path());
     let pages = FakePages::new(4);
-    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    run_with(dir.path(), &FakeRenderer::new(), &pages, None).expect("run");
     let e = &load(dir.path()).scores[0];
     assert_eq!(e.modern_from_page, Some(3));
     assert_eq!(e.chant_pages, None);
@@ -593,7 +593,7 @@ fn empty_new_columns_leave_the_old_column_in_charge() {
     fixture(dir.path());
     set_csv(dir.path(), "", "", "3");
     let pages = FakePages::new(4);
-    run_with(dir.path(), &FakeRenderer::new(), &pages).expect("run");
+    run_with(dir.path(), &FakeRenderer::new(), &pages, None).expect("run");
     let e = &load(dir.path()).scores[0];
     assert_eq!(e.modern_from_page, Some(3));
     assert_eq!(e.chant_pages, None);

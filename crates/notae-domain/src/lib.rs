@@ -24,7 +24,8 @@ pub use package::{
     Layout, PackageError, PageRanges, PageSets, Section, parse_page_ranges, validate_page_ranges,
 };
 pub use sidecar::{
-    SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile,
+    Notation, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
+    SidecarEntry, SidecarFile,
 };
 pub use status::IndexStatus;
 pub use text::normalize_whitespace;

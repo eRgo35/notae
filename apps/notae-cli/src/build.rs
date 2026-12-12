@@ -12,12 +12,13 @@ use sha2::{Digest, Sha256};
 
 use crate::ToolError;
 use crate::index_csv::{CsvRow, read_index};
+use crate::notation::{self, Engraver};
 use crate::pages::PageCounter;
 use crate::thumbnails::Renderer;
 
 pub(crate) const CSV_NAME: &str = "Indeks.csv";
 pub(crate) const LAYOUT_NAME: &str = "notae.json";
-/// Scratch directory for new thumbnails, removed at the end of every run.
+/// Scratch directory for new thumbnails and notation, removed at the end of every run.
 const STAGING_DIR: &str = ".notae-staging";
 
 /// What a run found. Nothing is written while `errors` is not empty.
@@ -27,6 +28,8 @@ pub struct Report {
     pub errors: Vec<String>,
     /// Problems that do not: the sidecar is still written.
     pub warnings: Vec<String>,
+    /// What to tell the user last, such as the next command to run.
+    pub notes: Vec<String>,
 }
 
 /// Reads `notae.json` from the library folder: `None` when there is none.
@@ -52,7 +55,9 @@ pub(crate) fn parse_layout(bytes: &[u8]) -> Result<Layout, ToolError> {
     Ok(layout)
 }
 
-/// Writes `.notae/library.json` and the missing thumbnails for `library`.
+/// Writes `.notae/library.json` and the missing thumbnails for `library`. With an `engraver` it
+/// also draws the native notation that is missing or out of date; without one, files that are
+/// still current are kept.
 ///
 /// # Errors
 /// Returns an error only for failures outside the library's content, such as
@@ -62,6 +67,7 @@ pub fn run(
     library: &Path,
     renderer: &dyn Renderer,
     page_counter: &dyn PageCounter,
+    engraver: Option<&dyn Engraver>,
 ) -> Result<Report, ToolError> {
     let mut report = Report::default();
 
@@ -83,7 +89,7 @@ pub fn run(
     };
 
     let mut pdfs = Vec::new();
-    collect_pdfs(library, library, &mut pdfs)?;
+    collect_pdfs(library, library, &mut pdfs, &mut Vec::new())?;
     pdfs.sort();
 
     let mut entries = Vec::new();
@@ -103,7 +109,13 @@ pub fn run(
             }
             None => None,
         };
-        entries.push(entry(rel, &bytes, row.as_ref(), sets));
+        entries.push(entry(
+            rel,
+            bytes.len() as u64,
+            hex(&Sha256::digest(&bytes)),
+            row.as_ref(),
+            sets,
+        ));
     }
     let mut orphans: Vec<_> = rows.keys().cloned().collect();
     orphans.sort();
@@ -138,6 +150,7 @@ pub fn run(
         entries,
         layout,
         renderer,
+        engraver,
         &mut report,
     );
     let _ = fs::remove_dir_all(&staging);
@@ -145,13 +158,15 @@ pub fn run(
     Ok(report)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_sidecar(
     library: &Path,
     thumbs_dir: &Path,
     staging: &Path,
-    entries: Vec<SidecarEntry>,
+    mut entries: Vec<SidecarEntry>,
     layout: Option<Layout>,
     renderer: &dyn Renderer,
+    engraver: Option<&dyn Engraver>,
     report: &mut Report,
 ) -> Result<(), ToolError> {
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -175,13 +190,25 @@ fn write_sidecar(
             Err(e) => report.errors.push(format!("{}: {e}", entry.path)),
         }
     }
+    if report.errors.is_empty() {
+        staged.extend(notation::draw(
+            library,
+            staging,
+            &mut entries,
+            engraver,
+            report,
+        )?);
+    }
     if !report.errors.is_empty() {
         return Ok(());
     }
 
     fs::create_dir_all(thumbs_dir).map_err(|e| ToolError::new("creating .notae", e))?;
     for (temp, target) in &staged {
-        fs::rename(temp, target).map_err(|e| ToolError::new("moving a thumbnail", e))?;
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder).map_err(|e| ToolError::new("creating .notae", e))?;
+        }
+        fs::rename(temp, target).map_err(|e| ToolError::new("moving a new file", e))?;
     }
     let file = SidecarFile {
         version: SIDECAR_VERSION,
@@ -201,7 +228,8 @@ fn write_sidecar(
     fs::rename(&tmp, &target).map_err(|e| ToolError::new("replacing library.json", e))?;
     // Only once library.json no longer refers to them.
     let wanted: BTreeSet<&str> = file.scores.iter().map(|e| e.sha256.as_str()).collect();
-    remove_stale_thumbnails(thumbs_dir, &wanted)
+    remove_stale_thumbnails(thumbs_dir, &wanted)?;
+    notation::remove_stale(library, &file.scores)
 }
 
 /// Folders at the library root that hold no library scores: transcription
@@ -209,11 +237,13 @@ fn write_sidecar(
 pub(crate) const SKIPPED_ROOT_DIRS: [&str; 3] = ["sources", "skany", "inne"];
 
 /// Collects library-relative, `/`-separated paths of `*.pdf` files, skipping
-/// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root.
+/// `.notae/` and [`SKIPPED_ROOT_DIRS`] at the library root. A `*.pdf` that is a
+/// symbolic link is not a score; its path goes to `links`.
 pub(crate) fn collect_pdfs(
     root: &Path,
     dir: &Path,
     out: &mut Vec<String>,
+    links: &mut Vec<String>,
 ) -> Result<(), ToolError> {
     let list =
         fs::read_dir(dir).map_err(|e| ToolError::new(&format!("listing {}", dir.display()), e))?;
@@ -222,25 +252,32 @@ pub(crate) fn collect_pdfs(
         let path: PathBuf = item.path();
         let name = item.file_name().to_string_lossy().into_owned();
         let Ok(kind) = item.file_type() else { continue };
+        let is_pdf = name.to_lowercase().ends_with(".pdf");
+        let rel = || {
+            let rel = path.strip_prefix(root).unwrap_or(&path);
+            let parts: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
+            parts.join("/")
+        };
         if kind.is_symlink() {
+            if is_pdf {
+                links.push(rel());
+            }
             continue;
         }
         if kind.is_dir() {
             if dir == root && (name == SIDECAR_DIR || SKIPPED_ROOT_DIRS.contains(&name.as_str())) {
                 continue;
             }
-            collect_pdfs(root, &path, out)?;
-        } else if kind.is_file() && name.to_lowercase().ends_with(".pdf") {
-            let rel = path.strip_prefix(root).unwrap_or(&path);
-            let parts: Vec<_> = rel.iter().map(|p| p.to_string_lossy()).collect();
-            out.push(parts.join("/"));
+            collect_pdfs(root, &path, out, links)?;
+        } else if kind.is_file() && is_pdf {
+            out.push(rel());
         }
     }
     Ok(())
 }
 
 /// A score's chant and modern page sets, and where modern starts when they are a plain split.
-type PageSets = (PageRanges, PageRanges, Option<u32>);
+pub(crate) type PageSets = (PageRanges, PageRanges, Option<u32>);
 
 /// Checks both sets against the PDF's page count; a problem goes to `errors`
 /// and the score gets no sets.
@@ -277,7 +314,7 @@ fn page_sets(
 
 /// The page where modern notation starts when the sets are a plain split of
 /// the PDF: chant exactly `1-k`, modern exactly `k+1` to the last of `count` pages.
-fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
+pub(crate) fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
     match (chant.as_slice(), modern.as_slice()) {
         (&[(1, k)], &[(from, to)]) if from == k + 1 && to == count => Some(from),
         _ => None,
@@ -299,7 +336,14 @@ pub(crate) fn hex(digest: &[u8]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) -> SidecarEntry {
+/// What `build` writes for one score, given its size, hash, catalogue row and page sets.
+pub(crate) fn entry(
+    rel: &str,
+    size: u64,
+    sha256: String,
+    row: Option<&CsvRow>,
+    sets: Option<PageSets>,
+) -> SidecarEntry {
     let file_name = rel.rsplit('/').next().unwrap_or(rel);
     let parsed = parse_filename(file_name);
     let number = score_number(rel, row);
@@ -316,8 +360,8 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) 
     };
     SidecarEntry {
         path: rel.to_owned(),
-        size: bytes.len() as u64,
-        sha256: hex(&Sha256::digest(bytes)),
+        size,
+        sha256,
         number,
         title: row.title.or_else(|| Some(parsed.title().to_owned())),
         composer: row.author,
@@ -326,6 +370,7 @@ fn entry(rel: &str, bytes: &[u8], row: Option<&CsvRow>, sets: Option<PageSets>) 
         modern_from_page,
         chant_pages,
         modern_pages,
+        notation: None,
     }
 }
 
