@@ -894,6 +894,40 @@ fn screen_changes_do_not_reset_or_fork_the_operation_state() {
 }
 
 #[test]
+fn a_result_with_a_package_warning_waits_for_dismiss() {
+    use notae_app_core::operations::events::RescanSummary;
+    use notae_app_core::state::OperationState;
+    use notae_app_core::ui::RESULT_VISIBLE_FOR;
+    use std::time::Instant;
+
+    let problems = RescanSummary {
+        package_problems: 3,
+        ..RescanSummary::default()
+    };
+    let unreadable = RescanSummary {
+        sidecar_ignored: true,
+        ..RescanSummary::default()
+    };
+    for summary in [problems, unreadable] {
+        let mut model = scanning_model();
+        model
+            .apply_operation_event(OperationEvent::Completed {
+                query: String::new(),
+                summary,
+                rows: vec![],
+            })
+            .expect("completion");
+        let start = Instant::now();
+        assert!(!model.expire_finished_result(start));
+        assert!(!model.expire_finished_result(start + RESULT_VISIBLE_FOR * 10));
+        model
+            .dispatch(notae_app_core::state::UiEvent::AcknowledgeOperation)
+            .expect("dismiss");
+        assert_eq!(model.state().operation(), &OperationState::Idle);
+    }
+}
+
+#[test]
 fn successful_result_clears_itself_but_failures_do_not() {
     use notae_app_core::operations::events::RescanSummary;
     use notae_app_core::state::OperationState;
@@ -1314,6 +1348,10 @@ fn package_problems_come_with_the_banner_of_other_changes() {
             model.state().operation(),
             &OperationState::Completed { summary: found }
         );
+        // At a start of the app the warning is not new, so it clears itself.
+        let start = std::time::Instant::now();
+        assert!(!model.expire_finished_result(start));
+        assert!(model.expire_finished_result(start + notae_app_core::ui::RESULT_VISIBLE_FOR));
     }
 }
 

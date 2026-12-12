@@ -188,6 +188,8 @@ pub struct UiModel {
     thumbnails: Option<ThumbnailCache>,
     startup_presentation: StartupPresentation,
     result_shown_at: Option<web_time::Instant>,
+    /// The result warns about the library's package, so it stays until dismissed.
+    result_warns: bool,
 }
 
 /// How long a successful operation result stays in the banner before it clears itself.
@@ -236,6 +238,7 @@ impl UiModel {
             thumbnails: None,
             startup_presentation: StartupPresentation::Restoring,
             result_shown_at: None,
+            result_warns: false,
         }
     }
 
@@ -1704,9 +1707,13 @@ impl UiModel {
                 self.startup_presentation = StartupPresentation::Ready;
                 self.controller.complete_operation(summary);
                 let mut shown = summary;
-                if self.automatic_scan == Some(AutomaticScan::Restored) {
+                let restored = self.automatic_scan == Some(AutomaticScan::Restored);
+                if restored {
                     shown.package_problems = 0;
                 }
+                // Not at every start of the app: the user has seen the warning when the library was opened.
+                self.result_warns =
+                    !restored && (summary.sidecar_ignored || summary.package_problems > 0);
                 if self.automatic_scan.take().is_some() && shown == RescanSummary::default() {
                     self.controller.dispatch(UiEvent::AcknowledgeOperation)?;
                 }
@@ -1761,13 +1768,14 @@ impl UiModel {
     /// Clears a successful result once it has been visible for [`RESULT_VISIBLE_FOR`].
     ///
     /// `now` is sampled by the caller; the first call that sees a result starts its clock.
-    /// Failures are never cleared here. Returns whether the banner
-    /// changed.
+    /// Failures, and results that warn about the library's package, are never cleared here.
+    /// Returns whether the banner changed.
     pub fn expire_finished_result(&mut self, now: web_time::Instant) -> bool {
         if !matches!(
             self.controller.state().operation(),
             OperationState::Completed { .. }
-        ) {
+        ) || self.result_warns
+        {
             self.result_shown_at = None;
             return false;
         }
