@@ -1,5 +1,5 @@
 [graph]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-linux-android"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-linux-android", "wasm32-unknown-unknown"]
 [advisories]
 ignore = [
     { id = "RUSTSEC-2026-0374", reason = "basic-toml is an unmaintained-notice build-time dependency of the UniFFI binding generator (askama_derive via uniffi_bindgen, only with the bindgen-cli feature); it never ships in the app; cargo-deny reports no safe upgrade." },

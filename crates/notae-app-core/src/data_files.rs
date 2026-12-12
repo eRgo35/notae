@@ -96,10 +96,11 @@ impl DataFiles for FsDataFiles {
         // Through a sibling `.tmp` that reaches the disk before the rename, so a power cut
         // leaves the old file or the new one, never an empty one.
         let temporary = path.with_extension("tmp");
-        let mut file = fs::File::create(&temporary)?;
-        io::Write::write_all(&mut file, bytes)?;
-        file.sync_all()?;
-        drop(file);
+        {
+            let mut file = fs::File::create(&temporary)?;
+            io::Write::write_all(&mut file, bytes)?;
+            file.sync_all()?;
+        }
         fs::rename(temporary, path)
     }
 

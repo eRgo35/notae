@@ -1,0 +1,64 @@
+import { beforeEach, expect, test } from 'vitest';
+import { rowStatusText, setupErrorText, statusText, subtitleText, titleText } from './format';
+import { setLanguage } from './i18n';
+
+const summary = {
+  added: 0,
+  updated: 0,
+  moved: 0,
+  deleted: 0,
+  conflicts: 0,
+  failures: 0,
+  sidecar_ignored: false,
+};
+
+beforeEach(() => setLanguage('en'));
+
+test('a finished scan reads as on Android', () => {
+  expect(statusText({ type: 'Finished', summary: { ...summary, added: 2 } })).toBe(
+    'Finished: 2 added',
+  );
+  expect(statusText({ type: 'Finished', summary: { ...summary, moved: 1, failures: 3 } })).toBe(
+    'Finished: 1 moved, 3 unreadable files',
+  );
+  expect(statusText({ type: 'Finished', summary })).toBe('Finished: No changes');
+  expect(statusText({ type: 'Finished', summary: { ...summary, sidecar_ignored: true } })).toBe(
+    "Finished: No changes\nThe library's .notae file could not be read; scanned without it.",
+  );
+});
+
+test('the other banner phases', () => {
+  expect(statusText({ type: 'ScanningLibrary' })).toBe('Scanning library…');
+  expect(statusText({ type: 'Indexing', total: 1 })).toBe('Indexing 1 PDF…');
+  expect(statusText({ type: 'ReadingText', completed: 3, total: 12 })).toBe(
+    'Reading PDF text and thumbnails: 3 of 12',
+  );
+  expect(
+    statusText({
+      type: 'Failed',
+      failure: { type: 'IndexUpdate', index: { type: 'DuplicateNoteId', id: 7 } },
+    }),
+  ).toBe('Another score already has the number 7.');
+});
+
+test('a row status has text only when something is wrong', () => {
+  expect(rowStatusText('Ready')).toBe('');
+  expect(rowStatusText('TextPending')).toBe('');
+  expect(rowStatusText('InvalidPdf')).toBe('Invalid PDF');
+});
+
+test('setup errors', () => {
+  expect(setupErrorText({ type: 'Other', detail: 'full' })).toBe('storage error: full');
+});
+
+test('titles and subtitles', () => {
+  expect(titleText({ type: 'All' })).toBe('All scores');
+  expect(titleText({ type: 'Composer', name: 'Bach' })).toBe('Bach');
+  expect(subtitleText({ type: 'Scores', count: 12 })).toBe('12 scores');
+  expect(subtitleText({ type: 'Sets', count: 1 })).toBe('1 set');
+  expect(subtitleText({ type: 'Sets', count: 2 })).toBe('2 sets · recently edited first');
+  expect(subtitleText({ type: 'Set', date: null, pieces: 9, notes: 1 })).toBe('9 pieces · 1 note');
+  expect(subtitleText({ type: 'Set', date: '2026-03-29', pieces: 0, notes: 0 })).toBe(
+    'Mar 29, 2026',
+  );
+});

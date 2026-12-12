@@ -1,0 +1,48 @@
+// The messages between the main thread and the core's Worker.
+import type { Action, Backfill, Effect, PdfOpenError, Snapshot } from './core/types';
+
+/** What the Worker is doing to replace the library (Tasks 8 and 9 post it). */
+export type ImportState =
+  | { kind: 'unpacking'; name: string }
+  | { kind: 'downloading'; name: string; read: number; total: number }
+  | { kind: 'failed'; reason: 'not_zip' | 'no_pdfs' | 'no_space' | 'unreadable'; detail?: string }
+  | {
+      kind: 'linkFailed';
+      reason: 'offline' | 'http' | 'not_zip' | 'no_space';
+      url: string;
+      keepUpdated: boolean;
+    };
+
+/** The saved link's last check (Task 9). */
+export type LinkStatus = {
+  url: string;
+  checkedAt: number;
+  result: 'checking' | 'up_to_date' | 'updated' | 'waiting' | 'offline' | 'failed';
+  read: number;
+  total: number;
+};
+
+export type ToWorker =
+  | { type: 'dispatch'; action: Action }
+  | { type: 'back'; id: number }
+  | { type: 'importZip'; file: File }
+  | { type: 'downloadLink'; url: string; keepUpdated: boolean }
+  | { type: 'checkLink'; manual: boolean }
+  | { type: 'stopLink' }
+  | { type: 'readData'; id: number; name: string }
+  | { type: 'storeTexts'; texts: [string, string][] }
+  | { type: 'storeThumbnail'; noteKey: string; png: Uint8Array }
+  | { type: 'backfillTried'; keys: string[] }
+  | { type: 'pdfOpened'; error: PdfOpenError | null };
+
+export type FromWorker =
+  | { type: 'snapshot'; snapshot: Snapshot }
+  | { type: 'effect'; effect: Effect }
+  | { type: 'back'; id: number; handled: boolean }
+  | { type: 'data'; id: number; bytes: Uint8Array | null }
+  | { type: 'library'; dir: string | null }
+  | { type: 'import'; state: ImportState | null }
+  | { type: 'link'; status: LinkStatus | null }
+  | { type: 'backfill'; items: Backfill[] }
+  | { type: 'storageBusy' }
+  | { type: 'fatal'; message: string };

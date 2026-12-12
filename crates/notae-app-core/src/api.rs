@@ -42,6 +42,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use web_time::Instant;
 
+use notae_domain::{IndexStatus, Sha256Digest};
 use notae_index::IndexStore;
 
 pub use action::Action;
@@ -58,7 +59,8 @@ pub use snapshot::{
 use crate::backup::{BackupError, ImportFile};
 use crate::data_files::{DataFiles, FsDataFiles};
 use crate::operations::events::OperationEvent;
-use crate::operations::rescan::OperationController;
+use crate::operations::rescan::{OperationController, apply_host_text};
+use crate::pdf_pages::PdfError;
 use crate::platform::{PlatformCatalog, PlatformLibrary};
 use crate::sets::SetFields;
 use crate::state::{EventError, Transition, UiEvent};
@@ -66,6 +68,7 @@ use crate::storage::{LibraryRoot, LibraryRootId, LibrarySource, SharedLibraryCat
 use crate::storage::{StorageError, StorageState};
 use crate::store_file::StoreFile;
 use crate::text::Failure;
+use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::LibrarySection;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::UiError;
@@ -101,6 +104,19 @@ pub enum Driver {
     Threads,
     /// No threads: the host calls [`NotaeCore::pump`], and all work runs on its thread (the web).
     Pump,
+}
+
+/// A score the host should complete after a scan on a platform that cannot read PDFs during one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Backfill {
+    /// The SHA-256 content key.
+    pub note_key: String,
+    /// Where the PDF is in the library folder.
+    pub relative_path: String,
+    /// Status `OcrPending`: the text layer was never read.
+    pub needs_text: bool,
+    /// No thumbnail stored.
+    pub needs_thumbnail: bool,
 }
 
 /// The app's state and logic, owned by the Kotlin view model.
@@ -302,6 +318,100 @@ impl NotaeCore {
         }
         let ran = self.shared.worker_run_pending();
         self.shared.tick(None) || ran
+    }
+
+    /// Pump driver: every indexed score with status Ready or OcrPending that needs text or a
+    /// thumbnail, in library order. Empty under the Threads driver or with no library open.
+    pub fn backfill_needed(&self) -> Vec<Backfill> {
+        let (controller, thumbnails) = {
+            let state = self.shared.lock();
+            (
+                state.operations.clone(),
+                state.model.thumbnail_cache().cloned(),
+            )
+        };
+        let Some(controller) = controller else {
+            return Vec::new();
+        };
+        let notes = match controller.with_index(IndexStore::list_all) {
+            Some(Ok(notes)) => notes,
+            Some(Err(error)) => {
+                eprintln!("notae: cannot list scores to complete: {error}");
+                return Vec::new();
+            }
+            None => return Vec::new(),
+        };
+        // One directory read instead of a check per score.
+        let rendered = thumbnails.as_ref().map(ThumbnailCache::rendered_keys);
+        notes
+            .iter()
+            .filter(|note| matches!(note.status(), IndexStatus::Ready | IndexStatus::OcrPending))
+            .filter_map(|note| {
+                let note_key = note.fingerprint().sha256().to_string();
+                let needs_text = note.status() == IndexStatus::OcrPending;
+                let needs_thumbnail = rendered
+                    .as_ref()
+                    .is_some_and(|rendered| !rendered.contains(&note_key));
+                (needs_text || needs_thumbnail).then(|| Backfill {
+                    note_key,
+                    relative_path: note.path().as_str().to_owned(),
+                    needs_text,
+                    needs_thumbnail,
+                })
+            })
+            .collect()
+    }
+
+    /// Stores text the host read (`(note_key, raw text)`; the core normalizes it), then refreshes
+    /// the rows with one `set_search` of the current query; the next `pump` sends the snapshot.
+    /// Unknown keys and blank texts are skipped. Returns how many were applied.
+    pub fn store_page_texts(&self, texts: Vec<(String, String)>) -> usize {
+        let Some(controller) = self.shared.lock().operations.clone() else {
+            return 0;
+        };
+        let applied = controller
+            .with_index(|local| {
+                texts
+                    .into_iter()
+                    .filter(|(_, text)| !text.trim().is_empty())
+                    .filter_map(|(key, text)| {
+                        let hash = key.parse::<Sha256Digest>().ok()?;
+                        apply_host_text(local, &hash, text)
+                            .inspect_err(|error| {
+                                eprintln!("notae: cannot store the text of {key}: {error}");
+                            })
+                            .ok()
+                    })
+                    .filter(|applied| *applied)
+                    .count()
+            })
+            .unwrap_or(0);
+        if applied > 0 {
+            let state = self.shared.lock();
+            let search = state.model.state().search();
+            let (query, scope) = (search.query.clone(), search.scope);
+            state.search(|controller| controller.set_search(query, scope));
+        }
+        applied
+    }
+
+    /// Stores a first-page PNG through `ThumbnailCache::store` and pushes one snapshot.
+    ///
+    /// # Errors
+    /// A platform error when there are no data files, `note_key` is not a content key, or the
+    /// bytes cannot be written.
+    pub fn store_thumbnail(&self, note_key: &str, png: &[u8]) -> Result<(), PdfError> {
+        let cache = self
+            .shared
+            .lock()
+            .model
+            .thumbnail_cache()
+            .cloned()
+            .ok_or_else(|| PdfError::Platform("no data files to keep thumbnails in".to_owned()))?;
+        cache.store(note_key, png)?;
+        let snapshot = self.shared.lock().next_snapshot();
+        self.shared.listener.on_snapshot(snapshot);
+        Ok(())
     }
 
     /// Without `files` (the data directory is unusable) the stores live in memory only.
