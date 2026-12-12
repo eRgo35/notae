@@ -45,6 +45,7 @@ The hand-written release notes for each version live in
 - A score that changed but kept its size is read again after an update from a package made by `notae pack`: it gets its new title, text, thumbnail and drawings, and the banner no longer reports a package problem (#127).
 - A library opened as a folder no longer lists PDFs in hidden places, such as `.Trash-1000/`, or in `__MACOSX/` in its root, as ZIP imports already did not. Scores listed from there leave the library; their favorites, notes, sets and drawings are kept, but details edited by hand are not, as for a deleted PDF (#116).
 - In the add-to-set picker the unselected Note chip has a visible shape in light mode, the header stays put when you switch between Scores and Note on a phone, and the note field starts sentences with a capital (#120).
+- On a tablet in landscape the details' info card shows every line whole when the buttons take two rows or the text is large, and a label such as Kompozytor no longer breaks inside the word (#128).
 
 ## [0.16.0] - 2026-12-05
 

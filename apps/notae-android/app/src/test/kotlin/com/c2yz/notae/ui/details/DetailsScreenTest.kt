@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
 import com.c2yz.notae.nav.NotaeNavDisplay
@@ -266,6 +268,69 @@ class DetailsScreenTest {
             node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
             assertFalse("$text is cut short", layout.first().isLineEllipsized(0))
         }
+    }
+
+    /** Every text on the screen has its whole height, and each of [labels] is one line: nothing in the info card is cut. */
+    private fun assertNothingCut(labels: List<String>) {
+        compose.waitForIdle()
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        for (node in nodes.fetchSemanticsNodes()) {
+            val layout = mutableListOf<TextLayoutResult>()
+            node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layout)
+            val result = layout.firstOrNull() ?: continue
+            val text = result.layoutInput.text.text
+            val whole = result.getLineBottom(result.lineCount - 1)
+            assertTrue("$text is cut: ${node.size.height} of $whole px", node.size.height >= whole - density)
+            if (text in labels) assertEquals("$text breaks", 1, result.lineCount)
+        }
+    }
+
+    private fun importedDetails(title: String, path: String, inSet: Boolean = false): Snapshot {
+        val snapshot = if (inSet) inSet(1) else aveMariaDetails()
+        val row = snapshot.selection!!.row.copy(
+            title = title,
+            composer = "Wolfgang Amadeus Mozart i Jan Sebastian Bach",
+            relativePath = path,
+            titleOrigin = Origin.PC_IMPORTED,
+            composerOrigin = Origin.PC_IMPORTED,
+        )
+        return snapshot.copy(selection = snapshot.selection!!.copy(row = row))
+    }
+
+    private val longPath = "Msze/Msza I (Lux et origo) na uroczystość Zmartwychwstania Pańskiego z towarzyszeniem chóru i organów.pdf"
+    private val longTitle = "Msza I (Lux et origo) na uroczystość Zmartwychwstania Pańskiego z towarzyszeniem chóru i organów"
+    private val polishLabels = listOf("Tytuł", "Kompozytor", "Tagi", "Plik")
+
+    @Test
+    @Config(qualifiers = "pl-w900dp-h560dp-xhdpi")
+    fun the_info_card_is_whole_in_polish_when_the_buttons_take_two_rows() {
+        show(importedDetails("Msza I (Lux et origo)", "603 - Msza I (Lux et origo).pdf"))
+        val add = compose.onNodeWithText("Dodaj do zestawu…").getBoundsInRoot()
+        assertTrue("the buttons take two rows", add.top > compose.onNodeWithText("Otwórz nuty").getBoundsInRoot().bottom)
+        assertNothingCut(polishLabels)
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun the_info_card_is_whole_in_polish_at_large_text() {
+        show(importedDetails(longTitle, longPath))
+        assertNothingCut(polishLabels)
+        compose.onRoot().captureRoboImage("src/test/screenshots/details-tablet-landscape-pl-fs13.png")
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi", fontScale = 2f)
+    fun the_info_card_is_whole_in_polish_at_double_text_inside_a_set() {
+        show(importedDetails(longTitle, longPath, inSet = true))
+        assertNothingCut(polishLabels)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 2f)
+    fun the_info_card_is_whole_in_english_at_double_text() {
+        show(importedDetails(longTitle, longPath))
+        assertNothingCut(listOf("Title", "Composer", "Tags", "File"))
     }
 
     @Test
