@@ -1,6 +1,6 @@
 # Notae package (`.ntz`) and the `notae` command-line tool
 
-- **Status:** Draft, waiting for the maintainer's approval
+- **Status:** Approved by the maintainer, 2026-12-12
 - **Issues:** #116, #112, #114, #115 (all 0.17.0)
 - **Builds on:** ADR 0004 (sidecar), ADR 0005 (library link)
 
@@ -22,7 +22,7 @@ A library is prepared by hand today: `notae-sidecar` writes `.notae/`, a separat
 
 ## Approaches considered
 
-1. **Extend `.notae/library.json` with optional fields, and keep one hand-written `notae.json` as the tool's input.** The apps keep reading one file, and older apps ignore the new fields. **Proposed.**
+1. **Extend `.notae/library.json` with optional fields, and keep one hand-written `notae.json` as the tool's input.** The apps keep reading one file, and older apps ignore the new fields. **Chosen.**
 2. A new manifest the apps read next to `library.json`. Cleaner names, but two files to keep in step in three programs.
 3. A SQLite package. Fast to open, but it ties the PC tool to the app's schema, which ADR 0004 already rejected.
 
@@ -79,7 +79,7 @@ The scrollbar bubble reads `Boże Narodzenie · 310`. The grid and the list get 
 
 `notae build --notation` finds a score's source in `sources/` by the same file stem, renders it and packs it. Without the flag, existing files are kept while their score is unchanged.
 
-**Proposed change from the earlier choice of SVG: a PDF with one line of music per page.** Tried on `001 - Adeste Fideles.ly` with LilyPond 2.26:
+**A PDF with one line of music per page** (it replaces the earlier choice of SVG). Tried on `001 - Adeste Fideles.ly` with LilyPond 2.26:
 
 | | Per-line PDF | SVG |
 | --- | --- | --- |
@@ -137,9 +137,9 @@ Neither reaches the Android app or the web app.
 - The tool's tests run each command on a small library, check that `pack` twice gives identical bytes, and that `unpack` refuses `../` and absolute paths.
 - Android and core tests cover page sets, headings and the import warning; the tablet and phone get a walkthrough.
 
-## Questions for the maintainer
+## Decisions (maintainer, 2026-12-12)
 
-1. Native notation as per-line PDF instead of SVG?
-2. The `zip` and `clap` dependencies for the PC tool?
-3. `notae pack` leaving out `Indeks.csv` and sources?
-4. **All pages** as a third choice in the viewer?
+1. Native notation is a per-line PDF, not SVG.
+2. The PC tool may use `zip` and `clap`.
+3. `notae pack` leaves out `Indeks.csv`, `notae.json` and the sources.
+4. The viewer gets **All pages** as a third choice.
