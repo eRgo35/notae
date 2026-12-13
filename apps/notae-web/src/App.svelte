@@ -6,6 +6,8 @@
   import { t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
+  import { download, exportFile, shareSet } from './lib/share';
+  import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
   import CoreDialogs from './ui/CoreDialogs.svelte';
@@ -13,6 +15,7 @@
   import LibrarySheet from './ui/LibrarySheet.svelte';
   import Loading from './ui/Loading.svelte';
   import Search from './ui/Search.svelte';
+  import Settings from './ui/Settings.svelte';
   import Setup from './ui/Setup.svelte';
   import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
@@ -33,6 +36,8 @@
   /** The library is back from Search, which gives the keyboard back to the Search button. */
   let fromSearch = $state(false);
   let fileInput: HTMLInputElement;
+  /** The file chooser for "Import sets": an export file or a shared set. */
+  let importInput: HTMLInputElement;
   let replaceDialog: HTMLDialogElement;
   /** The file waiting for the user to confirm it replaces the library. */
   let chosen = $state<File | null>(null);
@@ -111,6 +116,9 @@
         startBackfill(m.items);
         break;
       case 'import':
+        // A library just came in: from now on there is something to lose, so the browser is asked to keep it.
+        if (importRunning(importState) && (m.state === null || m.state.kind === 'noLibraryData'))
+          void keepData();
         importState = m.state;
         break;
       case 'link':
@@ -310,8 +318,33 @@
       case 'PickLibraryRoot':
         librarySheet = true;
         break;
+      case 'WriteExport':
+        try {
+          download(exportFile(effect));
+          client?.send({ type: 'fileWritten', error: null });
+        } catch (error) {
+          client?.send({ type: 'fileWritten', error: String(error) });
+        }
+        break;
+      case 'PickImportFile':
+        importInput.value = '';
+        importInput.click();
+        break;
+      case 'ShareSet':
+        await shareSet(effect);
+        break;
       default:
         console.warn('notae: not on the web yet', effect.type);
+    }
+  }
+
+  async function importChosen(): Promise<void> {
+    const file = importInput.files?.[0];
+    if (file === undefined) return;
+    try {
+      client?.send({ type: 'importFileRead', text: await file.text() });
+    } catch (error) {
+      client?.send({ type: 'importFileFailed', detail: String(error) });
     }
   }
 
@@ -352,8 +385,10 @@
   <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
   <Search {snapshot} send={dispatch} />
+{:else if snapshot.screen.type === 'Settings' || snapshot.screen.type === 'Licenses'}
+  <Settings {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} />
 {/if}
-{#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search')}
+{#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search' || snapshot?.screen.type === 'Settings')}
   <LibrarySheet
     open={librarySheet}
     name={snapshot.settings.library_name}
@@ -385,6 +420,14 @@
   accept=".zip,.ntz,application/zip"
   hidden
   onchange={zipChosen}
+/>
+
+<input
+  bind:this={importInput}
+  type="file"
+  accept=".json,.notae-set,application/json"
+  hidden
+  onchange={importChosen}
 />
 
 <dialog bind:this={replaceDialog} onclose={() => (chosen = null)}>

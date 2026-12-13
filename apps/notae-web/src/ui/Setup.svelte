@@ -3,6 +3,7 @@
   import type { SetupScreen } from '../lib/core/types';
   import { setupErrorText } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { needsInstall } from '../lib/storage';
   import ZipImportSheet from './ZipImportSheet.svelte';
 
   let {
@@ -24,6 +25,10 @@
     <h1>{t('setup_welcome_title')}</h1>
     <p class="message">{t('web_setup_intro')}</p>
   {/if}
+  {#if needsInstall()}
+    <!-- A Safari tab's data does not carry over into the installed app: install before the library comes in. -->
+    <p class="hint" role="note">{t('web_install_hint')}</p>
+  {/if}
   <ul class="features">
     <li>
       <strong>{t('web_setup_files')}</strong>
@@ -41,6 +46,13 @@
 </main>
 
 <style>
+  .hint {
+    margin: 0;
+    padding: var(--space-s) var(--space-m);
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    line-height: 1.5;
+  }
   .features {
     list-style: none;
     padding: 0;
