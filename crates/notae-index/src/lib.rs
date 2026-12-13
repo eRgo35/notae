@@ -73,9 +73,9 @@ pub use crate::provenance::{
     refresh_from_sidecar,
 };
 pub use crate::reconcile::{
-    CatalogError, DuplicateIdConflict, FileCondition, FileFailure, FileFailureReason, PdfCatalog,
-    PdfFile, PlannedAddition, PlannedDeletion, PlannedMove, PlannedUpdate, ReconcileError,
-    Reconciler, RescanPlan, RescanReport, UnchangedFile,
+    ApplyInProgress, CatalogError, DuplicateIdConflict, FileCondition, FileFailure,
+    FileFailureReason, PdfCatalog, PdfFile, PlannedAddition, PlannedDeletion, PlannedMove,
+    PlannedUpdate, ReconcileError, Reconciler, RescanPlan, RescanReport, UnchangedFile,
 };
 pub use crate::schema::{MIGRATIONS, Migration, SCHEMA_VERSION};
 pub use crate::search::{SearchHit, SearchScope};

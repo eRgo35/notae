@@ -34,7 +34,7 @@ test('thumbnails appear after the scan and stay after a reload', async ({ page }
   await recordPosts(page);
   await page.goto('/');
   // The samples have no sidecar: every thumbnail is drawn in the browser.
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expectEveryThumbnail(page);
   expect(await posts(page)).toContain('storeThumbnail');
 
@@ -47,7 +47,7 @@ test('thumbnails appear after the scan and stay after a reload', async ({ page }
 
 test('text from the PDF is searchable after back-fill', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
 
   await page.keyboard.press('ControlOrMeta+k');

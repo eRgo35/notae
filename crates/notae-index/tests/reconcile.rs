@@ -1813,3 +1813,64 @@ fn a_file_that_breaks_as_its_score_moves_claims_no_number() {
     assert_eq!(id_at(&store, "08 - New.pdf"), Some(8));
     let _ = std::fs::remove_file(&database);
 }
+
+/// Seeds a store with records that the next scan deletes, moves, updates and
+/// keeps.
+fn seeded(label: &str) -> (IndexStore, PathBuf) {
+    let (store, database) = open(label);
+    for (relative, seed, id, title) in [
+        ("01 - Kept.pdf", 1, 1, "Kept"),
+        ("02 - Gone.pdf", 2, 2, "Gone"),
+        ("03 - Moved.pdf", 3, 3, "Moved"),
+        ("04 - Changed.pdf", 4, 4, "Changed"),
+    ] {
+        store
+            .upsert_note(&note(relative, seed, Some(NoteId::new(id)), title))
+            .expect("seed");
+    }
+    (store, database)
+}
+
+fn next_scan() -> Vec<PdfFile> {
+    let mut files = vec![
+        file("01 - Kept.pdf", 1),
+        file("Moved/03 - Moved.pdf", 3),
+        file("04 - Changed.pdf", 40),
+    ];
+    files.extend((10..18).map(|number| file(&format!("{number} - New {number}.pdf"), number)));
+    files
+}
+
+#[test]
+fn applying_one_addition_at_a_time_equals_applying_at_once() {
+    let (mut whole, whole_db) = seeded("whole");
+    let plan = Reconciler::plan(&whole, &next_scan()).expect("plan");
+    assert!(!plan.deletions().is_empty());
+    assert!(!plan.moves().is_empty());
+    assert!(!plan.updates().is_empty());
+    assert!(plan.additions().len() > 1);
+    let expected = Reconciler::apply(plan, &mut whole).expect("apply");
+
+    let (mut stepped, stepped_db) = seeded("stepped");
+    let plan = Reconciler::plan(&stepped, &next_scan()).expect("plan");
+    let mut applying = Reconciler::begin_apply(plan, &mut stepped).expect("begin");
+    let mut steps = 0;
+    loop {
+        steps += 1;
+        // `add` writes one before it asks, so a budget that always says no
+        // writes exactly one.
+        if applying.add(&stepped, &mut || false) {
+            break;
+        }
+    }
+    let report = applying.finish();
+
+    assert_eq!(steps, expected.additions().len());
+    assert_eq!(format!("{report:?}"), format!("{expected:?}"));
+    assert_eq!(
+        stepped.list_all().expect("list"),
+        whole.list_all().expect("list")
+    );
+    let _ = std::fs::remove_file(&whole_db);
+    let _ = std::fs::remove_file(&stepped_db);
+}

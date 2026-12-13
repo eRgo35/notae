@@ -5,7 +5,7 @@ import { NO_LIBRARY_DATA, SAMPLES, SAMPLES_PATH, withLibraryData, withoutLast } 
 
 test('a ZIP file becomes the library and survives a reload', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.reload();
   await expect(page.getByRole('listitem')).toHaveCount(12);
@@ -21,7 +21,9 @@ test('the Welcome screen speaks of a ZIP or .ntz file, not a folder', async ({ p
 
 test('a text file is refused with the Android message', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles('../../docs/store/README.md');
   await expect(page.getByText('This file is not a ZIP.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
@@ -31,7 +33,9 @@ test('a text file is refused with the Android message', async ({ page }) => {
 
 test('a failed import offers another file', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles('../../docs/store/README.md');
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles('../../docs/store/README.md');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Choose another' }).click();
   await (await chooser).setFiles(SAMPLES_PATH);
@@ -42,7 +46,7 @@ test('a ZIP replaces an open library only once the user says so', async ({ page 
   const nine = info.outputPath('nine.zip');
   writeFileSync(nine, withoutLast(SAMPLES, 3));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
 
   for (const answer of ['Cancel', 'Replace']) {
@@ -66,7 +70,7 @@ test('a ZIP chosen from a score opened from Search asks before it replaces', asy
   const nine = info.outputPath('nine.zip');
   writeFileSync(nine, withoutLast(SAMPLES, 3));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('silent');
@@ -87,7 +91,7 @@ test('an .ntz without library data says so, and its scores open', async ({ page 
   const ntz = info.outputPath('schola.ntz');
   writeFileSync(ntz, SAMPLES);
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(ntz);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(ntz);
   await expect(page.getByText(NO_LIBRARY_DATA)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
@@ -103,7 +107,7 @@ test('a package with problems says so in the banner, and its scores open', async
   const scores = [pdf('1 - Ave.pdf'), { ...pdf('2 - Kyrie.pdf'), entry: { size: 1 } }];
   writeFileSync(ntz, await makeZip(await withLibraryData(scores)));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(ntz);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(ntz);
   await expect(page.getByText('This package has 1 problem. Its scores still open.')).toBeVisible();
   await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(2);

@@ -200,6 +200,21 @@ impl WebApp {
         Ok(())
     }
 
+    /// The export from `Effect::WriteExport` was saved (`None`), or why not.
+    pub fn file_written(&self, error: Option<String>) {
+        self.core.file_written(error);
+    }
+
+    /// The text of the file chosen after `Effect::PickImportFile`: an export or a shared set.
+    pub fn import_file_read(&self, text: String) {
+        self.core.import_file_read(text);
+    }
+
+    /// The file chosen after `Effect::PickImportFile` could not be read, with the browser's message.
+    pub fn import_file_failed(&self, detail: String) {
+        self.core.import_file_failed(detail);
+    }
+
     /// The scores whose text or thumbnail the host should supply, as a JSON array.
     pub fn backfill_needed_json(&self) -> String {
         to_json(&self.core.backfill_needed())

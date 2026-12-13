@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The score viewer (ViewerScreen.kt and PageArea.kt, without drawings and notes): a bar with Back,
-  // the title, where the reader is, the View menu, the set's Previous and Next piece, and Library;
+  // The score viewer (ViewerScreen.kt and PageArea.kt): a bar with Back, the title, where the reader
+  // is, the View menu, on a set's piece Show or Hide drawings and Draw, Notes, the set's Previous and
+  // Next piece, and Library; in drawing mode the drawing tools under it (Drawing.kt `DrawToolBar`).
+  // A changed drawing is saved when drawing mode ends, the piece changes or the viewer closes.
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
   // opens the next piece, and before the first the previous one at its last page. The browser's
@@ -21,11 +23,15 @@
     ViewerScale,
   } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import { DrawSession, type DrawTool } from '../lib/drawing';
   import { openScore, pageSizes } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import { notationPages, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
+  import DrawLayer from './DrawLayer.svelte';
   import Icon from './Icon.svelte';
   import LinePages from './LinePages.svelte';
+  import Modal from './Modal.svelte';
+  import NoteBlocks from './NoteBlocks.svelte';
   import PageCanvas from './PageCanvas.svelte';
 
   let {
@@ -241,6 +247,94 @@
   // The keyboard goes to the viewer when it opens.
   $effect(() => region?.focus());
 
+  /** The drawing tools in the toolbar's order. */
+  const TOOLS: [DrawTool, StringKey, 'draw' | 'highlighter' | 'eraser' | 'text'][] = [
+    ['pen', 'draw_pen', 'draw'],
+    ['red_pen', 'draw_red_pen', 'draw'],
+    ['highlighter', 'draw_highlighter', 'highlighter'],
+    ['eraser', 'draw_eraser', 'eraser'],
+    ['text', 'draw_text', 'text'],
+  ];
+
+  /** Drawing mode on a set's piece: the session, and the set item it saves to. */
+  type Drawing = { draw: DrawSession; setId: string; itemId: string };
+  let drawing = $state.raw<Drawing | null>(null);
+  /** Counts the session's changes, which are not reactive themselves. */
+  let drawn = $state(0);
+  let showDrawings = $state(true);
+  /** A pen was seen here before the core says so. */
+  let stylusReported = $state(false);
+  let notesOpen = $state(false);
+  let clearing = $state(false);
+  /** Where the text being typed goes, and the text being asked about. */
+  let textAt = $state.raw<{ page: number; x: number; y: number } | null>(null);
+  let textValue = $state('');
+  let deleting = $state.raw<{ page: number; index: number } | null>(null);
+  const stylusSeen = $derived(layout.stylus_seen || stylusReported);
+  const onPiece = $derived(viewer.set_id !== null && viewer.row.item_id !== null);
+  const overlay = $derived.by(() => {
+    void drawn;
+    return drawing?.draw.overlay() ?? viewer.overlay;
+  });
+  const activeStroke = $derived.by(() => {
+    void drawn;
+    return drawing?.draw.active ?? null;
+  });
+  const tool = $derived.by(() => {
+    void drawn;
+    return drawing?.draw.tool ?? 'pen';
+  });
+  const layered = $derived(
+    onPiece && (drawing !== null || (showDrawings && (viewer.overlay?.pages.length ?? 0) > 0)),
+  );
+
+  function save(session: Drawing | null): void {
+    if (session === null || !session.draw.changed) return;
+    send({
+      type: 'SaveOverlay',
+      set_id: session.setId,
+      item_id: session.itemId,
+      overlay: session.draw.overlay(),
+    });
+  }
+
+  function finishDrawing(): void {
+    save(drawing);
+    drawing = null;
+  }
+
+  function startDrawing(): void {
+    const { set_id } = viewer;
+    const { item_id, note_key } = viewer.row;
+    if (set_id === null || item_id === null) return;
+    showDrawings = true;
+    drawing = { draw: new DrawSession(viewer.overlay, note_key), setId: set_id, itemId: item_id };
+  }
+
+  /** Runs [change] on the session and draws its result. */
+  function change(change: (draw: DrawSession) => void): void {
+    if (drawing === null) return;
+    change(drawing.draw);
+    drawn++;
+  }
+
+  function stylus(): void {
+    if (stylusSeen) return;
+    stylusReported = true;
+    send({ type: 'StylusSeen' });
+  }
+
+  // Another piece, or the viewer closing, saves the drawings and leaves drawing mode and the notes.
+  $effect(() => {
+    void piece;
+    return () =>
+      untrack(() => {
+        save(drawing);
+        drawing = null;
+        notesOpen = false;
+      });
+  });
+
   /** The index in the PDF of page [index] of the part shown. */
   const pdfIndex = (index: number) => part?.[index] ?? index;
 
@@ -312,6 +406,7 @@
   }
 
   function tapped(event: MouseEvent): void {
+    if (drawing !== null) return;
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const x = event.clientX - box.left;
     if (x < box.width / 3) turn(-1);
@@ -414,6 +509,29 @@
 
 <svelte:window bind:innerWidth bind:innerHeight onkeydown={keyDown} />
 
+{#snippet layer(index: number, size: { w: number; h: number })}
+  <DrawLayer
+    page={index}
+    w={size.w}
+    h={size.h}
+    {overlay}
+    active={activeStroke}
+    drawing={drawing !== null}
+    {tool}
+    {stylusSeen}
+    onBegin={(page, x, y, erase) => change((draw) => draw.begin(page, x, y, erase))}
+    onExtend={(x, y) => change((draw) => draw.extend(x, y))}
+    onEnd={() => change((draw) => draw.end())}
+    onCancel={() => change((draw) => draw.cancel())}
+    onStylus={stylus}
+    onText={(page, x, y) => {
+      textValue = '';
+      textAt = { page, x, y };
+    }}
+    onTextTap={(page, index) => (deleting = { page, index })}
+  />
+{/snippet}
+
 <main class="viewer" tabindex="-1" bind:this={region} aria-label={viewer.row.title}>
   <header class="bar">
     <button
@@ -437,6 +555,38 @@
       onclick={openMenu}
     >
       <Icon name="view" />
+    </button>
+    {#if onPiece && drawing === null && lines === null && (viewer.overlay?.pages.length ?? 0) > 0}
+      <button
+        type="button"
+        class="icon"
+        aria-label={t(showDrawings ? 'drawings_hide' : 'drawings_show')}
+        aria-pressed={!showDrawings}
+        onclick={() => (showDrawings = !showDrawings)}
+      >
+        <Icon name="highlighter" />
+      </button>
+    {/if}
+    {#if onPiece}
+      <button
+        type="button"
+        class="icon"
+        aria-label={t('viewer_draw')}
+        aria-pressed={drawing !== null}
+        disabled={lines !== null}
+        onclick={() => (drawing === null ? startDrawing() : finishDrawing())}
+      >
+        <Icon name="draw" />
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="icon"
+      aria-label={t('viewer_notes')}
+      aria-haspopup="dialog"
+      onclick={() => (notesOpen = true)}
+    >
+      <Icon name="note" />
     </button>
     {#if viewer.set_id !== null}
       <button
@@ -462,6 +612,54 @@
       <Icon name="library" />
     </button>
   </header>
+
+  {#if drawing !== null}
+    <div class="tools" role="toolbar" aria-label={t('viewer_draw')}>
+      {#each TOOLS as [name, label, icon] (name)}
+        <button
+          type="button"
+          class="icon"
+          class:red={name === 'red_pen'}
+          aria-label={t(label)}
+          aria-pressed={tool === name}
+          onclick={() => change((draw) => (draw.tool = name))}
+        >
+          <Icon name={icon} />
+        </button>
+      {/each}
+      <span class="gap"></span>
+      <button
+        type="button"
+        class="icon"
+        aria-label={t('draw_undo')}
+        disabled={!(drawn >= 0 && drawing.draw.canUndo)}
+        onclick={() => change((draw) => draw.undo())}
+      >
+        <Icon name="undo" />
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label={t('draw_redo')}
+        disabled={!(drawn >= 0 && drawing.draw.canRedo)}
+        onclick={() => change((draw) => draw.redo())}
+      >
+        <Icon name="redo" />
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label={t('draw_clear_page')}
+        onclick={() => (clearing = true)}
+      >
+        <Icon name="delete" />
+      </button>
+      <button type="button" class="primary" onclick={finishDrawing}>{t('draw_done')}</button>
+    </div>
+  {/if}
+  {#if viewer.content_changed && onPiece}
+    <p class="changed" role="alert">{t('viewer_content_changed')}</p>
+  {/if}
 
   <!-- Taps on the outer thirds turn the pages; the keyboard turns and scrolls them (keyDown). -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -500,7 +698,9 @@
                     label={t('viewer_page_description', index + 1, count)}
                     lazy
                     root={scroller}
-                  />
+                  >
+                    {#if layered}{@render layer(pdfIndex(index), size)}{/if}
+                  </PageCanvas>
                 {/each}
               </div>
             {/each}
@@ -517,7 +717,9 @@
                 w={size.w}
                 h={size.h}
                 label={t('viewer_page_description', index + 1, count)}
-              />
+              >
+                {#if layered}{@render layer(pdfIndex(index), size)}{/if}
+              </PageCanvas>
             {/each}
           </div>
         </div>
@@ -656,7 +858,109 @@
   {/if}
 </dialog>
 
+<Modal open={notesOpen} title={t('viewer_notes')} onClose={() => (notesOpen = false)}>
+  <div class="notes">
+    <NoteBlocks row={viewer.row} setName={viewer.set_name} {send} />
+  </div>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (notesOpen = false)}>
+      {t('viewer_close_notes')}
+    </button>
+  </div>
+</Modal>
+
+<Modal open={clearing} title={t('draw_clear_question')} onClose={() => (clearing = false)}>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (clearing = false)}>{t('set_cancel')}</button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        clearing = false;
+        change((draw) => draw.clearPage(pdfIndex(page)));
+      }}
+    >
+      {t('draw_clear')}
+    </button>
+  </div>
+</Modal>
+
+<Modal open={textAt !== null} title={t('draw_add_text')} onClose={() => (textAt = null)}>
+  <form
+    class="text-form"
+    onsubmit={(event) => {
+      event.preventDefault();
+      const at = textAt;
+      textAt = null;
+      if (at !== null) change((draw) => draw.addText(at.page, at.x, at.y, textValue));
+    }}
+  >
+    <!-- svelte-ignore a11y_autofocus -->
+    <input class="field" bind:value={textValue} aria-label={t('draw_text')} autofocus />
+    <div class="actions">
+      <button type="button" class="text" onclick={() => (textAt = null)}>{t('set_cancel')}</button>
+      <button type="submit" class="primary" disabled={textValue.trim() === ''}>
+        {t('draw_add')}
+      </button>
+    </div>
+  </form>
+</Modal>
+
+<Modal
+  open={deleting !== null}
+  title={t('draw_delete_text_question')}
+  onClose={() => (deleting = null)}
+>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (deleting = null)}>{t('set_cancel')}</button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        const at = deleting;
+        deleting = null;
+        if (at !== null) change((draw) => draw.deleteText(at.page, at.index));
+      }}
+    >
+      {t('draw_delete')}
+    </button>
+  </div>
+</Modal>
+
 <style>
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 0 var(--space-s) var(--space-xs);
+  }
+  .tools .gap {
+    flex: 1;
+  }
+  .tools button[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .tools .red {
+    color: #d32f2f;
+  }
+  .tools .primary {
+    align-self: auto;
+  }
+  .changed {
+    margin: 0;
+    padding: var(--space-xs) var(--space-m);
+    color: var(--error);
+  }
+  .notes {
+    display: grid;
+    gap: var(--space-m);
+  }
+  .text-form {
+    display: grid;
+    gap: var(--space-m);
+  }
   .viewer {
     box-sizing: border-box;
     display: flex;

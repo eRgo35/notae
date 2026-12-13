@@ -3,6 +3,7 @@
   // title and composer. A tap selects it.
   import type { LibraryView, Row } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import Icon from './Icon.svelte';
   import Thumb from './Thumb.svelte';
 
   let {
@@ -13,7 +14,11 @@
   }: { row: Row; view: LibraryView; selected: boolean; onSelect: () => void } = $props();
 
   const byline = $derived(
-    [row.number, row.missing ? t('score_missing') : row.composer]
+    [
+      row.number,
+      row.missing ? t('score_missing') : row.composer,
+      row.just_opened ? t('just_opened') : null,
+    ]
       .filter((part) => part !== null)
       .join(' · '),
   );
@@ -30,7 +35,17 @@
 >
   <span class="thumb"><Thumb name={row.thumbnail} /></span>
   <span class="text">
-    <span class="title">{row.title}</span>
+    <span class="title">
+      {row.title}
+      {#if row.favorite}
+        <span class="mark">
+          <Icon name="star-filled" /><span class="sr">{t('section_favorites')}</span>
+        </span>
+      {/if}
+      {#if row.set_note !== null}
+        <span class="mark"><Icon name="note" /><span class="sr">{t('has_set_note')}</span></span>
+      {/if}
+    </span>
     {#if byline !== ''}<span class="byline">{byline}</span>{/if}
   </span>
 </button>
@@ -73,6 +88,15 @@
     /* The language's own hyphenation first (the page's `lang` follows the app); a break anywhere only when a word still does not fit. */
     hyphens: auto;
     overflow-wrap: anywhere;
+  }
+  .mark {
+    display: inline-flex;
+    vertical-align: -3px;
+    color: var(--accent);
+  }
+  .mark :global(svg) {
+    width: 16px;
+    height: 16px;
   }
   .byline {
     color: var(--text-muted);

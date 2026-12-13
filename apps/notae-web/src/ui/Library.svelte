@@ -1,15 +1,23 @@
 <script lang="ts">
-  // The library: its title and count, Search, the grid or list switch and the Library sheet, the
-  // banner, and the scores, under the headings of the library's sections when it has any. The
-  // chosen score's details sit beside the list in a wide window and over it in a narrow one.
+  // The library: the sections (a side panel in a wide window, a bottom bar in a narrow one), the
+  // section's title and count, Search, the grid or list switch, the Library sheet and Settings, the
+  // banner, and the section's content: the scores, under the headings of the library's sections
+  // when it has any; the sets; or an open set with its tools. The chosen score's details sit beside
+  // the list in a wide window and over it in a narrow one.
   import { untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
+  import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
+  import ComposerChip from './ComposerChip.svelte';
   import Details from './Details.svelte';
   import Icon from './Icon.svelte';
   import RowItem from './RowItem.svelte';
+  import Sections from './Sections.svelte';
+  import SetCards from './SetCards.svelte';
+  import SetView from './SetView.svelte';
+  import ShareSetDialog from './ShareSetDialog.svelte';
 
   let {
     snapshot,
@@ -25,12 +33,45 @@
   } = $props();
 
   const wideQuery = matchMedia('(min-width: 960px)');
+  const roomyQuery = matchMedia('(min-width: 1280px)');
   let wide = $state(wideQuery.matches);
+  let roomy = $state(roomyQuery.matches);
   $effect(() => {
-    const changed = () => (wide = wideQuery.matches);
+    const changed = () => {
+      wide = wideQuery.matches;
+      roomy = roomyQuery.matches;
+    };
     wideQuery.addEventListener('change', changed);
-    return () => wideQuery.removeEventListener('change', changed);
+    roomyQuery.addEventListener('change', changed);
+    return () => {
+      wideQuery.removeEventListener('change', changed);
+      roomyQuery.removeEventListener('change', changed);
+    };
   });
+
+  const key = $derived(snapshot.section_key);
+  const inSets = $derived(key === 'sets');
+  const setId = $derived(key.startsWith('set:') ? key.slice('set:'.length) : null);
+  const setName = $derived(snapshot.title.type === 'Set' ? snapshot.title.name : null);
+  const pieces = $derived(snapshot.set_entries.some((entry) => entry.type === 'Piece'));
+  const hasDrawings = $derived(
+    snapshot.set_cards.some((card) => card.id === setId && card.has_drawings),
+  );
+  const showsComposers = $derived(
+    (key === 'all' || key.startsWith('composer:')) && snapshot.composers.length > 0,
+  );
+  let sharing = $state(false);
+
+  /** LibraryScreen.kt `EmptyState`: the section's empty title and detail. */
+  const EMPTY: Partial<Record<string, [StringKey, StringKey]>> = {
+    all: ['library_empty_all', 'web_library_empty_detail'],
+    recent: ['library_empty_recent', 'library_empty_recent_detail'],
+    favorites: ['library_empty_favorites', 'library_empty_favorites_detail'],
+    sets: ['library_empty_sets', 'library_empty_sets_detail'],
+  };
+  const empty = $derived<[StringKey, StringKey]>(
+    EMPTY[key] ?? ['library_empty_composer', 'library_empty_composer_detail'],
+  );
 
   const view = $derived(snapshot.layout.library_view);
   const selection = $derived(snapshot.selection);
@@ -91,9 +132,28 @@
   });
 </script>
 
-<div class="library" class:split={wide && selection !== null}>
+<div
+  class="library"
+  class:sidebar={wide && (selection === null || roomy)}
+  class:split={wide && selection !== null}
+>
+  {#if !wide || selection === null || roomy}
+    <div class="sections" inert={!wide && selection !== null}>
+      <Sections {snapshot} {send} />
+    </div>
+  {/if}
   <main class="list" inert={!wide && selection !== null}>
     <header class="bar">
+      {#if setId !== null}
+        <button
+          type="button"
+          class="icon"
+          aria-label={t('set_back')}
+          onclick={() => send({ type: 'SelectSection', key: 'sets' })}
+        >
+          <Icon name="back" />
+        </button>
+      {/if}
       <div class="heading">
         <h1>{titleText(snapshot.title)}</h1>
         <p class="muted">{subtitleText(snapshot.subtitle)}</p>
@@ -107,54 +167,124 @@
       >
         <Icon name="search" />
       </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label={t(view === 'List' ? 'library_grid_view' : 'library_list_view')}
-        onclick={() => send({ type: 'SetLibraryView', view: view === 'List' ? 'Grid' : 'List' })}
-      >
-        <Icon name={view === 'List' ? 'grid' : 'list'} />
-      </button>
+      {#if !inSets && !snapshot.reordering}
+        <button
+          type="button"
+          class="icon"
+          aria-label={t(view === 'List' ? 'library_grid_view' : 'library_list_view')}
+          onclick={() => send({ type: 'SetLibraryView', view: view === 'List' ? 'Grid' : 'List' })}
+        >
+          <Icon name={view === 'List' ? 'grid' : 'list'} />
+        </button>
+      {/if}
       <button type="button" class="icon" aria-label={t('web_library')} onclick={onLibrary}>
         <Icon name="library" />
       </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label={t('screen_settings')}
+        onclick={() => send({ type: 'OpenSettings' })}
+      >
+        <Icon name="settings" />
+      </button>
     </header>
-    <Banner banner={snapshot.banner} {send} />
-    {#if snapshot.rows.length === 0}
-      <div class="empty">
-        {#if snapshot.banner.busy}
-          <h2>{t('library_scanning')}</h2>
-          <p class="muted">{t('library_scanning_detail')}</p>
+    {#if setId !== null && snapshot.set_notes !== null && snapshot.set_notes !== ''}
+      <p class="description">{snapshot.set_notes}</p>
+    {/if}
+    {#if showsComposers}
+      <div class="tools"><ComposerChip {snapshot} {send} /></div>
+    {/if}
+    {#if inSets && snapshot.set_cards.length > 0}
+      <div class="tools">
+        <button type="button" class="tonal" onclick={() => send({ type: 'NewSet' })}>
+          <Icon name="add" />{t('library_new_set')}
+        </button>
+      </div>
+    {/if}
+    {#if setId !== null}
+      {@const set_id = setId}
+      <div class="tools">
+        {#if snapshot.reordering}
+          <button type="button" class="primary" onclick={() => send({ type: 'ReorderFinished' })}>
+            {t('picker_done')}
+          </button>
         {:else}
-          <h2>{t('library_empty_all')}</h2>
-          <p class="muted">{t('web_library_empty_detail')}</p>
+          <button type="button" class="tonal" onclick={() => send({ type: 'OpenAddPicker' })}>
+            <Icon name="add" />{t('set_add')}
+          </button>
+          {#if snapshot.set_entries.length >= 2}
+            <button type="button" class="tonal" onclick={() => send({ type: 'ReorderStarted' })}>
+              <Icon name="reorder" />{t('set_reorder')}
+            </button>
+          {/if}
+          {#if pieces}
+            <button type="button" class="tonal" onclick={() => (sharing = true)}>
+              <Icon name="share" />{t('share_set')}
+            </button>
+          {/if}
+          <button type="button" class="tonal" onclick={() => send({ type: 'EditSet', set_id })}>
+            <Icon name="edit" />{t('set_edit')}
+          </button>
         {/if}
       </div>
     {/if}
-    <div class="groups" bind:this={rows}>
-      {#each groups as group (group.section?.from)}
-        {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
-        <ul class:grid={view === 'Grid'}>
-          {#each group.rows as row (row.selection_id)}
-            <li>
-              <RowItem
-                {row}
-                {view}
-                selected={selection?.row.selection_id === row.selection_id}
-                onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
-              />
-            </li>
-          {/each}
-        </ul>
-      {/each}
-    </div>
+    <Banner banner={snapshot.banner} {send} />
+    {#if setId !== null}
+      <SetView
+        entries={snapshot.set_entries}
+        {view}
+        reordering={snapshot.reordering}
+        {selectedId}
+        {send}
+      />
+    {:else if inSets && snapshot.set_cards.length > 0}
+      <SetCards cards={snapshot.set_cards} {send} />
+    {:else if (inSets && snapshot.set_cards.length === 0) || snapshot.rows.length === 0}
+      <div class="empty">
+        {#if key === 'all' && snapshot.banner.busy}
+          <h2>{t('library_scanning')}</h2>
+          <p class="muted">{t('library_scanning_detail')}</p>
+        {:else}
+          <h2>{t(empty[0])}</h2>
+          <p class="muted">{t(empty[1])}</p>
+          {#if inSets}
+            <button type="button" class="primary" onclick={() => send({ type: 'NewSet' })}>
+              {t('library_new_set')}
+            </button>
+          {/if}
+        {/if}
+      </div>
+    {:else}
+      <div class="groups" bind:this={rows}>
+        {#each groups as group (group.section?.from)}
+          {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
+          <ul class:grid={view === 'Grid'}>
+            {#each group.rows as row (row.selection_id)}
+              <li>
+                <RowItem
+                  {row}
+                  {view}
+                  selected={selection?.row.selection_id === row.selection_id}
+                  onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
+                />
+              </li>
+            {/each}
+          </ul>
+        {/each}
+      </div>
+    {/if}
   </main>
   {#if selection !== null}
     <div class={wide ? 'beside' : 'over'}>
-      <Details {selection} {send} />
+      <Details {selection} {send} {setName} />
     </div>
   {/if}
 </div>
+
+{#if sharing && setId !== null}
+  <ShareSetDialog {setId} {hasDrawings} {send} onClose={() => (sharing = false)} />
+{/if}
 
 <style>
   .library {
@@ -162,10 +292,41 @@
     min-height: 100dvh;
     padding: var(--space-s) var(--space-m) var(--space-l);
   }
-  .split {
+  /* A narrow window keeps the foot of the list clear of the bottom bar. */
+  @media (max-width: 959.98px) {
+    .library {
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+  }
+  .library.sidebar,
+  .library.split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--wide-details);
     gap: var(--space-l);
+  }
+  .library.sidebar {
+    grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  }
+  .library.split {
+    grid-template-columns: minmax(0, 1fr) var(--wide-details);
+  }
+  .library.sidebar.split {
+    grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--wide-details);
+  }
+  .library.sidebar .sections {
+    position: sticky;
+    top: var(--space-s);
+    align-self: start;
+    padding-top: 64px;
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+  }
+  .description {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .list {
     display: grid;
@@ -185,11 +346,18 @@
     margin: 0;
   }
   .empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-s);
     padding: var(--space-l) 0;
     text-align: center;
   }
+  .empty .primary {
+    align-self: auto;
+    margin-top: var(--space-s);
+  }
   .empty h2 {
-    margin: 0 0 var(--space-s);
+    margin: 0;
     font-size: var(--text-m);
   }
   .empty p {

@@ -4,6 +4,8 @@ import type {
   Failure,
   IndexFailure,
   RowStatus,
+  Edited,
+  ImportError,
   ScanSummary,
   SectionTitle,
   SetupError,
@@ -181,8 +183,41 @@ export function subtitleText(s: Subtitle): string {
   }
 }
 
+/** SetsPane.kt `setDetail`: "12 Dec 2026 · 4 items", or "No date · 4 items". */
+export function setDetail(iso: string | null, count: number): string {
+  return `${iso === null ? t('set_no_date') : localDate(iso)} · ${tp('set_items', count)}`;
+}
+
+/** SetsPane.kt `edited`: when a set was last changed. */
+export function editedText(edited: Edited): string {
+  switch (edited.type) {
+    case 'Today':
+      return t('set_edited_today');
+    case 'Yesterday':
+      return t('set_edited_yesterday');
+    case 'DaysAgo':
+      return tp('set_edited_days', edited.days);
+    case 'On':
+      return t('set_edited_on', localDate(edited.date));
+  }
+}
+
+/** Why a sets file was not imported, as Settings says it. */
+export function importErrorText(error: ImportError): string {
+  switch (error.type) {
+    case 'NotNotae':
+      return t('import_error_not_notae');
+    case 'UnsupportedVersion':
+      return t('import_error_version');
+    case 'Invalid':
+      return t('import_error_invalid');
+    case 'Unreadable':
+      return error.detail;
+  }
+}
+
 /** A core `YYYY-MM-DD` date in the medium style of the app's language, or as it is when it is not one. */
-function localDate(iso: string): string {
+export function localDate(iso: string): string {
   const date = new Date(`${iso}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeZone: 'UTC' }).format(date);

@@ -13,7 +13,28 @@
       | 'view'
       | 'previous'
       | 'next'
-      | 'check';
+      | 'check'
+      | 'recent'
+      | 'star'
+      | 'star-filled'
+      | 'sets'
+      | 'settings'
+      | 'add'
+      | 'note'
+      | 'edit'
+      | 'delete'
+      | 'share'
+      | 'reorder'
+      | 'up'
+      | 'down'
+      | 'draw'
+      | 'highlighter'
+      | 'eraser'
+      | 'text'
+      | 'undo'
+      | 'redo'
+      | 'person'
+      | 'more';
   } = $props();
 </script>
 
@@ -50,6 +71,59 @@
     <path d="m9 5 7 7-7 7" />
   {:else if name === 'check'}
     <path d="m5 12.5 4.5 4.5L19 7.5" />
+  {:else if name === 'recent'}
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  {:else if name === 'star' || name === 'star-filled'}
+    <path
+      d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"
+      fill={name === 'star-filled' ? 'currentColor' : 'none'}
+    />
+  {:else if name === 'sets'}
+    <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />
+  {:else if name === 'settings'}
+    <circle cx="12" cy="12" r="3" />
+    <path
+      d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"
+    />
+  {:else if name === 'add'}
+    <path d="M12 5v14M5 12h14" />
+  {:else if name === 'note'}
+    <path d="M5 4h14v11l-5 5H5Z" />
+    <path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4" />
+  {:else if name === 'edit' || name === 'draw'}
+    <path d="M4 20h4L19 9l-4-4L4 16Z" />
+    <path d="m13.5 6.5 4 4" />
+  {:else if name === 'delete'}
+    <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+  {:else if name === 'share'}
+    <path d="M12 15V4m-4.5 4L12 3.5 16.5 8" />
+    <path d="M5 12v7.5h14V12" />
+  {:else if name === 'reorder'}
+    <path d="M7 4v16m-3.5-3.5L7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5" />
+  {:else if name === 'up'}
+    <path d="m5 15 7-7 7 7" />
+  {:else if name === 'down'}
+    <path d="m5 9 7 7 7-7" />
+  {:else if name === 'highlighter'}
+    <path d="m9 15-3 3 1.5 1.5H11l1-1M9 15l8.5-8.5 3 3L12 18" />
+  {:else if name === 'eraser'}
+    <path d="M8.5 19.5h11M4.5 15.5 14 6l5 5-8.5 8.5h-2Z" />
+  {:else if name === 'text'}
+    <path d="M5 6V4.5h14V6M12 4.5v15m-3 0h6" />
+  {:else if name === 'undo'}
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  {:else if name === 'redo'}
+    <path d="m15 14 5-5-5-5" />
+    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+  {:else if name === 'person'}
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+  {:else if name === 'more'}
+    <circle cx="12" cy="5.5" r="1" fill="currentColor" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" />
+    <circle cx="12" cy="18.5" r="1" fill="currentColor" />
   {:else if name === 'list'}
     <path d="M4 6h16M4 12h16M4 18h16" />
   {:else}

@@ -90,7 +90,7 @@ async function openTenPages(page: Page): Promise<void> {
   const zip = test.info().outputPath('ten.zip');
   writeFileSync(zip, await makeZip([{ name: 'Ten pages.pdf', data: pdfOfPages(10) }]));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Open score' }).click();
@@ -99,7 +99,7 @@ async function openTenPages(page: Page): Promise<void> {
 
 test('opens a score, renders page 1, Escape closes', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Silent Night' }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
@@ -128,7 +128,7 @@ test('closing the score leaves the library where it was, with the details beside
   const names = Array.from({ length: 150 }, (_, i) => `Score ${String(i).padStart(3, '0')}.pdf`);
   writeFileSync(zip, await makeZip(names.map((name, i) => ({ name, data: distinct(i) }))));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(150, { timeout: 30_000 });
   const score = page.getByRole('button', { name: 'Score 120' });
   await score.scrollIntoViewIfNeeded();
@@ -282,7 +282,7 @@ test('each notation shows its own pages, and All pages the whole score', async (
   ];
   writeFileSync(zip, await makeZip(await withLibraryData(scores)));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await page.getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByText('Chant · 1 / 3')).toBeVisible();
@@ -335,7 +335,7 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   const zip = test.info().outputPath('lines.ntz');
   writeFileSync(zip, await makeZip(entries));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await page.getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByText('1 / 5')).toBeVisible();
@@ -393,7 +393,7 @@ test('the keyboard scrolls the pages and the lines without a click on them', asy
     ]),
   );
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(zip);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await page.getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Open score' }).click();
   const menu = page.getByRole('button', { name: 'Page layout and size' });

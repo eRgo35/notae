@@ -118,6 +118,21 @@ impl WebCore {
         self.0.pdf_opened(error_json.as_deref()).map_err(js_error)
     }
 
+    /// [`WebApp::file_written`].
+    pub fn file_written(&self, error: Option<String>) {
+        self.0.file_written(error);
+    }
+
+    /// [`WebApp::import_file_read`].
+    pub fn import_file_read(&self, text: String) {
+        self.0.import_file_read(text);
+    }
+
+    /// [`WebApp::import_file_failed`].
+    pub fn import_file_failed(&self, detail: String) {
+        self.0.import_file_failed(detail);
+    }
+
     /// [`WebApp::backfill_needed_json`].
     pub fn backfill_needed_json(&self) -> String {
         self.0.backfill_needed_json()

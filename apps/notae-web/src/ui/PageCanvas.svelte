@@ -4,6 +4,7 @@
   // `root`; leaving, the canvas gives its memory back (width = height = 0), as iOS caps what
   // all canvases may hold.
   import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
+  import type { Snippet } from 'svelte';
   import { canvasPixels, canvasSize } from '../lib/viewer-math';
 
   let {
@@ -14,6 +15,7 @@
     label,
     lazy = false,
     root,
+    children,
   }: {
     doc: PDFDocumentProxy;
     /** The page in the PDF, from 1. */
@@ -24,6 +26,8 @@
     /** Drawn only near the screen of `root`, which it scrolls in. */
     lazy?: boolean;
     root?: HTMLElement;
+    /** What lies over the page: its drawings. */
+    children?: Snippet;
   } = $props();
 
   let box = $state<HTMLElement>();
@@ -93,10 +97,12 @@
   bind:this={box}
 >
   <canvas bind:this={canvas} width="0" height="0"></canvas>
+  {@render children?.()}
 </div>
 
 <style>
   .page {
+    position: relative;
     flex: none;
     background: var(--paper);
     box-shadow: var(--page-shadow);

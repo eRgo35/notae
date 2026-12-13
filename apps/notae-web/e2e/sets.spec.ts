@@ -1,0 +1,168 @@
+import { expect, test, type Page } from './fixtures';
+import { readFileSync } from 'node:fs';
+import { SAMPLES_PATH } from './samples';
+
+async function imported(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.locator('.groups li')).toHaveCount(12);
+}
+
+const section = (page: Page, name: string) =>
+  page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}`) });
+
+test('a set gets pieces and a note, and the scores a star and a note', async ({ page }) => {
+  await imported(page);
+
+  await section(page, 'Sets').click();
+  await expect(page.getByText('No sets yet')).toBeVisible();
+  await page.getByRole('button', { name: 'New set' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Advent');
+  await dialog.getByRole('button', { name: 'Save set' }).click();
+  await expect(dialog).toBeHidden();
+
+  // A new set opens.
+  await expect(page.getByRole('heading', { name: 'Advent' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add pieces' }).click();
+  await dialog.getByRole('searchbox').fill('veni');
+  await dialog.getByRole('button', { name: /^Add .*Veni Emmanuel to set$/ }).click();
+  await expect(dialog.getByText('1 added at the end of the set')).toBeVisible();
+  await dialog.getByRole('tab', { name: 'Text note' }).click();
+  await dialog.getByLabel('Note').fill('Psalm from the board');
+  await dialog.getByRole('button', { name: 'Add note' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Psalm from the board')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Veni Emmanuel/ })).toBeVisible();
+
+  // The piece's set note, in its details.
+  await page.getByRole('button', { name: /Veni Emmanuel/ }).click();
+  const details = page.getByRole('region', { name: 'Score details' });
+  await details.getByRole('button', { name: 'Add set note' }).click();
+  await dialog.getByLabel('Note').fill('cantor only');
+  await dialog.getByRole('button', { name: 'Save note' }).click();
+  await expect(details.getByText('cantor only')).toBeVisible();
+  await details.getByRole('button', { name: 'Add to favorites' }).click();
+  await expect(details.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+
+  await section(page, 'Favorites').click();
+  await expect(page.locator('.groups li')).toHaveCount(1);
+  await page.reload();
+  await expect(section(page, 'Favorites')).toContainText('1');
+  await expect(section(page, 'Sets')).toContainText('1');
+});
+
+test('an opened score is in Recent', async ({ page }) => {
+  await imported(page);
+  await expect(section(page, 'Recent')).toContainText('0');
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('canvas').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
+  await section(page, 'Recent').click();
+  await expect(page.locator('.groups li')).toHaveCount(1);
+  await expect(page.locator('.groups li')).toContainText('Gaudete');
+});
+
+test('sets and favourites go out in the export file and come back in', async ({ page }) => {
+  await imported(page);
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: 'New set' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Lent');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await section(page, 'All').click();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Add to favorites' }).click();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export sets' }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toMatch(/\.json$/);
+  const path = test.info().outputPath('export.json');
+  await file.saveAs(path);
+  await expect(page.getByText('Favorites and sets exported')).toBeVisible();
+
+  // Gone, then back from the file.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: 'More actions for Lent' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete set' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('No sets yet')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('input[type=file][accept*="notae-set"]').setInputFiles({
+    name: 'export.json',
+    mimeType: 'application/json',
+    buffer: readFileSync(path),
+  });
+  const confirm = page.getByRole('dialog');
+  await expect(confirm.getByRole('heading', { name: 'Import 1 set?' })).toBeVisible();
+  await confirm.getByRole('button', { name: 'Import' }).click();
+  await expect(page.getByText('Favorites and sets imported')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(section(page, 'Sets')).toContainText('1');
+  await expect(section(page, 'Favorites')).toContainText('1');
+});
+
+test('a set without a way to share files is downloaded as a .notae-set file', async ({ page }) => {
+  await page.addInitScript(() => {
+    // As a desktop browser without file sharing.
+    Object.defineProperty(navigator, 'canShare', { value: undefined });
+  });
+  await imported(page);
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Add to set…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'New set' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Christmas');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await page.keyboard.press('Escape');
+  await section(page, 'Sets').click();
+  await page
+    .getByRole('button', { name: /Christmas/ })
+    .first()
+    .click();
+  await expect(page.locator('.groups li, ul li')).toContainText(['Gaudete']);
+
+  await page.getByRole('button', { name: 'Share' }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('dialog').getByRole('button', { name: 'Share set', exact: true }).click();
+  expect((await downloaded).suggestedFilename()).toBe('Christmas.notae-set');
+});
+
+test('a drawing on a set piece is kept', async ({ page }) => {
+  await imported(page);
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Add to set…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'New set' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Easter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await page.keyboard.press('Escape');
+  await section(page, 'Sets').click();
+  await page
+    .getByRole('button', { name: /Easter/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+
+  await page.getByRole('button', { name: 'Draw' }).click();
+  const layer = page.locator('svg.layer').first();
+  const box = (await layer.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Hide drawings' })).toBeVisible();
+});

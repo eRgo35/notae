@@ -1,6 +1,7 @@
 // The core's Worker: runs the wasm core over the OPFS SQLite pool and talks to the main thread
 // through src/lib/protocol.ts. The core runs under Driver::Pump, so its background work happens
-// only in pump(), which this Worker calls after every message and once a second.
+// only in pump(), which this Worker calls after every message and once a second, and again in the
+// next task while the core has more to do.
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
 import type { Backfill, Outgoing, Snapshot } from '../lib/core/types';
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
@@ -50,8 +51,8 @@ let waiting: Download | null = null;
 /** The newest snapshot: an update waits while it has a viewer. */
 let latest: Snapshot | null = null;
 /**
- * A scan was asked for or seen running since the last back-fill list. A short scan can run inside one pump() and never
- * show a busy banner, so asking counts too; the list goes out once the pump loop is idle and the banner is not busy.
+ * A scan was asked for or seen running since the last back-fill list. A short scan can run without a busy banner ever
+ * being posted, so asking counts too; the list goes out once the core is idle and the banner is not busy.
  */
 let scanned = false;
 
@@ -456,11 +457,31 @@ function postOutbox(core: WebCore): void {
   }
 }
 
+/** A pump is scheduled: the core has more to do, such as the next part of a scan. */
+let pumpScheduled = false;
+
+/**
+ * Does the core's work one core.pump() per task, so messages are answered between the parts of a scan: while the core
+ * has more to do the next pump is scheduled, and once it is idle the back-fill list and a waiting update go out.
+ */
 function pump(core: WebCore): void {
+  if (pumpScheduled) return; // the scheduled pump carries on
   const start = performance.now();
-  while (core.pump()) postOutbox(core);
+  const more = core.pump();
   if (performance.now() - start > 50) performance.measure('notae:pump', { start });
   postOutbox(core);
+  if (more) {
+    pumpScheduled = true;
+    setTimeout(() => {
+      pumpScheduled = false;
+      try {
+        pump(core);
+      } catch (error) {
+        fatal(error);
+      }
+    }, 0);
+    return;
+  }
   if (scanned && latest?.banner.busy === false) {
     scanned = false;
     postBackfill(core);
@@ -529,6 +550,15 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       break;
     case 'pdfOpened':
       core.pdf_opened(m.error === null ? null : JSON.stringify(m.error));
+      break;
+    case 'fileWritten':
+      core.file_written(m.error);
+      break;
+    case 'importFileRead':
+      core.import_file_read(m.text);
+      break;
+    case 'importFileFailed':
+      core.import_file_failed(m.detail);
       break;
     case 'downloadLink':
       await importLink(core, m.url, m.keepUpdated);

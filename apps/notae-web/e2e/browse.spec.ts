@@ -5,7 +5,7 @@ import { SAMPLES_PATH, withLibraryData } from './samples';
 
 test('search finds a score by title and back returns to the library', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
 
   await page.keyboard.press('ControlOrMeta+k');
@@ -29,7 +29,7 @@ test('search finds a score by title and back returns to the library', async ({ p
 test('a row shows its details, and steps to the next score', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await page.getByRole('button', { name: 'Switch to list view' }).click();
   await expect(page.getByRole('button', { name: 'Switch to grid view' })).toBeVisible();
 
@@ -47,7 +47,7 @@ test('a row shows its details, and steps to the next score', async ({ page }) =>
 
 test('browser Back closes the Library sheet and stays in the library', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -81,7 +81,7 @@ test('sections have headings in the library, not in Search, and details close to
   const ntz = info.outputPath('schola.ntz');
   writeFileSync(ntz, await makeZip(await withLibraryData(scores, layout)));
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(ntz);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(ntz);
   const headings = page.getByRole('heading', { level: 2 });
   for (const view of ['list', 'grid']) {
     await expect(headings).toHaveText(['Boże Narodzenie', 'Wielkanoc', 'Other']);

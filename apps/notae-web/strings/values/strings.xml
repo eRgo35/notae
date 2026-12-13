@@ -14,4 +14,11 @@
     <string name="web_setup_intro">Your sheet music, in good order. Import it from a ZIP or .ntz file.</string>
     <string name="web_setup_files">Your scores stay on this device</string>
     <string name="web_setup_files_detail">Notae keeps a copy in this browser. Nothing is changed or uploaded.</string>
+    <string name="web_sections">Sections</string>
+    <string name="web_install_hint">To keep your library and sets, add Notae to the Home Screen first (Share, then Add to Home Screen) and use it from there: a Safari tab keeps its data apart from the installed app.</string>
+    <string name="web_storage">Storage on this device</string>
+    <string name="web_storage_used">%1$s used, %2$s available</string>
+    <string name="web_storage_kept">The browser keeps Notae’s data.</string>
+    <string name="web_storage_not_kept">The browser may clear Notae’s data when space runs low. Export your sets as a backup.</string>
+    <string name="web_storage_keep">Keep data</string>
 </resources>

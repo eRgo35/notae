@@ -38,7 +38,7 @@ test('the manifest makes the app installable', async ({ page, request }) => {
 
 test('works offline once the library is in', async ({ page, context }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   expect(await serviceWorkerReady(page)).toBe('activated');
 
@@ -61,7 +61,7 @@ test('no request leaves the origin', async ({ page, baseURL }) => {
   });
 
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('silent');
@@ -78,7 +78,7 @@ test('the Library sheet links to the license notices the build ships', async ({
   request,
 }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   const link = page.getByRole('link', { name: 'Open-source licenses' });

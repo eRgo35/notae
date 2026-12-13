@@ -243,3 +243,154 @@ fn snapshot_json_matches_the_golden_file() {
         .expect("the golden file exists (NOTAE_UPDATE_GOLDEN=1 writes it)");
     assert_eq!(actual, expected);
 }
+
+fn effects(items: &[Value]) -> Vec<&Value> {
+    items
+        .iter()
+        .filter(|item| item["type"] == "effect")
+        .map(|item| &item["effect"])
+        .collect()
+}
+
+fn dispatch(app: &WebApp, action: &Value) {
+    app.dispatch(&action.to_string()).expect("a valid action");
+    pump_to_idle(app);
+}
+
+/// The export the core hands over is read back as an import, which waits for the confirmation.
+#[test]
+fn an_export_is_written_and_read_back() {
+    let scanned = scanned();
+    let app = &scanned.app;
+    dispatch(app, &serde_json::json!({ "type": "NewSet" }));
+    dispatch(
+        app,
+        &serde_json::json!({ "type": "SaveSetDialog", "name": "Advent", "date": null, "notes": null }),
+    );
+    app.take_outbox();
+
+    dispatch(app, &serde_json::json!({ "type": "ExportSets" }));
+    let items = outbox(app);
+    let export = effects(&items)
+        .into_iter()
+        .find(|effect| effect["type"] == "WriteExport")
+        .cloned()
+        .expect("a WriteExport effect");
+    app.file_written(None);
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["settings"]["export"]["type"], "Exported");
+
+    app.import_file_read(export["json"].as_str().expect("the export").to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["import_confirmation"]["sets"], 1);
+    assert_eq!(
+        snapshot["import_confirmation"]["replaced"],
+        serde_json::json!(["Advent"])
+    );
+}
+
+#[test]
+fn a_failed_export_or_import_is_shown_in_settings() {
+    let opened = open();
+    let app = &opened.app;
+
+    app.file_written(Some("disk full".to_owned()));
+    app.import_file_read("nonsense".to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(
+        snapshot["settings"]["export"],
+        serde_json::json!({ "type": "Failed", "detail": "disk full" })
+    );
+    assert_eq!(snapshot["settings"]["import_status"]["type"], "Failed");
+    assert_eq!(snapshot["import_confirmation"], Value::Null);
+
+    app.import_file_failed("gone".to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(
+        snapshot["settings"]["import_status"]["error"],
+        serde_json::json!({ "type": "Unreadable", "detail": "gone" })
+    );
+}
+
+/// A manifest of `count` PDFs, numbered from `first`, each with its own content.
+fn many(dir: &str, first: usize, count: usize) -> String {
+    let files: Vec<Value> = (first..first + count)
+        .map(|number| {
+            serde_json::json!({
+                "path": format!("{number:03} - Piece.pdf"), "size": 3, "crc32": number,
+                "modified_millis": 1_700_000_000_000_i64, "sha256": format!("{number:064x}"),
+            })
+        })
+        .collect();
+    serde_json::json!({ "version": 1, "dir": dir, "files": files }).to_string()
+}
+
+/// The banner of the newest snapshot in the outbox, if it has one.
+fn newest_banner(app: &WebApp) -> Option<Value> {
+    snapshots(&outbox(app))
+        .last()
+        .map(|snapshot| snapshot["banner"].clone())
+}
+
+/// Pumps one at a time until a pump leaves the scan running past its listing.
+fn pump_into_the_scan(app: &WebApp) {
+    for _ in 0..10 {
+        assert!(app.pump(), "the core went idle before the scan ran");
+        if let Some(banner) = newest_banner(app)
+            && banner["busy"] == true
+            && banner["message"]["type"] != "ScanningLibrary"
+        {
+            return;
+        }
+    }
+    panic!("no pump returned while the scan was running");
+}
+
+/// Under the pump driver the first scan takes more than one pump, so the Worker answers between
+/// its parts.
+#[test]
+fn the_first_scan_runs_over_several_pumps() {
+    let opened = open();
+    opened
+        .app
+        .set_library(&many("gen", 0, 30), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("Samples".to_owned());
+
+    pump_into_the_scan(&opened.app);
+    pump_to_idle(&opened.app);
+
+    let snapshot: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["banner"]["busy"], false);
+    assert_eq!(snapshot["rows"].as_array().expect("rows").len(), 30);
+}
+
+/// A library replaced during a scan drops the scan: nothing of the old one is listed.
+#[test]
+fn a_library_replaced_during_the_scan_drops_it() {
+    let opened = open();
+    opened
+        .app
+        .set_library(&many("old", 0, 30), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("Old".to_owned());
+    pump_into_the_scan(&opened.app);
+
+    opened
+        .app
+        .set_library(&many("new", 100, 2), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("New".to_owned());
+    pump_to_idle(&opened.app);
+
+    let snapshot: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["banner"]["busy"], false);
+    let mut keys: Vec<&str> = snapshot["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row["note_key"].as_str().expect("a key"))
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, [format!("{:064x}", 100), format!("{:064x}", 101)]);
+}
