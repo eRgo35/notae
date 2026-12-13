@@ -205,6 +205,12 @@
   }
 
   function dispatch(action: Action): void {
+    // The core answers ImportRequested with PickImportFile, but Safari opens a file picker only in
+    // the click that asks for it, not after a round trip to the Worker: it opens here, in the click.
+    if (action.type === 'ImportRequested') {
+      importInput.value = '';
+      importInput.click();
+    }
     client?.send({ type: 'dispatch', action });
   }
 
@@ -327,8 +333,7 @@
         }
         break;
       case 'PickImportFile':
-        importInput.value = '';
-        importInput.click();
+        // Already open: dispatch opened it with ImportRequested.
         break;
       case 'ShareSet':
         await shareSet(effect);

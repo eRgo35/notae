@@ -95,7 +95,20 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.getByText('No sets yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('input[type=file][accept*="notae-set"]').setInputFiles({
+  // The picker opens in the click itself: Safari opens none after a round trip to the Worker.
+  await page.evaluate(() => {
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      document.body.dataset.pickedIn = window.event?.type ?? 'nothing';
+      click.call(this);
+    };
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import sets' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-picked-in', 'click');
+  await (
+    await chooser
+  ).setFiles({
     name: 'export.json',
     mimeType: 'application/json',
     buffer: readFileSync(path),
