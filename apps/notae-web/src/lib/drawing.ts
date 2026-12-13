@@ -109,6 +109,11 @@ export class DrawSession {
     return this.#erasing ?? this.#current();
   }
 
+  /** The drawings as of the last finished change: [overlay] without an erasing still going on. A new object each change. */
+  committed(): Overlay {
+    return this.#current();
+  }
+
   /** Starts a line, or erasing, at page fractions ([x], [y]); [erase] for a pen's eraser end. */
   begin(page: number, x: number, y: number, erase = false): void {
     if (erase && this.tool !== 'eraser') {

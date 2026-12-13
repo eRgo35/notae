@@ -134,7 +134,8 @@ test('a set without a way to share files is downloaded as a .notae-set file', as
   expect((await downloaded).suggestedFilename()).toBe('Christmas.notae-set');
 });
 
-test('a drawing on a set piece is kept', async ({ page }) => {
+/** Opens Gaudete as the piece of a new set. */
+async function openInSet(page: Page): Promise<void> {
   await imported(page);
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Add to set…' }).click();
@@ -149,7 +150,10 @@ test('a drawing on a set piece is kept', async ({ page }) => {
     .click();
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
+}
 
+/** Draws one line on the first page. */
+async function drawLine(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Draw' }).click();
   const layer = page.locator('svg.layer').first();
   const box = (await layer.boundingBox())!;
@@ -157,6 +161,11 @@ test('a drawing on a set piece is kept', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4, { steps: 5 });
   await page.mouse.up();
+}
+
+test('a drawing on a set piece is kept', async ({ page }) => {
+  await openInSet(page);
+  await drawLine(page);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 
@@ -165,4 +174,15 @@ test('a drawing on a set piece is kept', async ({ page }) => {
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Hide drawings' })).toBeVisible();
+});
+
+test('a drawing is kept when the page reloads in drawing mode', async ({ page }) => {
+  await openInSet(page);
+  await drawLine(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 });

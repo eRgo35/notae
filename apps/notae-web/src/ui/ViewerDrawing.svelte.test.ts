@@ -106,7 +106,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('a line drawn with a pen is saved on Done, and the pen is reported once', async () => {
+test('a line drawn with a pen is saved, and the pen is reported once', async () => {
   show();
   await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
   expect(layer()).toBeNull();
@@ -121,8 +121,13 @@ test('a line drawn with a pen is saved on Done, and the pen is reported once', a
   expect(document.querySelectorAll('svg.layer polyline')).toHaveLength(1);
   button('Done').click();
   flushSync();
-  expect(actions.map((action) => action.type)).toEqual(['StylusSeen', 'SaveOverlay']);
-  const saved = actions[1] as Action & { type: 'SaveOverlay' };
+  expect(actions.map((action) => action.type)).toEqual([
+    'StylusSeen',
+    'SaveOverlay',
+    'SaveOverlay',
+    'SaveOverlay',
+  ]);
+  const saved = actions.at(-1) as Action & { type: 'SaveOverlay' };
   expect(saved.set_id).toBe('s1');
   expect(saved.item_id).toBe('i1');
   expect(saved.overlay.content_key).toBe(row.note_key);
@@ -147,6 +152,32 @@ test('the next piece saves what was drawn on this one', async () => {
   expect(actions).toHaveLength(1);
   expect(actions[0]).toMatchObject({ type: 'SaveOverlay', item_id: 'i1' });
   expect(button('Draw').getAttribute('aria-pressed')).toBe('false');
+});
+
+test('each finished change is saved at once, so a page that goes away keeps it', async () => {
+  show();
+  await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
+  button('Draw').click();
+  flushSync();
+  await vi.waitFor(() => expect(layer()).not.toBeNull());
+  button('Highlighter').click();
+  flushSync();
+  expect(actions).toEqual([]);
+  drag('mouse');
+  expect(actions).toHaveLength(1);
+  expect(actions[0]).toMatchObject({ type: 'SaveOverlay', item_id: 'i1' });
+  drag('mouse');
+  button('Undo').click();
+  flushSync();
+  const saves = actions as (Action & { type: 'SaveOverlay' })[];
+  expect(saves.map((save) => save.overlay.pages[0]?.strokes.length)).toEqual([1, 2, 1]);
+  button('Undo').click();
+  flushSync();
+  expect(saves.at(-1)!.overlay.pages).toEqual([]);
+  // Done has nothing left to save.
+  button('Done').click();
+  flushSync();
+  expect(actions).toHaveLength(4);
 });
 
 test('drawings show over the page and can be hidden', async () => {

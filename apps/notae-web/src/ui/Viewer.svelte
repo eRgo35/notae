@@ -2,7 +2,8 @@
   // The score viewer (ViewerScreen.kt and PageArea.kt): a bar with Back, the title, where the reader
   // is, the View menu, on a set's piece Show or Hide drawings and Draw, Notes, the set's Previous and
   // Next piece, and Library; in drawing mode the drawing tools under it (Drawing.kt `DrawToolBar`).
-  // A changed drawing is saved when drawing mode ends, the piece changes or the viewer closes.
+  // A drawing is saved as each change ends, so a page hidden, reloaded or closed keeps it (Android
+  // saves when drawing mode ends, the piece changes, the viewer closes and on ON_STOP).
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
   // opens the next piece, and before the first the previous one at its last page. The browser's
@@ -16,6 +17,7 @@
   import type {
     Action,
     LayoutPrefs,
+    Overlay,
     Viewer,
     ViewerLayout,
     ViewerNotation,
@@ -256,8 +258,8 @@
     ['text', 'draw_text', 'text'],
   ];
 
-  /** Drawing mode on a set's piece: the session, and the set item it saves to. */
-  type Drawing = { draw: DrawSession; setId: string; itemId: string };
+  /** Drawing mode on a set's piece: the session, the set item it saves to, and what it last saved. */
+  type Drawing = { draw: DrawSession; setId: string; itemId: string; saved: Overlay };
   let drawing = $state.raw<Drawing | null>(null);
   /** Counts the session's changes, which are not reactive themselves. */
   let drawn = $state(0);
@@ -288,14 +290,17 @@
     onPiece && (drawing !== null || (showDrawings && (viewer.overlay?.pages.length ?? 0) > 0)),
   );
 
+  /**
+   * Sends the session's drawings to the core when they changed since it last did. Called after every change: a page
+   * that is closed, reloaded or hidden keeps what was drawn, since a browser may end the Worker before it reads a
+   * message sent as the page goes (Firefox does).
+   */
   function save(session: Drawing | null): void {
-    if (session === null || !session.draw.changed) return;
-    send({
-      type: 'SaveOverlay',
-      set_id: session.setId,
-      item_id: session.itemId,
-      overlay: session.draw.overlay(),
-    });
+    if (session === null) return;
+    const overlay = session.draw.committed();
+    if (overlay === session.saved) return;
+    session.saved = overlay;
+    send({ type: 'SaveOverlay', set_id: session.setId, item_id: session.itemId, overlay });
   }
 
   function finishDrawing(): void {
@@ -308,14 +313,16 @@
     const { item_id, note_key } = viewer.row;
     if (set_id === null || item_id === null) return;
     showDrawings = true;
-    drawing = { draw: new DrawSession(viewer.overlay, note_key), setId: set_id, itemId: item_id };
+    const draw = new DrawSession(viewer.overlay, note_key);
+    drawing = { draw, setId: set_id, itemId: item_id, saved: draw.committed() };
   }
 
-  /** Runs [change] on the session and draws its result. */
+  /** Runs [change] on the session, draws its result and saves it. */
   function change(change: (draw: DrawSession) => void): void {
     if (drawing === null) return;
     change(drawing.draw);
     drawn++;
+    save(drawing);
   }
 
   function stylus(): void {
