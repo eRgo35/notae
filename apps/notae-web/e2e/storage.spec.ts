@@ -25,7 +25,7 @@ test('the core keeps its data files in the OPFS pool', async ({ page }) => {
 
 test('a start removes what an interrupted import or update left', async ({ page }) => {
   await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles(SAMPLES_PATH);
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   const library = () =>
     page.evaluate(async () => {

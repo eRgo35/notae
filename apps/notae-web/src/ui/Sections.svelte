@@ -37,26 +37,24 @@
 </script>
 
 <nav class="sections" aria-label={t('web_sections')}>
-  <ul>
+  <div class="list">
     {#each snapshot.sections as section (section.key)}
-      <li>
-        <button
-          type="button"
-          aria-current={picked(section.key, snapshot.section_key) ? 'page' : undefined}
-          onclick={() => send({ type: 'SelectSection', key: section.key })}
-        >
-          <Icon name={icon(section.key)} />
-          <span class="long">{titleText(section.title)}</span>
-          <span class="short" aria-hidden="true">{shortName(section)}</span>
-          <span class="count">{section.count}</span>
-        </button>
-      </li>
+      <button
+        type="button"
+        aria-current={picked(section.key, snapshot.section_key) ? 'page' : undefined}
+        onclick={() => send({ type: 'SelectSection', key: section.key })}
+      >
+        <Icon name={icon(section.key)} />
+        <span class="long">{titleText(section.title)}</span>
+        <span class="short" aria-hidden="true">{shortName(section)}</span>
+        <span class="count">{section.count}</span>
+      </button>
     {/each}
-  </ul>
+  </div>
 </nav>
 
 <style>
-  ul {
+  .list {
     display: grid;
     gap: var(--space-xs);
     margin: 0;
@@ -105,7 +103,7 @@
       border-top: 1px solid var(--line);
       background: var(--surface);
     }
-    ul {
+    .list {
       grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     }
     button {
