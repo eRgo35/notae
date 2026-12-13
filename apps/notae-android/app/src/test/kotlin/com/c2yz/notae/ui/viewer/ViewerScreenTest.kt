@@ -1,6 +1,7 @@
 package com.c2yz.notae.ui.viewer
 
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.click
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -54,6 +55,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
@@ -78,10 +83,12 @@ class ViewerScreenTest {
     private val actions = mutableListOf<Action>()
     private var shown by mutableStateOf<Viewer?>(null)
     private var layout by mutableStateOf(Fixture.layout)
+    private var inputMode: InputModeManager? = null
 
     private fun show(viewer: Viewer, dark: Boolean = false, pages: PageSourceFactory = { _, _ -> FakePages(3) }) {
         shown = viewer
         compose.setContent {
+            inputMode = LocalInputModeManager.current
             NotaeTheme(dark = dark) { shown?.let { ViewerScreen(it, { action -> actions += action }, pages, layout) } }
         }
         compose.waitForIdle()
@@ -138,6 +145,66 @@ class ViewerScreenTest {
         compose.onNodeWithContentDescription("Previous piece").performClick()
 
         assertEquals(listOf(Action.ViewerNext, Action.ViewerPrevious), actions)
+    }
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+    }
+
+    /** A hardware keyboard takes Android out of touch mode, so buttons take the focus; Robolectric's key input does not. */
+    private fun keyboardMode() = compose.runOnIdle { inputMode?.requestInputMode(InputMode.Keyboard) }
+
+    @Test
+    fun keys_turn_while_a_toolbar_button_has_the_focus() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(Fixture.viewer()) { _, _ -> FakePages(5) }
+        keyboardMode()
+        compose.onNodeWithContentDescription("Notes").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        press(Key.PageDown)
+        compose.onNodeWithText("2 / 5").assertIsDisplayed()
+        press(Key.MoveEnd)
+        compose.onNodeWithText("5 / 5").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Notes").assertIsFocused()
+    }
+
+    @Test
+    fun keys_turn_again_once_the_focused_button_is_gone() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(inSet().copy(hasNext = true)) { _, _ -> FakePages(5) }
+        keyboardMode()
+        compose.onNodeWithContentDescription("Draw").performSemanticsAction(SemanticsActions.RequestFocus).assertIsFocused()
+        // A middle tap hides the bars and the button with them.
+        compose.onRoot().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Draw").assertDoesNotExist()
+        press(Key.PageDown)
+        // The bars, with the page count, come back for a look.
+        compose.onRoot().performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        compose.onNodeWithText("2 / 5").assertIsDisplayed()
+    }
+
+    @Test
+    fun keys_typed_in_a_note_stay_in_its_field() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(Fixture.viewer()) { _, _ -> FakePages(5) }
+        compose.onNodeWithContentDescription("Notes").performClick()
+        compose.onNodeWithText("Add score note").performClick()
+        compose.waitForIdle()
+        press(Key.Spacebar)
+        press(Key.MoveEnd)
+        press(Key.DirectionDown)
+        press(Key.PageDown)
+        compose.onNodeWithText("1 / 5").assertIsDisplayed()
+        press(Key.Escape)
+        compose.onNodeWithText("Add score note").assertIsDisplayed()
+        assertEquals("Escape closed the editor, not the viewer", emptyList<Action>(), actions)
+        press(Key.PageDown)
+        compose.onNodeWithText("2 / 5").assertIsDisplayed()
     }
 
     @Test

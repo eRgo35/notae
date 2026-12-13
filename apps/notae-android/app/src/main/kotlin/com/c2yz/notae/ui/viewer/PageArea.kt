@@ -17,12 +17,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,6 +47,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -74,15 +79,39 @@ private val LINES_MAX_WIDTH = 900.dp
 /** The part of the window a turn scrolls lines of music by; the rest stays, so a line cut at the edge shows whole. */
 private const val LINES_TURN = 0.85f
 
+/** What an arrow key up or down scrolls pages one under another, or lines, by. */
+private val KEY_STEP = 40.dp
+
+/**
+ * The keys of a [PageArea]: what it does with a key wherever the focus is, so a screen can hand on the keys that a
+ * button with the focus leaves alone, and give the pages the focus back.
+ */
+class PageKeys {
+    internal val focus = FocusRequester()
+    internal var answer: (KeyEvent) -> Boolean = { false }
+    internal var shown = false
+
+    /** Moves the pages for a key pressed, as they would with the focus; false for a key that is not theirs. */
+    fun handle(event: KeyEvent): Boolean = event.type == KeyEventType.KeyDown && answer(event)
+
+    /** Gives the focus to the pages on screen, if any. */
+    fun focusPages() {
+        if (shown) focus.requestFocus()
+    }
+}
+
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
  * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row on
- * screen holding [page] keeps it. A tap on the outer third of either side turns as the finger lifts, as do an arrow key
- * and Page Up/Down, animated; a tap in the middle third calls [onToggleBars]. Two fingers zoom anywhere ([pinchZoom])
- * on top of the chosen scale, from half the fit to four times the printed size, and a double tap in the middle returns
- * to it. [overlay] draws over each page, sized to it. A turn past the last page, or before the first, calls [onBeyond]
- * with 1 or -1 instead, and so does a swipe past them when the pages are turned a row at a time. Lines of music
- * ([ViewLook.lines]) are one sheet of paper: no gaps, at most [LINES_MAX_WIDTH] wide, and a turn scrolls most of a window.
+ * screen holding [page] keeps it. A tap on the outer third of either side turns as the finger lifts, animated; a tap in
+ * the middle third calls [onToggleBars]. Turned a row at a time, the arrow keys, Page Up/Down and Space (with Shift,
+ * back) turn and Home and End go to the first and last rows; one under another, Up and Down scroll [KEY_STEP], Page
+ * Up/Down and Space most of a window, Home and End to either end, and Left and Right turn. [keys] answers them. Two
+ * fingers zoom anywhere ([pinchZoom]) on top of the chosen scale, from half the fit to four times the printed size, and
+ * a double tap in the middle returns to it. [overlay] draws over each page, sized to it. A turn past the last page, or
+ * before the first, calls [onBeyond] with 1 or -1 instead, and so does a swipe past them when the pages are turned a row
+ * at a time. Lines of music ([ViewLook.lines]) are one sheet of paper: no gaps, at most [LINES_MAX_WIDTH] wide, and a
+ * turn scrolls most of a window.
  */
 @Composable
 fun PageArea(
@@ -94,12 +123,19 @@ fun PageArea(
     modifier: Modifier = Modifier,
     zoom: PageZoom = remember { PageZoom() },
     onBeyond: (Int) -> Unit = {},
+    keys: PageKeys = remember { PageKeys() },
     overlay: @Composable (pageIndex: Int) -> Unit = {},
 ) {
     val rows = remember(source, look.twoPages) { rowsFor(source.pageCount, look.twoPages) }
-    val keys = remember { FocusRequester() }
-    LaunchedEffect(Unit) { keys.requestFocus() }
-    val focused = modifier.focusRequester(keys).focusable()
+    DisposableEffect(keys) {
+        keys.shown = true
+        onDispose {
+            keys.shown = false
+            keys.answer = { false }
+        }
+    }
+    LaunchedEffect(Unit) { keys.focus.requestFocus() }
+    val focused = modifier.focusRequester(keys.focus).focusable().onKeyEvent(keys::handle)
     val reading by rememberUpdatedState(page)
     val report by rememberUpdatedState(onPage)
     val shown = remember(rows) { { first: Int -> if (reading !in rows[rowOf(first, rows)]) report(first) } }
@@ -111,22 +147,15 @@ fun PageArea(
     }
     key(fresh) {
         if (look.scroll) {
-            ScrolledRows(source, rows, look, rowOf(page, rows), shown, onToggleBars, { beyond(it) }, focused, zoom, overlay)
+            ScrolledRows(source, rows, look, rowOf(page, rows), shown, onToggleBars, { beyond(it) }, focused, zoom, keys, overlay)
         } else {
-            PagedRows(source, rows, look, rowOf(page, rows), shown, onToggleBars, { beyond(it) }, focused, zoom, overlay)
+            PagedRows(source, rows, look, rowOf(page, rows), shown, onToggleBars, { beyond(it) }, focused, zoom, keys, overlay)
         }
     }
 }
 
-/** Arrow keys and Page Up/Down call [turn] with -1 or 1. */
-private fun Modifier.turnKeys(turn: (Int) -> Unit): Modifier = onKeyEvent { event ->
-    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-    when (event.key) {
-        Key.DirectionRight, Key.DirectionDown, Key.PageDown -> turn(1).let { true }
-        Key.DirectionLeft, Key.DirectionUp, Key.PageUp -> turn(-1).let { true }
-        else -> false
-    }
-}
+/** 1 for Space, -1 for Shift+Space. */
+private fun KeyEvent.spaceWay(): Int = if (isShiftPressed) -1 else 1
 
 /**
  * Taps: the outer thirds call [turn] as soon as the finger lifts, the middle third [onToggleBars] once no second tap
@@ -223,6 +252,7 @@ private fun PagedRows(
     onBeyond: (Int) -> Unit,
     modifier: Modifier,
     zoom: PageZoom,
+    keys: PageKeys,
     overlay: @Composable (pageIndex: Int) -> Unit,
 ) {
     val pager = remember(rows) { PagerState(initialRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) { rows.size } }
@@ -241,11 +271,9 @@ private fun PagedRows(
             rows.getOrNull(row)?.let { report(it.first) }
         }
     }
-    val turn: (Int) -> Unit = { by ->
-        val next = (pager.targetPage + by).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
-        if (next == pager.targetPage) {
-            onBeyond(by)
-        } else {
+    val last = (rows.size - 1).coerceAtLeast(0)
+    val goTo: (Int) -> Unit = { next ->
+        if (next != pager.targetPage) {
             zoom.reset()
             turning++
             scope.launch {
@@ -257,9 +285,26 @@ private fun PagedRows(
             }
         }
     }
+    val turn: (Int) -> Unit = { by ->
+        val next = (pager.targetPage + by).coerceIn(0, last)
+        if (next == pager.targetPage) onBeyond(by) else goTo(next)
+    }
+    SideEffect {
+        keys.answer = answer@{ event ->
+            when (event.key) {
+                Key.DirectionRight, Key.DirectionDown, Key.PageDown -> turn(1)
+                Key.DirectionLeft, Key.DirectionUp, Key.PageUp -> turn(-1)
+                Key.Spacebar -> turn(event.spaceWay())
+                Key.MoveHome -> goTo(0)
+                Key.MoveEnd -> goTo(last)
+                else -> return@answer false
+            }
+            true
+        }
+    }
     val dpi = screenDpi()
     val gap = with(LocalDensity.current) { PAGE_GAP.toPx() }
-    BoxWithConstraints(modifier.fillMaxSize().turnKeys(turn)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val sizes = remember(rows, look, area, gap, dpi) { RowSizes(source, rows, look, area, gap, dpi) }
         // Sizes during a pinch are read while laying out, so a pinch moves the pages without composing them again.
@@ -375,6 +420,7 @@ private fun ScrolledRows(
     onBeyond: (Int) -> Unit,
     modifier: Modifier,
     zoom: PageZoom,
+    keys: PageKeys,
     overlay: @Composable (pageIndex: Int) -> Unit,
 ) {
     val list = remember(rows) { LazyListState(initialRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) }
@@ -433,13 +479,32 @@ private fun ScrolledRows(
         }
     }
     val turn = if (look.lines) scrollWindow else turnRow
+    val step = with(LocalDensity.current) { KEY_STEP.toPx() }
+    SideEffect {
+        keys.answer = answer@{ event ->
+            when (event.key) {
+                Key.DirectionRight -> turn(1)
+                Key.DirectionLeft -> turn(-1)
+                Key.DirectionDown -> scope.launch { list.scrollBy(step) }
+                Key.DirectionUp -> scope.launch { list.scrollBy(-step) }
+                Key.PageDown -> scrollWindow(1)
+                Key.PageUp -> scrollWindow(-1)
+                Key.Spacebar -> scrollWindow(event.spaceWay())
+                Key.MoveHome -> scope.launch { list.scrollToItem(0) }
+                // An offset past the end stops at it, so a last row taller than the window shows its bottom.
+                Key.MoveEnd -> scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0), Int.MAX_VALUE) }
+                else -> return@answer false
+            }
+            true
+        }
+    }
     val dpi = screenDpi()
     val spacing = if (look.lines) 0.dp else PAGE_GAP
     val gap = with(LocalDensity.current) { spacing.toPx() }
     val linesWidth = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
     // White is what the lines are drawn on, in light and dark.
     val sheet = if (look.lines) Modifier.background(Color.White) else Modifier
-    BoxWithConstraints(modifier.fillMaxSize().then(sheet).turnKeys(turn)) {
+    BoxWithConstraints(modifier.fillMaxSize().then(sheet)) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
         val fitted = if (look.lines) Size(minOf(area.width, linesWidth), Float.POSITIVE_INFINITY) else area
