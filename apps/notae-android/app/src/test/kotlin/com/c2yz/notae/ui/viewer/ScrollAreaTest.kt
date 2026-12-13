@@ -9,8 +9,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -155,4 +161,58 @@ class ScrollAreaTest {
         assertEquals("rows recomposed", 1, pages.aspectReads - before)
     }
 
+    private fun press(key: Key, shift: Boolean = false) {
+        compose.onRoot().performKeyInput { if (shift) withKeyDown(Key.ShiftLeft) { pressKey(key) } else pressKey(key) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+    }
+
+    private fun top(index: Int) = compose.onNodeWithTag("p-$index").getUnclippedBoundsInRoot().top
+
+    @Test
+    fun up_and_down_scroll_a_small_step() {
+        show(scale = ViewerScale.Percent(150u))
+        val start = top(0)
+        press(Key.DirectionDown)
+        assertEquals(40f, (start - top(0)).value, 1f)
+        press(Key.DirectionUp)
+        assertEquals(start.value, top(0).value, 1f)
+        assertEquals("a row is still the one being read", 0, page)
+    }
+
+    @Test
+    fun space_and_page_keys_scroll_about_a_window() {
+        show(scale = ViewerScale.Percent(150u))
+        val start = top(0)
+        press(Key.Spacebar)
+        val moved = start - top(0)
+        assertTrue("scrolled $moved of 800 dp", moved > 600.dp && moved < 800.dp)
+        press(Key.Spacebar, shift = true)
+        assertEquals(start.value, top(0).value, 1f)
+        press(Key.PageDown)
+        assertEquals(moved.value, (start - top(0)).value, 1f)
+        press(Key.PageUp)
+        assertEquals(start.value, top(0).value, 1f)
+    }
+
+    @Test
+    fun home_and_end_go_to_the_ends() {
+        show(scale = ViewerScale.Percent(150u))
+        press(Key.MoveEnd)
+        assertEquals(4, page)
+        assertEquals(800f, compose.onNodeWithTag("p-4").getUnclippedBoundsInRoot().bottom.value, 1f)
+        press(Key.MoveHome)
+        assertEquals(0, page)
+        assertEquals(0f, top(0).value, 1f)
+    }
+
+    @Test
+    fun left_and_right_turn_a_row() {
+        show()
+        press(Key.DirectionRight)
+        assertEquals(1, page)
+        assertEquals(0f, top(1).value, 1f)
+        press(Key.DirectionLeft)
+        assertEquals(0, page)
+    }
 }

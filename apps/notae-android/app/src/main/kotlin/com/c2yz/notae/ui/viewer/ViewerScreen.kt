@@ -37,7 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -273,13 +275,22 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             onAction(Action.ViewerNext)
         }, enabled = viewer.hasNext)
     }
+    // The pages answer their keys wherever the focus is on this screen, unless what has it takes them (a button its
+    // Space, a field its text). The dialogs and the notes sheet lie outside, so their keys never reach the pages. Once
+    // the focus leaves this screen with none of them open (a dialog closed), it goes back to the pages.
+    val pageKeys = remember { PageKeys() }
+    var screenFocused by remember { mutableStateOf(false) }
+    val overlayOpen = viewMenu || clearing || textRequest != null || editing != null || (notes && !wide)
+    LaunchedEffect(screenFocused, overlayOpen) { if (!screenFocused && !overlayOpen) pageKeys.focusPages() }
     Column(
         Modifier
             .fillMaxSize()
             .background(c.background)
+            .onFocusChanged { screenFocused = it.hasFocus }
             .onPreviewKeyEvent { event ->
                 (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) onAction(Action.CloseViewer) }
-            },
+            }
+            .onKeyEvent(pageKeys::handle),
     ) {
         AnimatedVisibility(bars || error != null || session != null) {
             Row(
@@ -403,7 +414,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             val sheet = lines
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
             if (sheet != null) {
-                key(sheet) { PageArea(sheet, LINES_LOOK, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond) }
+                key(sheet) { PageArea(sheet, LINES_LOOK, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) }
             } else shown?.takeUnless { openAtEnd }?.let { pages ->
                 key(pages) {
                     PageArea(
@@ -415,6 +426,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         Modifier.fillMaxSize(),
                         zoom,
                         turnBeyond,
+                        pageKeys,
                     ) { index ->
                         PageDrawings(
                             pdfIndex(index),

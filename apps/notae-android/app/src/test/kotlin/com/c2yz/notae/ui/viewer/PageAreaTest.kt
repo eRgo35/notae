@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -323,6 +324,32 @@ class PageAreaTest {
         compose.waitForIdle()
         assertEquals(0, page)
     }
+    @Test
+    fun space_turns_forward_and_shift_space_back() {
+        show(onePage)
+        compose.onRoot().performKeyInput { pressKey(Key.Spacebar) }
+        compose.waitForIdle()
+        assertEquals(1, page)
+        compose.onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Spacebar) } }
+        compose.waitForIdle()
+        assertEquals(0, page)
+        assertEquals(emptyList<Int>(), beyond)
+    }
+
+    @Test
+    fun home_and_end_go_to_the_first_and_last_rows() {
+        show(twoPages)
+        compose.onRoot().performKeyInput { pressKey(Key.MoveEnd) }
+        compose.waitForIdle()
+        assertEquals(4, page)
+        compose.onRoot().performKeyInput { pressKey(Key.MoveHome) }
+        compose.waitForIdle()
+        assertEquals(0, page)
+        compose.onRoot().performKeyInput { pressKey(Key.MoveHome) }
+        compose.waitForIdle()
+        assertEquals("already there: nothing beyond", emptyList<Int>(), beyond)
+    }
+
     @Test
     fun a_pinch_after_the_area_narrows_keeps_the_point_under_the_fingers() {
         var wide by mutableStateOf(true)

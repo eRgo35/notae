@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
@@ -148,5 +149,40 @@ class LinesAreaTest {
         assertTrue("rendered sharper: $width", width > 1800)
         // The width is rounded, so the size may be a hair over.
         assertEquals("at the limit: $width", MAX_RENDER_BYTES.toFloat(), width * (width * 544f / 400f) * 4f, MAX_RENDER_BYTES / 1000f)
+    }
+
+    @Test
+    fun upAndDownScrollASmallStep() {
+        show(FakeLines(40))
+        val start = bounds(5).top
+        press(Key.DirectionDown)
+        assertEquals(40f, (start - bounds(5).top).value, 1f)
+        press(Key.DirectionUp)
+        assertEquals(start.value, bounds(5).top.value, 1f)
+        assertEquals(emptyList<Int>(), beyond)
+    }
+
+    @Test
+    fun spaceScrollsAWindowLikePageDown() {
+        show(FakeLines(40))
+        val start = bounds(5).top
+        press(Key.Spacebar)
+        val moved = start - bounds(5).top
+        assertTrue("scrolled $moved of 800 dp", moved > 600.dp && moved < 800.dp)
+        compose.onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Spacebar) } }
+        compose.waitForIdle()
+        assertEquals(start.value, bounds(5).top.value, 1f)
+        press(Key.DirectionRight)
+        assertEquals("right turns as Page Down", moved.value, (start - bounds(5).top).value, 1f)
+    }
+
+    @Test
+    fun homeAndEndGoToTheEnds() {
+        show(FakeLines(40))
+        press(Key.MoveEnd)
+        assertEquals(800f, bounds(39).bottom.value, 1f)
+        press(Key.MoveHome)
+        assertEquals(0f, bounds(0).top.value, 1f)
+        assertEquals(emptyList<Int>(), beyond)
     }
 }
