@@ -243,3 +243,86 @@ fn snapshot_json_matches_the_golden_file() {
         .expect("the golden file exists (NOTAE_UPDATE_GOLDEN=1 writes it)");
     assert_eq!(actual, expected);
 }
+
+/// A manifest of `count` PDFs, numbered from `first`, each with its own content.
+fn many(dir: &str, first: usize, count: usize) -> String {
+    let files: Vec<Value> = (first..first + count)
+        .map(|number| {
+            serde_json::json!({
+                "path": format!("{number:03} - Piece.pdf"), "size": 3, "crc32": number,
+                "modified_millis": 1_700_000_000_000_i64, "sha256": format!("{number:064x}"),
+            })
+        })
+        .collect();
+    serde_json::json!({ "version": 1, "dir": dir, "files": files }).to_string()
+}
+
+/// The banner of the newest snapshot in the outbox, if it has one.
+fn newest_banner(app: &WebApp) -> Option<Value> {
+    snapshots(&outbox(app))
+        .last()
+        .map(|snapshot| snapshot["banner"].clone())
+}
+
+/// Pumps one at a time until a pump leaves the scan running past its listing.
+fn pump_into_the_scan(app: &WebApp) {
+    for _ in 0..10 {
+        assert!(app.pump(), "the core went idle before the scan ran");
+        if let Some(banner) = newest_banner(app)
+            && banner["busy"] == true
+            && banner["message"]["type"] != "ScanningLibrary"
+        {
+            return;
+        }
+    }
+    panic!("no pump returned while the scan was running");
+}
+
+/// Under the pump driver the first scan takes more than one pump, so the Worker answers between
+/// its parts.
+#[test]
+fn the_first_scan_runs_over_several_pumps() {
+    let opened = open();
+    opened
+        .app
+        .set_library(&many("gen", 0, 30), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("Samples".to_owned());
+
+    pump_into_the_scan(&opened.app);
+    pump_to_idle(&opened.app);
+
+    let snapshot: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["banner"]["busy"], false);
+    assert_eq!(snapshot["rows"].as_array().expect("rows").len(), 30);
+}
+
+/// A library replaced during a scan drops the scan: nothing of the old one is listed.
+#[test]
+fn a_library_replaced_during_the_scan_drops_it() {
+    let opened = open();
+    opened
+        .app
+        .set_library(&many("old", 0, 30), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("Old".to_owned());
+    pump_into_the_scan(&opened.app);
+
+    opened
+        .app
+        .set_library(&many("new", 100, 2), None)
+        .expect("a valid manifest");
+    opened.app.library_root_picked("New".to_owned());
+    pump_to_idle(&opened.app);
+
+    let snapshot: Value = serde_json::from_str(&opened.app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["banner"]["busy"], false);
+    let mut keys: Vec<&str> = snapshot["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row["note_key"].as_str().expect("a key"))
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, [format!("{:064x}", 100), format!("{:064x}", 101)]);
+}

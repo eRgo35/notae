@@ -305,7 +305,12 @@ impl NotaeCore {
 
     /// Pump driver: opens a requested library, runs the worker's queued commands, applies its
     /// events and expires an old result, then pushes one snapshot if anything changed.
-    /// Returns `true` when it did any work, so the host can pump again. Never holds the lock
+    /// Returns `true` when it did any work, so the host can pump again.
+    ///
+    /// A scan runs in parts, one per pump: its start (listing, planning) is one, and then each
+    /// pump writes additions and indexes files for about 50 ms, so a host on one thread can
+    /// answer between them. While a scan runs the worker takes no other command; those queued
+    /// run after it, as on the threaded worker. Never holds the lock
     /// while calling the listener, so the listener may call back into the core, `pump`
     /// included. A panic in the worker (a platform call) propagates to the caller.
     ///
