@@ -259,6 +259,34 @@ impl OperationController {
         ran
     }
 
+    /// Inline controller only, for a library being replaced: drops the scan in progress and runs
+    /// the queued metadata saves, so an edit made during a long scan is kept, as the threaded
+    /// worker keeps it by running its queue before it stops. The other queued commands (searches,
+    /// loads, a scan) belong to the old library and are dropped; the new worker searches and
+    /// scans afresh. A no-op for a threaded controller.
+    pub(crate) fn finish_edits(&self) {
+        let Worker::Inline {
+            commands,
+            events,
+            state,
+            ..
+        } = &self.worker
+        else {
+            return;
+        };
+        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+        let commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(current) = state.as_mut() else {
+            return;
+        };
+        current.job = None;
+        while let Ok(command) = commands.try_recv() {
+            if matches!(command, WorkerCommand::SaveMetadata(_)) {
+                handle(current, command, events, &self.busy, &self.cancellation);
+            }
+        }
+    }
+
     /// Inline controller only: runs `f` on the worker's index on the caller's thread (never while
     /// `run_pending` runs, which holds the same lock). `None` for a threaded controller, or once
     /// the inline worker has shut down.
@@ -1282,6 +1310,49 @@ mod tests {
             .position(|event| matches!(event, OperationEvent::SearchRows { .. }))
             .expect("the queued search ran");
         assert!(completed < searched, "{events:?}");
+    }
+
+    /// [`ManyCatalog`] whose count can change between scans.
+    struct GrowingCatalog(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl PdfCatalog for GrowingCatalog {
+        fn enumerate(&self) -> Result<Vec<PdfFile>, CatalogError> {
+            ManyCatalog(self.0.load(Ordering::Acquire)).enumerate()
+        }
+    }
+
+    impl LibraryCatalog for GrowingCatalog {}
+
+    #[test]
+    fn a_replaced_inline_worker_keeps_a_metadata_save_queued_behind_its_scan() {
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(1));
+        let mut controller = OperationController::inline(
+            IndexStore::open(":memory:").unwrap(),
+            Box::new(GrowingCatalog(Arc::clone(&count))),
+            None,
+        );
+        controller.set_part_budget(Duration::ZERO);
+        controller.start_rescan().unwrap();
+        while controller.run_pending() {}
+        let key = Sha256Digest::from_bytes(Sha256::digest(b"00 - Piece.pdf").into()).to_string();
+        let mut edited = controller
+            .with_index(|local| MetadataEditor::new(local).load(&key))
+            .unwrap()
+            .unwrap();
+
+        // A long scan is part way when the user saves an edit, and then the library is replaced.
+        count.store(20, Ordering::Release);
+        controller.start_rescan().unwrap();
+        assert!(controller.run_pending());
+        edited.title = "Edited".to_owned();
+        controller.save_metadata(edited).unwrap();
+        controller.finish_edits();
+
+        let saved = controller
+            .with_index(|local| MetadataEditor::new(local).load(&key))
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.title, "Edited");
     }
 
     #[test]

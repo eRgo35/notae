@@ -316,9 +316,9 @@ impl NotaeCore {
     ///
     /// Host contract: pump after every call that changes state, and on a timer (the finished
     /// result banner expires in a tick). A platform call must not re-enter `pump`: the run
-    /// holds the worker-state lock, and a re-entrant lock panics on wasm. Commands still queued
-    /// for a library being replaced are dropped, so pump after each dispatch to avoid losing
-    /// one (a metadata save, for example).
+    /// holds the worker-state lock, and a re-entrant lock panics on wasm. When a library is
+    /// replaced, its scan stops and its queued metadata saves run first; its other queued
+    /// commands are dropped.
     /// Threads driver: returns `false` and does nothing.
     pub fn pump(&self) -> bool {
         if self.shared.driver != Driver::Pump {
@@ -683,15 +683,19 @@ impl Shared {
 
     /// Opens the index and starts the worker over `root`, after the worker in `previous`
     /// (taken from it once the new worker exists). Under [`Driver::Pump`] the worker is inline
-    /// and `previous` is dropped in place, discarding its queued commands.
+    /// and `previous` is dropped in place, after running its queued metadata saves.
     fn start_worker(
         &self,
         root: &LibraryRoot,
         previous: &mut Option<Arc<OperationController>>,
     ) -> Result<(OperationController, Arc<Mutex<LibrarySource>>), StorageError> {
-        if self.driver == Driver::Pump {
+        if self.driver == Driver::Pump
+            && let Some(old) = previous.take()
+        {
+            // An edit saved during its scan is kept, as the threaded worker keeps it.
+            old.finish_edits();
             // Close the old worker's index first: never two connections to one index file.
-            drop(previous.take());
+            drop(old);
         }
         let local = IndexStore::open(&self.index_path)
             .map_err(|error| StorageError::Other(error.to_string()))?;
