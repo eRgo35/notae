@@ -2,7 +2,8 @@
   // The drawings on one page of a set's piece (Drawing.kt `PageDrawings`), as SVG over the page,
   // and in drawing mode the pointer input (Pointer Events): a pen draws and its eraser end erases;
   // a finger draws until a pen has been seen, then it is left alone, so a resting palm never draws;
-  // a mouse draws. The text tool places a text, or offers to delete the one tapped.
+  // a mouse draws. The text tool places a text, or offers to delete the one tapped. A text's size is a
+  // fraction of the page height, as on Android.
   import type { Overlay, Stroke } from '../lib/core/types';
   import { cssColor, routeTouch, type DrawTool } from '../lib/drawing';
 
@@ -169,7 +170,7 @@
       class:tappable={drawing && tool === 'text'}
       x={text.x * w}
       y={text.y * h}
-      font-size={text.size * w}
+      font-size={text.size * h}
       dominant-baseline="hanging"
       onpointerdown={(event) => {
         if (!drawing || tool !== 'text') return;

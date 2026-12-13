@@ -171,6 +171,18 @@ test('drawings show over the page and can be hidden', async () => {
   expect(layer()).not.toBeNull();
 });
 
+test('a text is sized by the page height, as on Android', async () => {
+  const overlay: Overlay = {
+    content_key: row.note_key,
+    pages: [{ page: 0, strokes: [], texts: [{ x: 0.1, y: 0.1, text: 'rit.', size: 0.025 }] }],
+  };
+  show(viewerOf({ overlay }));
+  await vi.waitFor(() => expect(document.querySelector('svg.layer text')).not.toBeNull());
+  const height = layer()!.getBoundingClientRect().height;
+  const size = Number(document.querySelector('svg.layer text')!.getAttribute('font-size'));
+  expect(size).toBeCloseTo(0.025 * height, 3);
+});
+
 test('Notes shows the score note and the set note', async () => {
   show(viewerOf({ row: { ...row, set_note: 'cantor only' } }));
   button('Notes').click();
