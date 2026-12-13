@@ -1,6 +1,7 @@
 //! The worker that rescans the library and serializes all index access: on its own thread, or
 //! inline on the caller's thread when it calls `OperationController::run_pending`.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -8,12 +9,14 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use notae_domain::{
-    DomainError, IndexStatus, IndexedNote, Layout, NoteId, SIDECAR_FILE, SIDECAR_THUMBNAILS,
-    Sha256Digest, SidecarEntry,
+    DomainError, IndexStatus, IndexedNote, Layout, NoteId, RelativePdfPath, SIDECAR_FILE,
+    SIDECAR_THUMBNAILS, Sha256Digest, SidecarEntry,
 };
 use notae_index::{
-    CatalogError, IndexStore, OcrText, PdfFile, Reconciler, SearchScope, refresh_from_sidecar,
+    ApplyInProgress, CatalogError, IndexStore, OcrText, PdfFile, Reconciler, RescanReport,
+    SearchScope, refresh_from_sidecar,
 };
+use web_time::Instant;
 
 use crate::operations::events::{OperationEvent, RescanSummary};
 use crate::operations::resolve::{Resolved, resolve};
@@ -30,6 +33,9 @@ const CANCEL_OPEN: u8 = 0;
 const CANCEL_REQUESTED: u8 = 1;
 const CANCEL_CLOSED: u8 = 2;
 
+/// How long one `run_pending` call of the inline worker runs a scan before it yields: one part.
+const SCAN_PART: Duration = Duration::from_millis(50);
+
 /// Owns the worker that serializes all index access away from the UI thread.
 ///
 /// `Send` and `Sync`: one thread may wait for events while others send commands.
@@ -44,12 +50,15 @@ pub struct OperationController {
 enum Worker {
     /// The worker thread, until it is joined on drop.
     Thread(Option<JoinHandle<()>>),
-    /// No thread: [`OperationController::run_pending`] runs the queued commands.
+    /// No thread: [`OperationController::run_pending`] runs the queued commands, and a scan in
+    /// parts.
     Inline {
         commands: Mutex<Receiver<WorkerCommand>>,
         events: Sender<OperationEvent>,
-        /// `None` once a `Shutdown` has been handled.
-        state: Mutex<Option<WorkerState>>,
+        /// `None` once a `Shutdown` has been handled. Boxed: it holds a scan in progress.
+        state: Mutex<Option<Box<WorkerState>>>,
+        /// How long one part of a scan runs; it always does at least one item.
+        part: Duration,
     },
 }
 
@@ -60,6 +69,8 @@ struct WorkerState {
     query: String,
     scope: SearchScope,
     thumbnails: Option<ThumbnailCache>,
+    /// A scan whose reconciler has started writing, until its last event.
+    job: Option<RescanJob>,
 }
 
 impl WorkerState {
@@ -74,6 +85,7 @@ impl WorkerState {
             query: String::new(),
             scope: SearchScope::default(),
             thumbnails,
+            job: None,
         }
     }
 }
@@ -184,32 +196,64 @@ impl OperationController {
             worker: Worker::Inline {
                 commands: Mutex::new(command_rx),
                 events: event_tx,
-                state: Mutex::new(Some(WorkerState::new(local, catalog, thumbnails))),
+                state: Mutex::new(Some(Box::new(WorkerState::new(local, catalog, thumbnails)))),
+                part: SCAN_PART,
             },
         }
     }
 
-    /// Runs every queued command to completion, in order; `true` when it ran any.
+    /// Sets how long one part of an inline scan runs.
+    #[cfg(test)]
+    fn set_part_budget(&mut self, budget: Duration) {
+        if let Worker::Inline { part, .. } = &mut self.worker {
+            *part = budget;
+        }
+    }
+
+    /// Runs the queued commands in order; `true` when it did any work. A scan runs in parts:
+    /// its start (listing, planning) is one part, and then each call runs it on for about
+    /// [`SCAN_PART`] (at least one addition or file). While a scan runs no other command is
+    /// taken, as on the threaded worker; they run once it has sent its last event.
     /// A no-op returning `false` for a threaded controller.
     pub(crate) fn run_pending(&self) -> bool {
         let Worker::Inline {
             commands,
             events,
             state,
+            part,
         } = &self.worker
         else {
             return false;
         };
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "web_time: std on native, JS clock on wasm32"
+        )]
+        let deadline = Instant::now() + *part;
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "web_time: std on native, JS clock on wasm32"
+        )]
+        let mut more = || Instant::now() < deadline;
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         let commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
         let mut ran = false;
         while let Some(current) = state.as_mut() {
+            if let Some(mut job) = current.job.take() {
+                if !job.step(current, events, &self.busy, &mut more) {
+                    current.job = Some(job);
+                }
+                return true;
+            }
             let Ok(command) = commands.try_recv() else {
                 break;
             };
             ran = true;
             if !handle(current, command, events, &self.busy, &self.cancellation) {
                 *state = None;
+            } else if current.job.is_some() {
+                // The scan's start was this call's part.
+                break;
             }
         }
         ran
@@ -355,6 +399,10 @@ fn run_worker(
         if !handle(&mut state, command, &events, &busy, &cancellation) {
             break;
         }
+        // A thread may take its time: the scan runs to its end in one go.
+        if let Some(mut job) = state.job.take() {
+            while !job.step(&state, &events, &busy, &mut || true) {}
+        }
     }
 }
 
@@ -368,22 +416,14 @@ fn handle(
 ) -> bool {
     let WorkerState {
         local,
-        catalog,
         query,
         scope,
-        thumbnails,
+        ..
     } = state;
     match command {
-        WorkerCommand::Rescan => run_rescan(
-            local,
-            catalog.as_ref(),
-            events,
-            busy,
-            cancellation,
-            query,
-            *scope,
-            thumbnails.as_ref(),
-        ),
+        WorkerCommand::Rescan => {
+            state.job = begin_rescan(state, events, busy, cancellation);
+        }
         WorkerCommand::Search(next_query, next_scope) => {
             *query = next_query;
             *scope = next_scope;
@@ -447,23 +487,21 @@ fn handle(
     true
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "worker state is passed explicitly"
-)]
-fn run_rescan(
-    local: &mut IndexStore,
-    catalog: &dyn LibraryCatalog,
+/// Starts a scan: lists the library, reads its sidecar, resolves and plans, then writes the
+/// deletions and the records the index already has. `None` when the scan ended here (cancelled,
+/// failed, or the plan could not be written); otherwise the rest of the scan, from the
+/// additions on, which [`RescanJob::step`] runs.
+fn begin_rescan(
+    state: &mut WorkerState,
     events: &Sender<OperationEvent>,
     busy: &AtomicBool,
     cancellation: &AtomicU8,
-    query: &str,
-    scope: SearchScope,
-    thumbnails: Option<&ThumbnailCache>,
-) {
+) -> Option<RescanJob> {
+    let WorkerState { local, catalog, .. } = state;
+    let catalog = catalog.as_ref();
     send(events, OperationEvent::Started);
     if stop_if_cancelled(cancellation, events, busy) {
-        return;
+        return None;
     }
     // The sidecar is read after the listing, which refreshes the platform's view of the folder.
     let listed = catalog.list().and_then(|listed| {
@@ -475,11 +513,11 @@ fn run_rescan(
         Ok(listed) => listed,
         Err(error) => {
             fail_catalog(cancellation, events, busy, &error);
-            return;
+            return None;
         }
     };
     if stop_if_cancelled(cancellation, events, busy) {
-        return;
+        return None;
     }
     let Resolved {
         files,
@@ -492,15 +530,15 @@ fn run_rescan(
         Ok(Some(resolved)) => resolved,
         Ok(None) => {
             stop_if_cancelled(cancellation, events, busy);
-            return;
+            return None;
         }
         Err(error) => {
             fail_catalog(cancellation, events, busy, &error);
-            return;
+            return None;
         }
     };
     if stop_if_cancelled(cancellation, events, busy) {
-        return;
+        return None;
     }
 
     let numbers = matched
@@ -518,15 +556,15 @@ fn run_rescan(
                     failure: (&error).into(),
                 },
             );
-            return;
+            return None;
         }
     };
     if stop_if_cancelled(cancellation, events, busy) {
-        return;
+        return None;
     }
 
     send(events, OperationEvent::Indexing { total: files.len() });
-    let failures: std::collections::HashMap<_, _> = plan
+    let failures = plan
         .failures()
         .iter()
         .map(|failure| (failure.path().as_str().to_owned(), failure.to_string()))
@@ -549,7 +587,7 @@ fn run_rescan(
                 },
             );
         }
-        return;
+        return None;
     }
     // A sidecar that cannot be read says nothing about the sections, so they stay, unless the index
     // still holds another library's: then it has none of these scores.
@@ -558,155 +596,262 @@ fn run_rescan(
             .iter()
             .filter_map(PdfFile::fingerprint)
             .any(|file| matches!(local.get_by_hash(&file.sha256()), Ok(Some(_))));
-    // `busy` clears before the last event goes out, so a scan requested on seeing it is accepted.
-    let last = match Reconciler::apply(plan, local) {
-        Ok(report) => {
-            for conflict in report.conflicts() {
-                eprintln!(
-                    "notae: number {} stays with {}, {} also wants it",
-                    conflict.id(),
-                    conflict.existing(),
-                    conflict.conflicting()
-                );
-            }
-            // Before the slow pass over the files: a process killed there leaves the new rows with
-            // their own layout.
-            let layout = if keep_layout {
-                stored_layout(local)
-            } else {
-                let layout = sidecar.as_ref().and_then(Sidecar::layout).cloned();
-                if let Err(error) = store_layout(local, layout.as_ref()) {
-                    eprintln!("notae: cannot store the library layout: {error}");
-                }
-                layout
-            };
-            // What an entry gave goes with it. A sidecar that cannot be read says nothing about
-            // what the library still has.
-            let kept = files
-                .iter()
-                .filter(|file| matched.contains_key(file.path()))
-                .filter_map(|file| Some(file.fingerprint()?.sha256()));
-            if !sidecar_ignored && let Err(error) = local.keep_sidecar_data(kept) {
-                eprintln!("notae: cannot clear what dropped sidecar entries gave: {error}");
-            }
-            if !files.is_empty() {
-                send(
-                    events,
-                    OperationEvent::RescanFinalizing { total: files.len() },
-                );
-            }
-            let mut summary = RescanSummary {
-                added: report.additions().len(),
-                updated: report.updates().len(),
-                moved: report.moves().len(),
-                deleted: report.deletions().len(),
-                conflicts: report.conflicts().len(),
-                failures: report.failures().len() + rejected.len(),
-                sidecar_ignored,
-                package_problems: sidecar
-                    .as_ref()
-                    .map_or(0, |sidecar| sidecar.package_problems(matched.len())),
-            };
-            for path in rejected {
-                let reason = DomainError::InvalidRelativePath(path.clone()).to_string();
-                send(events, OperationEvent::FileFailed { path, reason });
-            }
-            for (index, file) in files.iter().enumerate() {
-                let path = file.path().as_str().to_owned();
-                let plan_failure = failures.get(&path).cloned();
-                let entry = matched.get(file.path());
-                let mut applied = false;
-                let failure = plan_failure.clone().or_else(|| {
-                    let outcome = match entry {
-                        // An entry applied before keeps its text: the note needs nothing.
-                        Some(entry) if !to_apply.contains(file.path()) => finished(local, file)
-                            .and_then(|done| {
-                                if done {
-                                    Ok(None)
-                                } else {
-                                    apply_sidecar_entry(local, catalog, file, entry)
-                                        .map(|(_, failure)| failure)
-                                }
-                            }),
-                        Some(entry) => apply_sidecar_entry(local, catalog, file, entry).map(
-                            |(done, failure)| {
-                                applied = done;
-                                failure
-                            },
-                        ),
-                        None if unchanged.contains(file.path()) => Ok(None),
-                        None => apply_pdf_text_layer(local, catalog, file),
-                    };
-                    outcome.unwrap_or_else(|error| Some(error.to_string()))
-                });
-                // An unchanged file renders only when its cached thumbnail went missing.
-                if let (Some(cache), Some(fingerprint)) = (thumbnails, file.fingerprint()) {
-                    let key = fingerprint.sha256().to_string();
-                    let rendered = match entry {
-                        Some(_) => copy_sidecar_thumbnail(catalog, cache, file, &key),
-                        None => {
-                            cache.ensure(&key, |out| catalog.render_thumbnail(file.path(), out))
-                        }
-                    };
-                    if let Err(error) = rendered {
-                        eprintln!("notae: no thumbnail for {path}: {error}");
-                    }
-                }
-                if let (Some(entry), true, None) = (entry, applied, &failure)
-                    && let Err(error) = local.set_sidecar_digest(file.path(), &entry_digest(entry))
-                {
-                    eprintln!("notae: cannot record the sidecar entry for {path}: {error}");
-                }
-                if let Some(reason) = failure {
-                    if plan_failure.is_none() {
-                        summary.failures += 1;
-                    }
-                    send(events, OperationEvent::FileFailed { path, reason });
-                } else {
-                    send(events, OperationEvent::FileSucceeded { path });
-                }
-                send(
-                    events,
-                    OperationEvent::Progress {
-                        completed: index + 1,
-                        total: files.len(),
-                    },
-                );
-            }
-            if let Some(cache) = thumbnails
-                && let Ok(notes) = local.list_all()
-            {
-                let keep = notes
-                    .iter()
-                    .map(|note| note.fingerprint().sha256().to_string())
-                    .collect();
-                if let Err(error) = cache.prune(&keep) {
-                    eprintln!("notae: cannot prune thumbnails: {error}");
-                }
-            }
-            match project_rows(local, query, scope) {
-                Ok(rows) => {
-                    // Publish the whole-library count before `Completed`, which must stay the last
-                    // event of a successful rescan.
-                    send_indexed_count(local, events);
-                    send(events, OperationEvent::LibraryLayout(layout));
-                    OperationEvent::Completed {
-                        summary,
-                        query: query.to_owned(),
-                        rows,
-                    }
-                }
-                Err(error) => OperationEvent::Failed {
+    match Reconciler::begin_apply(plan, local) {
+        Ok(applying) => Some(RescanJob {
+            files,
+            unchanged,
+            matched,
+            to_apply,
+            sidecar,
+            sidecar_ignored,
+            keep_layout,
+            rejected,
+            failures,
+            adding: Some(applying),
+            summary: RescanSummary::default(),
+            layout: None,
+            next: 0,
+        }),
+        Err(error) => {
+            busy.store(false, Ordering::Release);
+            send(
+                events,
+                OperationEvent::Failed {
                     failure: (&error).into(),
                 },
+            );
+            None
+        }
+    }
+}
+
+/// The rest of a scan once the reconciler has started writing: its additions, then the pass
+/// over every file, then the last events. Cancel is refused from here on.
+struct RescanJob {
+    files: Vec<PdfFile>,
+    unchanged: HashSet<RelativePdfPath>,
+    matched: HashMap<RelativePdfPath, SidecarEntry>,
+    to_apply: HashSet<RelativePdfPath>,
+    sidecar: Option<Sidecar>,
+    sidecar_ignored: bool,
+    keep_layout: bool,
+    rejected: Vec<String>,
+    /// Why the plan gave up on a file, by path.
+    failures: HashMap<String, String>,
+    /// The additions still to write; `None` once they are written.
+    adding: Option<ApplyInProgress>,
+    summary: RescanSummary,
+    layout: Option<Layout>,
+    /// The next file of the pass over the files.
+    next: usize,
+}
+
+impl RescanJob {
+    /// Runs the scan on while `more()` says so, and at least one addition or file; `true` once
+    /// it sent its last event. `more` returning `true` always runs it to the end.
+    fn step(
+        &mut self,
+        state: &WorkerState,
+        events: &Sender<OperationEvent>,
+        busy: &AtomicBool,
+        more: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        let local = &state.local;
+        if let Some(applying) = &mut self.adding {
+            if !applying.add(local, more) {
+                return false;
+            }
+            if let Some(applying) = self.adding.take() {
+                self.added(local, events, &applying.finish());
+            }
+            if !self.files.is_empty() && !more() {
+                return false;
             }
         }
-        Err(error) => OperationEvent::Failed {
-            failure: (&error).into(),
-        },
-    };
-    busy.store(false, Ordering::Release);
-    send(events, last);
+        while self.next < self.files.len() {
+            self.index_file(state, events);
+            self.next += 1;
+            if self.next < self.files.len() && !more() {
+                return false;
+            }
+        }
+        self.complete(state, events, busy);
+        true
+    }
+
+    /// Bookkeeping once the reconciler wrote everything, before the slow pass over the files.
+    fn added(
+        &mut self,
+        local: &IndexStore,
+        events: &Sender<OperationEvent>,
+        report: &RescanReport,
+    ) {
+        for conflict in report.conflicts() {
+            eprintln!(
+                "notae: number {} stays with {}, {} also wants it",
+                conflict.id(),
+                conflict.existing(),
+                conflict.conflicting()
+            );
+        }
+        // Before the slow pass over the files: a process killed there leaves the new rows with
+        // their own layout.
+        self.layout = if self.keep_layout {
+            stored_layout(local)
+        } else {
+            let layout = self.sidecar.as_ref().and_then(Sidecar::layout).cloned();
+            if let Err(error) = store_layout(local, layout.as_ref()) {
+                eprintln!("notae: cannot store the library layout: {error}");
+            }
+            layout
+        };
+        // What an entry gave goes with it. A sidecar that cannot be read says nothing about
+        // what the library still has.
+        let kept = self
+            .files
+            .iter()
+            .filter(|file| self.matched.contains_key(file.path()))
+            .filter_map(|file| Some(file.fingerprint()?.sha256()));
+        if !self.sidecar_ignored
+            && let Err(error) = local.keep_sidecar_data(kept)
+        {
+            eprintln!("notae: cannot clear what dropped sidecar entries gave: {error}");
+        }
+        if !self.files.is_empty() {
+            send(
+                events,
+                OperationEvent::RescanFinalizing {
+                    total: self.files.len(),
+                },
+            );
+        }
+        self.summary = RescanSummary {
+            added: report.additions().len(),
+            updated: report.updates().len(),
+            moved: report.moves().len(),
+            deleted: report.deletions().len(),
+            conflicts: report.conflicts().len(),
+            failures: report.failures().len() + self.rejected.len(),
+            sidecar_ignored: self.sidecar_ignored,
+            package_problems: self
+                .sidecar
+                .as_ref()
+                .map_or(0, |sidecar| sidecar.package_problems(self.matched.len())),
+        };
+        for path in std::mem::take(&mut self.rejected) {
+            let reason = DomainError::InvalidRelativePath(path.clone()).to_string();
+            send(events, OperationEvent::FileFailed { path, reason });
+        }
+    }
+
+    /// The text, sidecar entry and thumbnail of the file at `next`.
+    fn index_file(&mut self, state: &WorkerState, events: &Sender<OperationEvent>) {
+        let local = &state.local;
+        let catalog = state.catalog.as_ref();
+        let index = self.next;
+        let Some(file) = self.files.get(index) else {
+            return;
+        };
+        let path = file.path().as_str().to_owned();
+        let plan_failure = self.failures.get(&path).cloned();
+        let entry = self.matched.get(file.path());
+        let mut applied = false;
+        let failure = plan_failure.clone().or_else(|| {
+            let outcome = match entry {
+                // An entry applied before keeps its text: the note needs nothing.
+                Some(entry) if !self.to_apply.contains(file.path()) => finished(local, file)
+                    .and_then(|done| {
+                        if done {
+                            Ok(None)
+                        } else {
+                            apply_sidecar_entry(local, catalog, file, entry)
+                                .map(|(_, failure)| failure)
+                        }
+                    }),
+                Some(entry) => {
+                    apply_sidecar_entry(local, catalog, file, entry).map(|(done, failure)| {
+                        applied = done;
+                        failure
+                    })
+                }
+                None if self.unchanged.contains(file.path()) => Ok(None),
+                None => apply_pdf_text_layer(local, catalog, file),
+            };
+            outcome.unwrap_or_else(|error| Some(error.to_string()))
+        });
+        // An unchanged file renders only when its cached thumbnail went missing.
+        if let (Some(cache), Some(fingerprint)) = (state.thumbnails.as_ref(), file.fingerprint()) {
+            let key = fingerprint.sha256().to_string();
+            let rendered = match entry {
+                Some(_) => copy_sidecar_thumbnail(catalog, cache, file, &key),
+                None => cache.ensure(&key, |out| catalog.render_thumbnail(file.path(), out)),
+            };
+            if let Err(error) = rendered {
+                eprintln!("notae: no thumbnail for {path}: {error}");
+            }
+        }
+        if let (Some(entry), true, None) = (entry, applied, &failure)
+            && let Err(error) = local.set_sidecar_digest(file.path(), &entry_digest(entry))
+        {
+            eprintln!("notae: cannot record the sidecar entry for {path}: {error}");
+        }
+        if let Some(reason) = failure {
+            if plan_failure.is_none() {
+                self.summary.failures += 1;
+            }
+            send(events, OperationEvent::FileFailed { path, reason });
+        } else {
+            send(events, OperationEvent::FileSucceeded { path });
+        }
+        send(
+            events,
+            OperationEvent::Progress {
+                completed: index + 1,
+                total: self.files.len(),
+            },
+        );
+    }
+
+    /// Prunes the thumbnails and sends the scan's last events.
+    fn complete(
+        &mut self,
+        state: &WorkerState,
+        events: &Sender<OperationEvent>,
+        busy: &AtomicBool,
+    ) {
+        let local = &state.local;
+        if let Some(cache) = &state.thumbnails
+            && let Ok(notes) = local.list_all()
+        {
+            let keep = notes
+                .iter()
+                .map(|note| note.fingerprint().sha256().to_string())
+                .collect();
+            if let Err(error) = cache.prune(&keep) {
+                eprintln!("notae: cannot prune thumbnails: {error}");
+            }
+        }
+        let last = match project_rows(local, &state.query, state.scope) {
+            Ok(rows) => {
+                // Publish the whole-library count before `Completed`, which must stay the last
+                // event of a successful rescan.
+                send_indexed_count(local, events);
+                send(events, OperationEvent::LibraryLayout(self.layout.take()));
+                OperationEvent::Completed {
+                    summary: self.summary,
+                    query: state.query.clone(),
+                    rows,
+                }
+            }
+            Err(error) => OperationEvent::Failed {
+                failure: (&error).into(),
+            },
+        };
+        // `busy` clears before the last event goes out, so a scan requested on seeing it is
+        // accepted.
+        busy.store(false, Ordering::Release);
+        send(events, last);
+    }
 }
 
 /// Ends a scan whose listing, sidecar read or hashing failed.
@@ -1016,6 +1161,8 @@ mod tests {
         controller.start_rescan().unwrap();
         assert!(controller.try_event().is_none());
 
+        // The scan's start is one part, the rest another.
+        assert!(controller.run_pending());
         assert!(controller.run_pending());
         let events = drain(&controller);
         assert!(matches!(events.first(), Some(OperationEvent::Started)));
@@ -1049,6 +1196,92 @@ mod tests {
             matches!(events.last(), Some(OperationEvent::Canceled)),
             "{events:?}"
         );
+    }
+
+    /// `count` readable PDFs.
+    struct ManyCatalog(usize);
+
+    impl PdfCatalog for ManyCatalog {
+        fn enumerate(&self) -> Result<Vec<PdfFile>, CatalogError> {
+            Ok((0..self.0)
+                .map(|number| {
+                    let path = format!("{number:02} - Piece.pdf");
+                    PdfFile::new(
+                        RelativePdfPath::new(&path).unwrap(),
+                        PdfFingerprint::new(
+                            Sha256Digest::from_bytes(Sha256::digest(path.as_bytes()).into()),
+                            5,
+                            None,
+                        ),
+                        path,
+                    )
+                })
+                .collect())
+        }
+    }
+
+    impl LibraryCatalog for ManyCatalog {}
+
+    #[test]
+    fn an_inline_scan_runs_in_parts_and_queued_commands_wait_for_it() {
+        let mut controller = OperationController::inline(
+            IndexStore::open(":memory:").unwrap(),
+            Box::new(ManyCatalog(20)),
+            None,
+        );
+        // Every part does the least it may: one item.
+        controller.set_part_budget(Duration::ZERO);
+        controller.start_rescan().unwrap();
+
+        assert!(controller.run_pending());
+        let first = drain(&controller);
+        assert!(matches!(first.first(), Some(OperationEvent::Started)));
+        assert!(
+            first
+                .iter()
+                .any(|event| matches!(event, OperationEvent::Indexing { total: 20 })),
+            "{first:?}"
+        );
+        assert!(
+            !first
+                .iter()
+                .any(|event| matches!(event, OperationEvent::Completed { .. })),
+            "{first:?}"
+        );
+        // The reconciler is about to write: too late to cancel.
+        assert!(matches!(
+            controller.cancel(),
+            Err(UiError::RescanNotCancellable)
+        ));
+        controller
+            .set_search(String::new(), SearchScope::default())
+            .unwrap();
+
+        let mut parts = vec![first];
+        while controller.run_pending() {
+            parts.push(drain(&controller));
+            assert!(parts.len() < 1000, "the scan never finished");
+        }
+        let with_progress = parts
+            .iter()
+            .filter(|part| {
+                part.iter()
+                    .any(|event| matches!(event, OperationEvent::Progress { .. }))
+            })
+            .count();
+        assert!(with_progress > 1, "{parts:?}");
+        let events: Vec<OperationEvent> = parts.into_iter().flatten().collect();
+        let completed = events
+            .iter()
+            .position(
+                |event| matches!(event, OperationEvent::Completed { rows, .. } if rows.len() == 20),
+            )
+            .expect("the scan completed");
+        let searched = events
+            .iter()
+            .position(|event| matches!(event, OperationEvent::SearchRows { .. }))
+            .expect("the queued search ran");
+        assert!(completed < searched, "{events:?}");
     }
 
     #[test]
