@@ -54,7 +54,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       # Prebuilt binaries: compiling them took five minutes of every run.
       - name: Install cargo-deny and cargo-about
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: cargo-deny@0.20.2,cargo-about@0.9.3
       - name: Check formatting
@@ -106,7 +106,7 @@ jobs:
             ~/.cargo/git/db
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: cargo-llvm-cov@0.9.1
       - name: Run tests
@@ -151,7 +151,7 @@ jobs:
             ~/.cargo/git/db
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - name: Install wasm-bindgen
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: wasm-bindgen@0.2.130
       - name: Install dependencies
@@ -195,7 +195,7 @@ jobs:
           rustup show active-toolchain
           rustup target add aarch64-linux-android x86_64-linux-android
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: cargo-ndk@4.1.2
       # The maintainer's runner keeps ~/.cargo itself; uploading it to GitHub only costs time.
