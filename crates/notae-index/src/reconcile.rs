@@ -998,6 +998,23 @@ impl Reconciler {
     /// Returns [`ReconcileError`] when the index cannot be read or written for
     /// the deletion pass or the records it already has.
     pub fn apply(plan: RescanPlan, store: &mut IndexStore) -> Result<RescanReport, ReconcileError> {
+        let mut applying = Self::begin_apply(plan, store)?;
+        applying.add(store, &mut || true);
+        Ok(applying.finish())
+    }
+
+    /// Starts performing a plan: the deletions and the records the index
+    /// already has, as [`apply`](Self::apply) does first. The additions wait
+    /// for [`ApplyInProgress::add`], so a caller without threads can write them
+    /// in parts.
+    ///
+    /// # Errors
+    /// Returns [`ReconcileError`] when the index cannot be read or written for
+    /// the deletion pass or the records it already has.
+    pub fn begin_apply(
+        plan: RescanPlan,
+        store: &mut IndexStore,
+    ) -> Result<ApplyInProgress, ReconcileError> {
         let RescanPlan {
             additions,
             updates,
@@ -1041,14 +1058,42 @@ impl Reconciler {
         report.updates = updates;
         report.moves = moves;
 
-        for addition in &additions {
-            if write(store, addition.note(), &mut report.failures) {
-                report.additions.push(PlannedAddition {
-                    note: addition.note.clone(),
-                });
+        Ok(ApplyInProgress {
+            additions: additions.into_iter(),
+            report,
+        })
+    }
+}
+
+/// A plan whose deletions and known records are written, and whose additions
+/// are left, from [`Reconciler::begin_apply`].
+#[derive(Debug)]
+pub struct ApplyInProgress {
+    additions: std::vec::IntoIter<PlannedAddition>,
+    report: RescanReport,
+}
+
+impl ApplyInProgress {
+    /// Writes additions one by one while `more()` says so, and at least one
+    /// when any is left. An addition the store refuses becomes a
+    /// [`FileFailure`] in the report rather than aborting the rest. Returns
+    /// `true` when none are left.
+    pub fn add(&mut self, store: &IndexStore, more: &mut dyn FnMut() -> bool) -> bool {
+        for addition in self.additions.by_ref() {
+            if write(store, addition.note(), &mut self.report.failures) {
+                self.report.additions.push(addition);
+            }
+            if !more() {
+                break;
             }
         }
-        Ok(report)
+        self.additions.len() == 0
+    }
+
+    /// What applying the plan did.
+    #[must_use]
+    pub fn finish(self) -> RescanReport {
+        self.report
     }
 }
 
