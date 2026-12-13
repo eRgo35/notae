@@ -18,6 +18,7 @@ Use these every time the task matches, so each session works the same way.
 
 | Task | Skill(s) |
 |---|---|
+| Any Notae task, first: status, where to start, web deploy, the schola library, Play steps, house rules, and `learn` when the maintainer corrects the work | `notae` |
 | A new feature or behaviour change | `superpowers:brainstorming` → `superpowers:writing-plans` → `superpowers:subagent-driven-development` (worktrees, parallel where independent) → `superpowers:finishing-a-development-branch` |
 | Open design questions before a plan | `mattpocock-skills:grilling` |
 | Code: features and fixes | `superpowers:test-driven-development`; `superpowers:systematic-debugging` for bugs |
