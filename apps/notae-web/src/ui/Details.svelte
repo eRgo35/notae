@@ -1,13 +1,28 @@
 <script lang="ts">
-  // The chosen score, read-only: its first page, its number, title, composer, tags and file, what
-  // is wrong with it, Open score, the previous and next scores, and Back.
+  // The chosen score (DetailsScreen.kt): its first page, its number, title and composer with the
+  // star, Open score, Add to set and Edit details, in a set Remove from set, its score note and in
+  // a set its set note, then its tags and file and what is wrong with it; the previous and next
+  // scores, and Back.
   import type { Action, Selection } from '../lib/core/types';
   import { rowStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
+  import NoteEditor from './NoteEditor.svelte';
   import Thumb from './Thumb.svelte';
 
-  let { selection, send }: { selection: Selection; send: (action: Action) => void } = $props();
+  let {
+    selection,
+    send,
+    setName = null,
+  }: {
+    selection: Selection;
+    send: (action: Action) => void;
+    /** The open set's name, when the score was chosen in a set. */
+    setName?: string | null;
+  } = $props();
+
+  /** The note being edited: the score's or, in a set, the piece's set note. */
+  let editing = $state<'score' | 'set' | null>(null);
 
   let region = $state<HTMLElement>();
   const row = $derived(selection.row);
@@ -51,9 +66,20 @@
   </div>
   <div class="page"><Thumb name={row.thumbnail} /></div>
   <div class="headline">
-    {#if row.number !== null}<p class="number">{t('details_number', row.number)}</p>{/if}
-    <h2>{row.title}</h2>
-    {#if row.composer !== null}<p class="muted">{row.composer}</p>{/if}
+    <div class="names">
+      {#if row.number !== null}<p class="number">{t('details_number', row.number)}</p>{/if}
+      <h2>{row.title}</h2>
+      {#if row.composer !== null}<p class="muted">{row.composer}</p>{/if}
+    </div>
+    <button
+      type="button"
+      class="icon star"
+      aria-pressed={row.favorite}
+      aria-label={t(row.favorite ? 'score_remove_favorite' : 'score_add_favorite')}
+      onclick={() => send({ type: 'ToggleFavorite', note_key: row.note_key })}
+    >
+      <Icon name={row.favorite ? 'star-filled' : 'star'} />
+    </button>
   </div>
   <button
     type="button"
@@ -68,6 +94,45 @@
   >
     {t('score_open')}
   </button>
+  <div class="tools">
+    <button
+      type="button"
+      class="tonal"
+      onclick={() => send({ type: 'AddToSet', note_key: row.note_key })}
+    >
+      <Icon name="sets" />{t('score_add_to_set')}
+    </button>
+    <button
+      type="button"
+      class="tonal"
+      onclick={() => send({ type: 'EditMetadata', note_key: row.note_key })}
+    >
+      <Icon name="edit" />{t('score_edit_details')}
+    </button>
+    {#if row.item_id !== null}
+      {@const item_id = row.item_id}
+      <button type="button" class="tonal" onclick={() => send({ type: 'RemoveSetItem', item_id })}>
+        <Icon name="delete" />{t('score_remove_from_set')}
+      </button>
+    {/if}
+  </div>
+  <section class="note" aria-label={t('score_note')}>
+    <h3>{t('score_note')}</h3>
+    {#if row.score_note !== null}<p class="text">{row.score_note}</p>{/if}
+    <button type="button" class="text" onclick={() => (editing = 'score')}>
+      {row.score_note === null ? t('add_score_note') : t('note_edit')}
+    </button>
+  </section>
+  {#if row.item_id !== null}
+    {@const name = t('set_note_in', setName ?? '')}
+    <section class="note" aria-label={name}>
+      <h3>{name}</h3>
+      {#if row.set_note !== null}<p class="text">{row.set_note}</p>{/if}
+      <button type="button" class="text" onclick={() => (editing = 'set')}>
+        {row.set_note === null ? t('add_set_note') : t('note_edit')}
+      </button>
+    </section>
+  {/if}
   <dl>
     <dt>{t('details_title')}</dt>
     <dd>{row.title}</dd>
@@ -82,6 +147,29 @@
     </dd>
   </dl>
 </section>
+
+{#if editing === 'score'}
+  <NoteEditor
+    title={t('score_note')}
+    text={row.score_note ?? ''}
+    onClose={() => (editing = null)}
+    onSave={(text) => {
+      editing = null;
+      send({ type: 'SaveScoreNote', note_key: row.note_key, text });
+    }}
+  />
+{:else if editing === 'set' && row.item_id !== null}
+  {@const item_id = row.item_id}
+  <NoteEditor
+    title={t('set_note_in', setName ?? '')}
+    text={row.set_note ?? ''}
+    onClose={() => (editing = null)}
+    onSave={(text) => {
+      editing = null;
+      send({ type: 'SaveSetNote', item_id, text });
+    }}
+  />
+{/if}
 
 <style>
   .details {
@@ -115,8 +203,42 @@
     background: var(--field);
   }
   .headline {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-s);
+  }
+  .names {
+    flex: 1;
     display: grid;
     gap: var(--space-xs);
+    min-width: 0;
+  }
+  .star[aria-pressed='true'] {
+    color: var(--accent);
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-s);
+  }
+  .note {
+    display: grid;
+    gap: var(--space-xs);
+  }
+  .note h3 {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-s);
+    font-weight: 600;
+  }
+  .note .text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .note button.text {
+    justify-self: start;
+    padding: 0;
   }
   .headline p,
   h2 {

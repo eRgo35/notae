@@ -8,6 +8,7 @@
   import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
+  import CoreDialogs from './ui/CoreDialogs.svelte';
   import Library from './ui/Library.svelte';
   import LibrarySheet from './ui/LibrarySheet.svelte';
   import Loading from './ui/Loading.svelte';
@@ -365,6 +366,12 @@
     onChoose={chooseZip}
     onDownload={downloadLink}
   />
+{/if}
+
+{#if block === null && snapshot !== null && snapshot.viewer === null}
+  {#if snapshot.screen.type === 'Library' || snapshot.screen.type === 'Search' || snapshot.screen.type === 'Settings'}
+    <CoreDialogs {snapshot} send={dispatch} />
+  {/if}
 {/if}
 
 <UpdatePrompt />

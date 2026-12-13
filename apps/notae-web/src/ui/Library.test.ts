@@ -30,20 +30,20 @@ afterEach(() => {
 
 test('renders every row of the golden snapshot', () => {
   const target = render([]);
-  expect(target.querySelectorAll('li')).toHaveLength(snapshot.rows.length);
+  expect(target.querySelectorAll('.groups li')).toHaveLength(snapshot.rows.length);
   expect(target.textContent).toContain('Finished: 2 added');
 });
 
 test('a row tap selects it', () => {
   const sent: Action[] = [];
   const target = render(sent);
-  target.querySelector<HTMLButtonElement>('li button')?.click();
+  target.querySelector<HTMLButtonElement>('.groups li button')?.click();
   expect(sent).toEqual([{ type: 'SelectScore', selection_id: snapshot.rows[0]!.selection_id }]);
 });
 
 test('an empty library says how to add scores', () => {
   const target = render([], { ...snapshot, rows: [] });
-  expect(target.querySelectorAll('li')).toHaveLength(0);
+  expect(target.querySelectorAll('.groups li')).toHaveLength(0);
   expect(target.textContent).toContain('A little space for your scores');
   expect(target.textContent).toContain(
     'Open Library to add a ZIP file or a link with your scores.',
@@ -74,7 +74,7 @@ function sectioned(section_key: string, ...numbers: (string | null)[]): Snapshot
 
 /** Each list of scores: the heading before it, null without one, and its scores' numbers. */
 const groups = (target: HTMLElement) =>
-  [...target.querySelectorAll('ul')].map((list) => [
+  [...target.querySelectorAll('.groups ul')].map((list) => [
     list.previousElementSibling?.matches('h2') ? list.previousElementSibling.textContent : null,
     [...list.querySelectorAll('.byline')].map((line) => line.textContent?.split(' · ')[0]),
   ]);
@@ -91,25 +91,25 @@ test('All scores and a composer have a heading above each section with scores', 
 
 test('scores outside every section come last under Other', () => {
   const target = render([], sectioned('all', '120', '310', '7', '800', null));
-  expect([...target.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
+  expect([...target.querySelectorAll('.groups h2')].map((h) => h.textContent)).toEqual([
     'Adwent',
     'Boże Narodzenie',
     'Other',
   ]);
-  expect(target.querySelectorAll('ul:last-of-type li')).toHaveLength(3);
-  expect(target.querySelectorAll('li')).toHaveLength(5);
+  expect(target.querySelectorAll('.groups ul:last-of-type li')).toHaveLength(3);
+  expect(target.querySelectorAll('.groups li')).toHaveLength(5);
 });
 
 test('no score in a section, no headings', () => {
   const target = render([], sectioned('all', '7', null));
-  expect(target.querySelectorAll('h2')).toHaveLength(0);
-  expect(target.querySelectorAll('ul')).toHaveLength(1);
+  expect(target.querySelectorAll('.groups h2')).toHaveLength(0);
+  expect(target.querySelectorAll('.groups ul')).toHaveLength(1);
 });
 
 test('a list not sorted by number has no headings', () => {
   const target = render([], sectioned('recent', '310', '120'));
-  expect(target.querySelectorAll('h2')).toHaveLength(0);
-  expect(target.querySelectorAll('li')).toHaveLength(2);
+  expect(target.querySelectorAll('.groups h2')).toHaveLength(0);
+  expect(target.querySelectorAll('.groups li')).toHaveLength(2);
 });
 
 /** A search's hits can show here for a moment, in their own order. */
@@ -119,4 +119,89 @@ test('a section met twice still has one heading', () => {
     ['Adwent', ['120', '130']],
     ['Boże Narodzenie', ['310']],
   ]);
+});
+
+test('a section tap selects it, and the empty section says why', () => {
+  const sent: Action[] = [];
+  const target = render(sent, { ...snapshot, section_key: 'favorites', rows: [] });
+  const nav = target.querySelector('nav')!;
+  expect(
+    [...nav.querySelectorAll('button')].map((b) => b.querySelector('.long')?.textContent),
+  ).toEqual(['All scores', 'Recent', 'Favorites', 'Sets']);
+  expect(nav.querySelector('[aria-current="page"] .long')?.textContent).toBe('Favorites');
+  expect(target.textContent).toContain('No favorites yet');
+  nav.querySelectorAll('button')[3]!.click();
+  expect(sent).toEqual([{ type: 'SelectSection', key: 'sets' }]);
+});
+
+test('the sets section lists the sets and makes a new one', () => {
+  const sent: Action[] = [];
+  const card = {
+    id: 'a',
+    name: 'Advent',
+    date: '2026-12-24',
+    count: 3,
+    edited: { type: 'Today' } as const,
+    previews: [],
+    has_drawings: false,
+  };
+  const target = render(sent, {
+    ...snapshot,
+    section_key: 'sets',
+    title: { type: 'Sets' },
+    set_cards: [card],
+  });
+  expect(target.textContent).toContain('Advent');
+  expect(target.textContent).toContain('3 items');
+  expect(target.textContent).toContain('Edited today');
+  [...target.querySelectorAll('button')].find((b) => b.textContent?.includes('New set'))!.click();
+  target.querySelector<HTMLButtonElement>('.cards .open')!.click();
+  expect(sent).toEqual([{ type: 'NewSet' }, { type: 'OpenSet', set_id: 'a' }]);
+});
+
+test('an open set shows its pieces and notes, and its tools', () => {
+  const sent: Action[] = [];
+  const row = { ...snapshot.rows[0]!, item_id: 'i1', selection_id: 'sel1' };
+  const target = render(sent, {
+    ...snapshot,
+    section_key: 'set:a',
+    title: { type: 'Set', name: 'Advent' },
+    set_notes: 'Sunday, 9:30',
+    set_entries: [
+      { type: 'Piece', row },
+      { type: 'Note', position: 1, item_id: 'i2', text: 'Psalm from the board' },
+    ],
+  });
+  expect(target.textContent).toContain('Sunday, 9:30');
+  expect(target.textContent).toContain('Psalm from the board');
+  const button = (name: string) =>
+    [...target.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+  button('Add').click();
+  button('Reorder').click();
+  target.querySelector<HTMLButtonElement>('[aria-label="Back to sets"]')!.click();
+  expect(sent).toEqual([
+    { type: 'OpenAddPicker' },
+    { type: 'ReorderStarted' },
+    { type: 'SelectSection', key: 'sets' },
+  ]);
+});
+
+test('reorder mode moves an entry', () => {
+  const sent: Action[] = [];
+  const row = { ...snapshot.rows[0]!, item_id: 'i1', title: 'Kyrie' };
+  const target = render(sent, {
+    ...snapshot,
+    section_key: 'set:a',
+    title: { type: 'Set', name: 'Advent' },
+    reordering: true,
+    set_entries: [
+      { type: 'Piece', row },
+      { type: 'Note', position: 1, item_id: 'i2', text: 'Psalm' },
+    ],
+  });
+  target.querySelector<HTMLButtonElement>('[aria-label="Move Kyrie down"]')!.click();
+  expect(target.querySelector<HTMLButtonElement>('[aria-label="Move Kyrie up"]')!.disabled).toBe(
+    true,
+  );
+  expect(sent).toEqual([{ type: 'MoveSetItem', item_id: 'i1', delta: 1 }]);
 });
