@@ -7,7 +7,8 @@ Everything needed to redo the Google Play listing graphics, screenshots and vide
 | `graphics/icon-512.png` | Play app icon: `ic_launcher_foreground.png` on `#153976`, 512×512. |
 | `graphics/feature-1024x500.png` | Play feature graphic. |
 | `samples/*.pdf` | Demo library: 12 public-domain hymns, engraved with LilyPond. Use these exact files: `demo-data.json` refers to them by SHA-256. |
-| `samples/src/*.ly` | LilyPond sources. Rebuild each with `lilypond -dbackend=cairo -dno-point-and-click -o "<name>" "src/<name>.ly"` from `samples/`. Cairo gives every font a Unicode map; the default backend embeds Liberation Serif without one, and Android then reads letters like ü wrong in search ([#96](https://github.com/eRgo35/notae/issues/96)). A test in `crates/notae-app-core/tests/text_layer_rescan.rs` fails on a sample without a map. `-dno-point-and-click` keeps local file paths out of the PDFs. Rebuilding gives different PDF bytes, so update the SHA-256 keys in `demo-data.json` after a rebuild. |
+| `samples/sources/*.ly` | LilyPond sources. Rebuild each with `lilypond -dbackend=cairo -dno-point-and-click -o "<name>" "sources/<name>.ly"` from `samples/`. Cairo gives every font a Unicode map; the default backend embeds Liberation Serif without one, and Android then reads letters like ü wrong in search ([#96](https://github.com/eRgo35/notae/issues/96)). A test in `crates/notae-app-core/tests/text_layer_rescan.rs` fails on a sample without a map. `-dno-point-and-click` keeps local file paths out of the PDFs. Rebuilding gives different PDF bytes, so update the SHA-256 keys in `demo-data.json` after a rebuild. |
+| `samples/notae.json`, `samples/Indeks.csv` | The library's name, its three sections (Hymns 1–6, German chorales 7–10, Medieval carols 11–12) and the catalogue. `cargo run -q --release -p notae-cli -- build --notation docs/store/samples` writes `samples/.notae/` from them and from `sources/` (thumbnails and the **Line by line** drawings); it is not committed, so build it before the demo setup. |
 | `notae-samples.zip` | The 12 sample PDFs in one ZIP, for **From a link** (<https://raw.githubusercontent.com/eRgo35/notae/main/docs/store/notae-samples.zip>): give it to Play's reviewers if they need scores to try the app. Rebuild with `cd docs/store/samples && TZ=UTC zip -X -D ../notae-samples.zip *.pdf` after the samples change. |
 | `demo-data.json` | Notae **Export sets** file: favorites, the "Christmas Midnight Mass" set and its set note. |
 | `screenshots/phone/` | 1080×2160 phone screenshots (Galaxy S25 FE), status bar blanked. |
@@ -16,7 +17,7 @@ Everything needed to redo the Google Play listing graphics, screenshots and vide
 
 ## Demo setup on a device
 
-1. Copy the samples: `adb push docs/store/samples/. "/sdcard/Documents/Notae samples/"` (only the PDFs; skip `src/`).
+1. Build `.notae/` (see above), then copy the samples: `adb push docs/store/samples/. "/sdcard/Documents/Notae samples/"` and `adb shell rm -r "/sdcard/Documents/Notae samples/sources"` (the PDFs, `.notae/`, `notae.json` and `Indeks.csv` stay).
 2. In Notae: **Settings → Library folder → Change → Documents/Notae samples → Use this folder → Allow**, then **Scan library**. Check that the count is 12; scan again if not.
 3. `adb push docs/store/demo-data.json /sdcard/Download/` and **Settings → Import sets** that file.
 4. Optional extras not in the export: open a few scores so **Recent** fills.

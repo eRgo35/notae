@@ -1,0 +1,8 @@
+{
+  "name": "Notae samples",
+  "sections": [
+    { "from": 1, "to": 6, "name": "Hymns" },
+    { "from": 7, "to": 10, "name": "German chorales" },
+    { "from": 11, "to": 12, "name": "Medieval carols" }
+  ]
+}

@@ -328,7 +328,7 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   const notation = async (of: Uint8Array) => `.notae/notation/${await sha256(of)}/modern.pdf`;
   const entries = [
     ...(await withLibraryData(scores)),
-    // Drawn by `notae build --notation` from docs/store/samples/src/02 - Old Hundredth.ly.
+    // Drawn by `notae build --notation` from docs/store/samples/sources/02 - Old Hundredth.ly.
     { name: await notation(pdfOfPages(5)), data: readFileSync('e2e/lines.pdf') },
     { name: await notation(pdfOfPages(6)), data: 'not a PDF' },
   ];
