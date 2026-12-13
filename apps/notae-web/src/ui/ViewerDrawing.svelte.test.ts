@@ -180,6 +180,40 @@ test('each finished change is saved at once, so a page that goes away keeps it',
   expect(actions).toHaveLength(4);
 });
 
+test('drawing again before the core answers starts from what was saved', async () => {
+  const props = show();
+  await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
+  button('Draw').click();
+  flushSync();
+  await vi.waitFor(() => expect(layer()).not.toBeNull());
+  drag('mouse');
+  button('Done').click();
+  flushSync();
+  // No snapshot yet: the line stays on the page, and the next session has it.
+  expect(document.querySelectorAll('svg.layer polyline')).toHaveLength(1);
+  button('Draw').click();
+  flushSync();
+  expect(document.querySelectorAll('svg.layer polyline')).toHaveLength(1);
+  drag('mouse');
+  button('Done').click();
+  flushSync();
+  const last = actions.at(-1) as Action & { type: 'SaveOverlay' };
+  expect(last.overlay.pages[0]!.strokes).toHaveLength(2);
+  // The core's snapshot with the first save, then the second: what is shown stays the newest.
+  props.viewer = viewerOf({ overlay: (actions[0] as Action & { type: 'SaveOverlay' }).overlay });
+  await tick();
+  expect(document.querySelectorAll('svg.layer polyline')).toHaveLength(2);
+  expect(document.querySelector('main[data-saving]')).not.toBeNull();
+  // The core keeps f32 numbers.
+  const f32: Overlay = JSON.parse(JSON.stringify(last.overlay), (_, value: unknown) =>
+    typeof value === 'number' ? Math.fround(value) : value,
+  );
+  props.viewer = viewerOf({ overlay: f32 });
+  await tick();
+  expect(document.querySelectorAll('svg.layer polyline')).toHaveLength(2);
+  expect(document.querySelector('main[data-saving]')).toBeNull();
+});
+
 test('drawings show over the page and can be hidden', async () => {
   const overlay: Overlay = {
     content_key: row.note_key,

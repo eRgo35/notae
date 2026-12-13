@@ -152,6 +152,14 @@ async function openInSet(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open score' }).click();
 }
 
+/**
+ * Waits until the core has the drawings the viewer sent: a save is a message to the Worker, which a reload in the
+ * very instant a line ends can outrun.
+ */
+async function saved(page: Page): Promise<void> {
+  await expect(page.locator('main.viewer')).not.toHaveAttribute('data-saving');
+}
+
 /** Draws one line on the first page. */
 async function drawLine(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Draw' }).click();
@@ -168,6 +176,7 @@ test('a drawing on a set piece is kept', async ({ page }) => {
   await drawLine(page);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+  await saved(page);
 
   await page.reload();
   await page.getByRole('button', { name: /Gaudete/ }).click();
@@ -181,6 +190,7 @@ test('a drawing is kept when the page reloads in drawing mode', async ({ page })
   await drawLine(page);
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 
+  await saved(page);
   await page.reload();
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();

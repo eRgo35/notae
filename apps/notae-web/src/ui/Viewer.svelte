@@ -274,9 +274,25 @@
   let deleting = $state.raw<{ page: number; index: number } | null>(null);
   const stylusSeen = $derived(layout.stylus_seen || stylusReported);
   const onPiece = $derived(viewer.set_id !== null && viewer.row.item_id !== null);
+  /** The drawings last sent for a set item, kept until a snapshot brings them. */
+  let sent = $state.raw<{ setId: string; itemId: string; overlay: Overlay } | null>(null);
+  /** The piece's drawings: what was last sent for it until the core's snapshot has it, then the snapshot's. */
+  const saved = $derived(
+    sent !== null && sent.setId === viewer.set_id && sent.itemId === viewer.row.item_id
+      ? sent.overlay
+      : viewer.overlay,
+  );
+  $effect(() => {
+    if (sent === null || saved === viewer.overlay) return;
+    // The core keeps the numbers as f32.
+    const f32 = (_: string, value: unknown) =>
+      typeof value === 'number' ? Math.fround(value) : value;
+    const pages = (overlay: Overlay | null) => JSON.stringify(overlay?.pages ?? [], f32);
+    if (pages(viewer.overlay) === pages(sent.overlay)) sent = null;
+  });
   const overlay = $derived.by(() => {
     void drawn;
-    return drawing?.draw.overlay() ?? viewer.overlay;
+    return drawing?.draw.overlay() ?? saved;
   });
   const activeStroke = $derived.by(() => {
     void drawn;
@@ -287,7 +303,7 @@
     return drawing?.draw.tool ?? 'pen';
   });
   const layered = $derived(
-    onPiece && (drawing !== null || (showDrawings && (viewer.overlay?.pages.length ?? 0) > 0)),
+    onPiece && (drawing !== null || (showDrawings && (saved?.pages.length ?? 0) > 0)),
   );
 
   /**
@@ -300,6 +316,7 @@
     const overlay = session.draw.committed();
     if (overlay === session.saved) return;
     session.saved = overlay;
+    sent = { setId: session.setId, itemId: session.itemId, overlay };
     send({ type: 'SaveOverlay', set_id: session.setId, item_id: session.itemId, overlay });
   }
 
@@ -313,7 +330,7 @@
     const { item_id, note_key } = viewer.row;
     if (set_id === null || item_id === null) return;
     showDrawings = true;
-    const draw = new DrawSession(viewer.overlay, note_key);
+    const draw = new DrawSession(saved, note_key);
     drawing = { draw, setId: set_id, itemId: item_id, saved: draw.committed() };
   }
 
@@ -539,7 +556,14 @@
   />
 {/snippet}
 
-<main class="viewer" tabindex="-1" bind:this={region} aria-label={viewer.row.title}>
+<!-- data-saving: drawings were sent that no snapshot has yet, which the e2e tests wait for. -->
+<main
+  class="viewer"
+  tabindex="-1"
+  bind:this={region}
+  aria-label={viewer.row.title}
+  data-saving={sent !== null || undefined}
+>
   <header class="bar">
     <button
       type="button"
@@ -563,7 +587,7 @@
     >
       <Icon name="view" />
     </button>
-    {#if onPiece && drawing === null && lines === null && (viewer.overlay?.pages.length ?? 0) > 0}
+    {#if onPiece && drawing === null && lines === null && (saved?.pages.length ?? 0) > 0}
       <button
         type="button"
         class="icon"
