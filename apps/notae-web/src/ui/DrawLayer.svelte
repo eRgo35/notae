@@ -1,0 +1,206 @@
+<script lang="ts">
+  // The drawings on one page of a set's piece (Drawing.kt `PageDrawings`), as SVG over the page,
+  // and in drawing mode the pointer input (Pointer Events): a pen draws and its eraser end erases;
+  // a finger draws until a pen has been seen, then it is left alone, so a resting palm never draws;
+  // a mouse draws. The text tool places a text, or offers to delete the one tapped.
+  import type { Overlay, Stroke } from '../lib/core/types';
+  import { cssColor, routeTouch, type DrawTool } from '../lib/drawing';
+
+  let {
+    page,
+    w,
+    h,
+    overlay,
+    active,
+    drawing,
+    tool,
+    stylusSeen,
+    onBegin,
+    onExtend,
+    onEnd,
+    onCancel,
+    onStylus,
+    onText,
+    onTextTap,
+  }: {
+    /** The page's index in the PDF, as the overlay counts pages. */
+    page: number;
+    w: number;
+    h: number;
+    overlay: Overlay | null;
+    active: { page: number; stroke: Stroke } | null;
+    drawing: boolean;
+    tool: DrawTool;
+    stylusSeen: boolean;
+    onBegin: (page: number, x: number, y: number, erase: boolean) => void;
+    onExtend: (x: number, y: number) => void;
+    onEnd: () => void;
+    onCancel: () => void;
+    onStylus: () => void;
+    onText: (page: number, x: number, y: number) => void;
+    onTextTap: (page: number, index: number) => void;
+  } = $props();
+
+  let layer = $state<SVGSVGElement>();
+  /** The pointers down on the layer; bookkeeping only, nothing is drawn from it. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const down = new Set<number>();
+  let pointer: number | null = null;
+
+  const shown = $derived(overlay?.pages.find((p) => p.page === page) ?? null);
+  const strokes = $derived([
+    ...(shown?.strokes ?? []),
+    ...(active !== null && active.page === page ? [active.stroke] : []),
+  ]);
+
+  function fraction(event: PointerEvent): { x: number; y: number } {
+    const box = layer?.getBoundingClientRect();
+    if (box === undefined) return { x: 0, y: 0 };
+    const clamp = (value: number) => Math.min(1, Math.max(0, value));
+    return {
+      x: clamp((event.clientX - box.left) / Math.max(1, box.width)),
+      y: clamp((event.clientY - box.top) / Math.max(1, box.height)),
+    };
+  }
+
+  function kind(event: PointerEvent): 'pen' | 'eraser' | 'touch' | 'mouse' {
+    if (event.pointerType === 'pen') return (event.buttons & 32) !== 0 ? 'eraser' : 'pen';
+    return event.pointerType === 'mouse' ? 'mouse' : 'touch';
+  }
+
+  function pointerDown(event: PointerEvent): void {
+    down.add(event.pointerId);
+    const type = kind(event);
+    const pen = type === 'pen' || type === 'eraser';
+    if (pen && !stylusSeen) onStylus();
+    if (pointer !== null) {
+      // A second finger turns a line into a gesture, as on Android.
+      if (type === 'touch') {
+        onCancel();
+        pointer = null;
+      }
+      return;
+    }
+    const route = routeTouch(type, stylusSeen || pen, down.size, drawing);
+    if (route === 'move_page') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { x, y } = fraction(event);
+    if (tool === 'text' && route === 'draw') {
+      onText(page, x, y);
+      return;
+    }
+    try {
+      layer?.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer the browser no longer tracks: the line still follows its events over the page.
+    }
+    pointer = event.pointerId;
+    onBegin(page, x, y, route === 'erase');
+  }
+
+  function pointerMove(event: PointerEvent): void {
+    if (event.pointerId !== pointer) return;
+    event.preventDefault();
+    const events = event.getCoalescedEvents?.() ?? [];
+    for (const each of events.length > 0 ? events : [event]) {
+      const { x, y } = fraction(each);
+      onExtend(x, y);
+    }
+  }
+
+  function pointerUp(event: PointerEvent): void {
+    down.delete(event.pointerId);
+    if (event.pointerId !== pointer) return;
+    pointer = null;
+    if (event.type === 'pointercancel') onCancel();
+    else onEnd();
+  }
+
+  /** A stroke's points in CSS pixels. */
+  const points = (stroke: Stroke) => {
+    const out: string[] = [];
+    for (let i = 0; i + 1 < stroke.points.length; i += 2)
+      out.push(`${stroke.points[i]! * w},${stroke.points[i + 1]! * h}`);
+    return out.join(' ');
+  };
+</script>
+
+<svg
+  bind:this={layer}
+  class="layer"
+  class:drawing
+  width={w}
+  height={h}
+  viewBox="0 0 {w} {h}"
+  aria-hidden="true"
+  onpointerdown={pointerDown}
+  onpointermove={pointerMove}
+  onpointerup={pointerUp}
+  onpointercancel={pointerUp}
+  onclick={(event) => {
+    // Drawing never turns the page.
+    if (drawing) event.stopPropagation();
+  }}
+>
+  {#each strokes as stroke, i (i)}
+    {#if stroke.points.length <= 2}
+      <circle
+        cx={(stroke.points[0] ?? 0) * w}
+        cy={(stroke.points[1] ?? 0) * h}
+        r={(stroke.width * w) / 2}
+        fill={cssColor(stroke.color)}
+      />
+    {:else}
+      <polyline
+        points={points(stroke)}
+        fill="none"
+        stroke={cssColor(stroke.color)}
+        stroke-width={stroke.width * w}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    {/if}
+  {/each}
+  {#each shown?.texts ?? [] as text, i (i)}
+    <!-- The layer is hidden from screen readers: drawings are the reader's own marks on the page. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <text
+      class:tappable={drawing && tool === 'text'}
+      x={text.x * w}
+      y={text.y * h}
+      font-size={text.size * w}
+      dominant-baseline="hanging"
+      onpointerdown={(event) => {
+        if (!drawing || tool !== 'text') return;
+        event.preventDefault();
+        event.stopPropagation();
+        onTextTap(page, i);
+      }}
+    >
+      {text.text}
+    </text>
+  {/each}
+</svg>
+
+<style>
+  .layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .layer.drawing {
+    pointer-events: auto;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  text {
+    fill: #000;
+    font-family: var(--font);
+    white-space: pre;
+  }
+  text.tappable {
+    cursor: pointer;
+  }
+</style>

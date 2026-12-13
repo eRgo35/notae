@@ -58,8 +58,8 @@ test('an opened score is in Recent', async ({ page }) => {
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('canvas').first()).toBeVisible();
-  await page.goBack();
-  await page.goBack();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await section(page, 'Recent').click();
   await expect(page.locator('.groups li')).toHaveCount(1);
   await expect(page.locator('.groups li')).toContainText('Gaudete');
@@ -132,4 +132,37 @@ test('a set without a way to share files is downloaded as a .notae-set file', as
   const downloaded = page.waitForEvent('download');
   await page.getByRole('dialog').getByRole('button', { name: 'Share set', exact: true }).click();
   expect((await downloaded).suggestedFilename()).toBe('Christmas.notae-set');
+});
+
+test('a drawing on a set piece is kept', async ({ page }) => {
+  await imported(page);
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Add to set…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'New set' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Easter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await page.keyboard.press('Escape');
+  await section(page, 'Sets').click();
+  await page
+    .getByRole('button', { name: /Easter/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+
+  await page.getByRole('button', { name: 'Draw' }).click();
+  const layer = page.locator('svg.layer').first();
+  const box = (await layer.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Hide drawings' })).toBeVisible();
 });

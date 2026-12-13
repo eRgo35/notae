@@ -1,0 +1,228 @@
+// Drawing on a set's piece, as Drawing.kt: the tools, where a pointer goes, and one drawing session
+// with undo and redo over every change. Coordinates and widths are fractions of the page (0–1), so
+// they survive zoom and another window size, and an overlay drawn on Android shows the same here.
+import type { Overlay, PageOverlay, Stroke } from './core/types';
+
+export type DrawTool = 'pen' | 'red_pen' | 'highlighter' | 'eraser' | 'text';
+
+export type TouchRoute = 'draw' | 'erase' | 'move_page';
+
+const PEN_WIDTH = 0.003;
+const HIGHLIGHTER_WIDTH = 0.02;
+const ERASER_RADIUS = 0.01;
+export const TEXT_SIZE = 0.025;
+const BLACK = 0xff000000;
+const RED = 0xffd32f2f;
+const YELLOW = 0x66ffeb3b;
+
+/**
+ * Drawing.kt `routeTouch`: outside drawing mode a pointer moves the page; in it a pen draws and its eraser end erases.
+ * A finger moves the page once a pen has been seen (so a resting palm never draws); before that one finger draws and
+ * two move the page. A mouse draws.
+ */
+export function routeTouch(
+  type: 'pen' | 'eraser' | 'touch' | 'mouse',
+  stylusSeen: boolean,
+  pointers: number,
+  drawing: boolean,
+): TouchRoute {
+  if (!drawing) return 'move_page';
+  if (type === 'eraser') return 'erase';
+  if (type === 'pen' || type === 'mouse') return 'draw';
+  return stylusSeen || pointers > 1 ? 'move_page' : 'draw';
+}
+
+/** An ARGB colour as CSS. */
+export function cssColor(argb: number): string {
+  const a = ((argb >>> 24) & 0xff) / 255;
+  return `rgb(${(argb >>> 16) & 0xff} ${(argb >>> 8) & 0xff} ${argb & 0xff} / ${Math.round(a * 1000) / 1000})`;
+}
+
+/** [overlay] with page [page] changed by [change]; a page left empty is dropped. */
+function edit(overlay: Overlay, page: number, change: (old: PageOverlay) => PageOverlay): Overlay {
+  const old = overlay.pages.find((p) => p.page === page) ?? { page, strokes: [], texts: [] };
+  const next = change(old);
+  const others = overlay.pages.filter((p) => p.page !== page);
+  const pages =
+    next.strokes.length === 0 && next.texts.length === 0
+      ? others
+      : [...others, next].sort((a, b) => a.page - b.page);
+  return { ...overlay, pages };
+}
+
+/** The distance from ([x], [y]) to the segment [a]–[b]. */
+function distance(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length));
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+}
+
+/** Whether the eraser at ([x], [y]) is within its radius of any segment of [stroke]. */
+export function touches(stroke: Stroke, x: number, y: number): boolean {
+  const p = stroke.points;
+  if (p.length < 2) return false;
+  if (p.length < 4) return distance(p[0]!, p[1]!, p[0]!, p[1]!, x, y) <= ERASER_RADIUS;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    if (distance(p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, x, y) <= ERASER_RADIUS) return true;
+  }
+  return false;
+}
+
+const same = (a: Overlay, b: Overlay) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * One drawing session on a set item's overlay: the chosen tool, the line being drawn, and undo/redo over every change.
+ * Each change makes a new overlay; [overlay] is the current one, which the viewer saves when the session [changed].
+ */
+export class DrawSession {
+  tool: DrawTool = 'pen';
+  /** The line being drawn and its page; not yet in the history. */
+  active: { page: number; stroke: Stroke } | null = null;
+  #history: Overlay[];
+  #index = 0;
+  #erasing: Overlay | null = null;
+  #erasePage = 0;
+  /** The tool to go back to after the pen's eraser end. */
+  #toolBeforeErase: DrawTool | null = null;
+
+  constructor(initial: Overlay | null, contentKey: string) {
+    this.#history = [{ content_key: contentKey, pages: initial?.pages ?? [] }];
+  }
+
+  get canUndo(): boolean {
+    return this.#index > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.#index < this.#history.length - 1;
+  }
+
+  /** Whether the drawings differ from what the session started with. */
+  get changed(): boolean {
+    return this.#index > 0;
+  }
+
+  /** The current drawings, the line being drawn not included. */
+  overlay(): Overlay {
+    return this.#erasing ?? this.#current();
+  }
+
+  /** Starts a line, or erasing, at page fractions ([x], [y]); [erase] for a pen's eraser end. */
+  begin(page: number, x: number, y: number, erase = false): void {
+    if (erase && this.tool !== 'eraser') {
+      this.#toolBeforeErase = this.tool;
+      this.tool = 'eraser';
+    }
+    switch (this.tool) {
+      case 'eraser':
+        this.#erasing = this.#current();
+        this.#erasePage = page;
+        this.#erase(x, y);
+        break;
+      case 'text':
+        break;
+      default:
+        this.active = {
+          page,
+          stroke: {
+            tool: this.tool === 'highlighter' ? 'highlighter' : 'pen',
+            color: this.tool === 'red_pen' ? RED : this.tool === 'highlighter' ? YELLOW : BLACK,
+            width: this.tool === 'highlighter' ? HIGHLIGHTER_WIDTH : PEN_WIDTH,
+            points: [x, y],
+          },
+        };
+    }
+  }
+
+  extend(x: number, y: number): void {
+    if (this.#erasing !== null) {
+      this.#erase(x, y);
+      return;
+    }
+    if (this.active === null) return;
+    const { page, stroke } = this.active;
+    this.active = { page, stroke: { ...stroke, points: [...stroke.points, x, y] } };
+  }
+
+  end(): void {
+    const erased = this.#erasing;
+    if (erased !== null) {
+      this.#erasing = null;
+      this.#commit(erased);
+    }
+    const active = this.active;
+    if (active !== null) {
+      this.active = null;
+      this.#commit(
+        edit(this.#current(), active.page, (p) => ({
+          ...p,
+          strokes: [...p.strokes, active.stroke],
+        })),
+      );
+    }
+    if (this.#toolBeforeErase !== null) {
+      this.tool = this.#toolBeforeErase;
+      this.#toolBeforeErase = null;
+    }
+  }
+
+  /** Drops the line or erasing in progress. */
+  cancel(): void {
+    this.active = null;
+    this.#erasing = null;
+    if (this.#toolBeforeErase !== null) {
+      this.tool = this.#toolBeforeErase;
+      this.#toolBeforeErase = null;
+    }
+  }
+
+  addText(page: number, x: number, y: number, text: string): void {
+    if (text.trim() === '') return;
+    this.#commit(
+      edit(this.#current(), page, (p) => ({
+        ...p,
+        texts: [...p.texts, { x, y, text, size: TEXT_SIZE }],
+      })),
+    );
+  }
+
+  deleteText(page: number, index: number): void {
+    this.#commit(
+      edit(this.#current(), page, (p) => ({ ...p, texts: p.texts.filter((_, i) => i !== index) })),
+    );
+  }
+
+  clearPage(page: number): void {
+    this.#commit(edit(this.#current(), page, (p) => ({ ...p, strokes: [], texts: [] })));
+  }
+
+  undo(): void {
+    if (this.canUndo) this.#index--;
+  }
+
+  redo(): void {
+    if (this.canRedo) this.#index++;
+  }
+
+  #current(): Overlay {
+    return this.#history[this.#index]!;
+  }
+
+  #commit(next: Overlay): void {
+    if (same(next, this.#current())) return;
+    this.#history.length = this.#index + 1;
+    this.#history.push(next);
+    this.#index = this.#history.length - 1;
+  }
+
+  #erase(x: number, y: number): void {
+    const current = this.#erasing;
+    if (current === null) return;
+    this.#erasing = edit(current, this.#erasePage, (p) => ({
+      ...p,
+      strokes: p.strokes.filter((stroke) => !touches(stroke, x, y)),
+    }));
+  }
+}
