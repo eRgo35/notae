@@ -530,6 +530,15 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
     case 'pdfOpened':
       core.pdf_opened(m.error === null ? null : JSON.stringify(m.error));
       break;
+    case 'fileWritten':
+      core.file_written(m.error);
+      break;
+    case 'importFileRead':
+      core.import_file_read(m.text);
+      break;
+    case 'importFileFailed':
+      core.import_file_failed(m.detail);
+      break;
     case 'downloadLink':
       await importLink(core, m.url, m.keepUpdated);
       break;

@@ -35,7 +35,12 @@ export type ToWorker =
   | { type: 'storeTexts'; texts: [string, string][] }
   | { type: 'storeThumbnail'; noteKey: string; png: Uint8Array }
   | { type: 'backfillTried'; keys: string[] }
-  | { type: 'pdfOpened'; error: PdfOpenError | null };
+  | { type: 'pdfOpened'; error: PdfOpenError | null }
+  /** The export from WriteExport was handed to the browser (null), or why not. */
+  | { type: 'fileWritten'; error: string | null }
+  /** The text of the file chosen after PickImportFile. */
+  | { type: 'importFileRead'; text: string }
+  | { type: 'importFileFailed'; detail: string };
 
 export type FromWorker =
   | { type: 'snapshot'; snapshot: Snapshot }

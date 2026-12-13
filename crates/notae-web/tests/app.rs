@@ -243,3 +243,71 @@ fn snapshot_json_matches_the_golden_file() {
         .expect("the golden file exists (NOTAE_UPDATE_GOLDEN=1 writes it)");
     assert_eq!(actual, expected);
 }
+
+fn effects(items: &[Value]) -> Vec<&Value> {
+    items
+        .iter()
+        .filter(|item| item["type"] == "effect")
+        .map(|item| &item["effect"])
+        .collect()
+}
+
+fn dispatch(app: &WebApp, action: &Value) {
+    app.dispatch(&action.to_string()).expect("a valid action");
+    pump_to_idle(app);
+}
+
+/// The export the core hands over is read back as an import, which waits for the confirmation.
+#[test]
+fn an_export_is_written_and_read_back() {
+    let scanned = scanned();
+    let app = &scanned.app;
+    dispatch(app, &serde_json::json!({ "type": "NewSet" }));
+    dispatch(
+        app,
+        &serde_json::json!({ "type": "SaveSetDialog", "name": "Advent", "date": null, "notes": null }),
+    );
+    app.take_outbox();
+
+    dispatch(app, &serde_json::json!({ "type": "ExportSets" }));
+    let items = outbox(app);
+    let export = effects(&items)
+        .into_iter()
+        .find(|effect| effect["type"] == "WriteExport")
+        .cloned()
+        .expect("a WriteExport effect");
+    app.file_written(None);
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["settings"]["export"]["type"], "Exported");
+
+    app.import_file_read(export["json"].as_str().expect("the export").to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(snapshot["import_confirmation"]["sets"], 1);
+    assert_eq!(
+        snapshot["import_confirmation"]["replaced"],
+        serde_json::json!(["Advent"])
+    );
+}
+
+#[test]
+fn a_failed_export_or_import_is_shown_in_settings() {
+    let opened = open();
+    let app = &opened.app;
+
+    app.file_written(Some("disk full".to_owned()));
+    app.import_file_read("nonsense".to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(
+        snapshot["settings"]["export"],
+        serde_json::json!({ "type": "Failed", "detail": "disk full" })
+    );
+    assert_eq!(snapshot["settings"]["import_status"]["type"], "Failed");
+    assert_eq!(snapshot["import_confirmation"], Value::Null);
+
+    app.import_file_failed("gone".to_owned());
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    assert_eq!(
+        snapshot["settings"]["import_status"]["error"],
+        serde_json::json!({ "type": "Unreadable", "detail": "gone" })
+    );
+}
