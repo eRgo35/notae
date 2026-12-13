@@ -13,4 +13,11 @@
     <string name="web_setup_intro">Twoje nuty w należytym porządku. Zaimportuj je z pliku ZIP lub .ntz.</string>
     <string name="web_setup_files">Twoje nuty zostają na tym urządzeniu</string>
     <string name="web_setup_files_detail">Notae trzyma kopię w tej przeglądarce. Nic nie jest zmieniane ani wysyłane.</string>
+    <string name="web_sections">Sekcje</string>
+    <string name="web_install_hint">Aby zachować bibliotekę i zestawy, najpierw dodaj Notae do ekranu początkowego (Udostępnij, potem Do ekranu początkowego) i korzystaj z niego stamtąd: karta Safari przechowuje dane osobno od zainstalowanej aplikacji.</string>
+    <string name="web_storage">Pamięć na tym urządzeniu</string>
+    <string name="web_storage_used">Zajęte: %1$s, dostępne: %2$s</string>
+    <string name="web_storage_kept">Przeglądarka zachowuje dane Notae.</string>
+    <string name="web_storage_not_kept">Przeglądarka może usunąć dane Notae, gdy zabraknie miejsca. Wyeksportuj zestawy jako kopię zapasową.</string>
+    <string name="web_storage_keep">Zachowaj dane</string>
 </resources>
