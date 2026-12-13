@@ -11,10 +11,12 @@
 mod code;
 pub mod hex;
 mod keys;
+mod record;
 mod wordlist;
 
 pub use code::SyncCode;
 pub use keys::ChainKeys;
+pub use record::{Envelope, Kind};
 
 /// Everything that can go wrong in this crate.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -31,6 +33,15 @@ pub enum Error {
     /// A hex string is malformed (odd length, uppercase or not hex).
     #[error("not lowercase hex")]
     Hex,
+    /// A blob does not open: a byte changed, or it belongs to another record or chain.
+    #[error("the record does not open with this chain's key")]
+    Open,
+    /// Encryption failed (the plaintext is too long for XChaCha20-Poly1305).
+    #[error("the record could not be sealed")]
+    Seal,
+    /// A record's plaintext is not a valid envelope.
+    #[error("not a record envelope: {0}")]
+    Json(String),
     /// The OS (or the browser) gave no random bytes.
     #[error("no random bytes: {0}")]
     Random(String),
