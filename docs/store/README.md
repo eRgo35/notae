@@ -11,8 +11,8 @@ Everything needed to redo the Google Play listing graphics, screenshots and vide
 | `samples/notae.json`, `samples/Indeks.csv` | The library's name, its three sections (Hymns 1–6, German chorales 7–10, Medieval carols 11–12) and the catalogue. `cargo run -q --release -p notae-cli -- build --notation docs/store/samples` writes `samples/.notae/` from them and from `sources/` (thumbnails and the **Line by line** drawings); it is not committed, so build it before the demo setup. |
 | `notae-samples.zip` | The 12 sample PDFs in one ZIP, for **From a link** (<https://raw.githubusercontent.com/eRgo35/notae/main/docs/store/notae-samples.zip>): give it to Play's reviewers if they need scores to try the app. Rebuild with `cd docs/store/samples && TZ=UTC zip -X -D ../notae-samples.zip *.pdf` after the samples change. |
 | `demo-data.json` | Notae **Export sets** file: favorites, the "Christmas Midnight Mass" set and its set note. |
-| `screenshots/phone/` | 1080×2160 phone screenshots (Galaxy S25 FE), status bar blanked. |
-| `screenshots/tablet/` | Tablet screenshots (Galaxy Tab S10 FE+, 1800×2880, light theme via `adb shell cmd uimode night no`), status bar blanked. |
+| `screenshots/phone/` | 1080×2160 phone screenshots (Pixel 7 emulator `notae-api35-phone` at `wm size 1080x2160`, dark theme via `adb shell cmd uimode night yes`), status bar blanked. |
+| `screenshots/tablet/` | 1600×2560 tablet screenshots (Pixel Tablet emulator `notae-test-api35` in portrait via `adb shell cmd window user-rotation lock 1`, light theme via `adb shell cmd uimode night no`), status bar blanked. |
 | `videos/` | Short screen recordings, status bar blanked. |
 
 ## Demo setup on a device
@@ -26,11 +26,12 @@ Demo content, if you rebuild it by hand:
 - Favorites: Adeste fideles, Old Hundredth, Silent Night, Veni Emmanuel, Gaudete.
 - Set **Christmas Midnight Mass**, 24 Dec 2026: 1. Adeste fideles, 2. Puer natus in Bethlehem, 3. Silent Night (set note "Verse 2: sopranos only, a little slower."), 4. text note "Homily", 5. Gaudete.
 - Search screenshot query: `gott`.
+- Line by line screenshot: open a score, then **Page layout and size → Line by line** (Ein feste Burg on the tablet, Silent Night on the phone).
 
 ## Capture
 
 - Play rejects images over 2:1, so on a 19.5:9 phone run `adb shell wm size 1080x2160` first and `adb shell wm size reset` afterwards.
-- Samsung One UI ignores SystemUI demo mode, so blank the status bar after capture: read its height with `adb shell dumpsys window | grep statusBars` (97 px on the S25 FE, 60 px on the Tab S10 FE+), then
+- Blank the status bar after capture (Samsung One UI ignores SystemUI demo mode, so this works on any device): read its height with `adb shell dumpsys window | grep statusBars` (122 px on the Pixel 7 emulator at 1080×2160, 48 px on the Pixel Tablet emulator; 97 px on a Galaxy S25 FE, 60 px on a Galaxy Tab S10 FE+), then
   `magick raw.png -fill "<colour at x=5 just below the bar>" -draw "rectangle 0,0,<w-1>,<h-1>" out.png`
   and for videos `ffmpeg -i raw.mp4 -vf "drawbox=x=0:y=0:w=iw:h=<h>:color=0x<hex>:t=fill" -c:v libx264 -crf 20 -pix_fmt yuv420p -an out.mp4`.
 - Screenshots: `adb exec-out screencap -p > shot.png`. Videos: `adb shell screenrecord --time-limit 20 /sdcard/x.mp4`, then pull and delete it.
