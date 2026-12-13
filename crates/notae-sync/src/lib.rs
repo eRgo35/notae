@@ -10,9 +10,11 @@
 
 mod code;
 pub mod hex;
+mod keys;
 mod wordlist;
 
 pub use code::SyncCode;
+pub use keys::ChainKeys;
 
 /// Everything that can go wrong in this crate.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
