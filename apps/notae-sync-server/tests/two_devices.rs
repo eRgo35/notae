@@ -281,5 +281,5 @@ fn two_devices_converge_and_a_third_code_sees_nothing() {
         .0,
         204
     );
-    assert_eq!(b.pull(), 404);
+    assert_eq!(b.pull(), 410);
 }

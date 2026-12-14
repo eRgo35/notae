@@ -444,29 +444,74 @@ fn delete_removes_the_chain_and_its_records() {
             &request("GET", &records_url(CHAIN), Some(TOKEN), b"")
         ))
         .0,
-        404
+        410
     );
-    assert_eq!(
-        error(&handle(
-            &mut store,
-            &request("DELETE", &chain_url, Some(TOKEN), b"")
-        ))
-        .0,
-        404
-    );
-    // The chain can start again, even with another token, from version 1.
-    let written = results(&push(
-        &mut store,
-        OTHER,
-        json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+}
+
+fn delete_chain(store: &mut Store) {
+    results(&push(
+        store,
+        TOKEN,
+        json!([{"id": id(1), "base": 0, "blob": "aa"}]),
     ));
-    assert_eq!(
-        written,
-        vec![PushResult::Ok {
-            id: id(1),
-            version: 1
-        }]
+    let deleted = handle(
+        store,
+        &request("DELETE", &format!("/v1/chains/{CHAIN}"), Some(TOKEN), b""),
     );
+    assert_eq!(deleted.status, 204);
+}
+
+#[test]
+fn delete_then_pull_is_gone() {
+    let mut store = store();
+    delete_chain(&mut store);
+    let response = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&response), (410, "deleted".to_owned()));
+    assert_eq!(response.body, br#"{"error":"deleted"}"#);
+}
+
+#[test]
+fn delete_then_push_does_not_recreate() {
+    let mut store = store();
+    delete_chain(&mut store);
+    for token in [TOKEN, OTHER] {
+        let response = push(
+            &mut store,
+            token,
+            json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+        );
+        assert_eq!(error(&response), (410, "deleted".to_owned()));
+    }
+    // Nothing was created: the chain stays gone for a pull too.
+    let pulled = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(pulled.status, 410);
+}
+
+#[test]
+fn delete_then_delete_is_gone() {
+    let mut store = store();
+    delete_chain(&mut store);
+    let again = handle(
+        &mut store,
+        &request("DELETE", &format!("/v1/chains/{CHAIN}"), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&again), (410, "deleted".to_owned()));
+}
+
+#[test]
+fn deleted_answer_needs_no_token() {
+    let mut store = store();
+    delete_chain(&mut store);
+    for token in [Some(OTHER), None] {
+        let response = handle(&mut store, &request("GET", &records_url(CHAIN), token, b""));
+        assert_eq!(response.status, 410);
+    }
 }
 
 #[test]
@@ -483,4 +528,50 @@ fn a_store_file_keeps_its_records() {
     }
     let mut store = Store::open(&path).unwrap();
     assert_eq!(pull(&mut store, "").records.len(), 1);
+}
+
+#[test]
+fn deleted_chains_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sync.sqlite");
+    {
+        let mut store = Store::open(&path).unwrap();
+        delete_chain(&mut store);
+    }
+    let mut store = Store::open(&path).unwrap();
+    let pulled = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&pulled), (410, "deleted".to_owned()));
+    let pushed = push(
+        &mut store,
+        TOKEN,
+        json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+    );
+    assert_eq!(error(&pushed), (410, "deleted".to_owned()));
+}
+
+#[test]
+fn a_database_with_only_the_old_tables_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE chains  (chain BLOB PRIMARY KEY, auth_hash BLOB NOT NULL, seq INTEGER NOT NULL,
+                                   bytes INTEGER NOT NULL, created INTEGER NOT NULL);
+             CREATE TABLE records (chain BLOB NOT NULL, id BLOB NOT NULL, version INTEGER NOT NULL,
+                                   blob BLOB NOT NULL, PRIMARY KEY (chain, id));",
+        )
+        .unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    delete_chain(&mut store);
+    drop(store);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM deleted_chains", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
 }

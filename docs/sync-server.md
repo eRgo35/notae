@@ -64,7 +64,8 @@ curl -s -H "$AUTH" -d '{"records":[{"id":"'$ID'","base":0,"blob":"0102"}]}' $S/v
 curl -s -H "$AUTH" "$S/v1/chains/$CHAIN/records?since=0&limit=500"
 # {"records":[{"id":"60a5…","version":1,"blob":"00ff"}],"cursor":1,"more":false}
 
-# "Leave and delete sync data".
+# "Leave and delete sync data". The chain is remembered as deleted: every later request for it
+# (any method, any token) is 410 {"error":"deleted"}, and a push never recreates it.
 curl -s -o /dev/null -w '%{http_code}\n' -X DELETE -H "$AUTH" $S/v1/chains/$CHAIN   # 204
 ```
 
@@ -76,7 +77,7 @@ Real blobs are `ChainKeys::seal_envelope` output.
 `apps/notae-sync-server/tests/two_devices.rs` is a complete client in about a hundred lines: it
 starts the server on an ephemeral port, joins two devices with one generated code, seals and pushes
 records, resolves conflicts by the newer `modified` (ties go to the server), pulls in pages, checks
-that both devices end with the same records, and that a third code gets `404` and cannot open the
+that both devices end with the same records, and that a third code gets `404`, a deleted chain `410`, and cannot open the
 chain's blobs. Run it, and the server's other tests (in-memory SQLite), with
 
 ```sh
@@ -94,5 +95,5 @@ cargo test -p notae-sync -p notae-sync-server
   and no `blob`; the device pulls the record. A conflict on a record the server does not have also
   has no `blob`, and `version` 0.
 - `limit` defaults to 500 and is clamped to 1–500. A malformed chain id or query is `400`, a
-  missing or malformed token `401`, an unknown path or method `404`, a storage error
+  missing or malformed token `401`, an unknown path or method `404`, a deleted chain `410`, a storage error
   `500 {"error": "internal"}`.
