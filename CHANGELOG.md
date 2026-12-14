@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- A score can have named versions, such as `Chorał: 1-2; Współczesny: 3-5` or `Cyfrowa: 1-2; Skan: 3-4`, from the new `Wersje` column of `Indeks.csv`. The viewer's View menu offers them under **Version**, with **All pages**, on Android and the web; the name last chosen applies to every score, and one without it opens its first version. Libraries with the older chant and modern columns show them as the versions Chant and Modern. `notae check` reports versions without a name, named twice or past the end of the PDF.
+
 ## [0.17.0] - 2026-12-12
 
 Notae 0.17.0 opens `.ntz` library packages with sections, page sets and scores
