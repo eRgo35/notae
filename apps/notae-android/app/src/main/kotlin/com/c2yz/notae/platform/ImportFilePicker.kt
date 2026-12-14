@@ -68,6 +68,19 @@ internal fun importUri(intent: Intent): Uri? {
     return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
 }
 
+private val LIBRARY_LINKS = setOf("/nutki", "/nutki-nightly")
+
+/**
+ * The library link a received intent opens, such as one scanned with the camera app: one of the manifest's App Links, as
+ * another app can send any address straight to the activity. Null for anything else, and for an intent relaunched from
+ * Recents.
+ */
+internal fun libraryLink(intent: Intent): String? {
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || intent.action != Intent.ACTION_VIEW) return null
+    val uri = intent.data ?: return null
+    return uri.toString().takeIf { uri.scheme == "https" && uri.authority == "czyz.icu" && uri.path in LIBRARY_LINKS }
+}
+
 /** [readImport] of the file at [uri], blocking: call it on [Dispatchers.IO]. */
 internal fun readImport(resolver: ContentResolver, uri: Uri): Result<String> = readImport(
     declaredLength = { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: UNKNOWN_LENGTH },

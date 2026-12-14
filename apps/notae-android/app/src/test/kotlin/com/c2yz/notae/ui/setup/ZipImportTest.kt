@@ -67,6 +67,17 @@ class ZipImportTest {
     }
 
     @Test
+    fun an_opened_link_waits_for_the_user_to_download_it() {
+        compose.setContent {
+            NotaeTheme { ZipImportDialog(imports(), opened = "https://czyz.icu/nutki", onClose = { calls += "close" }) }
+        }
+        compose.onNodeWithText("https://czyz.icu/nutki").assertExists()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("close", "download https://czyz.icu/nutki true"), calls)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun the_keep_updated_switch_off_shows_its_thumb_in_the_muted_colour() {
         compose.setContent { NotaeTheme(dark = false) { ZipImportDialog(imports(), onClose = {}) } }
