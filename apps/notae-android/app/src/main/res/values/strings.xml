@@ -443,6 +443,7 @@
     <string name="viewer_version_all">All pages</string>
     <!-- The line-by-line view of native notation (#115); "Notes" is the text notes' name. -->
     <string name="viewer_view_lines">Line by line</string>
+    <string name="viewer_view_white_paper">White background</string>
     <string name="viewer_lines_failed">Line by line could not be opened</string>
     <!-- Hand drawings are on the PDF's pages, so a score with them, or Draw, shows the PDF. -->
     <string name="viewer_lines_has_drawings">This score has hand drawings, so it opens as the PDF</string>

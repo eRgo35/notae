@@ -278,6 +278,9 @@ pub struct UiPrefs {
     pub viewer_version: Option<VersionChoice>,
     /// A score with native notation opens in it, line by line, rather than as its PDF.
     pub native_notation: bool,
+    /// The line-by-line view is black on white paper rather than in the app's colours. This device's
+    /// own choice, not synced.
+    pub white_paper: bool,
     /// The app's language as a [`LanguageChoice::tag`]: `""` (follow the system), `en` or `pl`.
     pub language: String,
     /// When the user last changed a synced setting (Open scores in, the version, native notation,
@@ -301,6 +304,7 @@ impl Default for UiPrefs {
             viewer_scale: ViewerScale::Auto,
             viewer_version: None,
             native_notation: false,
+            white_paper: false,
             language: String::new(),
             settings_modified: 0,
         }
@@ -376,6 +380,11 @@ impl UiPrefs {
                         prefs.native_notation = on;
                     }
                 }
+                "white_paper" => {
+                    if let Some(on) = parse_bool(value) {
+                        prefs.white_paper = on;
+                    }
+                }
                 "language" => {
                     LanguageChoice::from_tag(value)
                         .tag()
@@ -398,7 +407,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
@@ -415,6 +424,7 @@ impl UiPrefs {
                 .map(VersionChoice::key)
                 .unwrap_or_default(),
             self.native_notation,
+            self.white_paper,
             self.language,
             self.settings_modified,
         )

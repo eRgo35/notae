@@ -105,6 +105,11 @@ pub enum Action {
         /// On or off.
         on: bool,
     },
+    /// The View menu's switch "White background": the line-by-line view is black on white paper.
+    SetWhitePaper {
+        /// On or off.
+        on: bool,
+    },
     /// The language: picked in Settings (`chosen`), or reported by the app at startup as the one
     /// it already uses (not `chosen`, so it is not a change to sync).
     SetLanguage {

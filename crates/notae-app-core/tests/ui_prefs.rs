@@ -411,6 +411,19 @@ fn bad_viewer_values_fall_back_to_auto() {
 }
 
 #[test]
+fn white_paper_round_trips_and_is_off_by_default() {
+    let on = UiPrefs {
+        white_paper: true,
+        ..UiPrefs::default()
+    };
+    assert!(on.to_text().contains("white_paper=true\n"));
+    assert_eq!(UiPrefs::from_text(&on.to_text()), on);
+    for text in ["", "white_paper=maybe\n", "white_paper=false\n"] {
+        assert!(!UiPrefs::from_text(text).white_paper, "{text:?}");
+    }
+}
+
+#[test]
 fn native_notation_round_trips_and_is_off_by_default() {
     let on = UiPrefs {
         native_notation: true,
