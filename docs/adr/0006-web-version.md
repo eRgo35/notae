@@ -13,7 +13,7 @@ app is planned. A web version, installable as a PWA, reaches all of them with on
 ## Decision
 
 1. **The web version is the full app**, not a read-only library viewer.
-2. **Data stays in the browser**, as on Android: no server-side data, no accounts, no sync. Data moves between
+2. **Data stays in the browser**, as on Android: no server-side data, no accounts, and no sync unless the user turns it on ([ADR 0008](0008-end-to-end-encrypted-sync.md)). Data moves between
    devices with the export file and `.notae-set` files.
 3. **The Rust core runs in the browser** as WebAssembly in a dedicated Worker; the UI is new, written in Svelte 5
    (a plain Vite SPA).

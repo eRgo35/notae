@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- The web app syncs end-to-end encrypted with the same codes and server as the Android app, under **Settings → Sync**: create or join with the 24 words or the QR code, a switch per kind, **Turn off sync** and **Delete data on the server**. It also gets a **Language** setting and the **White background** switch of the line-by-line view.
+- The sync server answers web apps (CORS), ends a pull page at 8 MiB and stops its database growing past 4 GiB.
+
 ### Changed
 
 - The Android release is built with R8, which drops unused code and shortens names: the APK is half the size (8 MB instead of 16 MB). The bundle carries the mapping, so Play's crash reports stay readable (#138).

@@ -25,7 +25,7 @@ Notae makes no sync request.
 - `PRIVACY.md`, README, the Play Data safety form and the glossary change ("sync" gains a meaning; the Scan entry's
   "Avoid: sync" stays).
 - Losing every device and the code loses the synced copy; anyone with the code has full access.
-- Accepted for 0.18.0, in the Android app first; the web app gets sync in a later release. There is no default
+- Accepted for 0.18.0, in the Android app first; the web app followed after 0.19.0. There is no default
   server: the user types the address, and without a chain Notae makes no sync request.
 - The server remembers a deleted chain and answers every later request for it with `410 deleted`; a device that
   gets it turns sync off and keeps its data.
