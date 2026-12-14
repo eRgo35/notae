@@ -563,29 +563,29 @@ class LinkUpdateTest {
     /** What a check or an update left in the cache. */
     private fun leftovers(): List<String> = app.cacheDir.list().orEmpty().filter { it.startsWith("link") }
 
-    /** Runs what is dispatched to it only when [runAll] is called, on the caller's thread. */
-    private class ManualDispatcher : CoroutineDispatcher() {
-        private val tasks = ConcurrentLinkedQueue<Runnable>()
-
-        val pending get() = tasks.size
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            tasks += block
-        }
-
-        /** Runs the tasks waiting and those they dispatch; whether there were any. */
-        fun runAll(): Boolean {
-            var ran = false
-            while (true) {
-                val task = tasks.poll() ?: return ran
-                task.run()
-                ran = true
-            }
-        }
-    }
-
     private companion object {
         const val ADDED = "11 - Nowy.pdf"
         const val TIMEOUT_MS = 30_000L
+    }
+}
+
+/** Runs what is dispatched to it only when [runAll] is called, on the caller's thread. */
+internal class ManualDispatcher : CoroutineDispatcher() {
+    private val tasks = ConcurrentLinkedQueue<Runnable>()
+
+    val pending get() = tasks.size
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        tasks += block
+    }
+
+    /** Runs the tasks waiting and those they dispatch; whether there were any. */
+    fun runAll(): Boolean {
+        var ran = false
+        while (true) {
+            val task = tasks.poll() ?: return ran
+            task.run()
+            ran = true
+        }
     }
 }

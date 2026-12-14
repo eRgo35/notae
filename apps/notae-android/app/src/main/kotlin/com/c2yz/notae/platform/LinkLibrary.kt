@@ -35,7 +35,8 @@ private val KEY_HOSTS = setOf("files.c2yz.com", "czyz.icu")
  */
 internal fun isKeyHost(url: URL): Boolean =
     url.protocol == "https" && url.userInfo == null && (url.port == -1 || url.port == 443) && url.host.lowercase() in KEY_HOSTS
-private const val TIMEOUT_MS = 30_000
+/** How long a request may take to connect, and to read on: the library link's, and sync's. */
+internal const val TIMEOUT_MS = 30_000
 
 /** The space a download leaves free at least, as an unpack does. */
 private const val SPARE_BYTES = 50L * 1024 * 1024

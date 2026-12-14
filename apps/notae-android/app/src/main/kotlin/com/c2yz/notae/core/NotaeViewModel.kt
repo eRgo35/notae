@@ -33,10 +33,21 @@ import com.c2yz.notae.platform.retryPending
 import com.c2yz.notae.platform.unpackZipLibrary
 import com.c2yz.notae.platform.withoutZipSuffix
 import com.c2yz.notae.platform.zipLibraryHandle
+import com.c2yz.notae.platform.KeystoreSecretBox
+import com.c2yz.notae.platform.SecretBox
+import com.c2yz.notae.platform.SyncSecretStore
+import com.c2yz.notae.platform.appLanguage
+import com.c2yz.notae.platform.syncExchange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.c2yz.notae.BuildConfig
 import java.io.File
@@ -63,9 +74,15 @@ import kotlin.concurrent.thread
  * `dispatch`, `back` and `snapshot` never wait for platform work in the core, so the main thread
  * may call them.
  *
- * Blocking platform work (downloads, unpacking) runs on [io]; a test passes a dispatcher it runs by hand.
+ * Blocking platform work (downloads, unpacking, sync requests) runs on [io]; a test passes a dispatcher it runs by hand,
+ * a sync server in place of [exchange] and a [SecretBox] in place of the Keystore.
  */
-class NotaeViewModel internal constructor(app: Application, private val io: CoroutineDispatcher) : AndroidViewModel(app) {
+class NotaeViewModel internal constructor(
+    app: Application,
+    private val io: CoroutineDispatcher,
+    private val exchange: (HttpRequest) -> HttpResponse = { syncExchange(it, USER_AGENT) },
+    secretBox: SecretBox = KeystoreSecretBox(),
+) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, Dispatchers.IO)
 
     private val flow = AtomicReference<MutableStateFlow<Snapshot>?>(null)
@@ -428,6 +445,123 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
         dispatch(Action.Rescan)
     }
 
+    /** The sync secret, kept sealed by the Keystore. Read and written in order, one at a time, on [secretIo]. */
+    private val syncSecrets = SyncSecretStore(File(app.filesDir, "sync-secret.bin"), secretBox)
+    private val secretIo = io.limitedParallelism(1)
+
+    /** One sync round at a time: a request is answered before the next one, of this round or another, is asked for. */
+    private val roundLock = Mutex()
+
+    /** Sync back on from the kept secret, if any; every round waits for it. */
+    private val resumed: Job = viewModelScope.launch(secretIo) {
+        contained("reading the sync secret") {
+            syncSecrets.load()?.let { core.syncResume(it.server, it.seedHex) }
+        }
+    }
+
+    /** The round a local change asks for ([syncSoon]), waiting for more changes. */
+    private var soon: Job? = null
+
+    /** Sync now, on the user's request. */
+    fun syncNow() {
+        syncRound { core.syncStartRound(SyncTrigger.MANUAL) }
+    }
+
+    /** Notae came to the foreground: the core runs a round unless one ran in the last few minutes. */
+    fun syncForeground() {
+        syncRound { core.syncStartRound(SyncTrigger.FOREGROUND) }
+    }
+
+    /** Synced data changed: a round [SYNC_SOON_MS] after the last such change. Called on the main thread. */
+    fun syncSoon() {
+        soon?.cancel()
+        soon = viewModelScope.launch {
+            delay(SYNC_SOON_MS)
+            syncRound { core.syncStartRound(SyncTrigger.LOCAL_CHANGE) }
+        }
+    }
+
+    /**
+     * Starts a chain on [server] and runs its first round. Completes when the round is over: null, or why it could not
+     * begin (the round's own outcome is in the snapshot).
+     */
+    fun syncCreate(server: String): Deferred<SyncError?> = syncBegin { core.syncCreate(server) }
+
+    /** Joins the chain of [words] on [server] and runs its first round; completes as [syncCreate] does. */
+    fun syncJoin(server: String, words: String): Deferred<SyncError?> = syncBegin { core.syncJoin(server, words) }
+
+    fun syncSetKinds(kinds: SyncKinds) {
+        viewModelScope.launch(io) { core.syncSetKinds(kinds) }
+    }
+
+    /** Sync off on this device; the data stays, here and on the server. */
+    fun syncLeave() {
+        viewModelScope.launch(io) { core.syncLeave() }
+    }
+
+    /** Deletes the chain on the server, after any round that runs; sync then turns off. */
+    fun syncDelete() {
+        syncRound { core.syncDeleteChain() }
+    }
+
+    /** The core asked to keep the secret ([Effect.StoreSyncSecret]). */
+    fun storeSyncSecret(server: String, seedHex: String) {
+        viewModelScope.launch(secretIo) { contained("saving the sync secret") { syncSecrets.save(server, seedHex) } }
+    }
+
+    /** The core asked to forget the secret ([Effect.ForgetSyncSecret]). */
+    fun forgetSyncSecret() {
+        viewModelScope.launch(secretIo) { contained("forgetting the sync secret") { syncSecrets.forget() } }
+    }
+
+    private fun syncRound(begin: () -> Boolean) {
+        viewModelScope.launch(io) { runRound(begin) }
+    }
+
+    private fun syncBegin(begin: () -> SyncError?): Deferred<SyncError?> = viewModelScope.async(io) {
+        var error: SyncError? = null
+        runRound { begin().also { error = it } == null }
+        error
+    }
+
+    /** Begins a round with [begin], once no other runs, then sends its requests until the core has none. */
+    private suspend fun runRound(begin: () -> Boolean) {
+        resumed.join()
+        roundLock.withLock {
+            if (!begin()) return
+            while (true) {
+                val request = core.syncNextRequest() ?: return
+                val response = try {
+                    exchange(request)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Any failure ends the round: one left waiting for an answer would block every later round.
+                    Log.w(TAG, "sync request failed: $error")
+                    core.syncTransportFailed(error.message ?: error.toString())
+                    continue
+                }
+                core.syncHandleResponse(response)
+            }
+        }
+    }
+
+    /** Runs [block], logging what it throws: the secret's file and the Keystore may fail, and the app goes on. */
+    private inline fun contained(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "$what failed", error)
+        }
+    }
+
+    init {
+        // The core learns the language Notae shows, so the synced settings carry it; not a choice, so it wins no merge.
+        dispatch(Action.SetLanguage(appLanguage(), chosen = false))
+    }
+
     init {
         // After every property above exists: a downloaded update waits until no score is open, its rescan until the
         // core is idle.
@@ -471,6 +605,9 @@ class NotaeViewModel internal constructor(app: Application, private val io: Coro
     private companion object {
         /** How long a closing view model lets the queued actions finish, so their files are written. */
         const val ACTIONS_DRAIN_SECONDS = 5L
+
+        /** How long a local change waits for more before they are synced together. */
+        const val SYNC_SOON_MS = 5_000L
         const val TAG = "Notae"
 
         /** All a link's server learns about the app: its name and version. */
