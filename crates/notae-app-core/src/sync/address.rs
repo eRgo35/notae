@@ -3,7 +3,7 @@ const PLAIN_HTTP_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "10.0.2.2"];
 
 /// Checks a typed sync server address and returns its normalised origin (no trailing `/`).
 ///
-/// `https://host[:port]` is accepted, and `http://` only for [`PLAIN_HTTP_HOSTS`]. Userinfo, a
+/// `https://host[:port]` is accepted, and `http://` only for `PLAIN_HTTP_HOSTS`. Userinfo, a
 /// path, a query, a fragment and an empty host are refused.
 pub fn check_address(text: &str) -> Option<String> {
     let text = text.trim().to_ascii_lowercase();
