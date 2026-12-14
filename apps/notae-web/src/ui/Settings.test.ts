@@ -32,6 +32,13 @@ async function render(
         return true;
       },
       install,
+      syncRefused: null,
+      syncHost: {
+        send: () => {},
+        syncWords: async () => null,
+        syncQr: async () => null,
+        decodeQr: async () => null,
+      },
     },
   });
   flushSync();
@@ -125,4 +132,25 @@ test('Native notation is a switch with its hint, as the layout has it', async ()
   expect(on.checked).toBe(true);
   on.click();
   expect(sent.at(-1)).toEqual({ type: 'SetNativeNotation', on: false });
+});
+
+test('language_choice_dispatches_set_language_chosen', async () => {
+  const sent: Action[] = [];
+  const target = await render(sent, { ...snapshot, language: 'pl' }, null);
+  const group = target.querySelector('[role=radiogroup][aria-labelledby=settings-language]')!;
+  const radios = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+  expect(radios.map((radio) => radio.labels?.[0]?.textContent?.trim())).toEqual([
+    'System default',
+    'English',
+    'Polski',
+  ]);
+  expect(radios.map((radio) => radio.checked)).toEqual([false, false, true]);
+  radios[1]!.click();
+  radios[2]!.click();
+  radios[0]!.click();
+  expect(sent).toEqual([
+    { type: 'SetLanguage', tag: 'en', chosen: true },
+    { type: 'SetLanguage', tag: 'pl', chosen: true },
+    { type: 'SetLanguage', tag: '', chosen: true },
+  ]);
 });

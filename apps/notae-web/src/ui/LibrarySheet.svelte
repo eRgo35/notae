@@ -2,7 +2,8 @@
   // The Library sheet: the library's name, the link it is kept up to date from (how the last check
   // went, Check now, Stop updating), a ZIP or link to replace it with, Scan library, and the
   // open-source licenses.
-  import { language, t } from '../lib/i18n';
+  import { agoText } from '../lib/format';
+  import { t } from '../lib/i18n';
   import type { LinkStatus } from '../lib/protocol';
   import TransferProgress from './TransferProgress.svelte';
   import ZipImportSheet from './ZipImportSheet.svelte';
@@ -39,24 +40,14 @@
     if (!open && dialog.open) dialog.close();
   });
 
-  /** How long ago [at] was: "just now" under a minute, else "5 minutes ago", "2 hours ago"… */
-  function ago(at: number): string {
-    const seconds = (Date.now() - at) / 1000;
-    if (seconds < 60) return t('link_just_now');
-    const format = new Intl.RelativeTimeFormat(language(), { numeric: 'auto' });
-    if (seconds < 3600) return format.format(-Math.floor(seconds / 60), 'minute');
-    if (seconds < 86_400) return format.format(-Math.floor(seconds / 3600), 'hour');
-    return format.format(-Math.floor(seconds / 86_400), 'day');
-  }
-
   function statusText(status: LinkStatus): string {
     switch (status.result) {
       case 'checking':
         return t(status.read > 0 ? 'link_downloading_update' : 'link_checking');
       case 'up_to_date':
-        return t('link_up_to_date', ago(status.checkedAt));
+        return t('link_up_to_date', agoText(status.checkedAt));
       case 'updated':
-        return t('link_updated', ago(status.checkedAt));
+        return t('link_updated', agoText(status.checkedAt));
       case 'waiting':
         return t('link_waiting');
       case 'offline':

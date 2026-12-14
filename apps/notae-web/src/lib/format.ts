@@ -11,6 +11,7 @@ import type {
   SetupError,
   StatusMessage,
   Subtitle,
+  SyncError,
 } from './core/types';
 import { language, t, tp } from './i18n';
 import type { StringKey } from './strings.gen';
@@ -221,4 +222,40 @@ export function localDate(iso: string): string {
   const date = new Date(`${iso}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
+/** How long ago [at] was: "just now" under a minute, else "5 minutes ago", "2 hours ago"… */
+export function agoText(at: number): string {
+  const seconds = (Date.now() - at) / 1000;
+  if (seconds < 60) return t('link_just_now');
+  const format = new Intl.RelativeTimeFormat(language(), { numeric: 'auto' });
+  if (seconds < 3600) return format.format(-Math.floor(seconds / 60), 'minute');
+  if (seconds < 86_400) return format.format(-Math.floor(seconds / 3600), 'hour');
+  return format.format(-Math.floor(seconds / 86_400), 'day');
+}
+
+/** Why sync was refused or its last round failed (SyncCard.kt). */
+export function syncErrorText(error: SyncError): string {
+  switch (error.type) {
+    case 'BadAddress':
+      return t('sync_error_address');
+    case 'BadCode':
+      return t('sync_error_code');
+    case 'NoChain':
+      return t('sync_error_no_chain');
+    case 'Deleted':
+      return t('sync_error_deleted');
+    case 'Unauthorized':
+      return t('sync_error_unauthorized');
+    case 'Offline':
+      return t('sync_error_offline');
+    case 'Server':
+      return t('sync_error_server', error.status);
+    case 'BadResponse':
+      return t('sync_error_bad_response');
+    case 'Storage':
+      return t('sync_error_storage');
+    case 'TooLarge':
+      return tp('sync_error_too_large', error.records);
+  }
 }
