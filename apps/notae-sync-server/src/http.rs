@@ -5,6 +5,9 @@
 //! within the request deadline, so a slow client holds a worker for at most that long. A body is
 //! refused before it is read when the method takes none (`GET`, `DELETE`), when `Content-Length`
 //! is missing on a `POST` or over the limit, or when it is chunked.
+//!
+//! Any web page may call the server (CORS `*`): the bearer token is the only key, and a browser
+//! sends none by itself.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -17,6 +20,12 @@ use crate::{Request, Response, Store, handle};
 
 /// The largest request line plus headers.
 const MAX_HEAD: u64 = 16 << 10;
+
+/// What every answer lets a page of another origin, the web app, send and read.
+const CORS: &str = "Access-Control-Allow-Origin: *\r\n\
+    Access-Control-Allow-Methods: GET, POST, DELETE\r\n\
+    Access-Control-Allow-Headers: Authorization, Content-Type\r\n\
+    Access-Control-Max-Age: 86400\r\n";
 
 /// Answers requests on `listener` with `threads` workers (at least one); each request must arrive
 /// whole within `deadline`. Blocks the calling thread, which accepts connections, until the
@@ -59,6 +68,11 @@ fn connection(stream: TcpStream, store: &Mutex<Store>, deadline: Duration) {
         .limits
         .body;
     let response = match read_request(&stream, body_limit, deadline) {
+        // A browser's CORS preflight; `write_response` adds what it allows.
+        Ok(request) if request.method == "OPTIONS" => Response {
+            status: 204,
+            body: Vec::new(),
+        },
         Ok(request) => handle(
             &mut store.lock().unwrap_or_else(PoisonError::into_inner),
             &request,
@@ -174,7 +188,7 @@ fn write_response(mut stream: &TcpStream, response: &Response) -> io::Result<()>
         _ => "Internal Server Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {} {reason}\r\nConnection: close\r\n",
+        "HTTP/1.1 {} {reason}\r\nConnection: close\r\n{CORS}",
         response.status
     );
     if response.status != 204 {

@@ -1,7 +1,7 @@
 # The sync server prototype
 
 A local prototype of end-to-end encrypted sync, in the style of Brave Sync v2: no accounts, a chain
-joined with a 24-word sync code, and a server that stores only records it cannot read. The Android app uses it from 0.18.0 (the web app will later). Notae has no default server: you run
+joined with a 24-word sync code, and a server that stores only records it cannot read. The Android app uses it from 0.18.0, and the web app too. Notae has no default server: you run
 this one and type its address in the app. The design is
 [`docs/superpowers/specs/2026-12-13-sync-server-prototype-design.md`](superpowers/specs/2026-12-13-sync-server-prototype-design.md)
 and [`2026-12-14-sync-clients-design.md`](superpowers/specs/2026-12-14-sync-clients-design.md);
@@ -41,6 +41,13 @@ podman build --ignorefile apps/notae-sync-server/Containerfile.containerignore \
 podman run --rm --init -p 127.0.0.1:18787:8787 -v notae-sync:/var/lib/notae-sync notae-sync-server
 curl -s http://127.0.0.1:18787/v1/health   # {"ok":true}
 ```
+
+## Calls from the web app
+
+The web app runs on another origin, so the server answers a browser's preflight (`OPTIONS`, any path) with `204`
+and puts `Access-Control-Allow-Origin: *` on every answer. That opens nothing: the bearer token is the only key, and
+a browser never sends it by itself. A proxy in front must pass `OPTIONS` through and not add a second
+`Access-Control-Allow-Origin`.
 
 ## Slow and oversized clients
 

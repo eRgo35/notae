@@ -3,7 +3,14 @@
 // only in pump(), which this Worker calls after every message and once a second, and again in the
 // next task while the core has more to do.
 import init, { install_storage, WebCore } from '../wasm/pkg/notae_web.js';
-import type { Backfill, Outgoing, Snapshot } from '../lib/core/types';
+import type {
+  Backfill,
+  Outgoing,
+  QrMatrix,
+  QrPayload,
+  Snapshot,
+  SyncError,
+} from '../lib/core/types';
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
 import {
@@ -27,6 +34,8 @@ import {
   type Download,
   type LinkState,
 } from './link';
+import { runRound, SyncScheduler, takeSyncEffect } from './sync';
+import { forgetSecret, loadSecret, saveSecret } from './sync-secret';
 import { ZipError } from './zip';
 
 const STORAGE_RETRY_MS = 250;
@@ -452,8 +461,81 @@ function postOutbox(core: WebCore): void {
     if (item.type === 'snapshot') {
       if (item.snapshot.banner.busy) scanned = true;
       latest = item.snapshot;
+    } else if (takeSyncEffect(item.effect, syncHost(core))) {
+      continue;
     }
     post(item);
+  }
+}
+
+const syncRounds = new SyncScheduler(async () => {
+  const core = await ready;
+  await runRound(
+    {
+      sync_next_request_json: () => core.sync_next_request_json(),
+      sync_handle_response: (status, body) => {
+        core.sync_handle_response(status, body);
+        postOutbox(core);
+        pump(core);
+      },
+      sync_transport_failed: (detail) => {
+        core.sync_transport_failed(detail);
+        postOutbox(core);
+      },
+    },
+    fetch,
+  );
+});
+
+/** [begin] for syncRounds: the page sees the round begin before its first answer comes. */
+function beginning(core: WebCore, begin: () => boolean): () => boolean {
+  return () => {
+    const begun = begin();
+    postOutbox(core);
+    return begun;
+  };
+}
+
+/** Runs the sync round [begin] begins, once no other runs. */
+function syncRound(core: WebCore, begin: () => boolean): void {
+  syncRounds.run(beginning(core, begin)).catch(fatal);
+}
+
+/** Runs the first round of Create or Join, or posts why [begin] refused it. */
+function syncFirstRound(core: WebCore, begin: () => string | undefined): void {
+  syncRound(core, () => {
+    const error = begin();
+    if (error !== undefined) post({ type: 'syncFailed', error: JSON.parse(error) as SyncError });
+    return error === undefined;
+  });
+}
+
+/** What the core's sync effects do here. A secret that cannot be kept costs only the next start: sync is off then. */
+function syncHost(core: WebCore): Parameters<typeof takeSyncEffect>[1] {
+  return {
+    save: (secret) =>
+      void saveSecret(secret).catch((error) =>
+        console.warn('notae: cannot keep the sync secret:', error),
+      ),
+    forget: () =>
+      void forgetSecret().catch((error) =>
+        console.warn('notae: cannot forget the sync secret:', error),
+      ),
+    soon: () =>
+      syncRounds.soon(
+        beginning(core, () => core.sync_start_round('LocalChange')),
+        fatal,
+      ),
+  };
+}
+
+/** Turns sync back on from the kept secret, if any. */
+async function resumeSync(core: WebCore): Promise<void> {
+  try {
+    const secret = await loadSecret();
+    if (secret !== null) core.sync_resume(secret.server, secret.seedHex);
+  } catch (error) {
+    console.warn('notae: cannot read the sync secret:', error);
   }
 }
 
@@ -569,6 +651,48 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
     case 'stopLink':
       await forgetLink(core);
       break;
+    case 'syncCreate':
+      syncFirstRound(core, () => core.sync_create(m.server));
+      break;
+    case 'syncJoin':
+      syncFirstRound(core, () => core.sync_join(m.server, m.words));
+      break;
+    case 'syncNow':
+      syncRound(core, () => core.sync_start_round('Manual'));
+      break;
+    case 'syncForeground':
+      syncRound(core, () => core.sync_start_round('Foreground'));
+      break;
+    case 'syncSetKinds':
+      core.sync_set_kinds_json(JSON.stringify(m.kinds));
+      break;
+    case 'syncLeave':
+      core.sync_leave();
+      break;
+    case 'syncDelete':
+      syncRound(core, () => core.sync_delete_chain());
+      break;
+    case 'syncWords':
+      post({ type: 'syncWords', id: m.id, words: core.sync_words() ?? null });
+      break;
+    case 'syncQr': {
+      const matrix = core.sync_qr_json();
+      post({
+        type: 'syncQr',
+        id: m.id,
+        matrix: matrix === undefined ? null : (JSON.parse(matrix) as QrMatrix),
+      });
+      break;
+    }
+    case 'decodeQr': {
+      const payload = core.sync_decode_qr_json(m.gray, m.width, m.height);
+      post({
+        type: 'qrPayload',
+        id: m.id,
+        payload: payload === undefined ? null : (JSON.parse(payload) as QrPayload),
+      });
+      break;
+    }
   }
 }
 
@@ -588,6 +712,8 @@ async function start(): Promise<WebCore> {
   pump(core);
   postBackfill(core);
   checkLink(core, false);
+  await resumeSync(core);
+  postOutbox(core);
   setInterval(() => {
     try {
       pump(core);

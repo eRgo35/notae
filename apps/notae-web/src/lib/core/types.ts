@@ -72,6 +72,12 @@ export type SyncError =
   | { type: 'Storage' }
   | { type: 'TooLarge'; records: number };
 
+/** A QR code's modules by row, without its quiet zone; true is dark. */
+export type QrMatrix = { size: number; dark: boolean[] };
+
+/** What a Notae sync QR code says. */
+export type QrPayload = { server: string; words: string };
+
 export type Screen =
   | { type: 'Loading' }
   | { type: 'Setup'; setup: SetupScreen }

@@ -72,6 +72,7 @@
     const started = client;
     uninstallBack = installBack(() => started.back());
     setThumbnailReader((name) => started.readData(name));
+    started.send({ type: 'syncForeground' });
   }
 
   function stop(next: Block): void {
@@ -224,9 +225,11 @@
     if (screen === 'Library') dispatch({ type: 'OpenSearch' });
   }
 
-  /** Back in the tab: the Worker checks the link if an hour has passed. */
+  /** Back in the tab: the Worker checks the link if an hour has passed, and syncs if a few minutes have. */
   function visibilityChanged(): void {
-    if (document.visibilityState === 'visible') client?.send({ type: 'checkLink', manual: false });
+    if (document.visibilityState !== 'visible') return;
+    client?.send({ type: 'checkLink', manual: false });
+    client?.send({ type: 'syncForeground' });
   }
 
   function linkErrorText(reason: (ImportState & { kind: 'linkFailed' })['reason']): string {
