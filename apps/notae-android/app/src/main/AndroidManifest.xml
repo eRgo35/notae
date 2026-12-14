@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Only while Scan QR code is open, to read a sync code; frames never leave the device. Not required: without a
+         camera the code words are typed. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- Apps that can open a PDF or take a note, and speech recognition for search. -->
     <queries>
         <package android:name="com.samsung.android.app.notes" />

@@ -302,6 +302,7 @@
         <item quantity="other">%d items are too large to sync</item>
     </plurals>
     <string name="sync_scan_title">Scan QR code</string>
+    <string name="sync_scan_back">Back to settings</string>
     <string name="sync_scan_hint">Point the camera at the QR code on your other device</string>
     <string name="sync_camera_denied">No camera access. Type the code words instead.</string>
     <string name="sync_qr_not_notae">This is not a Notae sync code</string>
