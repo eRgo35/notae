@@ -120,6 +120,10 @@ notices() {
 # real fsync, which a disk busy with other work can stall for a second. The sync server runs on the host:
 # the image has no cargo, and its libraries are older than those a server built here needs.
 webkit_e2e() (
+  if (: < /dev/tcp/127.0.0.1/8788) 2> /dev/null; then
+    echo "port 8788 is taken: the tests would run against another sync server" >&2
+    exit 1
+  fi
   cargo build -q -p notae-sync-server
   db=$(mktemp -d)
   target/debug/notae-sync-server --listen 127.0.0.1:8788 --db "$db/sync.sqlite" &
