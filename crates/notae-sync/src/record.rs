@@ -11,7 +11,7 @@ use crate::{ChainKeys, Error, hex};
 const NONCE_LEN: usize = 24;
 
 /// What a record holds; the natural key of each is in the design's record model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// A favorite score, keyed by its content key.
