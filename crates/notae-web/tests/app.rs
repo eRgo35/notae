@@ -394,3 +394,106 @@ fn a_library_replaced_during_the_scan_drops_it() {
     keys.sort_unstable();
     assert_eq!(keys, [format!("{:064x}", 100), format!("{:064x}", 101)]);
 }
+
+#[test]
+fn sync_bindings_round_trip_json() {
+    let opened = open();
+    let app = &opened.app;
+    let parsed = |json: Option<String>| -> Value {
+        serde_json::from_str(&json.expect("some JSON")).expect("JSON")
+    };
+    let sync = || -> Value {
+        let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+        snapshot["sync"].clone()
+    };
+
+    assert_eq!(app.sync_next_request_json(), None, "sync is off");
+    assert!(!app.sync_start_round("Manual"));
+    assert_eq!(app.sync_words(), None);
+    assert_eq!(app.sync_qr_json(), None);
+    assert_eq!(
+        parsed(app.sync_create("http://example.com".to_owned())),
+        serde_json::json!({ "type": "BadAddress" })
+    );
+    assert_eq!(
+        parsed(app.sync_join("https://example.com".to_owned(), "one two".to_owned()))["type"],
+        "BadCode"
+    );
+
+    assert_eq!(app.sync_create("http://127.0.0.1:1".to_owned()), None);
+    let request = parsed(app.sync_next_request_json());
+    assert_eq!(request["method"], "POST");
+    assert!(
+        request["url"]
+            .as_str()
+            .expect("a URL")
+            .starts_with("http://127.0.0.1:1/v1/chains/")
+    );
+    assert_eq!(request["bearer"].as_str().expect("a token").len(), 64);
+    let body: Value =
+        serde_json::from_str(request["body"].as_str().expect("a body")).expect("JSON");
+    let results: Vec<Value> = body["records"]
+        .as_array()
+        .expect("records")
+        .iter()
+        .map(|record| serde_json::json!({ "status": "ok", "id": record["id"], "version": 1 }))
+        .collect();
+    app.sync_handle_response(200, serde_json::json!({ "results": results }).to_string());
+    while app.sync_next_request_json().is_some() {
+        let empty = serde_json::json!({ "records": [], "cursor": 1, "more": false });
+        app.sync_handle_response(200, empty.to_string());
+    }
+    assert_eq!(sync()["phase"], "On");
+    let stored = outbox(app)
+        .into_iter()
+        .find(|item| item["effect"]["type"] == "StoreSyncSecret")
+        .expect("the secret to keep")["effect"]
+        .clone();
+    assert_eq!(stored["server"], "http://127.0.0.1:1");
+    assert_eq!(app.sync_words().expect("words").split(' ').count(), 24);
+
+    let qr = parsed(app.sync_qr_json());
+    let size = usize::try_from(qr["size"].as_u64().expect("a size")).expect("fits");
+    let (scale, quiet) = (4, 4);
+    let side = (size + 2 * quiet) * scale;
+    let gray: Vec<u8> = (0..side * side)
+        .map(|at| {
+            let module = |px: usize| (px / scale).checked_sub(quiet).filter(|m| *m < size);
+            match (module(at / side), module(at % side)) {
+                (Some(row), Some(column)) if qr["dark"][row * size + column] == true => 0,
+                _ => 255,
+            }
+        })
+        .collect();
+    let pixels = u32::try_from(side).expect("fits");
+    let payload = parsed(app.sync_decode_qr_json(&gray, pixels, pixels));
+    assert_eq!(payload["server"], "http://127.0.0.1:1");
+    assert_eq!(payload["words"], app.sync_words().expect("words"));
+    assert_eq!(app.sync_decode_qr_json(&[0; 4], 2, 2), None);
+
+    let mut kinds = sync()["kinds"].clone();
+    kinds["everything"] = false.into();
+    kinds["recent"] = false.into();
+    app.sync_set_kinds_json(&kinds.to_string())
+        .expect("the kinds");
+    assert_eq!(sync()["kinds"], kinds);
+    assert!(app.sync_set_kinds_json("1").is_err());
+
+    assert!(!app.sync_start_round("Never"), "no such trigger");
+    assert!(app.sync_start_round("Manual"));
+    app.sync_transport_failed("gone".to_owned());
+    assert_eq!(
+        sync()["last_error"],
+        serde_json::json!({ "type": "Offline", "detail": "gone" })
+    );
+    assert!(app.sync_delete_chain());
+    app.sync_transport_failed("gone".to_owned());
+
+    app.sync_leave();
+    assert_eq!(sync()["phase"], "Off");
+    app.sync_resume(
+        "http://127.0.0.1:1".to_owned(),
+        stored["seed_hex"].as_str().expect("a seed").to_owned(),
+    );
+    assert_eq!(sync()["phase"], "On");
+}

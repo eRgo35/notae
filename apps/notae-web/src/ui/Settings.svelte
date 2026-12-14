@@ -1,13 +1,13 @@
 <script lang="ts">
   // Settings (SettingsScreen.kt): Back and the title, the banner, then cards: the library (its
   // name; Change opens the Library sheet, which holds the ZIP and the link), Open scores in with the
-  // Native notation switch, Sets and
+  // Native notation switch, Sync, Language, Sets and
   // favorites (Export sets, Import sets and how each went), storage on this device (use, whether the
   // browser keeps it, Keep data, and on an iPhone or iPad the install hint), library maintenance
   // (counts, the last scan, Scan library) and About (privacy policy, licenses).
-  import type { Action, OpenScoresIn, Snapshot } from '../lib/core/types';
+  import type { Action, OpenScoresIn, Snapshot, SyncError } from '../lib/core/types';
   import { importErrorText } from '../lib/format';
-  import { t } from '../lib/i18n';
+  import { t, type Language } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
   import {
     formatBytes,
@@ -18,11 +18,14 @@
   } from '../lib/storage';
   import Banner from './Banner.svelte';
   import Icon from './Icon.svelte';
+  import SyncCard, { type SyncHost } from './SyncCard.svelte';
 
   let {
     snapshot,
     send,
     onLibrary,
+    syncHost,
+    syncRefused,
     storage = storageState,
     keep = keepData,
     install = needsInstall(),
@@ -30,6 +33,9 @@
     snapshot: Snapshot;
     send: (action: Action) => void;
     onLibrary: () => void;
+    syncHost: SyncHost;
+    /** Why the last Create or Join of sync did not begin. */
+    syncRefused: SyncError | null;
     /** For tests: the browser's storage estimate, the request to keep it, and the install hint. */
     storage?: () => Promise<StorageState | null>;
     keep?: () => Promise<boolean>;
@@ -44,6 +50,12 @@
   const CHOICES: [OpenScoresIn, StringKey][] = [
     ['Notae', 'settings_open_in_notae'],
     ['SystemApp', 'settings_open_in_system'],
+  ];
+
+  const LANGUAGES: ['' | Language, StringKey][] = [
+    ['', 'settings_language_system'],
+    ['en', 'settings_language_english'],
+    ['pl', 'settings_language_polish'],
   ];
 
   async function refresh(): Promise<void> {
@@ -111,6 +123,25 @@
       />
     </label>
     <p id="settings-native-hint" class="muted small">{t('settings_native_notation_hint')}</p>
+  </section>
+
+  <SyncCard sync={snapshot.sync} refused={syncRefused} host={syncHost} />
+
+  <section aria-labelledby="settings-language">
+    <h2 id="settings-language">{t('settings_language')}</h2>
+    <div role="radiogroup" aria-labelledby="settings-language">
+      {#each LANGUAGES as [tag, label] (tag)}
+        <label class="line choice">
+          <input
+            type="radio"
+            name="language"
+            checked={snapshot.language === tag}
+            onchange={() => send({ type: 'SetLanguage', tag, chosen: true })}
+          />
+          <span class="grow">{t(label)}</span>
+        </label>
+      {/each}
+    </div>
   </section>
 
   <section aria-labelledby="settings-sets">
@@ -251,7 +282,7 @@
   .choice {
     cursor: pointer;
   }
-  .choice input {
+  .choice input[type='radio'] {
     width: 20px;
     height: 20px;
     margin: 0;

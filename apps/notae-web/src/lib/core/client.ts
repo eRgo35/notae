@@ -1,6 +1,6 @@
 // The main thread's side of the core's Worker.
 import type { FromWorker, ToWorker } from '../protocol';
-import type { Snapshot } from './types';
+import type { QrMatrix, QrPayload, Snapshot } from './types';
 
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
@@ -16,7 +16,7 @@ export class CoreClient {
       if (m.type === 'snapshot') {
         if (this.snapshot !== null && m.snapshot.revision < this.snapshot.revision) return;
         this.snapshot = m.snapshot;
-      } else if (m.type === 'back' || m.type === 'data') {
+      } else if ('id' in m) {
         this.#replies.get(m.id)?.(m);
         this.#replies.delete(m.id);
         return;
@@ -47,6 +47,24 @@ export class CoreClient {
   async readData(name: string): Promise<Uint8Array | null> {
     const reply = await this.#ask((id) => ({ type: 'readData', id, name }));
     return reply.type === 'data' ? reply.bytes : null;
+  }
+
+  /** The sync code's 24 words while sync is on: a secret, asked for only to show it. */
+  async syncWords(): Promise<string | null> {
+    const reply = await this.#ask((id) => ({ type: 'syncWords', id }));
+    return reply.type === 'syncWords' ? reply.words : null;
+  }
+
+  /** The sync code as a QR code while sync is on: as secret as the words. */
+  async syncQr(): Promise<QrMatrix | null> {
+    const reply = await this.#ask((id) => ({ type: 'syncQr', id }));
+    return reply.type === 'syncQr' ? reply.matrix : null;
+  }
+
+  /** The Notae sync code in a grey camera frame, null when there is none. */
+  async decodeQr(gray: Uint8Array, width: number, height: number): Promise<QrPayload | null> {
+    const reply = await this.#ask((id) => ({ type: 'decodeQr', id, gray, width, height }));
+    return reply.type === 'qrPayload' ? reply.payload : null;
   }
 
   /** Terminates the Worker, which lets go of the database at once. */

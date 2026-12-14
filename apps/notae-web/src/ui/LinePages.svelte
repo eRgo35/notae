@@ -4,6 +4,7 @@
   // for a width fills the window's, `across` times it when its page is wider than its lines, which
   // stay on the page's left: the rest is scrolled to. An old one (`fill` false) is as wide as the
   // window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
+  // With White background (`white`) the music is black on white instead, beside the lines too, in either theme.
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
@@ -16,6 +17,7 @@
     start,
     fill,
     across = 1,
+    white = false,
     onLine,
     onBeyond,
   }: {
@@ -28,6 +30,7 @@
     fill: boolean;
     /** With `fill`, how many window widths a line is (lineFill). */
     across?: number;
+    white?: boolean;
     /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
     /** A turn past the last line (1) or before the first (-1). */
@@ -103,7 +106,7 @@
     );
 </script>
 
-<div class="lines" bind:this={list} bind:clientWidth={width} onscroll={scrolled}>
+<div class="lines" class:white bind:this={list} bind:clientWidth={width} onscroll={scrolled}>
   {#if width > 0 && ink !== undefined}
     {#each sizes as points, index (index)}
       {@const size = sizeOf(points)}
@@ -115,7 +118,7 @@
         label={t('viewer_line_description', index + 1, sizes.length)}
         lazy
         root={list ?? undefined}
-        {ink}
+        ink={white ? undefined : ink}
       />
     {/each}
   {/if}
@@ -128,6 +131,12 @@
     overflow: auto;
     scrollbar-gutter: stable;
     background: var(--bg);
+  }
+  /* White in forced colours too; the scroll bar goes with it. */
+  .lines.white {
+    forced-color-adjust: none;
+    color-scheme: light;
+    background: var(--paper);
   }
   .lines > :global(.page) {
     margin: 0 auto;

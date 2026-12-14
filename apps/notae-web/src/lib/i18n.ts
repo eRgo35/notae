@@ -1,10 +1,12 @@
 // The app's texts in the user's language: t() for strings, tp() for plurals. Polish falls back to
 // English for any text without a translation.
+import { SvelteMap } from 'svelte/reactivity';
 import { en, pl, type Plural, type PluralKey, type StringKey } from './strings.gen';
 
 export type Language = 'en' | 'pl';
 
-let current: Language | undefined;
+/** The language chosen over the browser's, if any. Reactive: what t() drew is drawn again when it changes. */
+const chosen = new SvelteMap<'language', Language>();
 
 /** Polish when `languages` names Polish before English, else English. */
 export function languageFor(languages: readonly string[]): Language {
@@ -16,13 +18,17 @@ export function languageFor(languages: readonly string[]): Language {
 }
 
 export function language(): Language {
-  current ??= languageFor(navigator.languages);
-  return current;
+  return chosen.get('language') ?? languageFor(navigator.languages);
 }
 
-/** Overrides the language taken from the browser; for tests. */
 export function setLanguage(next: Language): void {
-  current = next;
+  chosen.set('language', next);
+}
+
+/** The language setting: '' follows the browser. */
+export function applyLanguage(tag: '' | Language): void {
+  if (tag === '') chosen.delete('language');
+  else setLanguage(tag);
 }
 
 export function t(key: StringKey, ...args: (string | number)[]): string {

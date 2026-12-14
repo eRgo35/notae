@@ -1,5 +1,15 @@
 // The messages between the main thread and the core's Worker.
-import type { Action, Backfill, Effect, PdfOpenError, Snapshot } from './core/types';
+import type {
+  Action,
+  Backfill,
+  Effect,
+  PdfOpenError,
+  QrMatrix,
+  QrPayload,
+  Snapshot,
+  SyncError,
+  SyncKinds,
+} from './core/types';
 
 /** What the Worker is doing to replace the library (Tasks 8 and 9 post it). */
 export type ImportState =
@@ -40,7 +50,19 @@ export type ToWorker =
   | { type: 'fileWritten'; error: string | null }
   /** The text of the file chosen after PickImportFile. */
   | { type: 'importFileRead'; text: string }
-  | { type: 'importFileFailed'; detail: string };
+  | { type: 'importFileFailed'; detail: string }
+  | { type: 'syncCreate'; server: string }
+  | { type: 'syncJoin'; server: string; words: string }
+  | { type: 'syncNow' }
+  /** Notae is in front: a round, unless one ran in the last few minutes. */
+  | { type: 'syncForeground' }
+  | { type: 'syncSetKinds'; kinds: SyncKinds }
+  | { type: 'syncLeave' }
+  | { type: 'syncDelete' }
+  | { type: 'syncWords'; id: number }
+  | { type: 'syncQr'; id: number }
+  /** A camera frame, 8-bit grey by row. */
+  | { type: 'decodeQr'; id: number; gray: Uint8Array; width: number; height: number };
 
 export type FromWorker =
   | { type: 'snapshot'; snapshot: Snapshot }
@@ -51,5 +73,10 @@ export type FromWorker =
   | { type: 'import'; state: ImportState | null }
   | { type: 'link'; status: LinkStatus | null }
   | { type: 'backfill'; items: Backfill[] }
+  | { type: 'syncWords'; id: number; words: string | null }
+  | { type: 'syncQr'; id: number; matrix: QrMatrix | null }
+  | { type: 'qrPayload'; id: number; payload: QrPayload | null }
+  /** Why Create or Join did not begin; how a begun round went is in the snapshot. */
+  | { type: 'syncFailed'; error: SyncError }
   | { type: 'storageBusy' }
   | { type: 'fatal'; message: string };

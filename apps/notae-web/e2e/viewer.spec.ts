@@ -468,6 +468,18 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(async () => [light, null].includes(await inked())).toBe(false);
 
+  // White background: black on white in the dark theme, across the whole score area.
+  const white = page.getByRole('switch', { name: 'White background' });
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await white.click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(async () => (await colours()).opaque).toContain('rgb(0, 0, 0)');
+  expect((await colours()).clear).toBe(false);
+  await expect(page.locator('.lines')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await white.click();
+  await expect.poll(inked).not.toBeNull();
+
   // The View menu's switch shows the PDF of this score.
   await page.getByRole('button', { name: 'Page layout and size' }).click();
   await page.getByRole('switch', { name: 'Line by line' }).click();

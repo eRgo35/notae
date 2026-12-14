@@ -8,6 +8,7 @@ use notae_app_core::api::{
     Action, CoreListener, Driver, Effect, NotaeCore, PdfOpenError, Snapshot,
 };
 use notae_app_core::data_files::{DataFiles, SqliteDataFiles};
+use notae_app_core::sync::{HttpResponse, SyncTrigger};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 use crate::prepared::{LIBRARY_HANDLE, PreparedLibrary};
@@ -263,5 +264,90 @@ impl WebApp {
         self.files
             .write(name, bytes)
             .map_err(|error| error.to_string())
+    }
+
+    /// Starts a sync chain on `server` and its first round; the `SyncError` as JSON when it is
+    /// refused at once.
+    pub fn sync_create(&self, server: String) -> Option<String> {
+        self.core.sync_create(server).as_ref().map(to_json)
+    }
+
+    /// Joins the chain of `words` on `server` and begins its first round; the `SyncError` as JSON
+    /// when it is refused at once.
+    pub fn sync_join(&self, server: String, words: String) -> Option<String> {
+        self.core.sync_join(server, words).as_ref().map(to_json)
+    }
+
+    /// Turns sync back on from the kept secret, at start.
+    pub fn sync_resume(&self, server: String, seed_hex: String) {
+        self.core.sync_resume(server, seed_hex);
+    }
+
+    /// Starts a round for `trigger`, a `SyncTrigger`'s name; `false` when none started.
+    pub fn sync_start_round(&self, trigger: &str) -> bool {
+        let trigger = match trigger {
+            "Foreground" => SyncTrigger::Foreground,
+            "LocalChange" => SyncTrigger::LocalChange,
+            "Manual" => SyncTrigger::Manual,
+            _ => {
+                eprintln!("notae: no such sync trigger: {trigger}");
+                return false;
+            }
+        };
+        self.core.sync_start_round(trigger)
+    }
+
+    /// The round's next `HttpRequest` as JSON, `None` when the round is over or none runs.
+    pub fn sync_next_request_json(&self) -> Option<String> {
+        self.core.sync_next_request().as_ref().map(to_json)
+    }
+
+    /// The server's answer to the last request.
+    pub fn sync_handle_response(&self, status: u16, body: String) {
+        self.core
+            .sync_handle_response(HttpResponse { status, body });
+    }
+
+    /// The last request got no answer, with the browser's message.
+    pub fn sync_transport_failed(&self, detail: String) {
+        self.core.sync_transport_failed(detail);
+    }
+
+    /// The sync code's 24 words, while sync is on.
+    pub fn sync_words(&self) -> Option<String> {
+        self.core.sync_words()
+    }
+
+    /// The sync code as a `QrMatrix` in JSON, while sync is on.
+    pub fn sync_qr_json(&self) -> Option<String> {
+        self.core.sync_qr().as_ref().map(to_json)
+    }
+
+    /// The `QrPayload` as JSON of a Notae sync code in a grayscale frame, `None` without one.
+    pub fn sync_decode_qr_json(&self, gray: &[u8], width: u32, height: u32) -> Option<String> {
+        self.core
+            .sync_decode_qr(gray.to_vec(), width, height)
+            .as_ref()
+            .map(to_json)
+    }
+
+    /// Chooses what syncs.
+    ///
+    /// # Errors
+    /// When the JSON is not a `SyncKinds`.
+    pub fn sync_set_kinds_json(&self, kinds_json: &str) -> Result<(), String> {
+        self.core
+            .sync_set_kinds(serde_json::from_str(kinds_json).map_err(|error| error.to_string())?);
+        Ok(())
+    }
+
+    /// Turns sync off on this device; the data stays.
+    pub fn sync_leave(&self) {
+        self.core.sync_leave();
+    }
+
+    /// Begins the round that deletes the chain on the server; `false` when none started.
+    pub fn sync_delete_chain(&self) -> bool {
+        self.core.sync_delete_chain()
     }
 }

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
-  import type { Action, Backfill, Effect, Snapshot } from './lib/core/types';
+  import type { Action, Backfill, Effect, Snapshot, SyncError } from './lib/core/types';
   import { installBack } from './lib/history';
-  import { t } from './lib/i18n';
+  import { applyLanguage, language, t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
   import { download, exportFile, shareSet } from './lib/share';
@@ -33,6 +33,8 @@
   /** The link the library is kept up to date from, and how its last check went. */
   let link = $state<LinkStatus | null>(null);
   let librarySheet = $state(false);
+  /** Why the last Create or Join of sync was refused before anything was sent; shown until the next try or screen. */
+  let syncRefused = $state<SyncError | null>(null);
   /** The library is back from Search, which gives the keyboard back to the Search button. */
   let fromSearch = $state(false);
   let fileInput: HTMLInputElement;
@@ -41,7 +43,7 @@
   let replaceDialog: HTMLDialogElement;
   /** The file waiting for the user to confirm it replaces the library. */
   let chosen = $state<File | null>(null);
-  let client: CoreClient | null = null;
+  let client = $state.raw<CoreClient | null>(null);
   let guard: Guard | null = null;
   /** Stops the browser's Back from going to the core. */
   let uninstallBack: (() => void) | null = null;
@@ -72,6 +74,7 @@
     const started = client;
     uninstallBack = installBack(() => started.back());
     setThumbnailReader((name) => started.readData(name));
+    started.send({ type: 'syncForeground' });
   }
 
   function stop(next: Block): void {
@@ -102,6 +105,9 @@
       case 'snapshot':
         fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
         snapshot = m.snapshot;
+        chooseLanguage(m.snapshot.language);
+        if (m.snapshot.sync.phase !== 'Off' || m.snapshot.screen.type !== 'Settings')
+          syncRefused = null;
         keepThumbnails(thumbnailNames(m.snapshot));
         break;
       case 'effect':
@@ -124,6 +130,9 @@
       case 'link':
         link = m.status;
         break;
+      case 'syncFailed':
+        syncRefused = m.error;
+        break;
       case 'storageBusy':
         // The Worker waits for the tab that lost the lock to let go of the files; Loading stays.
         break;
@@ -132,6 +141,15 @@
         break;
     }
   }
+
+  /** Shows Notae in the language of the setting [tag]: '' follows the browser. */
+  function chooseLanguage(tag: string): void {
+    applyLanguage(tag === 'en' || tag === 'pl' ? tag : '');
+  }
+
+  $effect(() => {
+    document.documentElement.lang = language();
+  });
 
   /** The thumbnails the snapshot [s] can show. */
   function thumbnailNames(s: Snapshot): Set<string> {
@@ -224,9 +242,11 @@
     if (screen === 'Library') dispatch({ type: 'OpenSearch' });
   }
 
-  /** Back in the tab: the Worker checks the link if an hour has passed. */
+  /** Back in the tab: the Worker checks the link if an hour has passed, and syncs if a few minutes have. */
   function visibilityChanged(): void {
-    if (document.visibilityState === 'visible') client?.send({ type: 'checkLink', manual: false });
+    if (document.visibilityState !== 'visible') return;
+    client?.send({ type: 'checkLink', manual: false });
+    client?.send({ type: 'syncForeground' });
   }
 
   function linkErrorText(reason: (ImportState & { kind: 'linkFailed' })['reason']): string {
@@ -338,6 +358,9 @@
       case 'ShareSet':
         await shareSet(effect);
         break;
+      case 'ApplyLanguage':
+        chooseLanguage(effect.tag);
+        break;
       default:
         console.warn('notae: not on the web yet', effect.type);
     }
@@ -390,8 +413,14 @@
   <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
   <Search {snapshot} send={dispatch} />
-{:else if snapshot.screen.type === 'Settings' || snapshot.screen.type === 'Licenses'}
-  <Settings {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} />
+{:else if client !== null && (snapshot.screen.type === 'Settings' || snapshot.screen.type === 'Licenses')}
+  <Settings
+    {snapshot}
+    send={dispatch}
+    onLibrary={() => (librarySheet = true)}
+    syncHost={client}
+    {syncRefused}
+  />
 {/if}
 {#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search' || snapshot?.screen.type === 'Settings')}
   <LibrarySheet

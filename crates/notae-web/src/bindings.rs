@@ -166,4 +166,72 @@ impl WebCore {
     pub fn write_data(&self, name: &str, bytes: &[u8]) -> Result<(), JsError> {
         self.0.write_data(name, bytes).map_err(js_error)
     }
+
+    /// [`WebApp::sync_create`].
+    pub fn sync_create(&self, server: String) -> Option<String> {
+        self.0.sync_create(server)
+    }
+
+    /// [`WebApp::sync_join`].
+    pub fn sync_join(&self, server: String, words: String) -> Option<String> {
+        self.0.sync_join(server, words)
+    }
+
+    /// [`WebApp::sync_resume`].
+    pub fn sync_resume(&self, server: String, seed_hex: String) {
+        self.0.sync_resume(server, seed_hex);
+    }
+
+    /// [`WebApp::sync_start_round`].
+    pub fn sync_start_round(&self, trigger: &str) -> bool {
+        self.0.sync_start_round(trigger)
+    }
+
+    /// [`WebApp::sync_next_request_json`].
+    pub fn sync_next_request_json(&self) -> Option<String> {
+        self.0.sync_next_request_json()
+    }
+
+    /// [`WebApp::sync_handle_response`].
+    pub fn sync_handle_response(&self, status: u16, body: String) {
+        self.0.sync_handle_response(status, body);
+    }
+
+    /// [`WebApp::sync_transport_failed`].
+    pub fn sync_transport_failed(&self, detail: String) {
+        self.0.sync_transport_failed(detail);
+    }
+
+    /// [`WebApp::sync_words`].
+    pub fn sync_words(&self) -> Option<String> {
+        self.0.sync_words()
+    }
+
+    /// [`WebApp::sync_qr_json`].
+    pub fn sync_qr_json(&self) -> Option<String> {
+        self.0.sync_qr_json()
+    }
+
+    /// [`WebApp::sync_decode_qr_json`].
+    pub fn sync_decode_qr_json(&self, gray: &[u8], width: u32, height: u32) -> Option<String> {
+        self.0.sync_decode_qr_json(gray, width, height)
+    }
+
+    /// [`WebApp::sync_set_kinds_json`].
+    ///
+    /// # Errors
+    /// When the JSON is not a `SyncKinds`.
+    pub fn sync_set_kinds_json(&self, kinds_json: &str) -> Result<(), JsError> {
+        self.0.sync_set_kinds_json(kinds_json).map_err(js_error)
+    }
+
+    /// [`WebApp::sync_leave`].
+    pub fn sync_leave(&self) {
+        self.0.sync_leave();
+    }
+
+    /// [`WebApp::sync_delete_chain`].
+    pub fn sync_delete_chain(&self) -> bool {
+        self.0.sync_delete_chain()
+    }
 }

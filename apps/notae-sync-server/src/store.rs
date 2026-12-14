@@ -15,6 +15,8 @@ pub struct Limits {
     pub push: usize,
     /// The most records returned by one pull.
     pub pull: usize,
+    /// The most blob bytes one pull returns, past its first record; more follow on the next page.
+    pub pull_bytes: usize,
     /// The most blob bytes one chain may hold.
     pub chain_bytes: u64,
     /// The most records one chain may hold.
@@ -30,6 +32,7 @@ impl Default for Limits {
             body: 8 << 20,
             push: 100,
             pull: 500,
+            pull_bytes: 8 << 20,
             chain_bytes: 64 << 20,
             chain_records: 20_000,
             conflict_bytes: 4 << 20,
@@ -101,6 +104,10 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+/// The most pages the database grows to: 4 GiB of SQLite's 4 KiB pages. Creating a chain is open to
+/// all, so this, not the disk, is what a flood of them fills; pushes then fail with a `500`.
+const MAX_PAGES: u32 = 1 << 20;
+
 impl Store {
     /// Opens (or creates) the database file, in WAL mode.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
@@ -116,6 +123,9 @@ impl Store {
 
     fn with(conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(SCHEMA)?;
+        conn.query_row(&format!("PRAGMA max_page_count = {MAX_PAGES}"), [], |_| {
+            Ok(())
+        })?;
         Ok(Self {
             conn,
             limits: Limits::default(),
@@ -142,7 +152,8 @@ impl Store {
         )
     }
 
-    /// Up to `limit` records with `version > since`, oldest first, and whether more follow.
+    /// Up to `limit` records with `version > since` and `Limits::pull_bytes` of blobs (at least one
+    /// record), oldest first, and whether more follow.
     pub(crate) fn pull(
         &self,
         chain: &[u8],
@@ -154,18 +165,25 @@ impl Store {
              ORDER BY version LIMIT ?3",
         )?;
         let fetch = i64::try_from(limit).unwrap_or(i64::MAX).saturating_add(1);
-        let mut records = statement
-            .query_map(params![chain, since, fetch], |row| {
-                Ok(Stored {
-                    id: row.get(0)?,
-                    version: row.get(1)?,
-                    blob: row.get(2)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let more = records.len() > limit;
-        records.truncate(limit);
-        Ok((records, more))
+        let rows = statement.query_map(params![chain, since, fetch], |row| {
+            Ok(Stored {
+                id: row.get(0)?,
+                version: row.get(1)?,
+                blob: row.get(2)?,
+            })
+        })?;
+        let mut records: Vec<Stored> = Vec::new();
+        let mut bytes = 0;
+        for row in rows {
+            let record = row?;
+            bytes += record.blob.len();
+            let full = records.len() >= limit || bytes > self.limits.pull_bytes;
+            if full && !records.is_empty() {
+                return Ok((records, true));
+            }
+            records.push(record);
+        }
+        Ok((records, false))
     }
 
     /// Applies `writes` in one transaction, creating the chain with `auth_hash` on its first write.
@@ -276,4 +294,32 @@ impl Store {
 
 fn len_i64(blob: &[u8]) -> i64 {
     i64::try_from(blob.len()).unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_database_stops_growing_at_its_cap() {
+        let store = Store::in_memory().unwrap();
+        let cap: u32 = store
+            .conn
+            .query_row("PRAGMA max_page_count", [], |row| row.get(0))
+            .unwrap();
+        let page: u32 = store
+            .conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(u64::from(cap) * u64::from(page), 4 << 30);
+
+        store
+            .conn
+            .execute_batch("PRAGMA max_page_count = 20")
+            .unwrap();
+        let full = store
+            .conn
+            .execute_batch("CREATE TABLE t (b BLOB); INSERT INTO t VALUES (zeroblob(200000));");
+        assert!(full.is_err());
+    }
 }

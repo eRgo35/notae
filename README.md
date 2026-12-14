@@ -376,14 +376,14 @@ architecture are in the
   (`cargo tree -p notae-app-core --no-default-features --target aarch64-linux-android`)
   contains no HTTP client, TLS or async-network crates. There are no accounts and no
   telemetry.
-- **End-to-end encrypted sync (Android, optional).** In **Settings → Sync** you
+- **End-to-end encrypted sync (optional).** In **Settings → Sync** you
   type the address of a sync server, create a chain on one device (24 words and a
   QR code) and join the others with them. Favorites, sets, notes, drawings, recent
   scores and some settings are encrypted on the device and sent only to that server,
   which cannot read them; you choose which kinds sync. There is no default server and
   no account, and without a chain Notae makes no sync request. **Turn off sync**
   keeps your data; **Delete data on the server** removes the chain. Anyone with the
-  code has full access. The web app has no sync yet.
+  code has full access. The web app syncs the same way.
   See [ADR 0008](docs/adr/0008-end-to-end-encrypted-sync.md) and
   [`docs/sync-server.md`](docs/sync-server.md).
 - **No broad storage access.** Notae reads only the folder you pick through
@@ -444,7 +444,7 @@ What comes next is in [`ROADMAP.md`](ROADMAP.md).
   ([ADR 0007](docs/adr/0007-notae-package.md)).
 - **Platforms:** Notae runs on Android phones and tablets, and the release is
   arm64 (minSdk 26). There is no desktop, iOS, Windows or macOS build.
-- **Sync is optional and only in the Android app.** It has no server of its own: you run one and type its address. The web app has no sync yet. Drawings are an overlay kept by Notae; they
+- **Sync is optional.** It has no server of its own: you run one and type its address. Drawings are an overlay kept by Notae; they
   are never written into the PDF.
 - Preview thumbnails are 400 px wide, so the full-width preview can look soft
   on a large tablet.

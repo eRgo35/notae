@@ -32,5 +32,16 @@ export default defineConfig({
       url: 'http://127.0.0.1:8787/__log',
       env: { REQUIRE_KEY: 'e2e-key' },
     },
+    {
+      // The sync server, with a database of its own for the run. In the container, which has no cargo, it already
+      // runs on the host (scripts/check.sh).
+      command:
+        'mkdir -p apps/notae-web/test-results && rm -f apps/notae-web/test-results/sync-e2e.sqlite* && ' +
+        'exec cargo run -q -p notae-sync-server -- --listen 127.0.0.1:8788 --db apps/notae-web/test-results/sync-e2e.sqlite',
+      url: 'http://127.0.0.1:8788/v1/health',
+      cwd: '../..',
+      reuseExistingServer: prebuilt,
+      timeout: 300_000, // the first build
+    },
   ],
 });

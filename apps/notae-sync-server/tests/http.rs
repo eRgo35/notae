@@ -125,3 +125,33 @@ fn malformed_and_oversized_heads_are_bad_requests() {
         assert_eq!(status(&response), "400", "{response}");
     }
 }
+
+/// The web app calls the server from another origin, so a browser asks first (`OPTIONS`) and shows
+/// the app only answers that allow it, errors included.
+#[test]
+fn a_browser_may_call_from_another_origin() {
+    let addr = server();
+    let (preflight, _) = exchange(
+        addr,
+        b"OPTIONS /v1/chains/00/records HTTP/1.1\r\nOrigin: https://app.example\r\nAccess-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: authorization,content-type\r\n\r\n",
+    );
+    assert_eq!(status(&preflight), "204", "{preflight}");
+    for header in [
+        "Access-Control-Allow-Origin: *\r\n",
+        "Access-Control-Allow-Methods: GET, POST, DELETE\r\n",
+        "Access-Control-Allow-Headers: Authorization, Content-Type\r\n",
+    ] {
+        assert!(preflight.contains(header), "{header:?}: {preflight}");
+    }
+    for request in [
+        "GET /v1/health HTTP/1.1\r\n\r\n",
+        "GET /v1/nothing HTTP/1.1\r\n\r\n",
+        "nonsense\r\n\r\n",
+    ] {
+        let (response, _) = exchange(addr, request.as_bytes());
+        assert!(
+            response.contains("\r\nAccess-Control-Allow-Origin: *\r\n"),
+            "{request:?}: {response}"
+        );
+    }
+}
