@@ -36,6 +36,20 @@ const CANCEL_CLOSED: u8 = 2;
 /// How long one `run_pending` call of the inline worker runs a scan before it yields: one part.
 const SCAN_PART: Duration = Duration::from_millis(50);
 
+/// A `more` for [`RescanJob::step`] that says yes for about `part` from now.
+fn for_about(part: Duration) -> impl FnMut() -> bool {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "web_time: std on native, JS clock on wasm32"
+    )]
+    let deadline = Instant::now() + part;
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "web_time: std on native, JS clock on wasm32"
+    )]
+    move || Instant::now() < deadline
+}
+
 /// Owns the worker that serializes all index access away from the UI thread.
 ///
 /// `Send` and `Sync`: one thread may wait for events while others send commands.
@@ -212,7 +226,9 @@ impl OperationController {
 
     /// Runs the queued commands in order; `true` when it did any work. A scan runs in parts:
     /// its start (listing, planning) is one part, and then each call runs it on for about
-    /// [`SCAN_PART`] (at least one addition or file). While a scan runs no other command is
+    /// [`SCAN_PART`] (at least one addition or file) and commits what it wrote at once; the
+    /// additions end a part, so they are committed before the files are read. While a scan runs
+    /// no other command is
     /// taken, as on the threaded worker; they run once it has sent its last event.
     /// A no-op returning `false` for a threaded controller.
     pub(crate) fn run_pending(&self) -> bool {
@@ -225,22 +241,13 @@ impl OperationController {
         else {
             return false;
         };
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "web_time: std on native, JS clock on wasm32"
-        )]
-        let deadline = Instant::now() + *part;
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "web_time: std on native, JS clock on wasm32"
-        )]
-        let mut more = || Instant::now() < deadline;
+        let mut more = for_about(*part);
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         let commands = commands.lock().unwrap_or_else(PoisonError::into_inner);
         let mut ran = false;
         while let Some(current) = state.as_mut() {
             if let Some(mut job) = current.job.take() {
-                if !job.step(current, events, &self.busy, &mut more) {
+                if !job.step_in_batch(current, events, &self.busy, &mut more) {
                     current.job = Some(job);
                 }
                 return true;
@@ -427,9 +434,10 @@ fn run_worker(
         if !handle(&mut state, command, &events, &busy, &cancellation) {
             break;
         }
-        // A thread may take its time: the scan runs to its end in one go.
+        // A thread may take its time: the scan runs to its end in one go, in parts only so that
+        // each part commits its writes at once.
         if let Some(mut job) = state.job.take() {
-            while !job.step(&state, &events, &busy, &mut || true) {}
+            while !job.step_in_batch(&state, &events, &busy, &mut for_about(SCAN_PART)) {}
         }
     }
 }
@@ -675,8 +683,31 @@ struct RescanJob {
 }
 
 impl RescanJob {
+    /// [`step`](Self::step) with the part's writes in one batch: one commit for the part rather
+    /// than one per record, each a sync of the index file. A part a crash loses is scanned again.
+    fn step_in_batch(
+        &mut self,
+        state: &WorkerState,
+        events: &Sender<OperationEvent>,
+        busy: &AtomicBool,
+        more: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        let batch = state.local.batch();
+        if let Err(error) = &batch {
+            eprintln!("notae: the scan writes without a batch: {error}");
+        }
+        let done = self.step(state, events, busy, more);
+        if let Ok(batch) = batch
+            && let Err(error) = batch.commit()
+        {
+            eprintln!("notae: cannot commit a part of the scan; the next scan redoes it: {error}");
+        }
+        done
+    }
+
     /// Runs the scan on while `more()` says so, and at least one addition or file; `true` once
-    /// it sent its last event. `more` returning `true` always runs it to the end.
+    /// it sent its last event. It also stops once the additions are written, before the pass
+    /// over the files.
     fn step(
         &mut self,
         state: &WorkerState,
@@ -692,7 +723,9 @@ impl RescanJob {
             if let Some(applying) = self.adding.take() {
                 self.added(local, events, &applying.finish());
             }
-            if !self.files.is_empty() && !more() {
+            // The part ends here, so its batch commits the new rows and the layout before the
+            // slow pass over the files: a process killed there leaves them.
+            if !self.files.is_empty() {
                 return false;
             }
         }
@@ -1189,7 +1222,8 @@ mod tests {
         controller.start_rescan().unwrap();
         assert!(controller.try_event().is_none());
 
-        // The scan's start is one part, the rest another.
+        // The scan's start is one part, its additions another, and the pass over the files a third.
+        assert!(controller.run_pending());
         assert!(controller.run_pending());
         assert!(controller.run_pending());
         let events = drain(&controller);
@@ -1353,6 +1387,104 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(saved.title, "Edited");
+    }
+
+    /// [`ManyCatalog`] with a text layer in every PDF. Before it hands over a text, it records how
+    /// many texts a second connection to the index at `file` sees: the ones committed.
+    struct CommitWatchingCatalog {
+        many: ManyCatalog,
+        file: std::path::PathBuf,
+        committed: Arc<Mutex<Vec<usize>>>,
+    }
+
+    impl PdfCatalog for CommitWatchingCatalog {
+        fn enumerate(&self) -> Result<Vec<PdfFile>, CatalogError> {
+            self.many.enumerate()
+        }
+    }
+
+    impl LibraryCatalog for CommitWatchingCatalog {
+        fn extract_text_layer(&self, path: &RelativePdfPath) -> Result<Option<String>, PdfError> {
+            let other = rusqlite::Connection::open(&self.file).unwrap();
+            let texts: i64 = other
+                .query_row(
+                    "SELECT count(*) FROM notes WHERE ocr_text <> ''",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            self.committed
+                .lock()
+                .unwrap()
+                .push(usize::try_from(texts).unwrap());
+            Ok(Some(format!("Words of {path}")))
+        }
+    }
+
+    /// Scans `count` PDFs with text through a controller made by `start`, and returns how many
+    /// texts were committed as each file's text was read, and at the end.
+    fn committed_during_scan(
+        count: usize,
+        start: impl FnOnce(IndexStore, Box<dyn LibraryCatalog + Send>) -> OperationController,
+    ) -> (Vec<usize>, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("index.sqlite");
+        let committed = Arc::new(Mutex::new(Vec::new()));
+        let catalog = CommitWatchingCatalog {
+            many: ManyCatalog(count),
+            file: file.clone(),
+            committed: Arc::clone(&committed),
+        };
+        let controller = start(IndexStore::open(&file).unwrap(), Box::new(catalog));
+        controller.start_rescan().unwrap();
+        while controller.run_pending() {}
+        loop {
+            match controller.wait_event(Duration::from_secs(10)).unwrap() {
+                Some(OperationEvent::Completed { .. }) => break,
+                Some(OperationEvent::Failed { failure }) => panic!("{failure:?}"),
+                Some(_) => {}
+                None => panic!("the scan never completed"),
+            }
+        }
+        drop(controller);
+        let at_end: i64 = rusqlite::Connection::open(&file)
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM notes WHERE ocr_text <> ''",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let seen = committed.lock().unwrap().clone();
+        (seen, usize::try_from(at_end).unwrap())
+    }
+
+    /// Whether some file's text was read while the text written before it in the scan was not
+    /// yet committed: whether a part of the scan commits its writes together.
+    fn committed_in_parts(seen: &[usize]) -> bool {
+        seen.iter()
+            .enumerate()
+            .any(|(written, &committed)| committed < written)
+    }
+
+    #[test]
+    fn an_inline_scan_commits_each_part_at_once() {
+        let (seen, at_end) = committed_during_scan(8, |local, catalog| {
+            OperationController::inline(local, catalog, None)
+        });
+        assert_eq!(seen.len(), 8);
+        assert!(committed_in_parts(&seen), "{seen:?}");
+        assert_eq!(at_end, 8);
+    }
+
+    #[test]
+    fn a_threaded_scan_commits_each_part_at_once() {
+        let (seen, at_end) = committed_during_scan(8, |local, catalog| {
+            OperationController::new(local, catalog).unwrap()
+        });
+        assert_eq!(seen.len(), 8);
+        assert!(committed_in_parts(&seen), "{seen:?}");
+        assert_eq!(at_end, 8);
     }
 
     #[test]
