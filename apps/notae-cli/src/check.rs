@@ -1075,13 +1075,14 @@ fn check_versions(
         );
         return false;
     }
-    let shown = |page: u32| {
-        versions
-            .iter()
-            .flat_map(|v| &v.pages)
-            .any(|&(a, b)| (a..=b).contains(&page))
-    };
-    let hidden: Vec<u32> = (1..=count).filter(|&p| !shown(p)).collect();
+    // Valid ranges lie inside the PDF, so one pass marks every page shown.
+    let mut shown = vec![false; count as usize];
+    for &(a, b) in versions.iter().flat_map(|v| &v.pages) {
+        for page in a..=b {
+            shown[page as usize - 1] = true;
+        }
+    }
+    let hidden: Vec<u32> = (1..=count).filter(|&p| !shown[p as usize - 1]).collect();
     if !hidden.is_empty() {
         add(
             &mut report.warnings,

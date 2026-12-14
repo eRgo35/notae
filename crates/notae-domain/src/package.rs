@@ -31,6 +31,12 @@ pub struct PageSets {
 /// The most pages one page set or version may show, repeats counted: the viewers expand them.
 pub const MAX_SET_PAGES: u64 = 10_000;
 
+/// The most versions one score may have.
+pub const MAX_VERSIONS: usize = 100;
+
+/// The most page ranges all versions of one score may have together.
+pub const MAX_VERSION_RANGES: usize = 10_000;
+
 /// A named version of a score: the pages it shows, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Version {
@@ -154,6 +160,19 @@ pub fn validate_page_ranges(
 
 /// Parses versions written as `Name: 1-2,5; Name: 3-4`. A `;` at the end is allowed.
 pub fn parse_versions(text: &str) -> Result<Vec<Version>, PackageError> {
+    if text
+        .split(';')
+        .filter(|item| !item.trim().is_empty())
+        .count()
+        > MAX_VERSIONS
+    {
+        return Err(invalid(format!("over {MAX_VERSIONS} versions")));
+    }
+    if text.matches(',').count() >= MAX_VERSION_RANGES {
+        return Err(invalid(format!(
+            "over {MAX_VERSION_RANGES} page ranges in all versions"
+        )));
+    }
     let versions = text
         .split(';')
         .map(str::trim)
@@ -174,7 +193,8 @@ pub fn parse_versions(text: &str) -> Result<Vec<Version>, PackageError> {
     Ok(versions)
 }
 
-/// Checks there is a version, each has a name no other has, and its pages are valid ranges
+/// Checks there is a version but at most [`MAX_VERSIONS`], with at most [`MAX_VERSION_RANGES`]
+/// ranges in all, each has a name no other has, and its pages are valid ranges
 /// ([`validate_page_ranges`]); when `page_count` is known, also that each shows at most
 /// [`MAX_SET_PAGES`] pages.
 pub fn validate_versions(
@@ -184,11 +204,21 @@ pub fn validate_versions(
     if versions.is_empty() {
         return Err(invalid("no versions".to_owned()));
     }
+    if versions.len() > MAX_VERSIONS {
+        return Err(invalid(format!("over {MAX_VERSIONS} versions")));
+    }
+    let ranges: usize = versions.iter().map(|v| v.pages.len()).sum();
+    if ranges > MAX_VERSION_RANGES {
+        return Err(invalid(format!(
+            "over {MAX_VERSION_RANGES} page ranges in all versions"
+        )));
+    }
+    let mut names = std::collections::HashSet::with_capacity(versions.len());
     for (at, version) in versions.iter().enumerate() {
         if version.name.trim().is_empty() {
             return Err(invalid(format!("version {} has no name", at + 1)));
         }
-        if versions[..at].iter().any(|v| v.name == version.name) {
+        if !names.insert(version.name.as_str()) {
             return Err(invalid(format!(
                 "version \"{}\" is named twice",
                 version.name
@@ -257,6 +287,32 @@ mod tests {
         ] {
             assert!(parse_versions(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn versions_and_their_ranges_are_capped() {
+        let names = |n: usize| {
+            (0..n)
+                .map(|i| format!("V{i}: 1"))
+                .collect::<Vec<_>>()
+                .join(";")
+        };
+        assert!(parse_versions(&names(MAX_VERSIONS)).is_ok());
+        let error = parse_versions(&names(MAX_VERSIONS + 1)).expect_err("too many");
+        assert_eq!(error.to_string(), "over 100 versions");
+        let many: Vec<Version> = (0..=MAX_VERSIONS)
+            .map(|i| version(&format!("V{i}"), &[(1, 1)]))
+            .collect();
+        assert!(validate_versions(&many, None).is_err());
+        let ranges = |n: usize| format!("A: {}", vec!["1"; n].join(","));
+        assert!(parse_versions(&ranges(MAX_VERSION_RANGES)).is_ok());
+        let error = parse_versions(&ranges(MAX_VERSION_RANGES + 1)).expect_err("too many");
+        assert_eq!(error.to_string(), "over 10000 page ranges in all versions");
+        let split = [
+            version("A", &vec![(1, 1); MAX_VERSION_RANGES / 2]),
+            version("B", &vec![(1, 1); MAX_VERSION_RANGES / 2 + 1]),
+        ];
+        assert!(validate_versions(&split, None).is_err());
     }
 
     #[test]
