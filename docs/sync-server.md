@@ -87,7 +87,10 @@ curl -s -o /dev/null -w '%{http_code}\n' -X DELETE -H "$AUTH" $S/v1/chains/$CHAI
 ```
 
 The blobs above are placeholders: the server never looks inside a blob, so curl can store any hex.
-Real blobs are `ChainKeys::seal_envelope` output.
+Real blobs are `ChainKeys::seal_envelope` output: the sealed JSON envelope
+`{"schema": 1, "kind": …, "key": <natural key>, "modified": <unix ms>, "deleted": false, "data": …}`
+(a tombstone has `"deleted": true` and no `data`). `ChainKeys::open_envelope` refuses an envelope
+whose `kind` and `key` do not make the record id it was stored under.
 
 ## The test client
 
