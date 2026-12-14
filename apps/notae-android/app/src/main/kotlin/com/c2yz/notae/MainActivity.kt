@@ -69,10 +69,11 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) receive(intent)
     }
 
-    /** Each time Notae comes to the foreground: is there a newer ZIP behind the library's link? */
+    /** Each time Notae comes to the foreground: is there a newer ZIP behind the library's link, and a sync round. */
     override fun onStart() {
         super.onStart()
         model.checkLink(manual = false)
+        model.syncForeground()
     }
 
     override fun onNewIntent(intent: Intent) {

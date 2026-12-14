@@ -19,6 +19,7 @@ import com.c2yz.notae.platform.VoiceSearch
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.pdfOpenFailure
+import com.c2yz.notae.platform.setAppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,8 +100,11 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             is Effect.OpenUrl -> openUrl(activity, effect.url)
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
-            // Sync and the synced language are not wired on Android yet.
-            Effect.SyncSoon, is Effect.StoreSyncSecret, Effect.ForgetSyncSecret, is Effect.ApplyLanguage -> Unit
+            Effect.SyncSoon -> model.syncSoon()
+            // Handled by the view model as they arrive.
+            is Effect.StoreSyncSecret, Effect.ForgetSyncSecret -> Unit
+            // A language pulled from another device.
+            is Effect.ApplyLanguage -> setAppLanguage(effect.tag)
         }
     }
 
