@@ -681,7 +681,7 @@ fn a_linked_folder_is_followed_and_a_cycle_ends() {
 #[test]
 fn pdfs_left_by_an_interrupted_run_are_not_scores() {
     let dir = library(&[("1 - A.pdf", "a")]);
-    let left = [(".notae-staging/x.work/line-1.pdf", "half")];
+    let left = [(".notae-staging/x.work/lines.pdf", "half")];
     write(dir.path(), &left);
     let report = build(dir.path(), None);
     assert!(report.errors.is_empty() && report.warnings.is_empty());
@@ -730,8 +730,10 @@ fn a_closed_stderr_does_not_stop_the_build() {
     let bin = tempfile::tempdir().expect("tmp");
     let programs = [
         ("pdftoppm", "for a; do :; done; echo png > \"$a.png\""),
-        ("lilypond", "sleep 0.3; echo line > line-1.pdf"),
-        ("pdfunite", "[ \"$1\" = --version ] || cp \"$1\" \"$2\""),
+        (
+            "lilypond",
+            "sleep 0.3; echo line > lines.pdf; : > line-sizes",
+        ),
         ("pdfinfo", "echo 'Page    1 size: 100 x 50 pts'"),
     ];
     for (name, script) in programs {

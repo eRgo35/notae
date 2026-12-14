@@ -263,7 +263,7 @@ open it there as you would a ZIP, or put it behind a link. You can also copy the
 | --- | --- | --- |
 | `notae init` | Writes `Indeks.csv` and `notae.json` for a folder of PDFs. Files that exist stay as they are. | none |
 | `notae build` | Writes `.notae/`. An error in the library stops it, and nothing is written. | `pdftoppm`; `pdfinfo` if a score has page sets or a start page |
-| `notae build --notation` | Also draws the scores line by line from `sources/`, at four line widths. **It runs the code in `sources/`.** | the same, and for LilyPond (`.ly`) `lilypond` and `pdfunite`; for MusicXML also `musicxml2ly`; for chant (`.tex`) `lualatex` and `gregorio` |
+| `notae build --notation` | Also draws the scores line by line from `sources/`, at four line widths. **It runs the code in `sources/`.** | the same, and for LilyPond (`.ly`) `lilypond`; for MusicXML also `musicxml2ly`; for chant (`.tex`) `lualatex` and `gregorio` |
 | `notae check` | Checks a folder, `.zip` or `.ntz` and changes nothing. | `pdffonts`; `pdfinfo` if a score has page sets or a start page |
 | `notae pack` | Checks the library, then writes the package. `-o` names it, and `--exclude 600-899` leaves numbers out. | as `check` |
 | `notae unpack` | Extracts a package into a new or empty folder. | none |

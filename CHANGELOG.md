@@ -16,6 +16,7 @@ The hand-written release notes for each version live in
 
 ### Changed
 
+- `notae build --notation` writes all lines of a LilyPond drawing into one file that shares its fonts, so the drawings take a fraction of the space. It no longer needs `pdfunite`. The next build draws every score again.
 - The Android release is built with R8, which drops unused code and shortens names: the APK is half the size (8 MB instead of 16 MB). The bundle carries the mapping, so Play's crash reports stay readable (#138).
 
 ## [0.19.0] - 2026-12-14

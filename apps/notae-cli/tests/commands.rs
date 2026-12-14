@@ -555,7 +555,6 @@ fn doctor_names_a_missing_program_and_its_commands() {
         ("musicxml2ly", "build --notation (MusicXML)"),
         ("lualatex", "build --notation"),
         ("gregorio", "build --notation"),
-        ("pdfunite", "build --notation"),
     ] {
         let line = line(&text, program);
         assert!(line.starts_with("not found"), "{text}");
@@ -583,18 +582,14 @@ fn programs(scripts: &[(&str, &str)]) -> tempfile::TempDir {
     dir
 }
 
-/// `pdftoppm` for the thumbnails, a LilyPond and a `pdfunite` that pass their input on, and a
+/// `pdftoppm` for the thumbnails, a LilyPond that passes its input on, and a
 /// `pdfinfo` that finds a drawing as wide as the width in its name (`…-<width>.pdf`).
 #[cfg(unix)]
-const DRAWING: [(&str, &str); 4] = [
+const DRAWING: [(&str, &str); 3] = [
     ("pdftoppm", "for out; do :; done; echo png > \"$out.png\""),
     (
         "lilypond",
-        "[ \"$1\" = --version ] || cp source.ly line-1.pdf",
-    ),
-    (
-        "pdfunite",
-        "[ \"$1\" = --version ] || cp line-1.pdf all.pdf",
+        "[ \"$1\" = --version ] || { cp source.ly lines.pdf; : > line-sizes; }",
     ),
     (
         "pdfinfo",
@@ -669,7 +664,7 @@ fn code_in_a_converted_score_never_reaches_lilypond() {
     let programs = programs(&[
         DRAWING[0],
         DRAWING[2],
-        DRAWING[3],
+        DRAWING[2],
         ("lilypond", &lilypond),
         (
             "musicxml2ly",

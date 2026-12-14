@@ -32,7 +32,7 @@ impl Program {
     }
 }
 
-const PROGRAMS: [Program; 10] = [
+const PROGRAMS: [Program; 9] = [
     Program {
         always: true,
         ..Program::new("pdftoppm", "-v", "build, ocr")
@@ -46,7 +46,6 @@ const PROGRAMS: [Program; 10] = [
     Program::new("pdftotext", "-v", "ocr, info"),
     Program::new("tesseract", "--version", "ocr"),
     Program::new("lilypond", "--version", "build --notation (modern)"),
-    Program::new("pdfunite", "-v", "build --notation (modern)"),
     Program::new("lualatex", "--version", "build --notation (chant)"),
     Program::new("gregorio", "--version", "build --notation (chant)"),
     Program::new("musicxml2ly", "--version", "build --notation (MusicXML)"),
@@ -58,10 +57,9 @@ pub(crate) const PDFFONTS: &Program = &PROGRAMS[2];
 pub(crate) const PDFTOTEXT: &Program = &PROGRAMS[3];
 pub(crate) const TESSERACT: &Program = &PROGRAMS[4];
 pub(crate) const LILYPOND: &Program = &PROGRAMS[5];
-pub(crate) const PDFUNITE: &Program = &PROGRAMS[6];
-pub(crate) const LUALATEX: &Program = &PROGRAMS[7];
-pub(crate) const GREGORIO: &Program = &PROGRAMS[8];
-pub(crate) const MUSICXML2LY: &Program = &PROGRAMS[9];
+pub(crate) const LUALATEX: &Program = &PROGRAMS[6];
+pub(crate) const GREGORIO: &Program = &PROGRAMS[7];
+pub(crate) const MUSICXML2LY: &Program = &PROGRAMS[8];
 
 /// How long a program may take to say its version.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -155,7 +153,6 @@ mod tests {
             PDFTOTEXT,
             TESSERACT,
             LILYPOND,
-            PDFUNITE,
             LUALATEX,
             GREGORIO,
             MUSICXML2LY,
@@ -170,7 +167,6 @@ mod tests {
                 "pdftotext",
                 "tesseract",
                 "lilypond",
-                "pdfunite",
                 "lualatex",
                 "gregorio",
                 "musicxml2ly"
