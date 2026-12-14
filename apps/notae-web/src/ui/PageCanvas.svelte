@@ -76,16 +76,20 @@
       const viewport = page.getViewport({
         scale: size.width / page.getViewport({ scale: 1 }).width,
       });
-      target.width = size.width;
-      target.height = size.height;
-      task = page.render({ canvas: target, viewport, background: 'white' });
+      // pdf.js draws on an opaque canvas, so a tinted page is drawn on another first.
+      const drawn = colour === undefined ? target : document.createElement('canvas');
+      for (const each of [target, drawn]) {
+        each.width = size.width;
+        each.height = size.height;
+      }
+      task = page.render({ canvas: drawn, viewport, background: 'white' });
       await task.promise;
       if (colour === undefined || stopped) return;
-      const context = target.getContext('2d');
-      if (context === null) return;
-      const image = context.getImageData(0, 0, size.width, size.height);
+      const image = drawn.getContext('2d')?.getImageData(0, 0, size.width, size.height);
+      if (image === undefined) return;
       tint(image.data, rgbOf(colour));
-      context.putImageData(image, 0, 0);
+      target.getContext('2d')?.putImageData(image, 0, 0);
+      drawn.width = 0;
     })().catch(() => {
       // Cancelled, or the score closed under the render: the page shows blank.
     });
