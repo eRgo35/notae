@@ -114,6 +114,37 @@ impl RecentScores {
         }
     }
 
+    /// Stores `key`, opened at `opened` and found at `path` (a pulled entry), in its place by
+    /// time, newest first; an empty `path` keeps the one known. Keys that are not content keys
+    /// are ignored. Returns whether anything changed.
+    pub fn put(&mut self, key: &str, path: &str, opened: i64) -> bool {
+        if !is_content_key(key) {
+            return false;
+        }
+        let before = self.entries();
+        self.keys.retain(|existing| existing != key);
+        let at = self
+            .keys
+            .iter()
+            .position(|known| self.opened.get(known).copied().unwrap_or_default() < opened)
+            .unwrap_or(self.keys.len());
+        self.keys.insert(at, key.to_owned());
+        self.opened.insert(key.to_owned(), opened);
+        if !path.is_empty() {
+            self.paths.insert(key.to_owned(), path.to_owned());
+        }
+        self.entries() != before
+    }
+
+    /// Forgets `key`. Returns whether it was listed.
+    pub fn remove(&mut self, key: &str) -> bool {
+        let before = self.keys.len();
+        self.keys.retain(|existing| existing != key);
+        self.paths.remove(key);
+        self.opened.remove(key);
+        self.keys.len() != before
+    }
+
     /// Keeps the `max` newest keys; returns the keys dropped, newest first.
     pub fn trim(&mut self, max: usize) -> Vec<String> {
         let dropped = self.keys.split_off(self.keys.len().min(max));

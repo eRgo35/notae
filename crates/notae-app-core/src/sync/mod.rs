@@ -1,8 +1,13 @@
-//! Sync setup helpers shared by both hosts: the QR code that carries a server address and a sync
-//! code, and the check of a typed server address.
+//! Sync in the core: the setup helpers shared by both hosts (the QR code that carries a server
+//! address and a sync code, the check of a typed server address), the mapping of the stores to
+//! sync records, and `sync-state.json`.
 
 mod address;
 mod qr;
+mod records;
+mod state;
 
 pub use address::check_address;
 pub use qr::{QrMatrix, QrPayload, parse_payload, payload, qr_decode, qr_encode};
+pub use records::{Applied, Changed, LocalRecord, SETTINGS_KEY, SyncStores, data_hash};
+pub use state::{Seen, SyncKinds, SyncState, Tombstone};

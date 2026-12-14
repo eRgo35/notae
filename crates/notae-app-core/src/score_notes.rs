@@ -132,6 +132,33 @@ impl ScoreNotes {
         }
     }
 
+    /// Stores `note` whole (a pulled note), replacing the one with its key. Invalid keys and
+    /// blank texts are ignored. Returns whether anything changed.
+    pub fn put(&mut self, mut note: ScoreNote) -> bool {
+        note.text = note.text.trim().to_owned();
+        if !is_content_key(&note.key) || note.text.is_empty() {
+            return false;
+        }
+        match self.notes.iter_mut().find(|own| own.key == note.key) {
+            Some(own) if *own == note => false,
+            Some(own) => {
+                *own = note;
+                true
+            }
+            None => {
+                self.notes.push(note);
+                true
+            }
+        }
+    }
+
+    /// Removes the note of the score with this content key. Returns whether it was there.
+    pub fn remove(&mut self, key: &str) -> bool {
+        let before = self.notes.len();
+        self.notes.retain(|note| note.key != key);
+        self.notes.len() != before
+    }
+
     /// The notes.
     #[must_use]
     pub fn items(&self) -> &[ScoreNote] {
