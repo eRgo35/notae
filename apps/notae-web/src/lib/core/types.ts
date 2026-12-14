@@ -324,6 +324,7 @@ export type LayoutPrefs = {
   viewer_scale: ViewerScale;
   viewer_version: VersionChoice | null;
   native_notation: boolean;
+  white_paper: boolean;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -413,6 +414,7 @@ export type Action =
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'SetNativeNotation'; on: boolean }
+  | { type: 'SetWhitePaper'; on: boolean }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }

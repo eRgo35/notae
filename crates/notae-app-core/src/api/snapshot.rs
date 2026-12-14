@@ -883,6 +883,8 @@ pub struct LayoutPrefs {
     pub viewer_version: Option<VersionChoice>,
     /// A score with native notation opens in it, line by line, rather than as its PDF.
     pub native_notation: bool,
+    /// The line-by-line view is black on white paper rather than in the app's colours.
+    pub white_paper: bool,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1191,6 +1193,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_scale: prefs.viewer_scale,
             viewer_version: prefs.viewer_version.clone(),
             native_notation: prefs.native_notation,
+            white_paper: prefs.white_paper,
         },
         library_layout: model.library_layout().map(Into::into),
         reordering: model.reordering(),

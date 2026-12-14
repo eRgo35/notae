@@ -97,7 +97,8 @@ private val MENU_EDGE_MARGIN = 48.dp
  * [stored]; either closes the menu.
  *
  * With [lines] set (a score with native notation) a "Line by line" switch follows the Version group; it calls
- * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden.
+ * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden, and a "White background"
+ * switch ([whitePaper]) follows; it calls [onWhitePaper] and closes the menu.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,
@@ -117,6 +118,8 @@ fun BoxScope.ViewMenu(
     onVersion: (VersionChoice) -> Unit,
     lines: Boolean?,
     onLines: (Boolean) -> Unit,
+    whitePaper: Boolean,
+    onWhitePaper: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -174,9 +177,15 @@ fun BoxScope.ViewMenu(
             }
         }
         if (lines != null) {
-            LinesSwitch(lines) { on ->
+            SwitchRow(stringResource(R.string.viewer_view_lines), lines) { on ->
                 onDismiss()
                 onLines(on)
+            }
+        }
+        if (lines == true) {
+            SwitchRow(stringResource(R.string.viewer_view_white_paper), whitePaper) { on ->
+                onDismiss()
+                onWhitePaper(on)
             }
         }
         if (lines != true) {
@@ -315,16 +324,16 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The "Line by line" switch row. */
+/** A menu row with a switch. */
 @Composable
-private fun LinesSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val c = NotaeTheme.colors
     Row(
         Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.viewer_view_lines), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
+        Text(label, Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
         NotaeSwitch(on)
     }
 }

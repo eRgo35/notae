@@ -24,6 +24,7 @@ data class ViewLook(
     val lines: Boolean = false,
     val fill: Boolean = false,
     val across: Float = 1f,
+    val whitePaper: Boolean = false,
 )
 
 /** The line-by-line view of a drawing from before widths, whatever the stored choices. */

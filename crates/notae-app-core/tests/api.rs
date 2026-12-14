@@ -3150,6 +3150,24 @@ fn set_native_notation_persists() {
     );
 }
 
+#[test]
+fn set_white_paper_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert!(!harness.core.snapshot().layout.white_paper, "off at first");
+    harness.core.dispatch(Action::SetWhitePaper { on: true });
+    assert!(harness.core.snapshot().layout.white_paper);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        harness.core.snapshot().layout.white_paper,
+        "the choice survives a restart"
+    );
+}
+
 fn package_layout() -> LibraryLayout {
     LibraryLayout {
         scrollbar_step: 10,

@@ -1590,6 +1590,20 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Makes the line-by-line view black on white paper, or back in the app's colours, and persists
+    /// a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_white_paper(&mut self, on: bool) -> std::io::Result<()> {
+        if self.ui_prefs.white_paper == on {
+            return Ok(());
+        }
+        self.ui_prefs.white_paper = on;
+        self.save_ui_prefs()
+    }
+
     /// Sets the app's language from a locale tag (an unsupported one follows the system), and
     /// persists a change. `chosen` is true when the user picked it, which counts as a change to
     /// sync; false when the app reports the language it already uses.

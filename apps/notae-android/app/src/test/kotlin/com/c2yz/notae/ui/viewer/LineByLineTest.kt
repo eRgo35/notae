@@ -543,6 +543,41 @@ class LineByLineTest {
         }
     }
 
+    /** White background: black on white across the window in light and dark, beside the lines too. */
+    @Test
+    fun notesAreBlackOnWhiteWithTheWhiteBackground() {
+        layout = layout.copy(whitePaper = true)
+        show(Fixture.viewer().withNotes())
+        toggle()
+        for (scheme in listOf(false, true)) {
+            dark = scheme
+            compose.waitForIdle()
+            val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            for (x in listOf(10, top.left.toInt() + 40, pixels.width - 10)) assertColour("dark=$scheme, $x", Color.White, pixels[x, top.top.toInt() + 1])
+            assertColour("dark=$scheme, a note", Color.Black, pixels[(top.left + 22.5f * 4.5f).toInt(), (top.top + 14f * 4.5f).toInt()])
+        }
+        captureScreenRoboImage("src/test/screenshots/viewer-lines-white-tablet-dark.png")
+    }
+
+    @Test
+    fun theWhiteBackgroundSwitchIsInTheLineViewsMenuAndIsKept() {
+        show(Fixture.viewer().withNotes())
+        val white = compose.onNodeWithText("White background")
+        menu()
+        white.assertDoesNotExist()
+        switch.performClick()
+        compose.waitForIdle()
+        menu()
+        white.assertIsDisplayed().assertIsOff().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf<Action>(Action.SetWhitePaper(true)), actions)
+        layout = layout.copy(whitePaper = true)
+        compose.waitForIdle()
+        menu()
+        white.assertIsOn().performClick()
+        assertEquals(Action.SetWhitePaper(false), actions.last())
+    }
+
     private fun assertColour(message: String, expected: Color, actual: Color) {
         for ((e, a) in listOf(expected.red to actual.red, expected.green to actual.green, expected.blue to actual.blue)) {
             assertEquals("$message: $expected, not $actual", e, a, 2f / 255f)

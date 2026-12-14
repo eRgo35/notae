@@ -39,7 +39,8 @@
     "viewer_scale": {
       "type": "Auto"
     },
-    "viewer_version": null
+    "viewer_version": null,
+    "white_paper": false
   },
   "library_layout": null,
   "metadata_editor": null,
