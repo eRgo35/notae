@@ -10,8 +10,8 @@ the decision is [ADR 0008](adr/0008-end-to-end-encrypted-sync.md) (Proposed).
   license in `src/wordlist.rs`), the chain keys (HKDF-SHA256), record ids (HMAC-SHA256), sealing
   and opening records (XChaCha20-Poly1305 with the chain and record id as associated data), the
   plaintext envelope and the JSON wire types. No I/O; it builds for `wasm32-unknown-unknown`.
-- **`apps/notae-sync-server`**: a `tiny_http` server around `handle()`, storing records in one
-  SQLite file.
+- **`apps/notae-sync-server`**: a small HTTP/1.1 loop on `std::net` (one request per connection,
+  four workers) around `handle()`, storing records in one SQLite file.
 
 ## Run it
 
@@ -21,6 +21,20 @@ cargo run -p notae-sync-server -- --listen 127.0.0.1:8787 --db /tmp/notae-sync.s
 
 Both flags are optional (defaults `127.0.0.1:8787` and `sync.sqlite` in the current folder). It
 speaks plain HTTP: in a deployment TLS ends in front of it.
+
+## Slow and oversized clients
+
+Each request must arrive whole, head and body, within 10 seconds; the socket's read timeout
+follows that deadline, so a client that stalls or trickles bytes holds a worker for at most that
+long and then gets `408 {"error":"timeout"}`. A body is refused before any of it is read: on `GET`
+and `DELETE` (`400`), a `POST` without `Content-Length` or with `Transfer-Encoding` (`400`), and a
+`Content-Length` over 8 MiB (`413`). The head may be at most 16 KiB.
+
+With four workers, a handful of slow clients can still delay everyone else by up to the deadline.
+In production the proxy in front must absorb them: Traefik's `buffering` middleware with
+`maxRequestBodyBytes: 8388608` (and `memRequestBodyBytes` to taste) reads the whole body before
+forwarding it, so the server only ever sees complete requests from Traefik, plus Traefik's own
+`respondingTimeouts` on the entry point.
 
 ## Try two devices with curl
 
@@ -72,9 +86,13 @@ cargo test -p notae-sync -p notae-sync-server
 ## Rulings the design left open
 
 - A write with `base > 0` for a record the server does not have is a conflict with `version: 0` and
-  an empty `blob`: the device's copy wins and it writes again from `base: 0`.
+  no `blob`: the device's copy wins and it writes again from `base: 0`.
 - A push that would pass a chain limit (64 MiB or 20 000 records) is rolled back whole and answered
   `413`; a blob over 1 MiB, more than 100 writes or a body over 8 MiB are refused before it starts.
+- A push that names one record id twice is `400`: one write per record.
+- A push response carries at most 4 MiB of conflict blobs. Past that, a conflict has its `version`
+  and no `blob`; the device pulls the record. A conflict on a record the server does not have also
+  has no `blob`, and `version` 0.
 - `limit` defaults to 500 and is clamped to 1–500. A malformed chain id or query is `400`, a
   missing or malformed token `401`, an unknown path or method `404`, a storage error
   `500 {"error": "internal"}`.

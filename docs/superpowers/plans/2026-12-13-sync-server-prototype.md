@@ -4,9 +4,9 @@
 
 **Goal:** The server half of a Brave-style sync chain (no accounts, a 24-word sync code, encrypted records the server cannot read) and the shared crypto crate, running locally only.
 
-**Architecture:** `crates/notae-sync` is a pure library (no I/O, builds for `wasm32-unknown-unknown`): the sync code (BIP-39 English, vendored), HKDF key derivation, record ids, XChaCha20-Poly1305 seal/open, the plaintext envelope and the JSON wire types. `apps/notae-sync-server` is a `tiny_http` loop around a pure `handle(&mut Store, &Request) -> Response`, storing records in SQLite through `rusqlite`. The server uses `notae-sync` for the wire types and hex only.
+**Architecture:** `crates/notae-sync` is a pure library (no I/O, builds for `wasm32-unknown-unknown`): the sync code (BIP-39 English, vendored), HKDF key derivation, record ids, XChaCha20-Poly1305 seal/open, the plaintext envelope and the JSON wire types. `apps/notae-sync-server` is an HTTP loop (`tiny_http`, then `std::net` after Task 8) around a pure `handle(&mut Store, &Request) -> Response`, storing records in SQLite through `rusqlite`. The server uses `notae-sync` for the wire types and hex only.
 
-**Tech Stack:** Rust 1.98.1; new crates (maintainer OK, 2026-12-13): `hmac 0.13`, `hkdf 0.13`, `chacha20poly1305 0.11` (`default-features = false`, `alloc`), `tiny_http 0.12` (server only); reused: `rusqlite`, `serde`, `serde_json`, `sha2 0.11`, `thiserror`, `getrandom 0.4` (`wasm_js` on wasm32).
+**Tech Stack:** Rust 1.98.1; new crates (maintainer OK, 2026-12-13): `hmac 0.13`, `hkdf 0.13`, `chacha20poly1305 0.11` (`default-features = false`, `alloc`), `tiny_http 0.12` (server only; dropped in Task 8); reused: `rusqlite`, `serde`, `serde_json`, `sha2 0.11`, `thiserror`, `getrandom 0.4` (`wasm_js` on wasm32).
 
 **Spec:** `docs/superpowers/specs/2026-12-13-sync-server-prototype-design.md`.
 
@@ -20,7 +20,7 @@
 
 ## Rulings (calls the spec does not settle)
 
-- **Ruling: a write with `base > 0` for a record the server does not have** is a conflict with `version: 0` and an empty `blob` (the client treats it as "the server has nothing", so its own copy wins and it writes again with `base: 0`).
+- **Ruling: a write with `base > 0` for a record the server does not have** is a conflict with `version: 0` and no `blob` (the client treats it as "the server has nothing", so its own copy wins and it writes again with `base: 0`).
 - **Ruling: a push that would pass a chain limit** (64 MiB or 20 000 records) is rolled back whole and answered `413`; a blob over 1 MiB or more than 100 records is refused before the transaction.
 - **Ruling: `limit`** defaults to 500 and is clamped to 1..=500; a `since` or `limit` that is not a number is `400`.
 - **Ruling: a malformed chain id or token** (not 64 lowercase hex) is `400` for the chain and `401` for the token; a missing `Authorization` is `401`; a storage error is `500 {"error": "internal"}`.
@@ -85,3 +85,12 @@
 - [ ] Write the run-locally guide with `curl` for two devices and the test client.
 - [ ] `cargo deny check`; `ANDROID_HOME=~/Android/Sdk scripts/check.sh full`.
 - [ ] Commit `docs(sync): run the sync server locally`.
+
+### Task 8: Security review fixes
+
+**Files:** `apps/notae-sync-server/src/{http.rs,store.rs,lib.rs,main.rs}`, `crates/notae-sync/src/wire.rs`; tests `apps/notae-sync-server/tests/{http.rs,handle.rs}`; `docs/sync-server.md`, the spec.
+
+- [ ] Failing tests: a push naming one id twice is `400`; conflict blobs stop at `Limits::conflict_bytes` (later conflicts have no `blob`); a silent body and a slow head get `408` within the deadline; a stalled client does not block the only worker past the deadline; `GET`/`DELETE` with a body, `POST` without `Content-Length`, chunked, or over the limit are answered without reading a body.
+- [ ] Replace `tiny_http` (no socket or timeout access) with an HTTP/1.1 loop on `std::net` with read/write timeouts and a request deadline; `PushResult::Conflict.blob` becomes optional.
+- [ ] Document Traefik's body buffering for production.
+- [ ] Commits `fix(sync): refuse repeated ids in a push and cap conflict blobs per response`, `fix(sync): bound slow clients with socket timeouts and a request deadline`.

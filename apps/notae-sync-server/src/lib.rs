@@ -3,7 +3,7 @@
 //! It stores opaque, versioned records per sync chain and never sees plaintext: see
 //! `docs/superpowers/specs/2026-12-13-sync-server-prototype-design.md` and `docs/sync-server.md`.
 //! [`handle`] does all the work on a plain [`Request`], so it is tested without a socket;
-//! [`serve`] runs it behind `tiny_http`.
+//! [`serve`] runs it over `std::net`.
 
 mod http;
 mod store;

@@ -3,8 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::thread;
+use std::time::Duration;
 
 use notae_sync::wire::{PullResponse, PushResponse, PushResult};
 use notae_sync::{ChainKeys, Envelope, Kind, SyncCode, hex};
@@ -181,9 +182,16 @@ fn note(key: &str, text: &str, modified: i64) -> Envelope {
 
 #[test]
 fn two_devices_converge_and_a_third_code_sees_nothing() {
-    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
-    let addr = server.server_addr().to_ip().unwrap();
-    thread::spawn(move || serve(server, Store::in_memory().unwrap(), 2));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        serve(
+            listener,
+            Store::in_memory().unwrap(),
+            2,
+            Duration::from_secs(5),
+        )
+    });
 
     let code = SyncCode::generate().unwrap();
     let mut a = Device::join(addr, &code.words());

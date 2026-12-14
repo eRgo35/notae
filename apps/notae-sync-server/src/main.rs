@@ -1,8 +1,11 @@
 //! `notae-sync-server [--listen 127.0.0.1:8787] [--db sync.sqlite]`: the sync
-//! server prototype. TLS ends in front of it (Traefik), so it listens on loopback by default.
+//! server prototype. TLS ends in front of it (Traefik), so it listens on loopback by default. A request
+//! must arrive whole within 10 seconds.
 
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use notae_sync_server::{Store, serve};
 
@@ -29,8 +32,8 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let server = match tiny_http::Server::http(&listen) {
-        Ok(server) => server,
+    let listener = match TcpListener::bind(&listen) {
+        Ok(listener) => listener,
         Err(e) => {
             eprintln!("cannot listen on {listen}: {e}");
             return ExitCode::FAILURE;
@@ -38,9 +41,9 @@ fn main() -> ExitCode {
     };
     println!(
         "notae-sync-server listening on http://{} with {}",
-        server.server_addr(),
+        listen,
         db.display()
     );
-    serve(server, store, 4);
+    serve(listener, store, 4, Duration::from_secs(10));
     ExitCode::SUCCESS
 }

@@ -157,6 +157,8 @@ Deliberately not added: `bip39` (the 2048-word list is vendored and the encoding
 
 Also decided: the new crates `hmac 0.13`, `hkdf 0.13`, `chacha20poly1305 0.11` (`default-features = false`, `alloc`) and `tiny_http 0.12` (server only) are approved, and no other. Building them showed two more transitive crates than the table above lists: `ctutils` and `cmov` (MIT OR Apache-2.0, RustCrypto's constant-time helpers), which `digest 0.11` takes in once `hmac` enables its `mac` feature.
 
+Changed after the security review (2026-12-13): **`tiny_http` was dropped.** It exposes neither the accepted socket nor a timeout, so a client that stalls mid-request holds a worker forever. The server now has its own HTTP/1.1 loop on `std::net` (about 150 lines: one request per connection, socket read and write timeouts, a 10-second deadline for the whole request, a 16 KiB head, `Content-Length` only, bodies refused before reading on `GET`/`DELETE`, chunked or over 8 MiB). In production Traefik buffers request bodies (`buffering` middleware, `maxRequestBodyBytes`). Two API rulings came from the same review: a push naming one record id twice is `400`, and a push response carries at most 4 MiB of conflict blobs; past that, and for a record the server does not have, a conflict has no `blob` (the device pulls the record). See `docs/sync-server.md`.
+
 ## ADR draft: 0008. End-to-end encrypted sync
 
 - **Status:** Proposed (2026-12-13)
