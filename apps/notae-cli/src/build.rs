@@ -235,6 +235,7 @@ pub fn run(
         entries,
         layout,
         renderer,
+        page_counter,
         engraver,
         &mut report,
     )?;
@@ -249,6 +250,7 @@ fn write_sidecar(
     mut entries: Vec<SidecarEntry>,
     layout: Option<Layout>,
     renderer: &dyn Renderer,
+    page_counter: &dyn PageCounter,
     engraver: Option<&dyn Engraver>,
     report: &mut Report,
 ) -> Result<(), ToolError> {
@@ -279,6 +281,7 @@ fn write_sidecar(
             staging,
             &mut entries,
             engraver,
+            page_counter,
             report,
         )?);
     }

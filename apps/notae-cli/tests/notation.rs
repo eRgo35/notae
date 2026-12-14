@@ -23,6 +23,21 @@ impl PageCounter for Fakes {
     fn pages(&self, _pdf: &Path) -> Result<u32, String> {
         Ok(4)
     }
+
+    /// One page, 7 mm wider than the width in the file's name (`…-<width>.pdf`), or 50 mm when
+    /// the drawing says "wide at <width>".
+    fn page_widths(&self, pdf: &Path) -> Result<Vec<f64>, String> {
+        let name = pdf.file_stem().expect("name").to_string_lossy();
+        let width: f64 = name
+            .rsplit('-')
+            .next()
+            .expect("width")
+            .parse()
+            .expect("number");
+        let text = fs::read_to_string(pdf).map_err(|e| e.to_string())?;
+        let wide = text.contains(&format!("wide at {width}"));
+        Ok(vec![width + if wide { 50.0 } else { 7.0 }])
+    }
 }
 
 impl FontChecker for Fakes {
@@ -467,6 +482,76 @@ fn a_failed_render_is_a_warning_and_leaves_no_file() {
 }
 
 #[test]
+fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "wide at 60"),
+        ("sources/1 - A.tex", CHANT),
+        ("2 - B.pdf", "b"),
+        (
+            "sources/2 - B.ly",
+            "wide at 60, wide at 120, wide at 180, wide at 270",
+        ),
+        CHANT_STYLE,
+    ]);
+    let report = build(dir.path(), Some(&FakeEngraver::default()));
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        [
+            "\"1 - A.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 120 mm: a page is 170 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 180 mm: a page is 230 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 270 mm: a page is 320 mm wide",
+        ]
+    );
+    // A score lists one set of widths, so its chant goes without 60 mm too.
+    let a = notation(dir.path(), "1 - A.pdf");
+    assert_eq!(a.widths, [120, 180, 270]);
+    assert!(a.chant.is_some() && a.modern.is_some());
+    assert_eq!(
+        listed(dir.path(), "1 - A.pdf"),
+        [
+            "chant-120.pdf",
+            "chant-180.pdf",
+            "chant-270.pdf",
+            "modern-120.pdf",
+            "modern-180.pdf",
+            "modern-270.pdf",
+        ]
+    );
+    assert_eq!(scores(dir.path())[1].notation, None);
+    assert!(
+        !dir.path()
+            .join(".notae/notation")
+            .join(&scores(dir.path())[1].sha256)
+            .exists()
+    );
+    let check = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert!(
+        check.errors.is_empty() && check.warnings.is_empty(),
+        "{check:?}"
+    );
+}
+
+#[test]
+fn check_warns_about_a_drawing_wider_than_its_width() {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "a")]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    let file = folder(dir.path(), "1 - A.pdf").join("modern-120.pdf");
+    fs::write(&file, "wide at 120").expect("write");
+    let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        [
+            "\"1 - A.pdf\": modern-120.pdf is 170 mm wide, too wide for 120 mm lines; run `notae build --notation`"
+        ]
+    );
+}
+
+#[test]
 fn a_missing_program_is_one_error_only_when_a_score_needs_it() {
     let engraver = FakeEngraver {
         missing: Some("lilypond"),
@@ -647,6 +732,7 @@ fn a_closed_stderr_does_not_stop_the_build() {
         ("pdftoppm", "for a; do :; done; echo png > \"$a.png\""),
         ("lilypond", "sleep 0.3; echo line > line-1.pdf"),
         ("pdfunite", "[ \"$1\" = --version ] || cp \"$1\" \"$2\""),
+        ("pdfinfo", "echo 'Page    1 size: 100 x 50 pts'"),
     ];
     for (name, script) in programs {
         let path = bin.path().join(name);
@@ -943,6 +1029,38 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
     );
 }
 
+/// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs LilyPond"]
+fn a_real_score_that_keeps_its_own_breaks_still_fits_every_width() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let bars = "c'4 d' e' f' ".repeat(40);
+    let score = format!(
+        "\\version \"2.24.0\"\n\\paper {{ line-width = 250\\mm }}\n\
+         \\header {{ title = \"A title much wider than sixty millimetres, as some are\" }}\n\
+         \\bookpart {{ \\paper {{ left-margin = 30\\mm }}\n\
+         \\score {{ \\new Staff \\with {{ instrumentName = \"Soprani\" }} {{ \\autoLineBreaksOff {bars} }}\n\
+         \\layout {{ \\context {{ \\Score \\override NonMusicalPaperColumn.line-break-permission = ##f }} }} }} }}\n\
+         \\markup \\column {{ \"Words that do not wrap and are much wider than the line\" }}\n"
+    );
+    write(dir.path(), &[("sources/1.ly", &score)]);
+    let source = dir.path().join("sources/1.ly");
+    let out = dir.path().join("modern.pdf");
+    for width in NOTATION_WIDTHS {
+        Programs.lilypond(&source, width, &out).expect("draws");
+        let widths = widths(&out);
+        let mm = |points: f64| points * 25.4 / 72.0;
+        // The width and 3.5 mm on each side.
+        assert!(
+            widths
+                .iter()
+                .all(|w| (mm(*w) - f64::from(width) - 7.0).abs() < 1.0),
+            "{width}: {widths:?}"
+        );
+        assert!(widths.len() > 3, "{width}: {widths:?}");
+    }
+}
+
 const MELODY: &str = include_str!("fixtures/musicxml/melody.musicxml");
 const PIANO: &str = include_str!("fixtures/musicxml/piano.musicxml");
 
@@ -1005,8 +1123,8 @@ fn renders_real_musicxml_at_the_width_it_is_asked_for() {
         let widths = widths(&out);
         assert_eq!(widths.len(), pages, "{name}: {widths:?}");
         assert!(widths.iter().all(|w| *w == widths[0]), "{name}: {widths:?}");
-        // A 120 mm line and 10 mm on each side, in points.
-        assert!((380.0..430.0).contains(&widths[0]), "{name}: {widths:?}");
+        // A 120 mm line and 3.5 mm on each side, in points.
+        assert!((358.0..362.0).contains(&widths[0]), "{name}: {widths:?}");
         let text = text();
         for word in words {
             assert!(text.contains(word), "{name}: no {word:?} in {text}");

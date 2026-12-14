@@ -20,7 +20,7 @@ use crate::build::{
 };
 use crate::doctor::PDFFONTS;
 use crate::index_csv::{CsvRow, VERSIONS, read_index};
-use crate::notation::{SOURCES_DIR, outdated};
+use crate::notation::{SLACK, SOURCES_DIR, outdated};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
 
@@ -866,12 +866,20 @@ fn check_sidecar(
             stale += 1;
         }
         let notation = entry.notation.clone().unwrap_or_default();
-        for name in notation.all_files() {
-            if !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256)) {
+        for (width, name) in NotationKind::ALL
+            .into_iter()
+            .flat_map(|k| notation.files(k))
+        {
+            let file = format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256);
+            if !src.has(&file) {
                 report
                     .warnings
                     .push(format!("{path:?}: no {name} notation"));
                 stale += 1;
+            } else if let Some(width) = width {
+                report.warnings.extend(
+                    too_wide(src, &file, width, pages).map(|why| format!("{path:?}: {name} {why}")),
+                );
             }
         }
         match (&entry.chant_pages, &entry.modern_pages) {
@@ -948,6 +956,22 @@ fn entry_now(
         notation: listed.notation.clone(),
         versions,
         ..entry(path, listed.size, listed.sha256.clone(), row, sets)
+    }
+}
+
+/// Why a drawing at `width` is too wide for the apps, if it is: a page wider than the width and
+/// its margins.
+fn too_wide(src: &mut Source, file: &str, width: u32, pages: &dyn PageCounter) -> Option<String> {
+    match src.with_path(file, |pdf| pages.page_widths(pdf)) {
+        Ok(Ok(widths)) => {
+            let widest = widths.into_iter().reduce(f64::max)?;
+            (widest > f64::from(width) + SLACK).then(|| {
+                format!(
+                    "is {widest:.0} mm wide, too wide for {width} mm lines; run `notae build --notation`"
+                )
+            })
+        }
+        Ok(Err(e)) | Err(e) => Some(format!("cannot be measured: {e}")),
     }
 }
 

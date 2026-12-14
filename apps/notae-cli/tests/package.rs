@@ -28,6 +28,10 @@ impl PageCounter for FakePages {
     fn pages(&self, _pdf: &Path) -> Result<u32, String> {
         Ok(self.0)
     }
+
+    fn page_widths(&self, _pdf: &Path) -> Result<Vec<f64>, String> {
+        Ok(Vec::new())
+    }
 }
 
 /// Reports a font with no Unicode map for a PDF whose content says "nounicode".

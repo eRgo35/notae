@@ -23,6 +23,10 @@ impl PageCounter for Fakes {
     fn pages(&self, _pdf: &Path) -> Result<u32, String> {
         Ok(4)
     }
+
+    fn page_widths(&self, _pdf: &Path) -> Result<Vec<f64>, String> {
+        Ok(Vec::new())
+    }
 }
 
 impl FontChecker for Fakes {
@@ -579,9 +583,10 @@ fn programs(scripts: &[(&str, &str)]) -> tempfile::TempDir {
     dir
 }
 
-/// `pdftoppm` for the thumbnails, and a LilyPond and a `pdfunite` that pass their input on.
+/// `pdftoppm` for the thumbnails, a LilyPond and a `pdfunite` that pass their input on, and a
+/// `pdfinfo` that finds a drawing as wide as the width in its name (`…-<width>.pdf`).
 #[cfg(unix)]
-const DRAWING: [(&str, &str); 3] = [
+const DRAWING: [(&str, &str); 4] = [
     ("pdftoppm", "for out; do :; done; echo png > \"$out.png\""),
     (
         "lilypond",
@@ -590,6 +595,10 @@ const DRAWING: [(&str, &str); 3] = [
     (
         "pdfunite",
         "[ \"$1\" = --version ] || cp line-1.pdf all.pdf",
+    ),
+    (
+        "pdfinfo",
+        "for pdf; do :; done; w=${pdf##*-}; echo \"Page    1 size: $((${w%.pdf} * 72 / 25)) x 50 pts\"",
     ),
 ];
 
@@ -660,6 +669,7 @@ fn code_in_a_converted_score_never_reaches_lilypond() {
     let programs = programs(&[
         DRAWING[0],
         DRAWING[2],
+        DRAWING[3],
         ("lilypond", &lilypond),
         (
             "musicxml2ly",

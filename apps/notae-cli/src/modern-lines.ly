@@ -7,49 +7,141 @@
 
 #(define notae-cairo (resolve-module '(lily framework-cairo)))
 #(define notae-write (module-ref notae-cairo 'output-stencil))
+#(define notae-lily (resolve-module '(lily)))
 break = {}
+
+%% A source that keeps its own breaks forbids all others, with `\autoLineBreaksOff` or
+%% `line-break-permission = ##f`: its lines may break at every bar line again. `\noBreak` stays.
+#(define (notae-break-at-bars context)
+  (let ((bar #f))
+    (make-engraver
+      (acknowledgers
+        ((bar-line-interface engraver grob source-engraver) (set! bar #t)))
+      ((stop-translation-timestep engraver)
+        (let ((column (ly:context-property context 'currentCommandColumn)))
+          (if (and bar
+                   (ly:grob? column)
+                   (not (ly:grob-property column 'line-break-permission)))
+              (ly:grob-set-property! column 'line-break-permission 'allow)))
+        (set! bar #f)))))
+
+\layout { \context { \Score \consists #notae-break-at-bars } }
+
+%% Each line: its stencil, paper and formats, and whether it is words (a title or a markup).
 #(define notae-lines '())
 #(define notae-count 0)
+%% Whether each line LilyPond is about to write is words, in order.
+#(define notae-words '())
+
+%% LilyPond gives every line the left end of the one that reaches furthest left, so that words
+%% that stick out to the left of the music move every line; here each keeps its own.
+#(module-define! notae-lily 'generate-system-stencils
+  (lambda (paper-book)
+    (let ((systems (ly:paper-book-systems paper-book)))
+      (set! notae-words (map (lambda (system) (ly:prob-property system 'is-title #f)) systems))
+      (map (lambda (system)
+             (let ((stencil ((module-ref notae-lily 'paper-system-stencil) system)))
+               ;; An empty one, the space between two pieces, is left out later.
+               (if (ly:stencil-empty? stencil X)
+                   stencil
+                   (ly:make-stencil
+                     (ly:stencil-expr stencil)
+                     (ly:stencil-extent stencil X)
+                     ((module-ref notae-lily 'stencil-valid-extent) stencil Y)))))
+           systems))))
 
 %% LilyPond calls this for each line; keep it until the width of them all is known.
 #(module-define! notae-cairo 'output-stencil
   (lambda (basename stencil paper formats)
-    ;; The space between two pieces is a line too, with nothing in it.
-    (if (not (inf? (cdr (ly:stencil-extent stencil X))))
-        (set! notae-lines (append notae-lines (list (list stencil paper formats)))))))
+    (let ((words (and (pair? notae-words) (car notae-words))))
+      (if (pair? notae-words) (set! notae-words (cdr notae-words)))
+      ;; The space between two pieces is a line too, with nothing in it.
+      (if (not (inf? (cdr (ly:stencil-extent stencil X))))
+          (set! notae-lines (append notae-lines (list (list stencil paper formats words))))))))
 
-#(define (notae-write-line line left right)
+#(define (notae-extent line) (ly:stencil-extent (car line) X))
+#(define (notae-left lines) (apply min (map (lambda (line) (car (notae-extent line))) lines)))
+#(define (notae-right lines) (apply max (map (lambda (line) (cdr (notae-extent line))) lines)))
+
+%% The page of a line: from `left` to `right`, with a margin of 3.5 mm all round. A line that does
+%% not fit, such as words that do not wrap or a bar too wide, is made smaller until it does, from
+%% the side it starts at. The lines are measured in units of `scale` millimetres.
+#(define (notae-write-line line left right scale)
   (let* ((stencil (car line))
-         (paper (cadr line))
-         (mm (ly:output-def-lookup paper 'mm))
-         (height (ly:stencil-extent stencil Y)))
+         (margin (/ 3.5 scale))
+         (from (car (notae-extent line)))
+         (to (cdr (notae-extent line)))
+         (smaller (min 1 (/ (- right left) (- to from))))
+         (fixed (cond ((>= from left) left)
+                      ((<= to right) right)
+                      (else (/ (+ left right) 2))))
+         (fitted (if (and (>= from (- left 0.01)) (<= to (+ right 0.01)))
+                     stencil
+                     (ly:stencil-translate-axis
+                       (ly:stencil-scale stencil smaller smaller)
+                       (* fixed (- 1 smaller))
+                       X)))
+         ;; A line as wide as the page that starts elsewhere moves into it.
+         (fitted (ly:stencil-translate-axis
+                   fitted
+                   (let ((extent (ly:stencil-extent fitted X)))
+                     (cond ((< (car extent) left) (- left (car extent)))
+                           ((> (cdr extent) right) (- right (cdr extent)))
+                           (else 0)))
+                   X))
+         (height (ly:stencil-extent fitted Y)))
     (set! notae-count (1+ notae-count))
     (notae-write
       (format #f "line-~a" notae-count)
       (ly:make-stencil
-        (ly:stencil-expr stencil)
-        (cons (- left (* 3.5 mm)) (+ right (* 3.5 mm)))
-        (cons (- (car height) (* 2 mm)) (+ (cdr height) (* 2 mm))))
-      paper
+        (ly:stencil-expr fitted)
+        (cons (- left margin) (+ right margin))
+        (cons (- (car height) margin) (+ (cdr height) margin)))
+      (cadr line)
       (caddr line))))
 
-#(define (toplevel-book-handler book)
-  (let* ((paper (ly:book-paper book))
-         (mm (ly:output-def-lookup paper 'mm)))
-    ;; The paper fits the line, or LilyPond takes the line from the paper's margins.
-    (ly:output-def-set-variable! paper 'paper-width (* (+ notae-width 20) mm))
-    (ly:output-def-set-variable! paper 'left-margin (* 10 mm))
-    (ly:output-def-set-variable! paper 'right-margin (* 10 mm))
-    (ly:output-def-set-variable! paper 'line-width (* notae-width mm))
-    (ly:output-def-set-variable! paper 'indent 0))
+%% Lays the book out with lines `line-width` millimetres wide, and returns how many millimetres
+%% wide the music is with all that sticks out of it, such as the names of the voices on the left.
+#(define (notae-lay-out book line-width scale)
+  ;; A `\bookpart` has a paper of its own.
+  (for-each
+    (lambda (paper)
+      ;; The paper fits the line, or LilyPond takes the line from the paper's margins.
+      (ly:output-def-set-variable! paper 'paper-width (+ line-width 20))
+      (ly:output-def-set-variable! paper 'left-margin 10)
+      (ly:output-def-set-variable! paper 'right-margin 10)
+      (ly:output-def-set-variable! paper 'line-width line-width)
+      (ly:output-def-set-variable! paper 'indent 0))
+    (cons (ly:book-paper book) (map ly:book-paper (ly:book-book-parts book))))
   (set! notae-lines '())
   (print-book-with-defaults-as-systems book)
-  (let ((widths (map (lambda (line) (ly:stencil-extent (car line) X)) notae-lines)))
-    (for-each
-      (lambda (line)
-        (notae-write-line line
-          (apply min (map car widths))
-          (apply max (map cdr widths))))
-      notae-lines)))
+  (let ((music (filter (lambda (line) (not (cadddr line))) notae-lines)))
+    (if (null? music) 0 (* scale (- (notae-right music) (notae-left music))))))
+
+%% What sticks out of the music goes inside the width: the lines get narrower by it, a few times
+%% at most, as they then break elsewhere, and the narrowest music is kept.
+#(define (toplevel-book-handler book)
+  (let ((scale (ly:output-def-lookup (ly:book-paper book) 'output-scale)))
+    (let loop ((line-width notae-width) (tries 3) (best #f))
+      (let* ((wide (notae-lay-out book line-width scale))
+             (best (if (and best (<= (car best) wide)) best (cons wide notae-lines))))
+        (if (and (eq? (cdr best) notae-lines)
+                 (> wide (+ notae-width 0.5))
+                 (> tries 0)
+                 (> line-width (/ notae-width 2)))
+            (loop (max (/ notae-width 2) (- line-width (- wide notae-width))) (1- tries) best)
+            (set! notae-lines (cdr best)))))
+    ;; The page is as wide as the lines, or as the width when they are wider: then it starts
+    ;; where the lines that fit it start.
+    (if (pair? notae-lines)
+        (let* ((width (/ notae-width scale))
+               (fit (filter (lambda (line) (<= (interval-length (notae-extent line)) width))
+                            notae-lines))
+               (wide (> (- (notae-right notae-lines) (notae-left notae-lines)) (+ width 0.01)))
+               (left (cond ((not wide) (notae-left notae-lines))
+                           ((pair? fit) (notae-left fit))
+                           (else 0)))
+               (right (if wide (+ left width) (notae-right notae-lines))))
+          (for-each (lambda (line) (notae-write-line line left right scale)) notae-lines)))))
 
 #(define default-toplevel-book-handler toplevel-book-handler)

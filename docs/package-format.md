@@ -211,7 +211,11 @@ folder below `sources/`.
   draw only files from people you trust.
 - A source that cannot be drawn is a warning, and the score is left without that drawing.
 - Every source is drawn at the four widths. LilyPond breaks the lines anew at each width and ignores the source's
-  `\break`s, which are for its paper.
+  `\break`s, which are for its paper; it may break at every bar line, also where the source forbids it
+  (`\autoLineBreaksOff`). A line still wider than the width, such as words that do not wrap or a bar too wide, is
+  drawn smaller.
+- A drawing with a page more than 10 mm wider than its width is a warning and is left out at that width. A score
+  lists one set of widths, so its other drawing goes without that width too. `notae check` warns about such a page.
 - Only a drawing whose source changed is drawn again, also when a file it names or a shared `.ily` or `.sty` changed.
   A drawing of 0.17.0, at one width, is drawn again at the four widths.
 - Without `--notation`, `notae build` keeps the drawings that are still current, also those of 0.17.0 at one width,
