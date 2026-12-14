@@ -133,9 +133,12 @@ impl Favorites {
     }
 
     /// Stores `piece` as starred at `starred` (a pulled favorite): an existing one takes the new
-    /// path and time in its place, a new one goes before the first starred earlier. Returns
-    /// whether anything changed.
+    /// path and time in its place, a new one goes before the first starred earlier. A key that
+    /// is not a content key is ignored. Returns whether anything changed.
     pub fn put(&mut self, piece: PieceRef, starred: i64) -> bool {
+        if !is_content_key(&piece.key) {
+            return false;
+        }
         if let Some(existing) = self.items.iter_mut().find(|item| item.key == piece.key) {
             let changed = *existing != piece || self.starred.get(&piece.key) != Some(&starred);
             *existing = piece.clone();

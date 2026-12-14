@@ -700,3 +700,34 @@ fn sync_kinds_default_to_all_on() {
     }
     assert!(kinds.everything && kinds.favorites && kinds.settings);
 }
+
+#[test]
+fn settings_record_equal_to_local_changes_nothing() {
+    let mut device = Device::new();
+    device.prefs.settings_modified = 40;
+    device.prefs.native_notation = true;
+    device.prefs.language = "pl".to_owned();
+    let pulled = Envelope::new(
+        Kind::Settings,
+        40,
+        json!({"native_notation": true, "viewer_version": null, "language": "pl", "open_scores_in": "Notae"}),
+    );
+    let before = device.prefs.clone();
+    let applied = device.stores().apply(Kind::Settings, "settings", &pulled);
+    assert_eq!(applied, notae_app_core::sync::Applied::default());
+    assert_eq!(device.prefs, before);
+}
+
+#[test]
+fn pulled_favorite_with_a_bad_key_is_refused() {
+    let mut device = Device::new();
+    let bad = PieceRef {
+        key: "not-a-key".to_owned(),
+        path: "x.pdf".to_owned(),
+    };
+    assert!(!device.favorites.put(bad.clone(), 1));
+    let pulled = Envelope::new(Kind::Favorite, 1, serde_json::to_value(&bad).expect("json"));
+    let applied = device.stores().apply(Kind::Favorite, "not-a-key", &pulled);
+    assert_eq!(applied.changed, Changed::default());
+    assert!(device.favorites.items().is_empty());
+}

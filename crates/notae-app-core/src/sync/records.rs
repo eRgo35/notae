@@ -414,6 +414,14 @@ impl SyncStores<'_> {
         let Ok(settings) = serde_json::from_value::<SettingsData>(data) else {
             return Applied::default();
         };
+        if settings.native_notation == self.prefs.native_notation
+            && settings.viewer_version == self.prefs.viewer_version
+            && settings.language == self.prefs.language
+            && settings.open_scores_in == self.prefs.open_scores_in
+            && envelope.modified == self.prefs.settings_modified
+        {
+            return Applied::default();
+        }
         let language =
             (settings.language != self.prefs.language).then(|| settings.language.clone());
         self.prefs.native_notation = settings.native_notation;
