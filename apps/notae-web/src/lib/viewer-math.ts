@@ -1,12 +1,13 @@
-// The viewer's sizes and page sets: PageRenderer.kt's notationPages and PageLayout.kt's
+// The viewer's sizes and a score's versions: PageRenderer.kt's versions and PageLayout.kt's
 // resolveLook, rowsFor and rowSize, for CSS pixels and pdf.js canvases.
 import type {
-  PageSpan,
+  VersionChoice,
   Viewer,
   ViewerLayout,
-  ViewerNotation,
+  ViewerNotes,
   ViewerPages,
   ViewerScale,
+  ViewerVersion,
 } from './core/types';
 
 /** iOS refuses a canvas over about 16.7 M pixels and caps what all canvases hold: a phone gets less. */
@@ -41,43 +42,73 @@ export function canvasSize(
   return { width, height };
 }
 
-/** The most pages a page set may show, repeats counted: a package's ranges must not fill the memory. */
-const MAX_SET_PAGES = 10_000;
+/** The most pages a version may show, repeats counted: a package's ranges must not fill the memory. */
+const MAX_VERSION_PAGES = 10_000;
 
 /**
- * PageRenderer.kt `notationPages`: the 0-based pages of the PDF that [viewer]'s score shows in [notation], in order:
- * those of its page sets, or with no sets the chant before the 1-based page where the modern notation starts and the
- * modern from it; All is every page. Null, so the whole score shows with no choice, when it has neither, a set goes
- * past the end of the PDF or over MAX_SET_PAGES, or the split is not within pages 2 to the last.
+ * As PageRenderer.kt has them: the versions of [viewer]'s score in a PDF of [pageCount] pages: its own, or with
+ * none Chant before the 1-based page where the modern notation starts and Modern from it. None, so the whole score
+ * shows with no choice, when there are fewer than two, a version goes past the end of the PDF or over
+ * MAX_VERSION_PAGES, or the split is not within pages 2 to the last.
  */
-export function notationPages(
+export function scoreVersions(
   pageCount: number,
-  viewer: Pick<Viewer, 'modern_from_page' | 'chant_pages' | 'modern_pages'>,
-  notation: ViewerNotation,
-): number[] | null {
-  const { chant_pages, modern_pages, modern_from_page } = viewer;
-  let chant: PageSpan[];
-  let modern: PageSpan[];
-  if (chant_pages !== null && modern_pages !== null) {
-    // Before the spans are expanded: one may reach the largest u32, and a set may repeat them without end.
-    const valid = [chant_pages, modern_pages].every(
-      (set) =>
-        set.every(({ to }) => to <= pageCount) &&
-        set.reduce((sum, { from, to }) => sum + to - from + 1, 0) <= MAX_SET_PAGES,
+  viewer: Pick<Viewer, 'versions' | 'modern_from_page'>,
+): ViewerVersion[] {
+  const { versions, modern_from_page } = viewer;
+  if (versions.length > 0) {
+    // Before the spans are expanded: one may reach the largest u32, and a version may repeat them without end.
+    const valid = versions.every(
+      ({ pages }) =>
+        pages.every(({ to }) => to <= pageCount) &&
+        pages.reduce((sum, { from, to }) => sum + to - from + 1, 0) <= MAX_VERSION_PAGES,
     );
-    if (!valid) return null;
-    chant = chant_pages;
-    modern = modern_pages;
-  } else {
-    if (modern_from_page === null || modern_from_page < 2 || modern_from_page > pageCount)
-      return null;
-    chant = [{ from: 1, to: modern_from_page - 1 }];
-    modern = [{ from: modern_from_page, to: pageCount }];
+    return valid && versions.length >= 2 ? versions : [];
   }
-  const shown = { Chant: chant, Modern: modern, All: [{ from: 1, to: pageCount }] }[notation];
-  return shown.flatMap(({ from, to }) =>
+  if (modern_from_page === null || modern_from_page < 2 || modern_from_page > pageCount) return [];
+  return [
+    { name: { type: 'Chant' }, pages: [{ from: 1, to: modern_from_page - 1 }] },
+    { name: { type: 'Modern' }, pages: [{ from: modern_from_page, to: pageCount }] },
+  ];
+}
+
+/**
+ * The version on screen, by index in [labels], the versions' names: the first with nothing chosen, null (every page)
+ * for All pages, else the first of the name chosen, or the first version when the score has no version of that name.
+ */
+export function shownVersion(labels: string[], choice: VersionChoice | null): number | null {
+  if (choice === null) return 0;
+  if (choice.type === 'All') return null;
+  return Math.max(0, labels.indexOf(choice.name));
+}
+
+/**
+ * The 0-based pages of the PDF that version [shown] of [versions] shows, in order, every page for null (All pages);
+ * null, for the whole score, when the score has no versions.
+ */
+export function versionPages(
+  pageCount: number,
+  versions: ViewerVersion[],
+  shown: number | null,
+): number[] | null {
+  if (versions.length === 0) return null;
+  const spans = shown === null ? [{ from: 1, to: pageCount }] : (versions[shown]?.pages ?? []);
+  return spans.flatMap(({ from, to }) =>
     Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i),
   );
+}
+
+/**
+ * The native notation file version [shown] of a score with [versionCount] versions shows line by line: with both
+ * files the chant for the first version and All pages, the modern for every other; else the only file there is.
+ */
+export function linesFile(
+  notes: ViewerNotes,
+  versionCount: number,
+  shown: number | null,
+): string | null {
+  const { chant, modern } = notes;
+  return versionCount >= 2 && shown !== null && shown > 0 ? (modern ?? chant) : (chant ?? modern);
 }
 
 /** How the viewer shows a score: scrolled or turned, two pages side by side, at a scale never `Auto`. */

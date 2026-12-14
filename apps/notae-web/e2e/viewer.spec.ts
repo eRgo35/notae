@@ -263,7 +263,7 @@ test('a score closed while it opens leaves no pdf.js worker behind', async ({ pa
   await expect.poll(async () => (await pdfCounts(page)).ended, { timeout: 10_000 }).toBe(made + 1);
 });
 
-test('each notation shows its own pages, and All pages the whole score', async ({ page }) => {
+test('each version shows its own pages, and All pages the whole score', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   const zip = test.info().outputPath('sets.zip');
   // Out of order, page 2 in both, and page 4 in neither.
@@ -276,9 +276,16 @@ test('each notation shows its own pages, and All pages the whole score', async (
   };
   // Its set goes past the end: the whole score shows, with no choice.
   const broken = { chant_pages: [[1, 2]], modern_pages: [[3, 9]] };
+  const versions = {
+    versions: [
+      { name: 'Cyfrowa', pages: [[1, 2]] },
+      { name: 'Skan', pages: [[3, 4]] },
+    ],
+  };
   const scores = [
     { name: '1 - Sets.pdf', data: pdfOfPages(5), entry: { number: 1, ...entry } },
     { name: '2 - Broken.pdf', data: pdfOfPages(6), entry: { number: 2, ...broken } },
+    { name: '3 - Versions.pdf', data: pdfOfPages(4), entry: { number: 3, ...versions } },
   ];
   writeFileSync(zip, await makeZip(await withLibraryData(scores)));
   await page.goto('/');
@@ -291,9 +298,9 @@ test('each notation shows its own pages, and All pages the whole score', async (
   await expect(page.getByText('Chant · 2 / 3')).toBeVisible();
   await expect.poll(() => shownPage(page)).toBe(1);
 
-  const pick = async (notation: string) => {
+  const pick = async (version: string) => {
     await page.getByRole('button', { name: 'Page layout and size' }).click();
-    await page.getByRole('button', { name: notation }).click();
+    await page.getByRole('button', { name: version }).click();
   };
   await pick('Modern');
   await expect(page.getByText('Modern · 1 / 2')).toBeVisible();
@@ -316,6 +323,27 @@ test('each notation shows its own pages, and All pages the whole score', async (
   await expect.poll(() => shownPage(page)).toBe(1);
   await page.getByRole('button', { name: 'Page layout and size' }).click();
   await expect(page.getByRole('button', { name: 'All pages' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Named versions; All pages, chosen in another score, stays chosen.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Next score' }).click();
+  await expect(page.getByRole('heading', { name: 'Versions' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByText('All pages · 1 / 4')).toBeVisible();
+  await pick('Skan');
+  await expect(page.getByText('Skan · 1 / 2')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(3);
+
+  // A score without a version of that name opens its first.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Previous score' }).click();
+  await expect(page.getByRole('heading', { name: 'Broken' })).toBeVisible();
+  await page.getByRole('button', { name: 'Previous score' }).click();
+  await expect(page.getByRole('heading', { name: 'Sets' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByText('Chant · 1 / 3')).toBeVisible();
+  await expect.poll(() => shownPage(page)).toBe(5);
 });
 
 test('a score shows line by line, and goes back to its page', async ({ page }) => {
@@ -350,7 +378,8 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   await toggle();
   const second = page.getByRole('img', { name: 'Line 2 of 5' });
   await expect(second).toBeVisible();
-  await expect(page.locator('.bar').getByText('Modern', { exact: true })).toBeVisible();
+  // A score with no versions names none, and lines are not counted.
+  await expect(page.locator('.bar p')).toHaveCount(0);
   await expect.poll(() => drawn(page)).toBe(5);
   // 520 points wide and 76 high, across the window.
   const box = await second.boundingBox();

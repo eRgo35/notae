@@ -1,12 +1,15 @@
 import { expect, test } from 'vitest';
-import type { PageSpan } from './core/types';
+import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
+  linesFile,
   MOBILE_CANVAS_PIXELS,
-  notationPages,
   pageCssSize,
   resolveLook,
   rowsFor,
+  scoreVersions,
+  shownVersion,
+  versionPages,
 } from './viewer-math';
 
 const A4 = { w: 595, h: 842 };
@@ -20,78 +23,121 @@ test('canvas stays under the mobile cap', () => {
 test('canvas uses the full dpr when it fits', () =>
   expect(canvasSize(400, 600, 2, MOBILE_CANVAS_PIXELS)).toEqual({ width: 800, height: 1200 }));
 
-// The tests from here to the page-set limit mirror PageRangeTest.kt, on a PDF of six pages.
+// The tests from here to the version limit mirror PageRangeTest.kt, on a PDF of six pages.
 const PAGES = 6;
-const NOTATIONS = ['Chant', 'Modern', 'All'] as const;
 const span = (from: number, to: number): PageSpan => ({ from, to });
-const split = (modern_from_page: number | null) => ({
-  modern_from_page,
-  chant_pages: null,
-  modern_pages: null,
-});
-/** A score with the given page sets, and a split they win over. */
-const sets = (chant_pages: PageSpan[], modern_pages: PageSpan[]) => ({
-  modern_from_page: 2,
-  chant_pages,
-  modern_pages,
-});
+const CHANT = { type: 'Chant' } as const;
+const MODERN = { type: 'Modern' } as const;
+const named = (name: string) => ({ type: 'Named', name }) as const;
+const version = (name: VersionName, ...pages: PageSpan[]): ViewerVersion => ({ name, pages });
+const split = (modern_from_page: number | null) => ({ modern_from_page, versions: [] });
+/** A score with the given versions, and a split they win over. */
+const withVersions = (...versions: ViewerVersion[]) => ({ modern_from_page: 2, versions });
+const ALL = { type: 'All' } as const;
+const choose = (name: string) => ({ type: 'Named', name }) as const;
 
-test('chant shows the pages before the split', () =>
-  expect(notationPages(PAGES, split(3), 'Chant')).toEqual([0, 1]));
+test('a split gives Chant before it and Modern from it', () =>
+  expect(scoreVersions(PAGES, split(3))).toEqual([
+    version(CHANT, span(1, 2)),
+    version(MODERN, span(3, 6)),
+  ]));
 
-test('modern shows the pages from the split', () =>
-  expect(notationPages(PAGES, split(3), 'Modern')).toEqual([2, 3, 4, 5]));
-
-test('All shows the whole PDF', () =>
-  expect(notationPages(PAGES, split(3), 'All')).toEqual([0, 1, 2, 3, 4, 5]));
-
-test('an invalid split gives the whole score, with no choice', () => {
-  for (const from of [null, 1, 7])
-    for (const notation of NOTATIONS)
-      expect(notationPages(PAGES, split(from), notation), `${from} ${notation}`).toBeNull();
-  expect(notationPages(PAGES, split(6), 'Modern')).toEqual([5]);
-  expect(notationPages(PAGES, split(2), 'Chant')).toEqual([0]);
-});
-
-test('overlapping page sets win over the split and share pages', () => {
-  const viewer = sets([span(1, 2), span(5, 5)], [span(2, 3), span(5, 6)]);
-  expect(notationPages(PAGES, viewer, 'Chant')).toEqual([0, 1, 4]);
-  expect(notationPages(PAGES, viewer, 'Modern')).toEqual([1, 2, 4, 5]);
+test('a split within pages 2 to the last only', () => {
+  for (const from of [null, 1, 7]) expect(scoreVersions(PAGES, split(from)), `${from}`).toEqual([]);
+  expect(scoreVersions(PAGES, split(6))).toEqual([
+    version(CHANT, span(1, 5)),
+    version(MODERN, span(6, 6)),
+  ]);
+  expect(scoreVersions(PAGES, split(2))).toEqual([
+    version(CHANT, span(1, 1)),
+    version(MODERN, span(2, 6)),
+  ]);
 });
 
-test('pages show in the order of the ranges, repeats kept', () =>
-  expect(
-    notationPages(PAGES, sets([span(5, 6), span(1, 1), span(5, 5)], [span(1, 6)]), 'Chant'),
-  ).toEqual([4, 5, 0, 4]));
-
-test('All shows the whole PDF of a score with page sets and no split', () =>
-  expect(
-    notationPages(PAGES, { ...sets([span(3, 3)], [span(5, 5)]), modern_from_page: null }, 'All'),
-  ).toEqual([0, 1, 2, 3, 4, 5]));
-
-test('a page set past the end gives the whole score', () => {
-  const valid = [span(1, 2)];
-  for (const past of [[span(3, 7)], [span(1, 1), span(7, 4_294_967_295)]])
-    for (const notation of NOTATIONS) {
-      expect(notationPages(PAGES, sets(past, valid), notation)).toBeNull();
-      expect(notationPages(PAGES, sets(valid, past), notation)).toBeNull();
-    }
+test('versions win over the split, in their order', () => {
+  const versions = [
+    version(named('Skan'), span(4, 6)),
+    version(named('Cyfrowa'), span(1, 3)),
+    version(named('Inna'), span(2, 2)),
+  ];
+  expect(scoreVersions(PAGES, withVersions(...versions))).toEqual(versions);
 });
 
-test('a page set over the limit gives the whole score', () => {
-  const valid = [span(1, 2)];
+test('fewer than two versions is none', () => {
+  expect(scoreVersions(PAGES, withVersions(version(named('Only'), span(1, 6))))).toEqual([]);
+  expect(scoreVersions(PAGES, { modern_from_page: null, versions: [] })).toEqual([]);
+});
+
+test('a version past the end makes the versions invalid', () => {
+  const valid = version(named('A'), span(1, 2));
+  for (const past of [[span(3, 7)], [span(1, 1), span(7, 4_294_967_295)]]) {
+    const bad = version(named('B'), ...past);
+    expect(scoreVersions(PAGES, withVersions(valid, bad))).toEqual([]);
+    expect(scoreVersions(PAGES, withVersions(bad, valid))).toEqual([]);
+  }
+});
+
+test('a version over the limit makes the versions invalid', () => {
+  const valid = version(named('A'), span(1, 2));
   // Each range is within the PDF; only their number is too large.
-  for (const long of [Array(10_001).fill(span(1, 1)), Array(1_000_000).fill(span(1, 6))])
-    for (const notation of NOTATIONS) {
-      expect(notationPages(PAGES, sets(long, valid), notation)).toBeNull();
-      expect(notationPages(PAGES, sets(valid, long), notation)).toBeNull();
-    }
+  for (const long of [Array(10_001).fill(span(1, 1)), Array(1_000_000).fill(span(1, 6))]) {
+    const bad: ViewerVersion = { name: named('B'), pages: long };
+    expect(scoreVersions(PAGES, withVersions(valid, bad))).toEqual([]);
+    expect(scoreVersions(PAGES, withVersions(bad, valid))).toEqual([]);
+  }
 });
 
-test('a page set at the limit shows', () => {
+test('a version at the limit shows', () => {
   const longest = Array(2_000).fill(span(2, 6));
-  expect(notationPages(PAGES, sets(longest, longest), 'Chant')).toHaveLength(10_000);
-  expect(notationPages(PAGES, sets(longest, longest), 'Modern')).toHaveLength(10_000);
+  const versions = withVersions(version(CHANT, ...longest), version(MODERN, ...longest));
+  expect(scoreVersions(PAGES, versions)).toHaveLength(2);
+  expect(versionPages(PAGES, scoreVersions(PAGES, versions), 1)).toHaveLength(10_000);
+});
+
+test('a version shows its pages in the order of the ranges, repeats kept', () => {
+  const versions = scoreVersions(
+    PAGES,
+    withVersions(version(CHANT, span(5, 6), span(1, 1), span(5, 5)), version(MODERN, span(1, 6))),
+  );
+  expect(versionPages(PAGES, versions, 0)).toEqual([4, 5, 0, 4]);
+  expect(versionPages(PAGES, versions, 1)).toEqual([0, 1, 2, 3, 4, 5]);
+});
+
+test('All pages is the whole PDF, and no versions the whole score', () => {
+  const versions = scoreVersions(
+    PAGES,
+    withVersions(version(CHANT, span(3, 3)), version(MODERN, span(5, 5))),
+  );
+  expect(versionPages(PAGES, versions, null)).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(versionPages(PAGES, [], null)).toBeNull();
+  expect(versionPages(PAGES, [], 0)).toBeNull();
+});
+
+test('the version shown: the first, every page, or the first of the name chosen', () => {
+  const labels = ['Cyfrowa', 'Skan', 'Skan'];
+  expect(shownVersion(labels, null)).toBe(0);
+  expect(shownVersion(labels, ALL)).toBeNull();
+  expect(shownVersion(labels, choose('Skan'))).toBe(1);
+  expect(shownVersion(labels, choose('Cyfrowa'))).toBe(0);
+  // A name this score does not have opens its first version.
+  expect(shownVersion(labels, choose('Chorał'))).toBe(0);
+});
+
+test('line by line: the first version and All pages show the chant, the others the modern', () => {
+  const both = { chant: 'c.pdf', modern: 'm.pdf' };
+  expect(linesFile(both, 3, 0)).toBe('c.pdf');
+  expect(linesFile(both, 3, null)).toBe('c.pdf');
+  expect(linesFile(both, 3, 1)).toBe('m.pdf');
+  expect(linesFile(both, 3, 2)).toBe('m.pdf');
+  // With one file, every version shows it.
+  for (const shown of [0, 1, null]) {
+    expect(linesFile({ chant: null, modern: 'm.pdf' }, 2, shown)).toBe('m.pdf');
+    expect(linesFile({ chant: 'c.pdf', modern: null }, 2, shown)).toBe('c.pdf');
+  }
+  // Fewer than two versions: the chant, else the modern.
+  expect(linesFile(both, 0, null)).toBe('c.pdf');
+  expect(linesFile({ chant: null, modern: 'm.pdf' }, 0, null)).toBe('m.pdf');
+  expect(linesFile({ chant: null, modern: null }, 2, 1)).toBeNull();
 });
 
 test('fit width of two pages halves the width', () =>

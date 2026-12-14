@@ -61,8 +61,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   overlay: null,
   content_changed: false,
   modern_from_page: null,
-  chant_pages: null,
-  modern_pages: null,
+  versions: [],
   notes: { chant: CHANT, modern: MODERN },
   ...more,
 });
@@ -70,7 +69,7 @@ const layoutOf = (more: Partial<LayoutPrefs> = {}): LayoutPrefs => ({
   ...(golden as Snapshot).layout,
   viewer_layout: 'Pages',
   viewer_pages: 'One',
-  viewer_notation: 'Chant',
+  viewer_version: null,
   ...more,
 });
 
@@ -95,8 +94,19 @@ const bar = () => text('.bar p');
 const labels = () =>
   [...document.querySelectorAll('[role=img]')].map((image) => image.getAttribute('aria-label'));
 const lineSwitch = () => document.querySelector<HTMLInputElement>('dialog [role=switch]');
-const notations = () =>
-  [...document.querySelectorAll('[aria-labelledby=view-notation] button')].map(
+/** Three versions of every page: the first shows the chant line by line, the others the modern. */
+const VERSIONS = {
+  versions: (['Chant', 'Modern', 'Named'] as const).map((type) => ({
+    name: type === 'Named' ? { type, name: 'Organ' } : { type },
+    pages: [{ from: 1, to: 6 }],
+  })),
+};
+const named = (name: string) => ({ viewer_version: { type: 'Named', name } as const });
+const ALL = { viewer_version: { type: 'All' } as const };
+const versionButtons = () =>
+  document.querySelectorAll<HTMLElement>('[aria-labelledby=view-version] button');
+const versions = () =>
+  [...versionButtons()].map(
     (button) =>
       `${button.textContent?.trim()}${button.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
   );
@@ -164,55 +174,88 @@ test('the switch shows only when the library has a file, off for each score', as
   expect(lineSwitch()?.checked).toBe(false);
 });
 
-test('the lines follow the notation choice', async () => {
-  const split = { modern_from_page: 3 };
-  const props = show(viewerOf(split));
+const notationFiles = () =>
+  opened.filter((doc) => doc.path.startsWith('.notae/')).map((doc) => doc.path);
+
+test('the first version and All pages show the chant line by line, the others the modern', async () => {
+  const props = show(viewerOf(VERSIONS));
   await toggle();
   await onLines();
-  const lines = () => opened.filter((doc) => doc.path.startsWith('.notae/')).map((doc) => doc.path);
-  expect(lines()).toEqual([CHANT]);
+  expect(notationFiles()).toEqual([CHANT]);
   expect(bar()).toBe('Chant');
-  props.layout = layoutOf({ viewer_notation: 'Modern' });
+  props.layout = layoutOf(named('Modern'));
   await vi.waitFor(() => expect(bar()).toBe('Modern'));
-  expect(lines()).toEqual([CHANT, MODERN]);
-  props.layout = layoutOf({ viewer_notation: 'All' });
-  await vi.waitFor(() => expect(lines()).toEqual([CHANT, MODERN, CHANT]));
-  await vi.waitFor(() => expect(bar()).toBe('Chant'));
+  expect(notationFiles()).toEqual([CHANT, MODERN]);
+  props.layout = layoutOf(named('Organ'));
+  await vi.waitFor(() => expect(bar()).toBe('Organ'));
+  // The same file stays open.
+  await onLines();
+  expect(notationFiles()).toEqual([CHANT, MODERN]);
+  props.layout = layoutOf(ALL);
+  await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN, CHANT]));
+  await vi.waitFor(() => expect(bar()).toBe('All pages'));
   // The only file there is, whatever is picked.
-  props.viewer = viewerOf({ ...split, notes: { chant: null, modern: MODERN } });
-  await vi.waitFor(() => expect(bar()).toBe('Modern'));
+  props.layout = layoutOf(named('Chant'));
+  props.viewer = viewerOf({ ...VERSIONS, notes: { chant: null, modern: MODERN } });
+  await vi.waitFor(() => expect(notationFiles().at(-1)).toBe(MODERN));
+  expect(bar()).toBe('Chant');
 });
 
-test('both files offer Chant and Modern while the view is on', async () => {
-  const props = show();
-  await onPage(1);
-  // No page sets and no split: with the view off there is nothing to choose.
-  expect(notations()).toEqual([]);
+test('a score with fewer than two versions shows the chant line by line, with no choice', async () => {
+  const props = show(viewerOf(), layoutOf(named('Modern')));
   await toggle();
   await onLines();
-  expect(notations()).toEqual(['Chant*', 'Modern']);
-  document.querySelectorAll<HTMLElement>('[aria-labelledby=view-notation] button')[1]!.click();
-  expect(actions).toEqual([{ type: 'SetViewerNotation', notation: 'Modern' }]);
-  props.layout = layoutOf({ viewer_notation: 'Modern' });
-  await vi.waitFor(() => expect(notations()).toEqual(['Chant', 'Modern*']));
-  // All pages, picked in another score, shows the chant and says so.
-  props.layout = layoutOf({ viewer_notation: 'All' });
-  await vi.waitFor(() => expect(notations()).toEqual(['Chant*', 'Modern']));
-  props.viewer = viewerOf({ notes: { chant: CHANT, modern: null } });
-  await vi.waitFor(() => expect(notations()).toEqual([]));
+  expect(notationFiles()).toEqual([CHANT]);
+  expect(bar()).toBeNull();
+  expect(versions()).toEqual([]);
+  props.viewer = viewerOf({ notes: { chant: null, modern: MODERN } });
+  await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN]));
+});
+
+test('the menu offers the versions, then All pages, and sends the one picked', async () => {
+  const props = show(viewerOf(VERSIONS));
+  await onPage(1);
+  expect(versions()).toEqual(['Chant*', 'Modern', 'Organ', 'All pages']);
+  expect(bar()).toBe('Chant · 1 / 6');
+  versionButtons()[2]!.click();
+  versionButtons()[3]!.click();
+  expect(actions).toEqual([
+    { type: 'SetViewerVersion', choice: { type: 'Named', name: 'Organ' } },
+    { type: 'SetViewerVersion', choice: { type: 'All' } },
+  ]);
+  props.layout = layoutOf(named('Organ'));
+  await vi.waitFor(() => expect(versions()).toEqual(['Chant', 'Modern', 'Organ*', 'All pages']));
+  expect(bar()).toBe('Organ · 1 / 6');
+  props.layout = layoutOf(ALL);
+  await vi.waitFor(() => expect(versions()).toEqual(['Chant', 'Modern', 'Organ', 'All pages*']));
+  expect(bar()).toBe('All pages · 1 / 6');
+  // A name this score does not have opens its first version.
+  props.layout = layoutOf(named('Skan'));
+  await vi.waitFor(() => expect(versions()).toEqual(['Chant*', 'Modern', 'Organ', 'All pages']));
+  expect(bar()).toBe('Chant · 1 / 6');
+  // The old split names its versions with the app's words, which a choice matches.
+  props.layout = layoutOf(named('Modern'));
+  props.viewer = viewerOf({ modern_from_page: 3 });
+  await vi.waitFor(() => expect(versions()).toEqual(['Chant', 'Modern*', 'All pages']));
+  expect(bar()).toBe('Modern · 1 / 4');
+  // Fewer than two versions: the whole PDF, with no choice and no name.
+  props.viewer = viewerOf({ versions: [VERSIONS.versions[2]!] });
+  await vi.waitFor(() => expect(versions()).toEqual([]));
+  expect(bar()).toBe('1 / 6');
 });
 
 test('the menu hides the page choices while the view is on', async () => {
-  show();
+  show(viewerOf(VERSIONS));
   await onPage(1);
   const groups = () => [...document.querySelectorAll('dialog h2')].map((h) => h.textContent);
-  expect(groups()).toEqual(['Layout', 'On screen', 'Scale']);
+  expect(groups()).toEqual(['Version', 'Layout', 'On screen', 'Scale']);
   await toggle();
   await onLines();
-  expect(groups()).toEqual(['Notation']);
+  expect(groups()).toEqual(['Version']);
+  expect(versions()).toEqual(['Chant*', 'Modern', 'Organ', 'All pages']);
   await toggle();
   await onPage(1);
-  expect(groups()).toEqual(['Layout', 'On screen', 'Scale']);
+  expect(groups()).toEqual(['Version', 'Layout', 'On screen', 'Scale']);
 });
 
 test('a choice made before the last one is stored keeps it', async () => {
@@ -255,25 +298,25 @@ test('a missing, broken or empty file leaves the PDF, and says so', async () => 
 
 test('a failure of a file no longer wanted changes nothing', async () => {
   const other = { ...row, note_key: 'other', relative_path: 'other.pdf' };
-  for (const then of ['notation', 'off', 'score'] as const) {
+  for (const then of ['version', 'off', 'score'] as const) {
     let fail = () => {};
     hold = (path) =>
       path === CHANT
         ? new Promise((_, reject) => (fail = () => reject(new Error('late'))))
         : undefined;
-    const props = show();
+    const props = show(viewerOf(VERSIONS));
     await onPage(1);
     await toggle();
     await settled();
-    if (then === 'notation') props.layout = layoutOf({ viewer_notation: 'Modern' });
+    if (then === 'version') props.layout = layoutOf(named('Modern'));
     if (then === 'off') await toggle();
     if (then === 'score') props.viewer = viewerOf({ row: other });
     await settled();
     fail();
     await settled();
     expect(text('.cue'), then).toBe('');
-    expect(lineSwitch()?.checked, then).toBe(then === 'notation');
-    if (then === 'notation') await onLines();
+    expect(lineSwitch()?.checked, then).toBe(then === 'version');
+    if (then === 'version') await onLines();
     else await onPage(1);
     void unmount(shown!);
     shown = null;
@@ -282,7 +325,7 @@ test('a failure of a file no longer wanted changes nothing', async () => {
 });
 
 test('a file is open only while its lines show, also one that opens late', async () => {
-  const props = show();
+  const props = show(viewerOf(VERSIONS));
   await onPage(1);
   expect(opened).toHaveLength(1);
   await toggle();
@@ -296,7 +339,7 @@ test('a file is open only while its lines show, also one that opens late', async
   hold = (path) => (path === CHANT ? new Promise((resolve) => (arrive = resolve)) : undefined);
   await toggle();
   await settled();
-  props.layout = layoutOf({ viewer_notation: 'Modern' });
+  props.layout = layoutOf(named('Modern'));
   flushSync();
   arrive();
   await onLines();
@@ -312,8 +355,8 @@ test('a file is open only while its lines show, also one that opens late', async
   ]);
 });
 
-test('leaving goes back to the PDF page, also after another notation', async () => {
-  const props = show();
+test('leaving goes back to the PDF page, and after another version to its first', async () => {
+  const props = show(viewerOf(VERSIONS));
   await onPage(1);
   key('PageDown');
   key('PageDown');
@@ -321,12 +364,17 @@ test('leaving goes back to the PDF page, also after another notation', async () 
   await toggle();
   await onLines();
   key('PageDown');
-  props.layout = layoutOf({ viewer_notation: 'Modern' });
+  await toggle();
+  await onPage(3);
+  expect(bar()).toBe('Chant · 3 / 6');
+  await toggle();
+  await onLines();
+  props.layout = layoutOf(named('Modern'));
   await vi.waitFor(() => expect(bar()).toBe('Modern'));
   await onLines();
   await toggle();
-  await onPage(3);
-  expect(bar()).toBe('3 / 6');
+  await onPage(1);
+  expect(bar()).toBe('Modern · 1 / 6');
 });
 
 test('a turn scrolls most of a window, and past the ends opens the neighbours', async () => {
