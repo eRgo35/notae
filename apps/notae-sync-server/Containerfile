@@ -1,0 +1,12 @@
+# Build context: the repository root (see docs/sync-server.md, "Container").
+FROM docker.io/library/rust:1.98.1-slim-trixie AS build
+COPY . /src
+WORKDIR /src
+RUN cargo build --locked --release -p notae-sync-server
+
+FROM docker.io/library/debian:trixie-slim
+COPY --from=build /src/target/release/notae-sync-server /usr/local/bin/notae-sync-server
+USER 65532:65532
+VOLUME /var/lib/notae-sync
+EXPOSE 8787
+ENTRYPOINT ["/usr/local/bin/notae-sync-server", "--listen", "0.0.0.0:8787", "--db", "/var/lib/notae-sync/sync.sqlite"]

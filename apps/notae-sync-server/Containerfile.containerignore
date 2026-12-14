@@ -1,0 +1,6 @@
+target/
+**/node_modules/
+apps/notae-web/dist*
+dist*/
+apps/notae-android/**/build/
+.git/
