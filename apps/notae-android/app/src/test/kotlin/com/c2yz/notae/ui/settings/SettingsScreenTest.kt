@@ -48,6 +48,7 @@ import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.core.SyncPhase
 import com.c2yz.notae.core.testCore
 import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
@@ -154,9 +155,9 @@ class SettingsScreenTest {
         Robolectric.buildActivity(AppCompatActivity::class.java).setup()
         setAppLanguage("")
         show(settings())
-        compose.onNodeWithText("System default").assertIsSelected()
+        compose.scrollListTo("System default").assertIsSelected()
 
-        compose.onNodeWithText("Polski").performScrollTo().performClick()
+        compose.scrollListTo("Polski").performClick()
 
         assertEquals("pl", AppCompatDelegate.getApplicationLocales().toLanguageTags())
         compose.onNodeWithText("Polski").assertIsSelected()
@@ -168,8 +169,19 @@ class SettingsScreenTest {
 
         assertTrue(AppCompatDelegate.getApplicationLocales().isEmpty)
         system.assertIsSelected()
-        // The language is not the core's (R5): nothing was dispatched.
-        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    fun language_switch_dispatches_set_language_chosen() {
+        Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        setAppLanguage("")
+        show(settings())
+
+        compose.scrollListTo("Polski").performClick()
+        compose.onNode(hasText("System default") or hasText("Język systemu")).performScrollTo().performClick()
+
+        // AppCompat still switches the UI; the core hears of the choice too, so it can sync it.
+        assertEquals(listOf<Action>(Action.SetLanguage("pl", chosen = true), Action.SetLanguage("", chosen = true)), actions)
     }
 
     @Test
@@ -278,7 +290,7 @@ class SettingsScreenTest {
         compose.scrollListTo("0.5.0").assertIsDisplayed()
         compose.onNodeWithText("abc1234").assertIsDisplayed()
         compose.onNodeWithText("MIT License").assertIsDisplayed()
-        compose.onNodeWithText("https://github.com/eRgo35/notae").assertIsDisplayed()
+        compose.scrollListTo("https://github.com/eRgo35/notae").assertIsDisplayed()
     }
 
     @Test
@@ -343,6 +355,19 @@ class SettingsScreenTest {
 
     @Test fun shot_export_done_landscape_dark() =
         shot("settings-export-done", settings(export = ExportStatus.Exported), landscape = true, dark = true, scrollTo = EXPORTED)
+
+    @Test fun shot_sync_off_portrait_light() = shot("settings-sync-off", settings(), landscape = false, dark = false, scrollTo = "Create code")
+
+    @Test fun shot_sync_off_portrait_dark() = shot("settings-sync-off", settings(), landscape = false, dark = true, scrollTo = "Create code")
+
+    @Test fun shot_sync_on_portrait_light() = shot("settings-sync-on", syncOn(), landscape = false, dark = false, scrollTo = "Turn off sync")
+
+    @Test fun shot_sync_on_portrait_dark() = shot("settings-sync-on", syncOn(), landscape = false, dark = true, scrollTo = "Turn off sync")
+
+    /** Sync on against a server, last synced five minutes ago, everything syncing. */
+    private fun syncOn(): Snapshot = settings().let {
+        it.copy(sync = it.sync.copy(phase = SyncPhase.ON, server = "https://sync.example.com", lastSuccessMs = System.currentTimeMillis() - 330_000L))
+    }
 
     @Test
     fun the_link_shows_its_last_check_with_check_now_and_stop() {

@@ -60,6 +60,7 @@ import com.c2yz.notae.BuildConfig
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.details.DetailsScreen
@@ -72,6 +73,7 @@ import com.c2yz.notae.ui.settings.LicensesScreen
 import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.settings.SettingsScreen
+import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.setup.WelcomeScreen
 import com.c2yz.notae.ui.setup.ZipImportStatus
 import com.c2yz.notae.ui.setup.ZipImports
@@ -94,6 +96,10 @@ fun NotaeNavDisplay(
     voiceAvailable: Boolean = false,
     zip: ZipImports = ZipImports.None,
     systemSendsHome: Boolean = false,
+    // Settings → Sync: no-op placeholders until MainActivity passes the ViewModel's. // wired in Task 12 merge
+    syncActions: SyncActions = SyncActions.None,
+    syncWords: () -> String? = { null },
+    syncQr: () -> QrMatrix? = { null },
 ) {
     val backStack = backStackFor(snapshot)
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -109,7 +115,7 @@ fun NotaeNavDisplay(
         val besideList = twoPane && isListRoute(backStack.getOrNull(backStack.size - 2))
         // Navigation 3 remembers the entries until the back stack changes, so they read the newest snapshot from
         // here instead of keeping the one they were built with (a banner, a star or new rows change no key).
-        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip))
+        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip, syncActions, syncWords, syncQr))
         val order = rememberUpdatedState(snapshot.sections.map { it.key } + snapshot.composers.map { it.key })
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val dropPixels = with(LocalDensity.current) { DROP.roundToPx() }
@@ -300,6 +306,9 @@ private data class Shown(
     val besideList: Boolean,
     val stack: List<NavKey>,
     val zip: ZipImports = ZipImports.None,
+    val syncActions: SyncActions = SyncActions.None,
+    val syncWords: () -> String? = { null },
+    val syncQr: () -> QrMatrix? = { null },
 )
 
 /**
@@ -353,7 +362,7 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     }
     Route.Settings -> NavEntry(key) {
         val it = shownFor(key, shown)
-        ScreenFrame(motion) { SettingsScreen(it.snapshot, it.onAction, ABOUT, zip = it.zip) }
+        ScreenFrame(motion) { SettingsScreen(it.snapshot, it.onAction, ABOUT, zip = it.zip, syncActions = it.syncActions, syncWords = it.syncWords, syncQr = it.syncQr) }
     }
     Route.Licenses -> NavEntry(key) {
         val (_, onAction) = shownFor(key, shown)

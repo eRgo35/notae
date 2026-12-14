@@ -1,0 +1,252 @@
+package com.c2yz.notae.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.res.Resources
+import android.os.Build
+import android.os.PersistableBundle
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.c2yz.notae.R
+import com.c2yz.notae.core.QrMatrix
+import com.c2yz.notae.core.SyncError
+import com.c2yz.notae.core.SyncInfo
+import com.c2yz.notae.core.SyncKinds
+import com.c2yz.notae.core.SyncPhase
+import com.c2yz.notae.ui.components.DialogButtons
+import com.c2yz.notae.ui.components.NotaeDialog
+import com.c2yz.notae.ui.components.PillButton
+import com.c2yz.notae.ui.components.TextField
+import com.c2yz.notae.ui.theme.NotaeTheme
+
+/**
+ * What the Sync card asks of the app: [create] with the typed address, [join] with the address and the code words,
+ * [scan] a QR code instead, [syncNow], [setKinds] (the whole choice), [turnOff] (forgets the code, keeps the data) and
+ * [deleteOnServer] (the caller asks first: [SettingsScreen] shows [SyncDeleteDialog]).
+ */
+data class SyncActions(
+    val create: (String) -> Unit,
+    val join: (server: String, words: String) -> Unit,
+    val scan: () -> Unit,
+    val syncNow: () -> Unit,
+    val setKinds: (SyncKinds) -> Unit,
+    val turnOff: () -> Unit,
+    val deleteOnServer: () -> Unit,
+) {
+    companion object {
+        /** Does nothing: for previews, tests and a shell that has not wired sync. */
+        val None = SyncActions({}, { _, _ -> }, {}, {}, {}, {}, {})
+    }
+}
+
+/**
+ * Settings → Sync. Off: what sync does, the server address with Create code, then the code words with Join and Scan
+ * QR code, and the last error (a refused join, a deleted chain). On (or starting): the server, the status line, Sync
+ * now, what syncs (Sync everything, then each kind), Your code, which shows the words with Copy and Show QR code only
+ * when tapped, then Turn off sync and Delete data on the server. [words] and [qr] are asked only when shown, so the
+ * secret is not held while the code is hidden.
+ */
+@Composable
+fun SyncCard(sync: SyncInfo, words: () -> String?, qr: () -> QrMatrix?, actions: SyncActions, modifier: Modifier = Modifier) {
+    SettingsCard(modifier) {
+        CardTitle(stringResource(R.string.settings_sync))
+        if (sync.phase == SyncPhase.OFF) {
+            SyncOff(sync.lastError, actions)
+        } else {
+            SyncOn(sync, words, qr, actions)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.SyncOff(error: SyncError?, actions: SyncActions) {
+    val c = NotaeTheme.colors
+    var server by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    Text(stringResource(R.string.sync_intro), color = c.muted, fontSize = 14.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextField(
+            server,
+            { server = it },
+            stringResource(R.string.sync_server),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+        )
+        Text(stringResource(R.string.sync_server_hint), Modifier.padding(start = 16.dp), color = c.muted, fontSize = 13.sp)
+    }
+    PillButton(stringResource(R.string.sync_create), { actions.create(server.trim()) }, tonal = true, enabled = server.isNotBlank())
+    TextField(
+        code,
+        { code = it },
+        stringResource(R.string.sync_words_hint),
+        Modifier.padding(top = 8.dp),
+        multiLine = true,
+        minLines = 2,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(stringResource(R.string.sync_join), { actions.join(server.trim(), code.trim()) }, tonal = true, enabled = server.isNotBlank() && code.isNotBlank())
+        PillButton(stringResource(R.string.sync_scan_qr), actions.scan, tonal = true)
+    }
+    error?.let { Text(syncErrorText(it), color = c.error, fontSize = 14.sp) }
+}
+
+@Composable
+private fun ColumnScope.SyncOn(sync: SyncInfo, words: () -> String?, qr: () -> QrMatrix?, actions: SyncActions) {
+    val c = NotaeTheme.colors
+    sync.server?.let { Text(it, color = c.foreground, fontSize = 16.sp) }
+    val error = sync.lastError
+    val status = when {
+        sync.running -> stringResource(R.string.sync_running)
+        error != null -> syncErrorText(error)
+        else -> sync.lastSuccessMs?.let { stringResource(R.string.sync_last, ago(it)) } ?: stringResource(R.string.sync_never)
+    }
+    Text(status, color = if (!sync.running && error != null) c.error else c.muted, fontSize = 14.sp)
+    PillButton(stringResource(R.string.sync_now), actions.syncNow, tonal = true, enabled = !sync.running)
+    Kinds(sync.kinds, actions.setKinds)
+    YourCode(words, qr)
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(stringResource(R.string.sync_turn_off), actions.turnOff, tonal = true)
+            PillButton(stringResource(R.string.sync_delete_server), actions.deleteOnServer, tonal = false, enabled = !sync.running)
+        }
+        Text(stringResource(R.string.sync_turn_off_hint), color = c.muted, fontSize = 14.sp)
+    }
+}
+
+/**
+ * Sync everything, then each kind, Brave's way: a kind is on while Sync everything is; switching one off turns Sync
+ * everything off and keeps the others as they were shown.
+ */
+@Composable
+private fun Kinds(kinds: SyncKinds, setKinds: (SyncKinds) -> Unit) {
+    val all = kinds.everything
+    // What each switch shows; turning one off starts from this, so the others stay on.
+    val shown = if (all) SyncKinds(true, true, true, true, true, true, true) else kinds
+    Column(Modifier.padding(top = 8.dp)) {
+        SwitchRow(stringResource(R.string.sync_everything), all) { setKinds(kinds.copy(everything = it)) }
+        val rows = listOf<Triple<Int, Boolean, (Boolean) -> SyncKinds>>(
+            Triple(R.string.sync_kind_favorites, shown.favorites) { shown.copy(everything = false, favorites = it) },
+            Triple(R.string.sync_kind_sets, shown.sets) { shown.copy(everything = false, sets = it) },
+            Triple(R.string.sync_kind_score_notes, shown.scoreNotes) { shown.copy(everything = false, scoreNotes = it) },
+            Triple(R.string.sync_kind_drawings, shown.drawings) { shown.copy(everything = false, drawings = it) },
+            Triple(R.string.sync_kind_recent, shown.recent) { shown.copy(everything = false, recent = it) },
+            Triple(R.string.sync_kind_settings, shown.settings) { shown.copy(everything = false, settings = it) },
+        )
+        rows.forEach { (label, on, change) -> SwitchRow(stringResource(label), on) { setKinds(change(it)) } }
+    }
+}
+
+/** Your code: hidden until tapped, then the words, the warning, Copy and Show QR code (the QR, too, only on tap). */
+@Composable
+private fun ColumnScope.YourCode(words: () -> String?, qr: () -> QrMatrix?) {
+    val c = NotaeTheme.colors
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    PillButton(stringResource(R.string.sync_show_code), { revealed = !revealed }, Modifier.padding(top = 8.dp), tonal = true)
+    if (!revealed) return
+    val code = remember { words() } ?: return
+    var copied by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val label = stringResource(R.string.sync_show_code)
+    Text(
+        code,
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.field).padding(16.dp),
+        color = c.foreground,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    )
+    Text(stringResource(R.string.sync_code_secret), color = c.muted, fontSize = 14.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton(stringResource(if (copied) R.string.sync_copied else R.string.sync_copy), {
+            copyCode(context.getSystemService(ClipboardManager::class.java), label, code)
+            copied = true
+        }, tonal = true)
+        PillButton(stringResource(if (showQr) R.string.sync_hide_qr else R.string.sync_show_qr), { showQr = !showQr }, tonal = true)
+    }
+    if (showQr) {
+        val matrix = remember { qr() }
+        matrix?.let { QrCode(it, Modifier.align(Alignment.CenterHorizontally).testTag("sync-qr")) }
+    }
+}
+
+/** Puts the words on the clipboard, marked sensitive so Android hides them in its preview (API 33+). */
+private fun copyCode(clipboard: ClipboardManager?, label: String, code: String) {
+    val clip = ClipData.newPlainText(label, code)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    }
+    clipboard?.setPrimaryClip(clip)
+}
+
+/** "5 minutes ago", or "just now" within the minute, as the library link's status says it. */
+@Composable
+private fun ago(ms: Long): String {
+    val now = System.currentTimeMillis()
+    return if (now - ms < DateUtils.MINUTE_IN_MILLIS) {
+        stringResource(R.string.link_just_now)
+    } else {
+        DateUtils.getRelativeTimeSpanString(ms, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
+}
+
+/** "Delete synced data?" before Delete data on the server: Cancel, or Delete in red. */
+@Composable
+internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val c = NotaeTheme.colors
+    val title = stringResource(R.string.sync_delete_title)
+    NotaeDialog(title, onDismiss = onCancel) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.sync_delete_body), color = c.muted, fontSize = 15.sp)
+        }
+        DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.sync_delete_confirm), onConfirm, destructive = true)
+    }
+}
+
+/** The words for a sync [error], on the card's status line. */
+@Composable
+fun syncErrorText(error: SyncError): String = syncErrorText(LocalResources.current, error)
+
+/** [syncErrorText] outside composition. */
+fun syncErrorText(resources: Resources, error: SyncError): String = when (error) {
+    SyncError.BadAddress -> resources.getString(R.string.sync_error_address)
+    is SyncError.BadCode -> resources.getString(R.string.sync_error_code, error.detail)
+    SyncError.NoChain -> resources.getString(R.string.sync_error_no_chain)
+    SyncError.Deleted -> resources.getString(R.string.sync_error_deleted)
+    SyncError.Unauthorized -> resources.getString(R.string.sync_error_unauthorized)
+    is SyncError.Offline -> resources.getString(R.string.sync_error_offline)
+    is SyncError.Server -> resources.getString(R.string.sync_error_server, error.status.toInt())
+    SyncError.BadResponse -> resources.getString(R.string.sync_error_bad_response)
+    SyncError.Storage -> resources.getString(R.string.sync_error_storage)
+    is SyncError.TooLarge -> error.records.toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt().let {
+        resources.getQuantityString(R.plurals.sync_error_too_large, it, it)
+    }
+}
