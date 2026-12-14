@@ -1,12 +1,13 @@
-%% Writes every line of a score as a page of its own: line-1.pdf, line-2.pdf and so on. The pages
-%% have one width and a margin, so that nothing is cut off and a viewer can stack them. The lines
+%% Writes every line of a score as a page of its own in lines.pdf, and the size of each page in
+%% line-sizes. The pages have one width and a margin, so that nothing is cut off and a viewer can
+%% stack them. They are in one file so that they share their fonts. The lines
 %% are `notae-width` millimetres wide, defined after this file, and break where LilyPond chooses:
 %% the source's own breaks are for its paper.
 \version "2.24.0"
 \include "lilypond-book-preamble.ly"
 
 #(define notae-cairo (resolve-module '(lily framework-cairo)))
-#(define notae-write (module-ref notae-cairo 'output-stencil))
+#(define notae-write (module-ref notae-cairo 'output-stencils))
 #(define notae-lily (resolve-module '(lily)))
 break = {}
 
@@ -29,7 +30,8 @@ break = {}
 
 %% Each line: its stencil, paper and formats, and whether it is words (a title or a markup).
 #(define notae-lines '())
-#(define notae-count 0)
+%% The pages of all books so far, in order: each a stencil and the scale it is measured in.
+#(define notae-pages '())
 %% Whether each line LilyPond is about to write is words, in order.
 #(define notae-words '())
 
@@ -66,7 +68,7 @@ break = {}
 %% The page of a line: from `left` to `right`, with a margin of 3.5 mm all round. A line that does
 %% not fit, such as words that do not wrap or a bar too wide, is made smaller until it does, from
 %% the side it starts at. The lines are measured in units of `scale` millimetres.
-#(define (notae-write-line line left right scale)
+#(define (notae-page line left right scale)
   (let* ((stencil (car line))
          (margin (/ 3.5 scale))
          (from (car (notae-extent line)))
@@ -90,15 +92,45 @@ break = {}
                            (else 0)))
                    X))
          (height (ly:stencil-extent fitted Y)))
-    (set! notae-count (1+ notae-count))
-    (notae-write
-      (format #f "line-~a" notae-count)
+    (cons
       (ly:make-stencil
         (ly:stencil-expr fitted)
         (cons (- left margin) (+ right margin))
         (cons (- (car height) margin) (+ (cdr height) margin)))
-      (cadr line)
-      (caddr line))))
+      scale)))
+
+%% Writes the pages of all books so far. LilyPond gives the pages of a file one size, so all are as
+%% large as the largest, with the line in the bottom left corner; line-sizes has the width and the
+%% height, in whole points, that each page is cut to.
+#(define (notae-write-pages paper scale)
+  (let* ((point (/ 25.4 72 scale))
+         ;; A source may have books of different staff sizes.
+         (pages (map (lambda (page)
+                       (let ((factor (/ (cdr page) scale)))
+                         (ly:stencil-scale (car page) factor factor)))
+                     notae-pages))
+         (size (lambda (page axis)
+                 (inexact->exact
+                   (ceiling (- (/ (interval-length (ly:stencil-extent page axis)) point) 0.01)))))
+         (largest (lambda (axis) (* point (apply max (map (lambda (page) (size page axis)) pages)))))
+         (width (largest X))
+         (height (largest Y)))
+    (notae-write
+      "lines"
+      (map (lambda (page)
+             (let ((x (car (ly:stencil-extent page X)))
+                   (y (car (ly:stencil-extent page Y))))
+               (ly:make-stencil
+                 (ly:stencil-expr (ly:stencil-translate page (cons (- x) (- y))))
+                 (cons 0 width)
+                 (cons 0 height))))
+           pages)
+      '()
+      paper
+      '("pdf"))
+    (call-with-output-file "line-sizes"
+      (lambda (port)
+        (for-each (lambda (page) (format port "~a ~a\n" (size page X) (size page Y))) pages)))))
 
 %% Lays the book out with lines `line-width` millimetres wide, and returns how many millimetres
 %% wide the music is with all that sticks out of it, such as the names of the voices on the left.
@@ -142,6 +174,9 @@ break = {}
                            ((pair? fit) (notae-left fit))
                            (else 0)))
                (right (if wide (+ left width) (notae-right notae-lines))))
-          (for-each (lambda (line) (notae-write-line line left right scale)) notae-lines)))))
+          (set! notae-pages
+            (append notae-pages
+              (map (lambda (line) (notae-page line left right scale)) notae-lines)))
+          (notae-write-pages (cadr (car notae-lines)) scale)))))
 
 #(define default-toplevel-book-handler toplevel-book-handler)

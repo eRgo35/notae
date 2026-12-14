@@ -20,12 +20,12 @@ use sha2::{Digest, Sha256};
 
 use crate::build::{hex, is_sha256};
 use crate::check::one_line;
-use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO, PDFUNITE};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError, musicxml, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
-const DRAWING_VERSION: &str = "2";
+const DRAWING_VERSION: &str = "3";
 /// How long one run of a program may take: a source can hold a loop that never ends.
 const LIMIT: Duration = Duration::from_secs(5 * 60);
 /// How much wider than its lines a page of a drawing may be, in millimetres: the margins, 3.5 mm
@@ -114,7 +114,7 @@ pub trait Engraver: Sync {
     fn missing(&self, format: Format) -> Option<&'static str>;
 }
 
-/// The real engraver: LilyPond with `musicxml2ly` and `pdfunite`, and LuaLaTeX with Gregorio.
+/// The real engraver: LilyPond with `musicxml2ly`, and LuaLaTeX with Gregorio.
 pub struct Programs;
 
 /// Loads the cutting function and makes it the page builder's output, without touching the
@@ -205,8 +205,8 @@ impl Engraver for Programs {
     fn missing(&self, format: Format) -> Option<&'static str> {
         let programs = match format {
             Format::Gregorio => [LUALATEX, GREGORIO, PDFINFO].as_slice(),
-            Format::LilyPond => &[LILYPOND, PDFUNITE, PDFINFO],
-            Format::MusicXml => &[LILYPOND, PDFUNITE, MUSICXML2LY, PDFINFO],
+            Format::LilyPond => &[LILYPOND, PDFINFO],
+            Format::MusicXml => &[LILYPOND, MUSICXML2LY, PDFINFO],
         };
         let missing = programs.iter().find(|program| {
             let started = program
@@ -236,24 +236,53 @@ fn draw_lines(
         program(LILYPOND.name, work)
             .args(["-s", "-dbackend=cairo", "--pdf", "-dno-point-and-click"])
             .arg("-dinclude-settings=notae-lines.ly")
+            // LilyPond then hands the settings each line on its own.
             .arg("-dseparate-page-formats=pdf")
             .arg("-I")
             .arg(sources)
             .args(["-o", "source", "source.ly"]),
         LIMIT,
     )?;
-    let lines: Vec<String> = (1..)
-        .map(|n| format!("line-{n}.pdf"))
-        .take_while(|name| work.join(name).is_file())
-        .collect();
-    if lines.is_empty() {
+    let Ok(mut pdf) = fs::read(work.join("lines.pdf")) else {
         return Err("lilypond wrote no lines".to_owned());
+    };
+    let sizes = fs::read_to_string(work.join("line-sizes")).map_err(|e| e.to_string())?;
+    cut_pages(&mut pdf, &sizes)?;
+    fs::write(out, pdf).map_err(|e| e.to_string())
+}
+
+/// Cuts each page of `pdf`, as LilyPond writes it, to its line of `sizes`: a width and a height in
+/// points. The page boxes keep their length in bytes, so nothing else in the file moves.
+fn cut_pages(pdf: &mut [u8], sizes: &str) -> Result<(), String> {
+    const BOX: &[u8] = b"/MediaBox [ 0 0 ";
+    let starts: Vec<usize> = pdf
+        .windows(BOX.len())
+        .enumerate()
+        .filter(|(_, bytes)| *bytes == BOX)
+        .map(|(at, _)| at + BOX.len())
+        .collect();
+    let sizes: Vec<&str> = sizes.lines().collect();
+    if starts.len() != sizes.len() {
+        return Err(format!(
+            "lilypond wrote {} pages for {} lines",
+            starts.len(),
+            sizes.len()
+        ));
     }
-    run(
-        program(PDFUNITE.name, work).args(lines).arg("all.pdf"),
-        LIMIT,
-    )?;
-    fs::copy(work.join("all.pdf"), out).map_err(|e| e.to_string())?;
+    for (start, size) in starts.into_iter().zip(sizes) {
+        let rest = pdf.get_mut(start..).unwrap_or_default();
+        let end = rest.iter().position(|b| *b == b']').unwrap_or(0);
+        let old = rest.get_mut(..end).unwrap_or_default();
+        if size.len() > old.len() {
+            return Err(format!(
+                "lilypond wrote a page smaller than its line, {size}"
+            ));
+        }
+        old.fill(b' ');
+        for (to, from) in old.iter_mut().zip(size.bytes()) {
+            *to = from;
+        }
+    }
     Ok(())
 }
 
@@ -970,6 +999,20 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
 mod tests {
     use super::*;
 
+    #[test]
+    fn pages_are_cut_to_their_lines_in_place() {
+        let pdf = b"a /MediaBox [ 0 0 190 143 ] b /MediaBox [ 0 0 190 143 ] c";
+        let mut cut = pdf.to_vec();
+        cut_pages(&mut cut, "190 42\n99 143\n").unwrap();
+        assert_eq!(
+            String::from_utf8(cut).unwrap(),
+            "a /MediaBox [ 0 0 190 42  ] b /MediaBox [ 0 0 99 143  ] c"
+        );
+        for wrong in ["190 42\n", "1 1\n1 1\n1 1\n", "1900 1430\n1 1\n"] {
+            assert!(cut_pages(&mut pdf.to_vec(), wrong).is_err(), "{wrong}");
+        }
+    }
+
     /// Runs a shell script in `dir` for at most `limit`.
     #[cfg(unix)]
     fn sh(dir: &Path, script: &str, limit: Duration) -> Result<(), String> {
@@ -1069,11 +1112,11 @@ mod tests {
             }
             hex(&Sha256::digest(bytes))
         };
-        assert_eq!(digest("a.ly", Format::LilyPond), expected("2", "a.ly"));
-        assert_eq!(digest("a.tex", Format::Gregorio), expected("2", "a.tex"));
+        assert_eq!(digest("a.ly", Format::LilyPond), expected("3", "a.ly"));
+        assert_eq!(digest("a.tex", Format::Gregorio), expected("3", "a.tex"));
         assert_eq!(
             digest("a.mxl", Format::MusicXml),
-            expected(&format!("2{MUSICXML_SETTINGS}"), "a.mxl")
+            expected(&format!("3{MUSICXML_SETTINGS}"), "a.mxl")
         );
     }
 
