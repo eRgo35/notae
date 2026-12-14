@@ -380,10 +380,11 @@
     <string name="viewer_hint_ok">OK</string>
     <string name="viewer_content_changed">This score\'s PDF changed; drawings may not line up.</string>
     <string name="viewer_view">Page layout and size</string>
-    <string name="viewer_view_notation">Notation</string>
-    <string name="viewer_view_notation_chant">Chant</string>
-    <string name="viewer_view_notation_modern">Modern</string>
-    <string name="viewer_view_notation_all">All pages</string>
+    <!-- The View menu's versions of a score; Chant and Modern name the pages of a library from before versions. -->
+    <string name="viewer_view_version">Version</string>
+    <string name="viewer_version_chant">Chant</string>
+    <string name="viewer_version_modern">Modern</string>
+    <string name="viewer_version_all">All pages</string>
     <!-- The line-by-line view of native notation (#115); "Notes" is the text notes' name. -->
     <string name="viewer_view_lines">Line by line</string>
     <string name="viewer_lines_failed">Line by line could not be opened</string>
