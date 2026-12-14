@@ -9,8 +9,9 @@
   // scroll keys move a scrolled view without a click on it. A score with
   // at least two valid versions shows only the pages of the version chosen, or all of them. A score
   // with native notation can show that line by line instead, in the drawing made for the window's
-  // width (the View menu's switch, off for every score at first); when its file cannot be opened the
-  // PDF stays. Back and Escape close the viewer through the core
+  // width (the View menu's switch, for each score at first as the Native notation setting has it,
+  // off for a piece with hand drawings, and Draw turns it off: drawings belong to the PDF's pages);
+  // when its file cannot be opened the PDF stays. Back and Escape close the viewer through the core
   // (installBack).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
@@ -210,16 +211,21 @@
     });
   });
 
-  // The line-by-line view. Each piece starts with it off.
+  const nativeOn = $derived(layout.native_notation);
+  /** The piece has hand drawings, which belong to the PDF's pages. */
+  const handDrawn = $derived((viewer.overlay?.pages.length ?? 0) > 0);
+  // The line-by-line view. Each piece starts with it as the Native notation setting has it, off
+  // with hand drawings.
   let linesOn = $derived.by(() => {
     void piece;
-    return false;
+    return nativeOn && !handDrawn;
   });
   // Its drawings for the version shown (linesFile). Not offered before the PDF opened, so a PDF
   // that cannot be opened says so.
   const lineFiles = $derived(
     !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown),
   );
+  const hasLines = $derived(lineFiles !== null);
   // The one for the window's width. The browser's zoom is in its CSS pixels already, so the zoom
   // here is 1: zooming the page in picks a narrower drawing.
   const linePick = $derived(lineFiles === null ? null : lineWidthFile(lineFiles, innerWidth, 1));
@@ -253,6 +259,13 @@
       lines = null;
       close();
     };
+  });
+
+  // A piece that would open line by line but has hand drawings shows its PDF, and says why.
+  $effect(() => {
+    void piece;
+    if (hasLines && untrack(() => nativeOn && handDrawn))
+      untrack(() => (cue = { text: t('viewer_lines_has_drawings') }));
   });
 
   /** The line to open [file] at: the one being read, at its part of the piece if the file has other lines. */
@@ -328,6 +341,11 @@
   }
 
   function startDrawing(): void {
+    // Drawings belong to the PDF's pages.
+    if (linesOn) {
+      if (lines !== null) cue = { text: t('viewer_lines_draw_on_pdf') };
+      linesOn = false;
+    }
     const { set_id } = viewer;
     const { item_id, note_key } = viewer.row;
     if (set_id === null || item_id === null) return;
@@ -589,7 +607,6 @@
         class="icon"
         aria-label={t('viewer_draw')}
         aria-pressed={drawing !== null}
-        disabled={lines !== null}
         onclick={() => (drawing === null ? startDrawing() : finishDrawing())}
       >
         <Icon name="draw" />
@@ -797,6 +814,7 @@
         onchange={(event) => {
           menu?.close();
           linesOn = event.currentTarget.checked;
+          if (linesOn) finishDrawing();
         }}
       />
     </label>

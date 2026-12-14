@@ -576,3 +576,63 @@ test('the drawing that fits the window opens, fills its width, and another as it
   await page.viewport(300, 800);
   await vi.waitFor(() => expect(notationFiles().at(-1)).toBe('.notae/notation/bb/chant-60.pdf'));
 });
+
+test('with Native notation on, a score with drawings opens line by line, the switch turns it off', async () => {
+  const native = layoutOf({ native_notation: true });
+  const props = show(viewerOf(), native);
+  await onLines();
+  expect(lineSwitch()?.checked).toBe(true);
+  await toggle();
+  await onPage(1);
+  // The next score opens line by line again.
+  const other = { ...row, note_key: 'other', relative_path: 'other.pdf' };
+  props.viewer = viewerOf({ row: other });
+  await onLines();
+  // One without drawings shows its PDF, and no switch.
+  props.viewer = viewerOf({ row, notes: { chant: [], modern: [] } });
+  await onPage(1);
+  expect(lineSwitch()).toBeNull();
+  expect(text('.cue')).toBe('');
+});
+
+/** A set's piece with hand drawings on its first page. */
+const drawnPiece = (more: Partial<ViewerState> = {}) =>
+  viewerOf({
+    set_id: 's',
+    row: { ...row, item_id: 'i1' },
+    overlay: {
+      content_key: row.note_key,
+      pages: [{ page: 0, strokes: [], texts: [{ x: 0.5, y: 0.5, text: 'p', size: 0.02 }] }],
+    },
+    ...more,
+  });
+
+test('a piece with hand drawings opens as the PDF, and says so', async () => {
+  show(drawnPiece(), layoutOf({ native_notation: true }));
+  await vi.waitFor(() =>
+    expect(text('.cue')).toBe('This score has hand drawings, so it opens as the PDF'),
+  );
+  await onPage(1);
+  await settled();
+  expect(notationFiles()).toEqual([]);
+  expect(lineSwitch()?.checked).toBe(false);
+  // Without the setting it says nothing.
+  void unmount(shown!);
+  document.body.replaceChildren();
+  show(drawnPiece());
+  await onPage(1);
+  await settled();
+  expect(text('.cue')).toBe('');
+});
+
+test('Draw in the line view shows the PDF to draw on, and says so', async () => {
+  show(drawnPiece({ overlay: null }), layoutOf({ native_notation: true }));
+  await onLines();
+  const draw = document.querySelector<HTMLButtonElement>('button[aria-label="Draw"]')!;
+  expect(draw.disabled).toBe(false);
+  draw.click();
+  await onPage(1);
+  expect(text('.cue')).toBe('Drawing is on the PDF, so it is shown');
+  expect(draw.getAttribute('aria-pressed')).toBe('true');
+  expect(lineSwitch()?.checked).toBe(false);
+});

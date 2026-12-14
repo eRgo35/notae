@@ -98,3 +98,31 @@ test('a Safari tab on an iPhone is told to install first', async () => {
   const target = await render([], snapshot, null, true);
   expect(target.textContent).toContain('add Notae to the Home Screen first');
 });
+
+test('Native notation is a switch with its hint, as the layout has it', async () => {
+  const sent: Action[] = [];
+  const nativeSwitch = (target: HTMLElement) =>
+    target.querySelector<HTMLInputElement>('input[role=switch]')!;
+  let target = await render(sent, snapshot, null);
+  const off = nativeSwitch(target);
+  expect(off.checked).toBe(false);
+  expect(off.labels?.[0]?.textContent).toContain('Native notation');
+  const hint = document.getElementById(off.getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toBe(
+    "Open scores line by line, in the app's colours, when the library has them",
+  );
+  off.click();
+  expect(sent).toEqual([{ type: 'SetNativeNotation', on: true }]);
+
+  void unmount(shown!);
+  document.body.replaceChildren();
+  target = await render(
+    sent,
+    { ...snapshot, layout: { ...snapshot.layout, native_notation: true } },
+    null,
+  );
+  const on = nativeSwitch(target);
+  expect(on.checked).toBe(true);
+  on.click();
+  expect(sent.at(-1)).toEqual({ type: 'SetNativeNotation', on: false });
+});

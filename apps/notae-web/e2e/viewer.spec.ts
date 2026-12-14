@@ -408,6 +408,70 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   await expect.poll(() => shownPage(page)).toBe(1);
 });
 
+test('with Native notation on, a score opens line by line, fitted, in the app colours', async ({
+  page,
+}) => {
+  const data = pdfOfPages(5);
+  const entry = { notation: { modern: 'a', widths: [60, 120, 180, 270] } };
+  const lines = readFileSync('e2e/lines.pdf');
+  const folder = `.notae/notation/${await sha256(data)}`;
+  const zip = test.info().outputPath('native.ntz');
+  writeFileSync(
+    zip,
+    await makeZip([
+      ...(await withLibraryData([{ name: 'Native.pdf', data, entry }])),
+      ...[60, 120, 180, 270].map((width) => ({
+        name: `${folder}/modern-${width}.pdf`,
+        data: lines,
+      })),
+    ]),
+  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const native = page.getByRole('switch', { name: 'Native notation' });
+  await native.click();
+  await expect(native).toBeChecked();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('listitem').first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+
+  const first = page.getByRole('img', { name: 'Line 1 of 5' });
+  await expect(first).toBeVisible();
+  // A drawing made for a width fills the window's.
+  const across = await page.evaluate(() => document.querySelector('.lines')!.clientWidth);
+  expect((await first.boundingBox())?.width).toBeCloseTo(across, 0);
+
+  /** The colours of the first line's opaque pixels, how many are clear, and the text colour. */
+  const colours = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('.lines canvas') as HTMLCanvasElement;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      const opaque = new Set<string>();
+      let clear = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) clear++;
+        if (data[i + 3] === 255) opaque.add(`rgb(${data[i]}, ${data[i + 1]}, ${data[i + 2]})`);
+      }
+      return { opaque: [...opaque], clear: clear > 0, text: getComputedStyle(document.body).color };
+    });
+  await expect.poll(async () => (await colours()).clear).toBe(true);
+  let now = await colours();
+  expect(now.opaque).toEqual([now.text]);
+  expect(now.text).not.toBe('rgb(0, 0, 0)');
+  // In dark mode the notes are light.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(async () => (await colours()).opaque).not.toEqual([now.text]);
+  now = await colours();
+  expect(now.opaque).toEqual([now.text]);
+
+  // The View menu's switch shows the PDF of this score.
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await page.getByRole('switch', { name: 'Line by line' }).click();
+  await expect(page.getByText('1 / 5')).toBeVisible();
+});
+
 test('the keyboard scrolls the pages and the lines without a click on them', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 240 });
   const data = pdfOfPages(5);
