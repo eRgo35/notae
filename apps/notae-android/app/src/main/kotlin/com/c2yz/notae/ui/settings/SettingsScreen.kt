@@ -63,8 +63,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +87,7 @@ import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.NotaeCard
+import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.library.ListScrollbar
@@ -333,7 +332,7 @@ private fun OpenScoresInCard(current: OpenScoresIn, nativeNotation: Boolean, onA
                 Text(stringResource(R.string.settings_native_notation), color = c.foreground, fontSize = 16.sp)
                 Text(stringResource(R.string.settings_native_notation_hint), color = c.muted, fontSize = 14.sp)
             }
-            Switch(nativeNotation, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+            NotaeSwitch(nativeNotation)
         }
     }
 }

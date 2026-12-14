@@ -33,8 +33,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.semantics.Role
 import com.c2yz.notae.platform.LinkException
 import com.c2yz.notae.platform.LinkStatus
@@ -43,6 +41,7 @@ import com.c2yz.notae.platform.linkAddress
 import com.c2yz.notae.platform.ZipImportException
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.NotaeDialog
+import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -114,7 +113,7 @@ fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
                     Text(stringResource(R.string.link_keep_updated), color = c.foreground, fontSize = 16.sp)
                     Text(stringResource(R.string.link_keep_updated_hint), color = c.muted, fontSize = 14.sp)
                 }
-                Switch(keepUpdated, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                NotaeSwitch(keepUpdated)
             }
             PillButton(
                 stringResource(R.string.link_download),

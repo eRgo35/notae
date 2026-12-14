@@ -12,6 +12,11 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.dp
+import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isHeading
@@ -115,6 +120,16 @@ class SettingsScreenTest {
         compose.waitForIdle()
         compose.onNode(hasText("Native notation") and isToggleable()).assertIsOn().performClick()
         assertEquals(listOf<Action>(Action.SetNativeNotation(true), Action.SetNativeNotation(false)), actions)
+    }
+
+    @Test
+    fun native_notation_switch_off_shows_its_thumb_in_the_muted_colour() {
+        show(settings())
+        compose.scrollListTo("Native notation")
+        // The switch ends the row 4 dp in; its off thumb is centred 16 dp into the 52 dp track.
+        val row = compose.onNode(hasText("Native notation") and isToggleable()).captureToImage()
+        val thumb = row.toPixelMap()[row.width - with(Density(2f)) { 40.dp.roundToPx() }, row.height / 2]
+        assertEquals(Tokens.light.muted.toArgb(), thumb.toArgb())
     }
 
     @Test

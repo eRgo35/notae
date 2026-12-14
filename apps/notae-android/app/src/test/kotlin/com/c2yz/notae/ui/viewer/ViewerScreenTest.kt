@@ -626,10 +626,13 @@ class ViewerScreenTest {
         compose.onNodeWithTag("page-4").assertIsDisplayed()
     }
 
-    /** Opens the View menu and checks that its Version [labels] are whole, apart, in the window and 48 dp tall. */
-    private fun assertVersionsFit(menu: String, labels: List<String>) {
+    /**
+     * Opens the View menu on [viewer] and checks that its Version [labels] are whole, apart, in the window and 48 dp
+     * tall, and either side by side on one row or stacked one per row: never a row that wraps part of the way.
+     */
+    private fun assertVersionsFit(menu: String, labels: List<String>, viewer: Viewer = Fixture.viewer().withSets()) {
         layout = Fixture.layout.copy(viewerVersion = VersionChoice.All)
-        show(Fixture.viewer().withSets(), pages = sixPages)
+        show(viewer, pages = sixPages)
         compose.onNodeWithContentDescription(menu).performClick()
         compose.waitForIdle()
         val popup = compose.onNode(isPopup()).fetchSemanticsNode().boundsInRoot
@@ -644,6 +647,9 @@ class ViewerScreenTest {
         }
         assertTrue("$segments in $popup", segments.first().left >= popup.left && segments.last().right <= popup.right)
         for ((a, b) in segments.zipWithNext()) assertTrue("$a overlaps $b", b.left >= a.right || b.top >= a.bottom)
+        val oneRow = segments.all { it.top == segments.first().top }
+        val stacked = segments.all { it.left == segments.first().left && it.width == segments.first().width }
+        assertTrue("$segments neither share a row nor stack", oneRow || stacked)
     }
 
     private val polishLabels = listOf("Chorał", "Współczesny", "Wszystkie strony")
@@ -660,6 +666,23 @@ class ViewerScreenTest {
     fun theThreeVersionChoicesFitAPhoneInPolishWithLargeText() {
         assertVersionsFit("Układ i\u00a0rozmiar stron", polishLabels)
         captureScreenRoboImage("src/test/screenshots/viewer-view-menu-notation-phone-pl-fs13.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun fourLongVersionNamesStackOnAPhone() {
+        val names = listOf("Organ accompaniment", "Choir in four parts", "Cantor", "Simplified for the congregation")
+        val viewer = Fixture.viewer().copy(
+            versions = names.mapIndexed { index, name -> ViewerVersion(VersionName.Named(name), listOf(PageSpan(index.toUInt() + 1u, index.toUInt() + 1u))) },
+        )
+        assertVersionsFit("Page layout and size", names + "All pages", viewer)
+    }
+
+    @Test
+    fun shortVersionsShareARowOnATablet() {
+        assertVersionsFit("Page layout and size", listOf("Chant", "Modern", "All pages"))
+        val tops = listOf("Chant", "Modern", "All pages").map { segment(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(1, tops.distinct().size)
     }
 
     /** A Version segment of the View menu (the top bar's version label is not selectable). */

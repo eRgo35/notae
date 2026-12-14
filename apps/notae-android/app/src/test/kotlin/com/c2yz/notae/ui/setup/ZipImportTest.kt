@@ -18,6 +18,15 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.c2yz.notae.ui.theme.Tokens
 import com.c2yz.notae.platform.LinkException
 import com.c2yz.notae.platform.ZipImport
 import com.c2yz.notae.platform.ZipImportException
@@ -29,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Importing scores from a ZIP: the dialog that starts it and the questions and progress over the app. */
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +64,19 @@ class ZipImportTest {
         compose.onNodeWithText("Paste the link to the ZIP").performTextInput("czyz.icu/nutki")
         compose.onNodeWithText("Download").performClick()
         assertEquals(listOf("close", "download https://czyz.icu/nutki true"), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_keep_updated_switch_off_shows_its_thumb_in_the_muted_colour() {
+        compose.setContent { NotaeTheme(dark = false) { ZipImportDialog(imports(), onClose = {}) } }
+        val row = compose.onNode(hasText("Keep up to date", substring = true) and isToggleable())
+        row.performClick()
+        row.assertIsOff()
+        // The switch ends the row; its off thumb is centred 16 dp into the 52 dp track.
+        val image = row.captureToImage()
+        val thumb = image.toPixelMap()[image.width - with(Density(2f)) { 36.dp.roundToPx() }, image.height / 2]
+        assertEquals(Tokens.light.muted.toArgb(), thumb.toArgb())
     }
 
     @Test
