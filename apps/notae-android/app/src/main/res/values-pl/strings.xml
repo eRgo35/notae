@@ -302,6 +302,7 @@
         <item quantity="other">%d elementu jest za dużych do synchronizacji</item>
     </plurals>
     <string name="sync_scan_title">Skanuj kod QR</string>
+    <string name="sync_scan_back">Wróć do ustawień</string>
     <string name="sync_scan_hint">Skieruj aparat na kod QR na drugim urządzeniu</string>
     <string name="sync_camera_denied">Brak dostępu do aparatu. Wpisz słowa kodu.</string>
     <string name="sync_qr_not_notae">To nie jest kod synchronizacji Notae</string>
