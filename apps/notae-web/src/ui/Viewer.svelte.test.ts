@@ -12,6 +12,12 @@ import Viewer from './Viewer.svelte';
 
 const CHANT = '.notae/notation/aa/chant.pdf';
 const MODERN = '.notae/notation/aa/modern.pdf';
+/** A library from before widths: one drawing of each kind. */
+const old = (path: string) => [{ width_mm: null, path }];
+/** A kind drawn at every width. */
+const WIDTHS = [60, 120, 180, 270];
+const widths = (kind: string) =>
+  WIDTHS.map((width_mm) => ({ width_mm, path: `.notae/notation/bb/${kind}-${width_mm}.pdf` }));
 
 const files = vi.hoisted(() => ({ open: null as unknown as (path: string) => Promise<unknown> }));
 vi.mock('../lib/pdf', async (original) => ({
@@ -62,7 +68,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   content_changed: false,
   modern_from_page: null,
   versions: [],
-  notes: { chant: CHANT, modern: MODERN },
+  notes: { chant: old(CHANT), modern: old(MODERN) },
   ...more,
 });
 const layoutOf = (more: Partial<LayoutPrefs> = {}): LayoutPrefs => ({
@@ -155,7 +161,7 @@ test('the switch shows only when the library has a file, off for each score', as
   const props = show(viewerOf({ notes: null }));
   await onPage(1);
   expect(lineSwitch()).toBeNull();
-  props.viewer = viewerOf({ notes: { chant: null, modern: null } });
+  props.viewer = viewerOf({ notes: { chant: [], modern: [] } });
   await settled();
   expect(lineSwitch()).toBeNull();
 
@@ -196,7 +202,7 @@ test('the first version and All pages show the chant line by line, the others th
   await vi.waitFor(() => expect(bar()).toBe('All pages'));
   // The only file there is, whatever is picked.
   props.layout = layoutOf(named('Chant'));
-  props.viewer = viewerOf({ ...VERSIONS, notes: { chant: null, modern: MODERN } });
+  props.viewer = viewerOf({ ...VERSIONS, notes: { chant: [], modern: old(MODERN) } });
   await vi.waitFor(() => expect(notationFiles().at(-1)).toBe(MODERN));
   expect(bar()).toBe('Chant');
 });
@@ -208,7 +214,7 @@ test('a score with fewer than two versions shows the chant line by line, with no
   expect(notationFiles()).toEqual([CHANT]);
   expect(bar()).toBeNull();
   expect(versions()).toEqual([]);
-  props.viewer = viewerOf({ notes: { chant: null, modern: MODERN } });
+  props.viewer = viewerOf({ notes: { chant: [], modern: old(MODERN) } });
   await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN]));
 });
 
@@ -405,7 +411,10 @@ test('lines stack without gaps, at most 900 px wide, drawn only near the window'
   expect(boxes()[0]!.height).toBeCloseTo((900 * 78) / 520);
   for (let i = 1; i < 40; i++) expect(boxes()[i]!.top).toBeCloseTo(boxes()[i - 1]!.bottom);
   expect(boxes()[0]!.left).toBeCloseTo((scroller().clientWidth - 900) / 2);
-  expect(getComputedStyle(scroller()).backgroundColor).toBe('rgb(255, 255, 255)');
+  // No sheet of paper: the lines lie on the app's background.
+  expect(getComputedStyle(scroller()).backgroundColor).toBe(
+    getComputedStyle(document.body).backgroundColor,
+  );
 
   const drawn = () =>
     [...document.querySelectorAll('canvas')].flatMap((canvas, i) => (canvas.width > 0 ? [i] : []));
@@ -453,6 +462,7 @@ test('scrolling tells the line only when it changes, without measuring every lin
       doc: fake(CHANT, 500, 520, 78) as unknown as PDFDocumentProxy,
       sizes: Array.from({ length: 500 }, () => ({ w: 520, h: 78 })),
       start: 0,
+      fill: false,
       onLine: (line: number) => void told.push(line),
       onBeyond: () => {},
     },
@@ -508,4 +518,61 @@ test('the same failure again is said again, and stays its whole time', async () 
   observer.disconnect();
   expect(performance.now() - again).toBeGreaterThan(1750);
   expect(said).toEqual(Array(2).fill('Line by line could not be opened'));
+});
+
+/** The colour and opacity of a line's first pixel, as drawn. */
+const firstPixel = () => {
+  const canvas = document.querySelector<HTMLCanvasElement>('[role=img] canvas')!;
+  return [...canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data];
+};
+/** The app's text colour as [r, g, b]. */
+const textColour = () =>
+  getComputedStyle(document.body).color.match(/\d+/g)!.slice(0, 3).map(Number);
+
+test('lines are drawn in the text colour, clear where the paper was', async () => {
+  show();
+  await toggle();
+  await onLines();
+  // The fake draws black over the whole line, so it comes out all text colour.
+  await vi.waitFor(() => expect(firstPixel()).toEqual([...textColour(), 255]));
+  const line = document.querySelector('[role=img]')!;
+  expect(getComputedStyle(line).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+});
+
+test('the drawing that fits the window opens, fills its width, and another as it changes', async () => {
+  show(viewerOf({ notes: { chant: widths('chant'), modern: [] } }));
+  await toggle();
+  await onLines();
+  // 1000 px is 158.75 mm: the 120 mm drawing, across the whole window.
+  expect(notationFiles()).toEqual(['.notae/notation/bb/chant-120.pdf']);
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role=img]')!.getBoundingClientRect().width).toBe(
+      scroller().clientWidth,
+    ),
+  );
+  expect(scroller().clientWidth).toBeGreaterThan(900);
+  // Down at line 20 of 40, then a window wide enough for 180 mm.
+  await vi.waitFor(() => expect(scroller().scrollHeight).toBeGreaterThan(3000));
+  scroller().scrollTop = (scroller().children[20] as HTMLElement).offsetTop;
+  await settled();
+  lineCount = 20;
+  await page.viewport(1300, 800);
+  await vi.waitFor(() =>
+    expect(notationFiles()).toEqual([
+      '.notae/notation/bb/chant-120.pdf',
+      '.notae/notation/bb/chant-180.pdf',
+    ]),
+  );
+  await vi.waitFor(() => expect(labels()).toContain('Line 2 of 20'));
+  // The same part of the piece: halfway.
+  await vi.waitFor(() =>
+    expect(scroller().scrollTop).toBeCloseTo(
+      (scroller().children[10] as HTMLElement).offsetTop,
+      -1,
+    ),
+  );
+  expect(opened.map((doc) => doc.closed)).toEqual([false, true, false]);
+  // Narrower than any: the narrowest.
+  await page.viewport(300, 800);
+  await vi.waitFor(() => expect(notationFiles().at(-1)).toBe('.notae/notation/bb/chant-60.pdf'));
 });

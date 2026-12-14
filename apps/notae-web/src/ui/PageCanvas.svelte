@@ -2,10 +2,11 @@
   // One page of a score, `w`×`h` CSS pixels, drawn by pdf.js on white into a canvas of at most
   // canvasPixels(). A `lazy` page holds its canvas only while within one screen of its scrolling
   // `root`; leaving, the canvas gives its memory back (width = height = 0), as iOS caps what
-  // all canvases may hold.
+  // all canvases may hold. With an `ink` colour the page is tinted after drawing: white goes clear
+  // and black the ink (native notation in the app's colours).
   import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
   import type { Snippet } from 'svelte';
-  import { canvasPixels, canvasSize } from '../lib/viewer-math';
+  import { canvasPixels, canvasSize, rgbOf, tint } from '../lib/viewer-math';
 
   let {
     doc,
@@ -15,6 +16,7 @@
     label,
     lazy = false,
     root,
+    ink,
     children,
   }: {
     doc: PDFDocumentProxy;
@@ -26,6 +28,8 @@
     /** Drawn only near the screen of `root`, which it scrolls in. */
     lazy?: boolean;
     root?: HTMLElement;
+    /** A CSS colour to draw the page in, on a clear ground. */
+    ink?: string;
     /** What lies over the page: its drawings. */
     children?: Snippet;
   } = $props();
@@ -62,6 +66,7 @@
     const size = { width, height };
     const from = pdf;
     const at = pageNumber;
+    const colour = ink;
     let stopped = false;
     let page: PDFPageProxy | null = null;
     let task: RenderTask | null = null;
@@ -75,6 +80,12 @@
       target.height = size.height;
       task = page.render({ canvas: target, viewport, background: 'white' });
       await task.promise;
+      if (colour === undefined || stopped) return;
+      const context = target.getContext('2d');
+      if (context === null) return;
+      const image = context.getImageData(0, 0, size.width, size.height);
+      tint(image.data, rgbOf(colour));
+      context.putImageData(image, 0, 0);
     })().catch(() => {
       // Cancelled, or the score closed under the render: the page shows blank.
     });
@@ -90,6 +101,7 @@
 
 <div
   class="page"
+  class:inked={ink !== undefined}
   role="img"
   aria-label={label}
   style:width="{w}px"
@@ -106,6 +118,10 @@
     flex: none;
     background: var(--paper);
     box-shadow: var(--page-shadow);
+  }
+  .page.inked {
+    background: none;
+    box-shadow: none;
   }
   canvas {
     display: block;

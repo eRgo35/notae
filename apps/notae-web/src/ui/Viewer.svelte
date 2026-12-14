@@ -8,9 +8,10 @@
   // opens the next piece, and before the first the previous one at its last page. The browser's
   // scroll keys move a scrolled view without a click on it. A score with
   // at least two valid versions shows only the pages of the version chosen, or all of them. A score
-  // with native notation can show that line by line instead (the View menu's switch, off for every
-  // score at first); when its file cannot be opened the PDF stays. Back and Escape close the viewer
-  // through the core (installBack).
+  // with native notation can show that line by line instead, in the drawing made for the window's
+  // width (the View menu's switch, off for every score at first); when its file cannot be opened the
+  // PDF stays. Back and Escape close the viewer through the core
+  // (installBack).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -28,6 +29,7 @@
   import type { StringKey } from '../lib/strings.gen';
   import {
     linesFile,
+    lineWidthFile,
     pageCssSize,
     resolveLook,
     rowsFor,
@@ -213,16 +215,25 @@
     void piece;
     return false;
   });
-  // Its file for the version shown (linesFile). Not offered before the PDF opened, so a PDF that
-  // cannot be opened says so.
-  const linesPath = $derived(
+  // Its drawings for the version shown (linesFile). Not offered before the PDF opened, so a PDF
+  // that cannot be opened says so.
+  const lineFiles = $derived(
     !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown),
   );
+  // The one for the window's width. The browser's zoom is in its CSS pixels already, so the zoom
+  // here is 1: zooming the page in picks a narrower drawing.
+  const linePick = $derived(lineFiles === null ? null : lineWidthFile(lineFiles, innerWidth, 1));
+  const linesPath = $derived(linePick?.path ?? null);
+  /** Drawn for a width, so as wide as the window; an old drawing keeps its cap. */
+  const linesFill = $derived(linePick !== null && linePick.width_mm !== null);
   /** The open notation file; until it is open, the PDF stays. */
   let lines = $state.raw<Opened | null>(null);
   let linePages = $state<LinePages>();
-  /** The line being read, from 0, and the piece and version it belongs to: another starts at its first line. */
-  let read = $state.raw({ key: '', line: 0 });
+  /**
+   * The line being read, from 0, of how many, and the piece and version it belongs to: another starts at its first
+   * line, and a drawing for another width at the same part of the piece.
+   */
+  let read = $state.raw({ key: '', line: 0, count: 1 });
   const lineKey = $derived(`${piece}|${versions.length === 0 ? '' : shown}`);
   /** A sentence over the bottom of the pages, gone after a moment. Each is a new object, so the same one again counts. */
   let cue = $state.raw<{ text: string } | null>(null);
@@ -243,6 +254,13 @@
       close();
     };
   });
+
+  /** The line to open [file] at: the one being read, at its part of the piece if the file has other lines. */
+  function startLine(file: Opened): number {
+    if (read.key !== lineKey) return 0;
+    const count = file.sizes.length;
+    return Math.min(count - 1, Math.round((read.line * count) / read.count));
+  }
 
   $effect(() => {
     if (cue === null) return;
@@ -671,8 +689,9 @@
           bind:this={linePages}
           doc={lines.doc}
           sizes={lines.sizes}
-          start={read.key === lineKey ? read.line : 0}
-          onLine={(line) => (read = { key: lineKey, line })}
+          start={startLine(lines)}
+          fill={linesFill}
+          onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
           onBeyond={beyond}
         />
       {:else if look.scroll}

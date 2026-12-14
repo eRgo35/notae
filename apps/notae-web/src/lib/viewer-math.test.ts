@@ -3,12 +3,15 @@ import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
   linesFile,
+  lineWidthFile,
   MOBILE_CANVAS_PIXELS,
   pageCssSize,
   resolveLook,
+  rgbOf,
   rowsFor,
   scoreVersions,
   shownVersion,
+  tint,
   versionPages,
 } from './viewer-math';
 
@@ -124,20 +127,67 @@ test('the version shown: the first, every page, or the first of the name chosen'
 });
 
 test('line by line: the first version and All pages show the chant, the others the modern', () => {
-  const both = { chant: 'c.pdf', modern: 'm.pdf' };
-  expect(linesFile(both, 3, 0)).toBe('c.pdf');
-  expect(linesFile(both, 3, null)).toBe('c.pdf');
-  expect(linesFile(both, 3, 1)).toBe('m.pdf');
-  expect(linesFile(both, 3, 2)).toBe('m.pdf');
-  // With one file, every version shows it.
+  const c = [{ width_mm: 60, path: 'c-60.pdf' }];
+  const m = [{ width_mm: 60, path: 'm-60.pdf' }];
+  const both = { chant: c, modern: m };
+  expect(linesFile(both, 3, 0)).toBe(c);
+  expect(linesFile(both, 3, null)).toBe(c);
+  expect(linesFile(both, 3, 1)).toBe(m);
+  expect(linesFile(both, 3, 2)).toBe(m);
+  // With one kind, every version shows it.
   for (const shown of [0, 1, null]) {
-    expect(linesFile({ chant: null, modern: 'm.pdf' }, 2, shown)).toBe('m.pdf');
-    expect(linesFile({ chant: 'c.pdf', modern: null }, 2, shown)).toBe('c.pdf');
+    expect(linesFile({ chant: [], modern: m }, 2, shown)).toBe(m);
+    expect(linesFile({ chant: c, modern: [] }, 2, shown)).toBe(c);
   }
   // Fewer than two versions: the chant, else the modern.
-  expect(linesFile(both, 0, null)).toBe('c.pdf');
-  expect(linesFile({ chant: null, modern: 'm.pdf' }, 0, null)).toBe('m.pdf');
-  expect(linesFile({ chant: null, modern: null }, 2, 1)).toBeNull();
+  expect(linesFile(both, 0, null)).toBe(c);
+  expect(linesFile({ chant: [], modern: m }, 0, null)).toBe(m);
+  expect(linesFile({ chant: [], modern: [] }, 2, 1)).toBeNull();
+});
+
+test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {
+  const files = [60, 120, 180, 270].map((width_mm) => ({ width_mm, path: `c-${width_mm}.pdf` }));
+  const pick = (px: number, zoom = 1) => lineWidthFile(files, px, zoom)?.width_mm;
+  // A CSS pixel is 1/160 inch: 0.15875 mm.
+  expect(pick(375)).toBe(60); // 59.5 mm: none fits, so the narrowest
+  expect(pick(378)).toBe(60); // 60.0 mm
+  expect(pick(800)).toBe(120);
+  expect(pick(1280)).toBe(180);
+  expect(pick(1700)).toBe(180); // 269.9 mm
+  expect(pick(1701)).toBe(270);
+  expect(pick(4000)).toBe(270);
+  // Zoomed in, a narrower drawing fills the window, so the notes come out larger.
+  expect(pick(1280, 1.5)).toBe(120);
+  expect(pick(1280, 3)).toBe(60);
+  expect(pick(1280, 10)).toBe(60);
+  // Zoomed out, a wider one.
+  expect(pick(800, 0.5)).toBe(180);
+  // A file from before widths is the only one, whatever the window.
+  const old = [{ width_mm: null, path: 'chant.pdf' }];
+  expect(lineWidthFile(old, 375, 1)).toBe(old[0]);
+  expect(lineWidthFile(old, 4000, 2)).toBe(old[0]);
+  expect(lineWidthFile([], 800, 1)).toBeNull();
+});
+
+test('tint: white goes clear, black the ink, grey between, clear stays clear', () => {
+  const ink = { r: 230, g: 231, b: 234 };
+  const pixels = new Uint8ClampedArray([
+    ...[255, 255, 255, 255],
+    ...[0, 0, 0, 255],
+    ...[128, 128, 128, 255],
+    ...[255, 0, 0, 255],
+    ...[0, 0, 0, 0],
+    ...[0, 0, 0, 128],
+  ]);
+  tint(pixels, ink);
+  const px = (i: number) => [...pixels.slice(i * 4, i * 4 + 4)];
+  expect(px(0)).toEqual([230, 231, 234, 0]);
+  expect(px(1)).toEqual([230, 231, 234, 255]);
+  expect(px(2)).toEqual([230, 231, 234, 127]);
+  // Red: luminance 0.299 × 255.
+  expect(px(3)).toEqual([230, 231, 234, 179]);
+  expect(px(4)).toEqual([230, 231, 234, 0]);
+  expect(px(5)).toEqual([230, 231, 234, 128]);
 });
 
 test('fit width of two pages halves the width', () =>
@@ -190,4 +240,11 @@ test('Auto looks as on Android', () => {
 test('rows pair pages, the odd last one alone', () => {
   expect(rowsFor(5, true)).toEqual([[0, 1], [2, 3], [4]]);
   expect(rowsFor(2, false)).toEqual([[0], [1]]);
+});
+
+test('the colours of a computed CSS colour', () => {
+  expect(rgbOf('rgb(26, 28, 30)')).toEqual({ r: 26, g: 28, b: 30 });
+  expect(rgbOf('rgba(230, 231, 234, 0.5)')).toEqual({ r: 230, g: 231, b: 234 });
+  expect(rgbOf('rgb(1 2 3)')).toEqual({ r: 1, g: 2, b: 3 });
+  expect(rgbOf('CanvasText')).toEqual({ r: 0, g: 0, b: 0 });
 });

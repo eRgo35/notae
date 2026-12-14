@@ -1,6 +1,7 @@
 // The viewer's sizes and a score's versions: PageRenderer.kt's versions and PageLayout.kt's
 // resolveLook, rowsFor and rowSize, for CSS pixels and pdf.js canvases.
 import type {
+  LineFile,
   VersionChoice,
   Viewer,
   ViewerLayout,
@@ -99,16 +100,61 @@ export function versionPages(
 }
 
 /**
- * The native notation file version [shown] of a score with [versionCount] versions shows line by line: with both
- * files the chant for the first version and All pages, the modern for every other; else the only file there is.
+ * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line: with both
+ * kinds the chant for the first version and All pages, the modern for every other; else the only kind there is; null
+ * with none.
  */
 export function linesFile(
   notes: ViewerNotes,
   versionCount: number,
   shown: number | null,
-): string | null {
+): LineFile[] | null {
   const { chant, modern } = notes;
-  return versionCount >= 2 && shown !== null && shown > 0 ? (modern ?? chant) : (chant ?? modern);
+  const some = (files: LineFile[]) => (files.length > 0 ? files : null);
+  return versionCount >= 2 && shown !== null && shown > 0
+    ? (some(modern) ?? some(chant))
+    : (some(chant) ?? some(modern));
+}
+
+/** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */
+const MM_PER_CSS_PIXEL = 25.4 / 160;
+
+/**
+ * Of a kind's drawings, narrowest first, the one for a window [px] CSS pixels wide at [zoom]: the widest no wider
+ * than the window's millimetres over the zoom, else the narrowest. A file from before widths is the only one.
+ */
+export function lineWidthFile(files: LineFile[], px: number, zoom: number): LineFile | null {
+  const target = (px * MM_PER_CSS_PIXEL) / zoom;
+  return (
+    files.filter(({ width_mm }) => width_mm !== null && width_mm <= target).at(-1) ??
+    files[0] ??
+    null
+  );
+}
+
+/** The red, green and blue of a computed CSS colour, `rgb(…)` or `rgba(…)`; black for any other. */
+export function rgbOf(css: string): { r: number; g: number; b: number } {
+  const [r = 0, g = 0, b = 0] =
+    /^rgba?\(([^)]*)\)/
+      .exec(css)?.[1]
+      ?.split(/[\s,/]+/)
+      .map(Number) ?? [];
+  return { r, g, b };
+}
+
+/**
+ * Native notation in the app's colours, in place on RGBA [pixels] drawn on white: each pixel takes the [ink] colour,
+ * as opaque as it was dark (255 − luminance), so white goes clear and black is the ink.
+ */
+export function tint(pixels: Uint8ClampedArray, ink: { r: number; g: number; b: number }): void {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const luminance = 0.299 * pixels[i]! + 0.587 * pixels[i + 1]! + 0.114 * pixels[i + 2]!;
+    const alpha = ((255 - luminance) * pixels[i + 3]!) / 255;
+    pixels[i] = ink.r;
+    pixels[i + 1] = ink.g;
+    pixels[i + 2] = ink.b;
+    pixels[i + 3] = alpha;
+  }
 }
 
 /** How the viewer shows a score: scrolled or turned, two pages side by side, at a scale never `Auto`. */

@@ -1,7 +1,8 @@
 <script lang="ts">
-  // A score's native notation, one line of music a page, as one sheet of paper (PageArea.kt with
-  // `look.lines`): as wide as the window up to MAX_WIDTH, without gaps. Every line has its height
-  // from the start; only those near the window are drawn.
+  // A score's native notation, one line of music a page (PageArea.kt with `look.lines`), without
+  // gaps, in the app's text colour on its background, again when the theme changes. A drawing made
+  // for a width fills the window's; an old one (`fill` false) is as wide as the window up to
+  // MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
@@ -12,6 +13,7 @@
     doc,
     sizes,
     start,
+    fill,
     onLine,
     onBeyond,
   }: {
@@ -20,6 +22,8 @@
     sizes: { w: number; h: number }[];
     /** The line to open at, from 0. */
     start: number;
+    /** Drawn for a width: as wide as the window, without a cap. */
+    fill: boolean;
     /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
     /** A turn past the last line (1) or before the first (-1). */
@@ -34,6 +38,8 @@
   let list = $state<HTMLElement | null>();
   let width = $state(0);
   let line = untrack(() => start);
+  /** The theme's text colour, which the lines are drawn in. */
+  let ink = $state<string>();
 
   /** The element that scrolls. */
   export const column = () => list;
@@ -71,12 +77,30 @@
     });
   });
 
+  // The text colour now, and again when light or dark, or forced colours, change.
+  $effect(() => {
+    const from = list;
+    if (!from) return;
+    const read = () => (ink = getComputedStyle(from).color);
+    read();
+    const themes = ['(prefers-color-scheme: dark)', '(forced-colors: active)'].map(matchMedia);
+    for (const theme of themes) theme.addEventListener('change', read);
+    return () => {
+      for (const theme of themes) theme.removeEventListener('change', read);
+    };
+  });
+
   const sizeOf = (points: { w: number; h: number }) =>
-    pageCssSize(points, { w: Math.min(width, MAX_WIDTH), h: Infinity }, { type: 'FitWidth' }, 1);
+    pageCssSize(
+      points,
+      { w: fill ? width : Math.min(width, MAX_WIDTH), h: Infinity },
+      { type: 'FitWidth' },
+      1,
+    );
 </script>
 
 <div class="lines" bind:this={list} bind:clientWidth={width} onscroll={scrolled}>
-  {#if width > 0}
+  {#if width > 0 && ink !== undefined}
     {#each sizes as points, index (index)}
       {@const size = sizeOf(points)}
       <PageCanvas
@@ -87,6 +111,7 @@
         label={t('viewer_line_description', index + 1, sizes.length)}
         lazy
         root={list ?? undefined}
+        {ink}
       />
     {/each}
   {/if}
@@ -98,7 +123,7 @@
     inset: 0;
     overflow: auto;
     scrollbar-gutter: stable;
-    background: var(--paper);
+    background: var(--bg);
   }
   .lines > :global(.page) {
     margin: 0 auto;
