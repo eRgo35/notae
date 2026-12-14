@@ -998,8 +998,11 @@ impl Reconciler {
     /// Returns [`ReconcileError`] when the index cannot be read or written for
     /// the deletion pass or the records it already has.
     pub fn apply(plan: RescanPlan, store: &mut IndexStore) -> Result<RescanReport, ReconcileError> {
+        // One commit for the whole plan rather than one per record.
+        let batch = store.batch()?;
         let mut applying = Self::begin_apply(plan, store)?;
         applying.add(store, &mut || true);
+        batch.commit()?;
         Ok(applying.finish())
     }
 
@@ -1013,7 +1016,7 @@ impl Reconciler {
     /// the deletion pass or the records it already has.
     pub fn begin_apply(
         plan: RescanPlan,
-        store: &mut IndexStore,
+        store: &IndexStore,
     ) -> Result<ApplyInProgress, ReconcileError> {
         let RescanPlan {
             additions,
@@ -1035,6 +1038,8 @@ impl Reconciler {
             ..RescanReport::default()
         };
 
+        // The deletions and the known records commit together.
+        let batch = store.batch()?;
         if !deletions.is_empty() {
             // First, so a new file may take the note ID of a record whose file
             // is gone (another library with the same numbers). Everything the
@@ -1055,6 +1060,7 @@ impl Reconciler {
             .chain(moves.iter().map(PlannedMove::note))
             .collect();
         store.reindex_notes(&known)?;
+        batch.commit()?;
         report.updates = updates;
         report.moves = moves;
 

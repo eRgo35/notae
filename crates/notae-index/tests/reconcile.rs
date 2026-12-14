@@ -1851,9 +1851,9 @@ fn applying_one_addition_at_a_time_equals_applying_at_once() {
     assert!(plan.additions().len() > 1);
     let expected = Reconciler::apply(plan, &mut whole).expect("apply");
 
-    let (mut stepped, stepped_db) = seeded("stepped");
+    let (stepped, stepped_db) = seeded("stepped");
     let plan = Reconciler::plan(&stepped, &next_scan()).expect("plan");
-    let mut applying = Reconciler::begin_apply(plan, &mut stepped).expect("begin");
+    let mut applying = Reconciler::begin_apply(plan, &stepped).expect("begin");
     let mut steps = 0;
     loop {
         steps += 1;

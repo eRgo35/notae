@@ -1777,3 +1777,103 @@ fn the_page_sets_migration_keeps_existing_rows() {
     drop(store);
     let _ = std::fs::remove_file(&file);
 }
+
+/// How many records a second connection to `file` sees: what the store has committed.
+fn committed_count(file: &Path) -> i64 {
+    rusqlite::Connection::open(file)
+        .expect("second connection")
+        .query_row("SELECT count(*) FROM notes", [], |row| row.get(0))
+        .expect("count notes")
+}
+
+#[test]
+fn writes_in_a_batch_are_committed_together_when_it_commits() {
+    let file = temp_db("batch-commit");
+    let store = IndexStore::open(&file).expect("open store");
+
+    let batch = store.batch().expect("batch");
+    store
+        .reindex_note(&note("a.pdf", 1, None, "A", None, &[]))
+        .expect("write a");
+    store
+        .reindex_note(&note("b.pdf", 2, None, "B", None, &[]))
+        .expect("write b");
+    // The store sees its own writes; nobody else does yet.
+    assert_eq!(store.note_count().expect("count"), 2);
+    assert_eq!(committed_count(&file), 0);
+
+    batch.commit().expect("commit");
+    assert_eq!(committed_count(&file), 2);
+    drop(store);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_batch_dropped_without_commit_keeps_none_of_its_writes() {
+    let file = temp_db("batch-drop");
+    let store = IndexStore::open(&file).expect("open store");
+    store
+        .reindex_note(&note("kept.pdf", 9, None, "Kept", None, &[]))
+        .expect("write before the batch");
+
+    let batch = store.batch().expect("batch");
+    store
+        .reindex_note(&note("a.pdf", 1, None, "A", None, &[]))
+        .expect("write a");
+    drop(batch);
+
+    assert_eq!(store.note_count().expect("count"), 1);
+    assert_eq!(committed_count(&file), 1);
+    drop(store);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_write_refused_in_a_batch_leaves_the_others() {
+    let file = temp_db("batch-refused");
+    let store = IndexStore::open(&file).expect("open store");
+
+    let batch = store.batch().expect("batch");
+    store
+        .reindex_note(&note("a.pdf", 1, Some(NoteId::new(7)), "A", None, &[]))
+        .expect("write a");
+    let refused = store.reindex_note(&note("b.pdf", 2, Some(NoteId::new(7)), "B", None, &[]));
+    assert!(
+        matches!(refused, Err(IndexError::DuplicateNoteId(_))),
+        "{refused:?}"
+    );
+    store
+        .reindex_note(&note("c.pdf", 3, None, "C", None, &[]))
+        .expect("write c");
+    batch.commit().expect("commit");
+
+    let paths: Vec<String> = store
+        .list_all()
+        .expect("list")
+        .iter()
+        .map(|note| note.path().to_string())
+        .collect();
+    assert_eq!(paths, ["a.pdf", "c.pdf"]);
+    assert_eq!(committed_count(&file), 2);
+    drop(store);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_batch_inside_a_batch_commits_with_the_outer_one() {
+    let file = temp_db("batch-nested");
+    let store = IndexStore::open(&file).expect("open store");
+
+    let outer = store.batch().expect("outer batch");
+    let inner = store.batch().expect("inner batch");
+    store
+        .reindex_note(&note("a.pdf", 1, None, "A", None, &[]))
+        .expect("write a");
+    inner.commit().expect("inner commit");
+    assert_eq!(committed_count(&file), 0);
+
+    outer.commit().expect("outer commit");
+    assert_eq!(committed_count(&file), 1);
+    drop(store);
+    let _ = std::fs::remove_file(&file);
+}
