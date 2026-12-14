@@ -530,7 +530,9 @@ class NotaeViewModel internal constructor(
 
     private fun syncBegin(begin: () -> SyncError?): Deferred<SyncError?> = viewModelScope.async(io) {
         var error: SyncError? = null
-        runRound { begin().also { error = it } == null }
+        // Sync may be on by the time an earlier round is over: a second tap would put a new chain in place of the
+        // first one's, which no device could then delete.
+        runRound { snapshot.value.sync.phase == SyncPhase.OFF && begin().also { error = it } == null }
         error
     }
 

@@ -35,6 +35,7 @@ class SyncRoundTest {
     private val io = ManualDispatcher()
     private val store = ViewModelStore()
     private val requests = mutableListOf<String>()
+    private val chains = mutableSetOf<String>()
     private var failWith: IOException? = null
     private var version = 0
     private lateinit var model: NotaeViewModel
@@ -88,6 +89,17 @@ class SyncRoundTest {
     }
 
     @Test
+    fun two_creates_in_a_row_make_one_chain() {
+        model.syncCreate(SERVER)
+        model.syncCreate(SERVER)
+        io.runAll()
+
+        assertEquals(SyncPhase.ON, sync().phase)
+        assertEquals(1, chains.size)
+        assertEquals(listOf("POST", "GET"), requests)
+    }
+
+    @Test
     fun sync_soon_is_debounced_to_one_round() {
         model.syncCreate(SERVER)
         io.runAll()
@@ -126,6 +138,7 @@ class SyncRoundTest {
     /** A sync server that stores nothing: every pushed record is taken, and a pull brings none. */
     private fun server(request: HttpRequest): HttpResponse {
         requests += request.method
+        chains += request.url.substringAfter("/v1/chains/").substringBefore('/')
         failWith?.let { throw it }
         return when (request.method) {
             "POST" -> {
