@@ -16,7 +16,7 @@ are required.
 | `Indeks.csv` | The catalogue. `notae build` needs it. | you, or `notae init` | tool |
 | `.notae/library.json` | All that the apps know about the library beyond the PDFs. | `notae build` | tool, apps |
 | `.notae/thumbnails/<sha256>.png` | The first page of each score. | `notae build` | apps |
-| `.notae/notation/<sha256>/chant.pdf`, `modern.pdf` | Native notation, one line of music per page. | `notae build --notation` | apps |
+| `.notae/notation/<sha256>/chant-<width>.pdf`, `modern-<width>.pdf` | Native notation, one line of music per page, at each line width. | `notae build --notation` | apps |
 | `sources/` | Sources of the native notation. | you | tool |
 | `skany/`, `inne/` | Original scans and other material. | you | nobody |
 
@@ -110,7 +110,8 @@ This is the file to write if you make a package without the `notae` tool. UTF-8,
         { "name": "Współczesny", "pages": [[3, 5]] }
       ],
       "notation": {
-        "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231"
+        "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231",
+        "widths": [60, 120, 180, 270]
       }
     }
   ],
@@ -141,7 +142,7 @@ Each entry of `scores`:
 | `versions` | The score's versions, in order: each a `name` and its `pages`, a list of `[from, to]` pairs, both ends included. |
 | `modern_from_page` | The page where the modern notation starts, from 2 to the last. |
 | `chant_pages`, `modern_pages` | Page sets: lists of `[from, to]` pairs, both ends included. Both or neither. |
-| `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. |
+| `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. `widths` lists the line widths in millimetres both were drawn at, rising: at most 8, each from 20 to 1000. Without it there is one width, in the files of 0.17.0. |
 
 - An app uses an entry only if a PDF has the same path and size. For a new or changed PDF it then trusts the `sha256`
   and does not read the file to check it, so a wrong one attaches the wrong data.
@@ -166,7 +167,7 @@ ones it does not know. An app ignores a whole file with another `version`.
 | 0.8.0 | `version`, `generator`, `scores` with `path`, `size`, `sha256`, `number`, `title`, `composer`, `tags`, `text` |
 | 0.16.0 | `modern_from_page` |
 | 0.17.0 | `chant_pages`, `modern_pages`, `notation`, `layout` |
-| 0.18.0 | `versions` |
+| 0.18.0 | `versions`, `notation.widths` |
 
 ## Thumbnails
 
@@ -179,27 +180,42 @@ pdftoppm -png -f 1 -l 1 -scale-to-x 400 -scale-to-y -1 -singlefile "312 - Puer n
 
 ## Native notation
 
-`.notae/notation/<sha256>/chant.pdf` and `modern.pdf` are PDFs with one line of music on each page. The viewer's
-**Line by line** stacks the pages at the width of the screen, so give them all one width and no wide margins. List each
-in the entry's `notation`, or the apps do not look for it.
+`.notae/notation/<sha256>/chant-<width>.pdf` and `modern-<width>.pdf`, such as `chant-60.pdf`, are PDFs with one line
+of music on each page, its lines `<width>` millimetres wide. The viewer's **Line by line** picks the widest drawing that
+fits the window's width divided by the zoom (one dp or CSS pixel counting as 1/160 inch), or the narrowest when none
+does, and stacks its pages at the window's width in the app's colours: white becomes transparent and black the text
+colour. So give the pages of a drawing one width and no wide margins. List each in the entry's `notation`, with its
+`widths`, or the apps do not look for it.
+
+| Width | For |
+| --- | --- |
+| 60 mm | a phone in portrait |
+| 120 mm | a phone in landscape, a tablet in portrait |
+| 180 mm | a tablet in landscape |
+| 270 mm | a large screen |
+
+A library from 0.17.0 has `chant.pdf` and `modern.pdf` at one width and no `widths`; the apps still show them.
 
 `notae build --notation` draws them from `sources/`. A source has the name of its PDF with another extension, in any
 folder below `sources/`.
 
 | Source | Gives | Drawn with |
 | --- | --- | --- |
-| `.ly` | `modern.pdf` | LilyPond |
-| `.musicxml`, `.mxl` | `modern.pdf`, if there is no `.ly` | LilyPond and its `musicxml2ly` |
-| `.tex` that uses Gregorio | `chant.pdf` | LuaLaTeX with Gregorio |
+| `.ly` | `modern-<width>.pdf` | LilyPond |
+| `.musicxml`, `.mxl` | `modern-<width>.pdf`, if there is no `.ly` | LilyPond and its `musicxml2ly` |
+| `.tex` that uses Gregorio | `chant-<width>.pdf` | LuaLaTeX with Gregorio |
 
 - **This runs the code in `sources/`.** Use `--notation` only with sources you trust.
 - A `.tex` file without Gregorio holds only words and is skipped.
 - A MusicXML file is checked before it is drawn, and one with anything in it that Notae does not know is refused. Still
   draw only files from people you trust.
 - A source that cannot be drawn is a warning, and the score is left without that drawing.
+- Every source is drawn at the four widths. LilyPond breaks the lines anew at each width and ignores the source's
+  `\break`s, which are for its paper.
 - Only a drawing whose source changed is drawn again, also when a file it names or a shared `.ily` or `.sty` changed.
-- Without `--notation`, `notae build` keeps the drawings that are still current and removes those whose source changed
-  or is gone.
+  A drawing of 0.17.0, at one width, is drawn again at the four widths.
+- Without `--notation`, `notae build` keeps the drawings that are still current, also those of 0.17.0 at one width,
+  and removes those whose source changed or is gone.
 
 ## The ZIP
 

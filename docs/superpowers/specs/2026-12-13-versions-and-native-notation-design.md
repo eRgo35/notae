@@ -67,8 +67,8 @@ The entry's `notation` gets `widths: [60, 120, 180, 270]`. Without `widths` the 
 be opened.
 
 **Drawing.** LilyPond gets the width through `notae-lines.ly` and its `\break`s are dropped, so lines break anew at each
-width; Gregorio gets the page width. The digest of a drawing counts the widths, so `--notation` draws everything
-again once.
+width; Gregorio gets the page width. A drawing whose `widths` differ from the four is not current, so `--notation`
+draws everything again once; without `--notation` the old drawings stay.
 
 **The app draws the lines in its colours:** white becomes transparent and black the theme's text colour, over the
 app's background; in dark mode the notes are light on dark. No colour choice.
