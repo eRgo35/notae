@@ -41,15 +41,15 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.18.0
 
-1 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/22)).
+7 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/22)).
 
+- [x] [#131](https://github.com/eRgo35/notae/issues/131) Native notation: 67 scores are drawn as one unbreakable line
+- [x] [#132](https://github.com/eRgo35/notae/issues/132) Native notation: the Skan version shows the engraved lines
+- [x] [#133](https://github.com/eRgo35/notae/issues/133) Line view: the column of lines is not centred on a wide window
+- [x] [#134](https://github.com/eRgo35/notae/issues/134) View menu: "Wszystkie strony" wraps inside the Version track on a phone
+- [x] [#135](https://github.com/eRgo35/notae/issues/135) Switches in Settings and ZIP import use Material default colours
 - [x] [#136](https://github.com/eRgo35/notae/issues/136) Chant line drawings cut the custos at the right edge
-- [ ] [#131](https://github.com/eRgo35/notae/issues/131) Native notation: 67 scores are drawn as one unbreakable line
-- [ ] [#132](https://github.com/eRgo35/notae/issues/132) Native notation: the Skan version shows the engraved lines
-- [ ] [#133](https://github.com/eRgo35/notae/issues/133) Line view: the column of lines is not centred on a wide window
-- [ ] [#134](https://github.com/eRgo35/notae/issues/134) View menu: "Wszystkie strony" wraps inside the Version track on a phone
-- [ ] [#135](https://github.com/eRgo35/notae/issues/135) Switches in Settings and ZIP import use Material default colours
-- [ ] [#137](https://github.com/eRgo35/notae/issues/137) Draw on a line-view score: the message is hard to read and its Polish is awkward
+- [x] [#137](https://github.com/eRgo35/notae/issues/137) Draw on a line-view score: the message is hard to read and its Polish is awkward
 
 ## Later
 
