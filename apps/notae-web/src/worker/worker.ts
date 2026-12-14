@@ -468,7 +468,12 @@ function postOutbox(core: WebCore): void {
   }
 }
 
+/** Cuts the sync round that runs off from its server. */
+let roundCut = new AbortController();
+
 const syncRounds = new SyncScheduler(async () => {
+  roundCut = new AbortController();
+  const { signal } = roundCut;
   const core = await ready;
   await runRound(
     {
@@ -484,6 +489,7 @@ const syncRounds = new SyncScheduler(async () => {
       },
     },
     fetch,
+    signal,
   );
 });
 
@@ -501,9 +507,14 @@ function syncRound(core: WebCore, begin: () => boolean): void {
   syncRounds.run(beginning(core, begin)).catch(fatal);
 }
 
-/** Runs the first round of Create or Join, or posts why [begin] refused it. */
+/**
+ * Runs the first round of Create or Join, or posts why [begin] refused it. Nothing when sync is on by its turn: a second
+ * tap would put a new chain in place of the first one's, which no device could then delete.
+ */
 function syncFirstRound(core: WebCore, begin: () => string | undefined): void {
   syncRound(core, () => {
+    postOutbox(core); // brings [latest] up to date
+    if (latest?.sync.phase !== 'Off') return false;
     const error = begin();
     if (error !== undefined) post({ type: 'syncFailed', error: JSON.parse(error) as SyncError });
     return error === undefined;
@@ -668,6 +679,8 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       break;
     case 'syncLeave':
       core.sync_leave();
+      // Its server may be silent; a new Create or Join must not wait for it.
+      roundCut.abort();
       break;
     case 'syncDelete':
       syncRound(core, () => core.sync_delete_chain());

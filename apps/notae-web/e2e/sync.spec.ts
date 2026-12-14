@@ -208,6 +208,42 @@ test('a_local_change_syncs_by_itself', async ({ page }) => {
   await pushed;
 });
 
+/** The chains the requests to the server in [urls] name. */
+const chains = (urls: string[]) =>
+  new Set(urls.flatMap((url) => /\/v1\/chains\/([0-9a-f]+)/.exec(url)?.[1] ?? []));
+
+test('two_quick_creates_make_one_chain', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await imported(page);
+  await openSettings(page);
+  await card(page).getByLabel('Server address').fill(SERVER);
+  await button(page, 'Create code').evaluate((create: HTMLElement) => {
+    create.click();
+    create.click();
+  });
+  await synced(page);
+  await page.waitForTimeout(500);
+  expect(chains(requests).size).toBe(1);
+});
+
+test('turning_off_lets_go_of_a_silent_server', async ({ page }) => {
+  await imported(page);
+  await openSettings(page);
+  await create(page);
+  let silent = true;
+  await page.context().route(`${SERVER}/**`, async (route) => {
+    // The first request is never answered.
+    if (!silent) await route.continue();
+    silent = false;
+  });
+  await button(page, 'Sync now').click();
+  await expect(card(page).getByRole('status')).toHaveText('Syncing…');
+  await button(page, 'Turn off sync').click();
+  await button(page, 'Create code').click();
+  await synced(page);
+});
+
 test('no_request_while_off', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));

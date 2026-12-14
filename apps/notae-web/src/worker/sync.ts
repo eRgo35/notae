@@ -26,14 +26,21 @@ export type SyncCore = {
 /** The core's `HttpRequest`. */
 type HttpRequest = { method: string; url: string; bearer: string; body: string | null };
 
-/** Sends the core's requests one by one until the round is over. Any failure to get an answer ends it. */
-export async function runRound(core: SyncCore, fetchFn: typeof fetch): Promise<void> {
+/**
+ * Sends the core's requests one by one until the round is over. Any failure to get an answer ends it, as does [cut],
+ * which gives up the request in flight.
+ */
+export async function runRound(
+  core: SyncCore,
+  fetchFn: typeof fetch,
+  cut?: AbortSignal,
+): Promise<void> {
   for (;;) {
     const next = core.sync_next_request_json();
     if (next === undefined) return;
     let answer: { status: number; body: string };
     try {
-      answer = await exchange(JSON.parse(next) as HttpRequest, fetchFn);
+      answer = await exchange(JSON.parse(next) as HttpRequest, fetchFn, cut);
     } catch (error) {
       console.warn('notae: sync request failed:', error);
       core.sync_transport_failed(String(error));
@@ -46,9 +53,13 @@ export async function runRound(core: SyncCore, fetchFn: typeof fetch): Promise<v
 async function exchange(
   { method, url, bearer, body }: HttpRequest,
   fetchFn: typeof fetch,
+  cut?: AbortSignal,
 ): Promise<{ status: number; body: string }> {
-  const silence = new AbortController();
-  const giveUp = () => silence.abort(new Error('the sync server does not answer'));
+  const stop = new AbortController();
+  const giveUp = () => stop.abort(new Error('the sync server does not answer'));
+  const cutOff = () => stop.abort(new Error('sync was turned off'));
+  if (cut?.aborted) cutOff();
+  cut?.addEventListener('abort', cutOff);
   let timer = setTimeout(giveUp, SILENCE_MS);
   try {
     const response = await fetchFn(url, {
@@ -58,7 +69,7 @@ async function exchange(
       // The token never goes to an address the core did not name.
       redirect: 'error',
       cache: 'no-store',
-      signal: silence.signal,
+      signal: stop.signal,
     });
     const limit = response.ok ? MAX_RESPONSE_BYTES : MAX_ERROR_BYTES;
     const text = await readText(response, limit, () => {
@@ -68,6 +79,7 @@ async function exchange(
     return { status: response.status, body: text };
   } finally {
     clearTimeout(timer);
+    cut?.removeEventListener('abort', cutOff);
   }
 }
 

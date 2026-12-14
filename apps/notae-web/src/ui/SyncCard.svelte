@@ -14,6 +14,7 @@
   import type { QrMatrix, QrPayload, SyncError, SyncInfo, SyncKinds } from '../lib/core/types';
   import { agoText, syncErrorText } from '../lib/format';
   import { t } from '../lib/i18n';
+  import type { ToWorker } from '../lib/protocol';
   import type { StringKey } from '../lib/strings.gen';
   import Modal from './Modal.svelte';
   import QrCode from './QrCode.svelte';
@@ -106,6 +107,12 @@
     }
   }
 
+  /** Create or Join: what the card said of the camera gives way to how this goes. */
+  function begin(message: ToWorker): void {
+    noCamera = false;
+    host.send(message);
+  }
+
   function scan(): void {
     noCamera = false;
     scanning = true;
@@ -128,7 +135,7 @@
     scanned = null;
     // Should the join fail, the address is there to try again with; the words are not.
     server = payload.server;
-    host.send({ type: 'syncJoin', server: payload.server, words: payload.words });
+    begin({ type: 'syncJoin', server: payload.server, words: payload.words });
   }
 
   /** Turning one kind off keeps the others as they were shown: all on, while everything syncs. */
@@ -168,7 +175,7 @@
         type="button"
         class="tonal"
         disabled={server.trim() === ''}
-        onclick={() => host.send({ type: 'syncCreate', server: server.trim() })}
+        onclick={() => begin({ type: 'syncCreate', server: server.trim() })}
       >
         {t('sync_create')}
       </button>
@@ -192,7 +199,7 @@
         type="button"
         class="tonal"
         disabled={server.trim() === '' || typed.trim() === ''}
-        onclick={() => host.send({ type: 'syncJoin', server: server.trim(), words: typed.trim() })}
+        onclick={() => begin({ type: 'syncJoin', server: server.trim(), words: typed.trim() })}
       >
         {t('sync_join')}
       </button>

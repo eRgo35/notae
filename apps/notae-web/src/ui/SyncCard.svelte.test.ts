@@ -258,7 +258,7 @@ test('no_camera_falls_back_to_words', async () => {
   const camera = vi
     .spyOn(navigator.mediaDevices, 'getUserMedia')
     .mockRejectedValue(new DOMException('no', 'NotAllowedError'));
-  const { target, sent } = render(OFF);
+  const { target, sent, props } = render(OFF);
   await click(target, 'Scan QR code');
   await vi.waitFor(() =>
     expect(target.querySelector('.error')?.textContent).toBe(
@@ -269,6 +269,21 @@ test('no_camera_falls_back_to_words', async () => {
   expect(target.querySelector('dialog[open]')).toBeNull();
   expect(document.activeElement).toBe(words(target));
   expect(sent).toEqual([]);
+
+  // The words typed instead are refused: that is what the card says now.
+  const error = () => target.querySelector('.error')?.textContent;
+  type(address(target), 'https://sync.example.com');
+  type(words(target), 'one two');
+  await click(target, 'Join');
+  props.refused = { type: 'BadCode', detail: '' };
+  flushSync();
+  expect(error()).toContain('The code was not accepted.');
+  await click(target, 'Scan QR code');
+  await vi.waitFor(() => expect(error()).toContain('No camera access.'));
+  await click(target, 'Create code');
+  props.refused = { type: 'BadAddress' };
+  flushSync();
+  expect(error()).toBe('Enter an address that starts with https://');
 });
 
 /** A camera that shows a grey picture. */

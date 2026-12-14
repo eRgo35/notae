@@ -112,6 +112,24 @@ test('runRound_gives_up_on_a_server_that_goes_silent', async () => {
   expect(told[0]![0]).toBe('failed');
 });
 
+test('runRound_ends_at_once_when_it_is_cut', async () => {
+  const cut = new AbortController();
+  const signals: AbortSignal[] = [];
+  const hanging: typeof fetch = (_, init) =>
+    new Promise((_, reject) => {
+      signals.push(init!.signal!);
+      init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+    });
+  const { core, told } = fakeCore([request('GET')]);
+  const round = runRound(core, hanging, cut.signal);
+  await Promise.resolve();
+  expect(signals[0]!.aborted).toBe(false);
+  cut.abort();
+  await round;
+  expect(told).toHaveLength(1);
+  expect(told[0]![0]).toBe('failed');
+});
+
 test('scheduler_debounces_changes_to_one_round', async () => {
   vi.useFakeTimers();
   const round = vi.fn(async () => {});
