@@ -529,3 +529,49 @@ fn a_store_file_keeps_its_records() {
     let mut store = Store::open(&path).unwrap();
     assert_eq!(pull(&mut store, "").records.len(), 1);
 }
+
+#[test]
+fn deleted_chains_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sync.sqlite");
+    {
+        let mut store = Store::open(&path).unwrap();
+        delete_chain(&mut store);
+    }
+    let mut store = Store::open(&path).unwrap();
+    let pulled = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&pulled), (410, "deleted".to_owned()));
+    let pushed = push(
+        &mut store,
+        TOKEN,
+        json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+    );
+    assert_eq!(error(&pushed), (410, "deleted".to_owned()));
+}
+
+#[test]
+fn a_database_with_only_the_old_tables_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE chains  (chain BLOB PRIMARY KEY, auth_hash BLOB NOT NULL, seq INTEGER NOT NULL,
+                                   bytes INTEGER NOT NULL, created INTEGER NOT NULL);
+             CREATE TABLE records (chain BLOB NOT NULL, id BLOB NOT NULL, version INTEGER NOT NULL,
+                                   blob BLOB NOT NULL, PRIMARY KEY (chain, id));",
+        )
+        .unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    delete_chain(&mut store);
+    drop(store);
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT COUNT(*) FROM deleted_chains", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(rows, 1);
+}
