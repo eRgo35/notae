@@ -33,8 +33,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +71,7 @@ import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeMotion
@@ -298,14 +297,7 @@ private fun LinesSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.viewer_view_lines), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
-        val colors = SwitchDefaults.colors(
-            checkedTrackColor = c.accent,
-            // Material's own are near invisible on the menu's card.
-            uncheckedThumbColor = c.muted,
-            uncheckedTrackColor = c.field,
-            uncheckedBorderColor = c.muted,
-        )
-        Switch(on, onCheckedChange = null, colors = colors)
+        NotaeSwitch(on)
     }
 }
 
