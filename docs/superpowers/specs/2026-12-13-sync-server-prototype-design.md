@@ -1,6 +1,6 @@
 # Sync server prototype: end-to-end encrypted, no accounts
 
-- **Status:** Draft for the maintainer, 2026-12-13
+- **Status:** Approved as a local prototype, 2026-12-13 (maintainer decisions below); built in `crates/notae-sync` and `apps/notae-sync-server` ([`docs/sync-server.md`](../../sync-server.md)); [ADR 0008](../../adr/0008-end-to-end-encrypted-sync.md) Proposed
 - **Supersedes (once accepted):** "Cloud sync, accounts …" in `ROADMAP.md` (Not in scope), ADR 0006 item 2 ("no sync"), and the network line of ADR 0005 item 2 (see [ADR draft](#adr-draft-0008-end-to-end-encrypted-sync))
 - **Model:** Brave Sync v2
 
@@ -144,12 +144,18 @@ New crates (each needs the maintainer's OK). The RustCrypto ones are the release
 
 Deliberately not added: `bip39` (the 2048-word list is vendored and the encoding is ~40 lines with `sha2`), `argon2`/`pbkdf2`/`scrypt` (the seed is random, not a password), `ed25519-dalek` (bearer token instead of signatures), `axum`/`hyper`/`tokio` runtime (far larger for a prototype), any HTTP client (the hosts do the I/O), `base64`/`hex` (a small hex helper, as `sets.rs` already formats hashes).
 
-## Open questions for the maintainer
+## Open questions for the maintainer (answered 2026-12-13)
 
 1. **The word list:** vendor the BIP-39 English list (check its license and add it to the notices) or take the `bip39` crate instead. English words only, as Brave does, or a Polish list too?
+   **Answer:** vendored, English only; Polish words later. BIP-39 is under the MIT License (its header: `License: MIT`); the notice is in the header of `crates/notae-sync/src/wordlist.rs`, with the source URL and the SHA-256 of `english.txt`. `notae-sync` is in no app's dependency tree yet, so neither `third_party_licenses.txt` nor `rust-licenses.txt` changes; when an app takes it in, its `about.hbs`/`about-web.hbs` must carry the word list's notice (cargo-about does not see vendored files).
 2. **`getrandom` on wasm32:** confirm that `wasm_js` alone selects the browser backend in 0.4; if it still needs `--cfg getrandom_backend="wasm_js"`, `build-wasm.sh` sets it, or the host passes random bytes in.
+   **Answer:** confirmed from `getrandom` 0.4.3's source: on `wasm32-unknown-unknown` the `wasm_js` feature alone selects the backend, no `--cfg`. `notae-sync` enables it for `target_arch = "wasm32"` only, and `scripts/check.sh` and CI run `cargo check -p notae-sync --target wasm32-unknown-unknown`.
 3. **Join flow:** typing 24 words on a tablet is slow; a QR code (Brave's way) needs a scanner on Android later.
+   **Answer:** no QR join in the prototype; words only. Client wiring comes later.
 4. **Hosting and retention:** whether chains untouched for, say, a year are deleted.
+   **Answer:** not decided: the prototype runs locally only (tests and `cargo run`), with no deployment.
+
+Also decided: the new crates `hmac 0.13`, `hkdf 0.13`, `chacha20poly1305 0.11` (`default-features = false`, `alloc`) and `tiny_http 0.12` (server only) are approved, and no other. Building them showed two more transitive crates than the table above lists: `ctutils` and `cmov` (MIT OR Apache-2.0, RustCrypto's constant-time helpers), which `digest 0.11` takes in once `hmac` enables its `mac` feature.
 
 ## ADR draft: 0008. End-to-end encrypted sync
 
