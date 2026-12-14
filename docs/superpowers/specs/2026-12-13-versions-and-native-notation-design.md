@@ -80,6 +80,12 @@ app's background; in dark mode the notes are light on dark. No colour choice.
 when none does; that drawing fills the window's width. Pinching moves between drawings in steps, and the verses wrap
 again. Old single-width files are shown as now.
 
+**A drawing wider than its width (#131, #133).** A drawing's page is its lines' width and 3.5 mm on each side. A page
+more than 1.25 times the width it was drawn for has lines that did not break: the apps do not use it but take the next
+width that fits, else show the PDF. A page wider than its lines, but within that, keeps the lines where they are drawn,
+on its left: the lines and their margins fill the window, centred in it, and the rest of the page passes the right
+edge, to be panned to.
+
 **Setting.** Settings gets **Native notation** (Nuty natywnie), off at first. When it is on, a score with drawings
 opens line by line; one without shows its PDF. The View menu's line-by-line switch still turns it off for the score
 on screen. Hand drawings belong to PDF pages: a set piece with hand drawings opens its PDF, and tapping Draw in the

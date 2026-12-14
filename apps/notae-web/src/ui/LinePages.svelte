@@ -1,8 +1,9 @@
 <script lang="ts">
   // A score's native notation, one line of music a page (PageArea.kt with `look.lines`), without
   // gaps, in the app's text colour on its background, again when the theme changes. A drawing made
-  // for a width fills the window's; an old one (`fill` false) is as wide as the window up to
-  // MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
+  // for a width fills the window's, `across` times it when its page is wider than its lines, which
+  // stay on the page's left: the rest is scrolled to. An old one (`fill` false) is as wide as the
+  // window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
@@ -14,6 +15,7 @@
     sizes,
     start,
     fill,
+    across = 1,
     onLine,
     onBeyond,
   }: {
@@ -24,6 +26,8 @@
     start: number;
     /** Drawn for a width: as wide as the window, without a cap. */
     fill: boolean;
+    /** With `fill`, how many window widths a line is (lineFill). */
+    across?: number;
     /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
     /** A turn past the last line (1) or before the first (-1). */
@@ -93,7 +97,7 @@
   const sizeOf = (points: { w: number; h: number }) =>
     pageCssSize(
       points,
-      { w: fill ? width : Math.min(width, MAX_WIDTH), h: Infinity },
+      { w: fill ? width * across : Math.min(width, MAX_WIDTH), h: Infinity },
       { type: 'FitWidth' },
       1,
     );

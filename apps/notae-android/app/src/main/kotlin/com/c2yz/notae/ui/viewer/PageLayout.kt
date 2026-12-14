@@ -14,9 +14,17 @@ import kotlin.math.sqrt
 
 /**
  * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
- * the pages are lines of music, read as one sheet; with [fill] too they were drawn for the window's width and fill it.
+ * the pages are lines of music, read as one sheet; with [fill] too they were drawn for the window's width and fill it,
+ * each page [across] times the window's width ([lineFill]).
  */
-data class ViewLook(val scroll: Boolean, val twoPages: Boolean, val scale: ViewerScale, val lines: Boolean = false, val fill: Boolean = false)
+data class ViewLook(
+    val scroll: Boolean,
+    val twoPages: Boolean,
+    val scale: ViewerScale,
+    val lines: Boolean = false,
+    val fill: Boolean = false,
+    val across: Float = 1f,
+)
 
 /** The line-by-line view of a drawing from before widths, whatever the stored choices. */
 val LINES_LOOK = ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth, lines = true)
@@ -36,6 +44,30 @@ fun pickLineFile(files: List<LineFile>, windowDp: Float, zoom: Float): LineFile?
     val target = windowDp * MM_PER_DP / zoom
     return files.lastOrNull { file -> file.widthMm?.let { it.toFloat() <= target } == true } ?: files.firstOrNull()
 }
+
+/** Millimetres in a PDF point, which is 1/72 inch. */
+private const val MM_PER_POINT = 25.4f / 72f
+
+/** What a drawing's page has beside its lines: 3.5 mm on each side. */
+private const val LINE_MARGINS_MM = 7f
+
+/** How much wider than its width a drawing's page may be before its lines count as not broken. */
+private const val MOST_ACROSS = 1.25f
+
+/**
+ * A drawing whose page ([pageWidthPoints] wide) is over a quarter wider than the width it was drawn for: its lines did
+ * not break, and shrunk to the window they would be unreadable. An old drawing, without a width, never is.
+ */
+fun tooWide(file: LineFile, pageWidthPoints: Float): Boolean =
+    file.widthMm?.let { pageWidthPoints * MM_PER_POINT > MOST_ACROSS * it.toFloat() } == true
+
+/**
+ * How many times the window's width a page of [file] ([pageWidthPoints] wide) is shown, so that its lines and their
+ * margins fill the window: a page wider than them keeps the lines on its left, and the rest passes the right edge, to
+ * be panned to. Never under 1; 1 for an old drawing.
+ */
+fun lineFill(file: LineFile?, pageWidthPoints: Float): Float =
+    file?.widthMm?.let { maxOf(1f, pageWidthPoints * MM_PER_POINT / (it.toFloat() + LINE_MARGINS_MM)) } ?: 1f
 
 /** Line [line] of [from] lines as the line the same way down [to] lines. */
 fun sameFraction(line: Int, from: Int, to: Int): Int =

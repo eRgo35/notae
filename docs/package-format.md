@@ -156,7 +156,8 @@ Each entry of `scores`:
   whole.
 - In the line-by-line view, a drawing stands only for the version it was engraved from: with both drawings, the chant
   one for the first version and the modern one for the second; with one drawing, the first version only. Every other
-  version shows its PDF pages. **All pages** shows the first version's drawing.
+  version shows its PDF pages. **All pages** shows the first version's drawing. A drawing whose page is more than 1.25
+  times its width is not used: the apps take the next width that fits, else the PDF.
 
 ### Versions
 

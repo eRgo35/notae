@@ -2,8 +2,10 @@ import { expect, test } from 'vitest';
 import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
+  lineFill,
   linesFile,
   lineWidthFile,
+  tooWide,
   MOBILE_CANVAS_PIXELS,
   pageCssSize,
   resolveLook,
@@ -140,6 +142,27 @@ test('line by line: each version shows the drawing the core gives it, the first 
   expect(linesFile(both, 0, null)).toBe(c);
   expect(linesFile({ by_version: [m] }, 0, null)).toBe(m);
   expect(linesFile({ by_version: [] }, 0, null)).toBeNull();
+});
+
+/** Points for [mm] millimetres. */
+const points = (mm: number) => (mm * 72) / 25.4;
+
+test('a drawing over a quarter wider than its width is too wide: its lines did not break', () => {
+  const drawn = { width_mm: 120, path: 'm-120.pdf' };
+  // Its lines and 3.5 mm on each side.
+  expect(tooWide(drawn, points(127))).toBe(false);
+  expect(tooWide(drawn, points(150))).toBe(false);
+  expect(tooWide(drawn, points(151))).toBe(true);
+  expect(tooWide(drawn, points(1470))).toBe(true);
+  expect(tooWide({ width_mm: null, path: 'm.pdf' }, points(1470))).toBe(false);
+});
+
+test('a page wider than its lines passes the right edge, so its lines fill the window', () => {
+  const drawn = { width_mm: 120, path: 'm-120.pdf' };
+  expect(lineFill(drawn, points(127))).toBeCloseTo(1);
+  expect(lineFill(drawn, points(100))).toBe(1);
+  expect(lineFill(drawn, points(127 * 1.15))).toBeCloseTo(1.15);
+  expect(lineFill({ width_mm: null, path: 'm.pdf' }, points(300))).toBe(1);
 });
 
 test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {

@@ -31,6 +31,7 @@
   import { openScore, pageSizes } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import {
+    lineFill,
     linesFile,
     lineWidthFile,
     pageCssSize,
@@ -38,6 +39,7 @@
     rowsFor,
     scoreVersions,
     shownVersion,
+    tooWide,
     versionPages,
   } from '../lib/viewer-math';
   import DrawLayer from './DrawLayer.svelte';
@@ -222,20 +224,32 @@
     void piece;
     return nativeOn && !handDrawn;
   });
-  // Its drawings for the version shown (linesFile); none for a version no drawing stands for. Not
-  // offered before the PDF opened, so a PDF that cannot be opened says so.
-  const lineFiles = $derived(
-    !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown),
-  );
+  /** Drawings found too wide once opened: their lines did not break. Each piece starts afresh. */
+  let tooWideFiles = $derived.by((): ReadonlySet<string> => {
+    void piece;
+    return new Set();
+  });
+  // Its drawings for the version shown (linesFile), none for a version no drawing stands for, less
+  // those too wide: the next width that fits is taken, else the PDF. Not offered before the PDF
+  // opened, so a PDF that cannot be opened says so.
+  const lineFiles = $derived.by(() => {
+    const files =
+      !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown);
+    const usable = files?.filter((file) => !tooWideFiles.has(file.path)) ?? [];
+    return usable.length > 0 ? usable : null;
+  });
   const hasLines = $derived(lineFiles !== null);
   // The one for the window's width. The browser's zoom is in its CSS pixels already, so the zoom
   // here is 1: zooming the page in picks a narrower drawing.
   const linePick = $derived(lineFiles === null ? null : lineWidthFile(lineFiles, innerWidth, 1));
   const linesPath = $derived(linePick?.path ?? null);
-  /** Drawn for a width, so as wide as the window; an old drawing keeps its cap. */
-  const linesFill = $derived(linePick !== null && linePick.width_mm !== null);
   /** The open notation file; until it is open, the PDF stays. */
   let lines = $state.raw<Opened | null>(null);
+  /**
+   * How it is drawn: for a width, so as wide as the window, its lines and margins across it
+   * (lineFill); an old drawing keeps its cap.
+   */
+  let linesFit = $state.raw({ fill: false, across: 1 });
   let linePages = $state<LinePages>();
   /**
    * The line being read, from 0, of how many, and the piece and version it belongs to: another starts at its first
@@ -247,11 +261,22 @@
   let cue = $state.raw<{ text: string } | null>(null);
 
   $effect(() => {
-    if (!linesOn || linesPath === null) return;
+    const path = linesPath;
+    const pick = untrack(() => linePick);
+    if (!linesOn || path === null || pick === null) return;
     const close = holdOpen(
       folder,
-      linesPath,
-      (file) => (lines = file),
+      path,
+      (file) => {
+        const width = file.sizes[0]?.w ?? 0;
+        // Held until the next drawing opens, or the PDF shows.
+        if (tooWide(pick, width))
+          tooWideFiles = new Set([...untrack(() => tooWideFiles), pick.path]);
+        else {
+          lines = file;
+          linesFit = { fill: pick.width_mm !== null, across: lineFill(pick, width) };
+        }
+      },
       () => {
         linesOn = false;
         cue = { text: t('viewer_lines_failed') };
@@ -738,7 +763,8 @@
           doc={lines.doc}
           sizes={lines.sizes}
           start={startLine(lines)}
-          fill={linesFill}
+          fill={linesFit.fill}
+          across={linesFit.across}
           onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
           onBeyond={beyond}
         />

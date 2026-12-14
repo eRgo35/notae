@@ -12,10 +12,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * A notation file of [pageCount] lines, 400 pt wide: a heading, staves of [staff] lines (4 for chant, 5 for modern)
+ * A notation file of [pageCount] lines, [width] points wide (400 by default): a heading, staves of [staff] lines (4 for chant, 5 for modern)
  * with notes, and a tall block of verses at the end. It records the widths [rendered] by page.
  */
-class FakeLines(override val pageCount: Int, private val staff: Int = 4) : PageSource {
+class FakeLines(override val pageCount: Int, private val staff: Int = 4, private val width: Float = WIDTH) : PageSource {
     val rendered = mutableMapOf<Int, Int>()
     var closed = false
 
@@ -25,13 +25,13 @@ class FakeLines(override val pageCount: Int, private val staff: Int = 4) : PageS
         else -> 60f
     }
 
-    override fun pageAspect(index: Int): Float = height(index) / WIDTH
+    override fun pageAspect(index: Int): Float = height(index) / width
 
-    override fun pageWidthPoints(index: Int): Float = WIDTH
+    override fun pageWidthPoints(index: Int): Float = width
 
     override suspend fun render(index: Int, widthPx: Int): ImageBitmap {
         rendered[index] = widthPx
-        val point = widthPx / WIDTH
+        val point = widthPx / width
         val bitmap = ImageBitmap(widthPx, max(1, (widthPx * pageAspect(index)).roundToInt()))
         val canvas = Canvas(bitmap)
         val ink = Paint().apply { color = Color.Black }
@@ -41,7 +41,7 @@ class FakeLines(override val pageCount: Int, private val staff: Int = 4) : PageS
             0 -> bar(120f, 4f, 160f, 7f)
             pageCount - 1 -> for (line in 0 until 30) bar(40f, 10f + line * 18f, if (line % 5 == 4) 180f else 320f, 5f)
             else -> {
-                for (line in 0 until staff) bar(0f, 10f + line * 6f, WIDTH, 0.6f)
+                for (line in 0 until staff) bar(0f, 10f + line * 6f, width, 0.6f)
                 for (note in 0 until 24) {
                     val y = 8f + (note * 7 + index * 3) % 5 * 4f
                     bar(20f + note * 15f, y, 5f, 4f)

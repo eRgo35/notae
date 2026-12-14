@@ -113,6 +113,31 @@ export function linesFile(
   return files !== undefined && files.length > 0 ? files : null;
 }
 
+/** Millimetres in a PDF point, which is 1/72 inch. */
+const MM_PER_POINT = 25.4 / 72;
+/** What a drawing's page has beside its lines: 3.5 mm on each side. */
+const LINE_MARGINS_MM = 7;
+/** How much wider than its width a drawing's page may be before its lines count as not broken. */
+const MOST_ACROSS = 1.25;
+
+/**
+ * PageLayout.kt's `tooWide`: a drawing whose page ([pageWidthPoints] wide) is over a quarter wider than the width it
+ * was drawn for: its lines did not break, and shrunk to the window they would be unreadable. Never an old drawing.
+ */
+export function tooWide(file: LineFile, pageWidthPoints: number): boolean {
+  return file.width_mm !== null && pageWidthPoints * MM_PER_POINT > MOST_ACROSS * file.width_mm;
+}
+
+/**
+ * PageLayout.kt's `lineFill`: how many times the window's width a page of [file] ([pageWidthPoints] wide) is shown, so
+ * that its lines and their margins fill the window; a page wider than them keeps the lines on its left and the rest
+ * passes the right edge, to be scrolled to. Never under 1; 1 for an old drawing.
+ */
+export function lineFill(file: LineFile, pageWidthPoints: number): number {
+  if (file.width_mm === null) return 1;
+  return Math.max(1, (pageWidthPoints * MM_PER_POINT) / (file.width_mm + LINE_MARGINS_MM));
+}
+
 /** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */
 const MM_PER_CSS_PIXEL = 25.4 / 160;
 

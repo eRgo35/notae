@@ -25,6 +25,14 @@ vi.mock('../lib/pdf', async (original) => ({
   openScore: (_dir: string, path: string) => files.open(path),
 }));
 
+/** Points for [mm] millimetres. */
+const points = (mm: number) => (mm * 72) / 25.4;
+/** A drawing's page as `notae build` makes it: its width and 3.5 mm on each side; 520 points for an old one. */
+const drawnWidth = (path: string) => {
+  const width = /-(\d+)\.pdf$/.exec(path)?.[1];
+  return width === undefined ? 520 : points(Number(width) + 7);
+};
+
 /** A document of [count] pages [w]×[h] points, black when drawn. */
 function fake(path: string, count: number, w: number, h: number) {
   const doc = {
@@ -53,6 +61,8 @@ let opened: ReturnType<typeof fake>[] = [];
 let hold: (path: string) => Promise<void> | void;
 /** The lines in each notation file. */
 let lineCount: number;
+/** Each notation file's page width in points. */
+let notationWidth: (path: string) => number;
 
 const row = (golden as Snapshot).rows[0]!;
 const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
@@ -141,10 +151,11 @@ beforeEach(async () => {
   actions = [];
   hold = () => {};
   lineCount = 40;
+  notationWidth = drawnWidth;
   files.open = async (path) => {
     await hold(path);
     const doc = path.startsWith('.notae/')
-      ? fake(path, lineCount, 520, 78)
+      ? fake(path, lineCount, notationWidth(path), 78)
       : fake(path, 6, 595, 842);
     opened.push(doc);
     return doc;
@@ -226,6 +237,52 @@ test('#132: a scan of a score drawn once shows its pages, also with Native notat
   await settled();
   expect(notationFiles()).toEqual([]);
   expect(bar()).toBe('Skan · 1 / 6');
+});
+
+test('#131: a drawing much wider than its width is not used: the next that fits is, else the PDF', async () => {
+  notationWidth = (path) => (path.endsWith('-120.pdf') ? points(400) : drawnWidth(path));
+  const props = show(viewerOf({ notes: { by_version: [widths('chant')] } }));
+  await toggle();
+  await onLines();
+  // 1000 px is 158.75 mm: the 120 mm drawing, too wide, then the 60 mm one.
+  expect(notationFiles()).toEqual([
+    '.notae/notation/bb/chant-120.pdf',
+    '.notae/notation/bb/chant-60.pdf',
+  ]);
+  await vi.waitFor(() => expect(opened.map((doc) => doc.closed)).toEqual([false, true, false]));
+
+  notationWidth = () => points(1470);
+  const other = { ...row, note_key: 'other', relative_path: 'other.pdf' };
+  props.viewer = viewerOf({ row: other, notes: { by_version: [widths('modern')] } });
+  await onPage(1);
+  await toggle();
+  await vi.waitFor(() => expect(notationFiles().length).toBe(6));
+  await settled();
+  expect(notationFiles().slice(2)).toEqual(
+    [120, 60, 180, 270].map((width) => `.notae/notation/bb/modern-${width}.pdf`),
+  );
+  await onPage(1);
+  expect(opened.filter((doc) => doc.path.startsWith('.notae/')).every((doc) => doc.closed)).toBe(
+    true,
+  );
+  expect(lineSwitch()).toBeNull();
+});
+
+test('#133: a page wider than its lines keeps them across the window, the rest to scroll to', async () => {
+  notationWidth = (path) => (path.endsWith('-120.pdf') ? points(145) : drawnWidth(path));
+  show(viewerOf({ notes: { by_version: [widths('chant')] } }));
+  await toggle();
+  await onLines();
+  expect(notationFiles()).toEqual(['.notae/notation/bb/chant-120.pdf']);
+  const width = scroller().clientWidth;
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role=img]')!.getBoundingClientRect().width).toBeCloseTo(
+      (width * 145) / 127,
+      0,
+    ),
+  );
+  const line = document.querySelector('[role=img]')!.getBoundingClientRect();
+  expect(line.left).toBeCloseTo(scroller().getBoundingClientRect().left, 0);
 });
 
 test('a score with fewer than two versions shows the chant line by line, with no choice', async () => {

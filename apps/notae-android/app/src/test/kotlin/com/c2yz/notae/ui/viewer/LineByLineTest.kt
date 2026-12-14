@@ -103,7 +103,7 @@ class LineByLineTest {
                     ViewerScreen(it, { action -> actions += action }, { _, path ->
                         hold(path)
                         if (path.startsWith(".notae/")) {
-                            (notation(path) ?: FakeLines(40, if (path.contains("chant")) 4 else 5)).also { lines -> opened += path to lines }
+                            (notation(path) ?: FakeLines(40, if (path.contains("chant")) 4 else 5, drawnWidth(path))).also { lines -> opened += path to lines }
                         } else {
                             this.pdf()
                         }
@@ -123,6 +123,11 @@ class LineByLineTest {
 
     private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
 
+    /** Points for [mm] millimetres. */
+    private fun points(mm: Float) = mm * 72f / 25.4f
+
+    /** A drawing's page as `notae build` makes it: its width and 3.5 mm on each side; 400 points for an old one. */
+    private fun drawnWidth(path: String) = Regex("-(\\d+)\\.pdf$").find(path)?.let { points(it.groupValues[1].toFloat() + 7f) } ?: 400f
 
     private fun inSet() = Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").withNotes()
 
@@ -552,6 +557,44 @@ class LineByLineTest {
         assertEquals(1280f, line.right.value, 0.5f)
     }
 
+    /** #131: a drawing whose lines did not break is not used: the next width that fits is, else the PDF. */
+    @Test
+    fun aDrawingMuchWiderThanItsWidthIsNotUsed() {
+        notation = { path -> if (path.endsWith("-180.pdf")) FakeLines(40, width = points(400f)) else null }
+        show(Fixture.viewer().withWidths())
+        toggle()
+        assertEquals(listOf(".notae/notation/abc/chant-180.pdf", ".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        assertEquals("only the one shown stays open", listOf(true, false), opened.map { it.second.closed })
+        assertLines()
+
+        opened.clear()
+        notation = { FakeLines(40, width = points(1470f)) }
+        shown = Fixture.viewer(Fixture.rows[1]).withWidths()
+        compose.waitForIdle()
+        toggle()
+        assertEquals(listOf(180, 120, 60, 270).map { ".notae/notation/abc/chant-$it.pdf" }, opened.map { it.first })
+        assertTrue("none stays open", opened.all { it.second.closed })
+        assertPdf(1)
+        menu()
+        switch.assertDoesNotExist()
+    }
+
+    /**
+     * #133: a page wider than the lines it was drawn for keeps them where they are drawn, on its left: the lines and
+     * their margins fill the window, centred in it, and the rest of the page is to the right, to be panned to.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun aPageWiderThanItsLinesShowsTheLinesAcrossTheWindow() {
+        notation = { path -> if (path.endsWith("-120.pdf")) FakeLines(40, width = points(145f)) else null }
+        show(Fixture.viewer().withWidths())
+        toggle()
+        assertEquals(listOf(".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
+        assertEquals(0f, line.left.value, 0.5f)
+        assertEquals("127 mm of the 145 mm page across 800 dp", 800f * 145f / 127f, line.right.value, 1f)
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun aPhoneTakesTheNarrowestDrawing() {
@@ -564,7 +607,7 @@ class LineByLineTest {
 
     @Test
     fun pinchingInTakesANarrowerDrawingAtTheSamePlace() {
-        notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40) }
+        notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40, width = drawnWidth(path)) }
         show(Fixture.viewer().withWidths())
         toggle()
         press(Key.MoveEnd)
