@@ -711,6 +711,15 @@ test('Draw in the line view shows the PDF to draw on, and says so', async () => 
   draw.click();
   await onPage(1);
   expect(text('.cue')).toBe('Drawing is on the PDF, so it is shown');
+  // #137: a raised card in the app's colours, which reads on the white page.
+  const cue = getComputedStyle(document.querySelector('.cue')!);
+  const probe = document.body.appendChild(document.createElement('div'));
+  probe.style.background = 'var(--surface)';
+  probe.style.color = 'var(--text)';
+  expect(cue.backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+  expect(cue.color).toBe(getComputedStyle(probe).color);
+  expect(cue.boxShadow).not.toBe('none');
+  probe.remove();
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(lineSwitch()?.checked).toBe(false);
 });

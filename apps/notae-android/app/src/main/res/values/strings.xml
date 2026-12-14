@@ -246,7 +246,7 @@
     <string name="settings_open_in_system">System default app</string>
     <!-- The setting that opens scores line by line in the app's colours, when the library has them. -->
     <string name="settings_native_notation">Native notation</string>
-    <string name="settings_native_notation_hint">Open scores line by line, in the app\'s colours, when the library has them</string>
+    <string name="settings_native_notation_hint">Open scores line by line, in the app\'s colors, when the library has them</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <!-- Language names stay in their own language so anyone can find theirs. -->

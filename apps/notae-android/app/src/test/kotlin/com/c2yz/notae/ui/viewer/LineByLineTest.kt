@@ -81,6 +81,7 @@ class LineByLineTest {
     private var dark by mutableStateOf(false)
     private var ink = Color.Unspecified
     private var paper = Color.Unspecified
+    private var raised = Color.Unspecified
 
     /** The notation files opened, in order. */
     private val opened = mutableListOf<Pair<String, FakeLines>>()
@@ -99,6 +100,7 @@ class LineByLineTest {
             NotaeTheme(dark = dark) {
                 ink = NotaeTheme.colors.foreground
                 paper = NotaeTheme.colors.background
+                raised = NotaeTheme.colors.dialog
                 shown?.let {
                     ViewerScreen(it, { action -> actions += action }, { _, path ->
                         hold(path)
@@ -681,6 +683,23 @@ class LineByLineTest {
         compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
         menu()
         switch.assertIsOff()
+    }
+
+    /** #137: the cue is a raised card in the app's colours, so it reads on the white page in light and dark. */
+    @Test
+    fun theDrawCueReadsOnTheWhitePage() {
+        show(inSet())
+        for (scheme in listOf(false, true)) {
+            dark = scheme
+            compose.waitForIdle()
+            toggle()
+            compose.onNodeWithContentDescription("Draw").performClick()
+            compose.waitForIdle()
+            val cue = compose.onNodeWithText("Drawing is on the PDF, so it is shown").captureToImage().toPixelMap()
+            assertColour("dark=$scheme", raised, cue[cue.width / 2, 2])
+            compose.onNodeWithText("Done").performClick()
+            compose.mainClock.advanceTimeBy(3000)
+        }
     }
 
     @Test

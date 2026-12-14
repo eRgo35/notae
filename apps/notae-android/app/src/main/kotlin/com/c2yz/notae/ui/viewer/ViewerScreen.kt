@@ -87,6 +87,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -682,20 +683,24 @@ private const val CUE_MILLIS = 1800L
 /** The pause between two cues in a row. */
 private const val CUE_GAP_MILLIS = 400L
 
-/** A set cue: the piece and its place, or where the set ends, in a pill over the bottom of the pages. */
+/**
+ * A cue: the piece and its place, where the set ends, or why the PDF shows, in a pill over the bottom of the pages. A
+ * raised card in the app's colours, as the viewer's hint, so it reads on a white page in light and dark.
+ */
 @Composable
 private fun SetCue(text: String) {
     val c = NotaeTheme.colors
+    val shape = RoundedCornerShape(20.dp)
     Text(
         text,
         Modifier
             .padding(24.dp)
             .widthIn(max = 560.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.foreground.copy(alpha = 0.88f))
+            .shadow(6.dp, shape)
+            .background(c.dialog, shape)
             .padding(horizontal = 20.dp, vertical = 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
-        color = c.background,
+        color = c.foreground,
         fontSize = 15.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

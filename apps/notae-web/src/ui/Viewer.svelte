@@ -1114,12 +1114,15 @@
     margin: 0 auto;
     padding: var(--space-s) var(--space-m);
     border-radius: 20px;
-    background: var(--text);
-    color: var(--bg);
+    /* A raised card in the app's colours, so it reads on a white page in light and dark. */
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--page-shadow);
     pointer-events: none;
   }
   .cue:empty {
     padding: 0;
+    box-shadow: none;
   }
   .turned,
   .scroll {
