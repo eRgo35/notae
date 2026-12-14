@@ -3,10 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use notae_domain::{SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SidecarFile};
+use notae_domain::{
+    SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SidecarFile, is_notation_file,
+};
 
 use crate::build::{CSV_NAME, LAYOUT_NAME, STAGING_DIR, is_sha256, no_library};
-use crate::check::NOTATION_FILES;
 use crate::{Report, ToolError, size_text};
 
 /// Removes library.json, the thumbnails, the drawings and the staging folder, and then `.notae/`
@@ -58,11 +59,13 @@ pub fn clean(library: &Path) -> Result<Report, ToolError> {
     folders.retain(|path| {
         is_sha256(&path.file_name().unwrap_or_default().to_string_lossy()) && is_folder(path)
     });
-    let mut drawings: Vec<PathBuf> = folders
-        .iter()
-        .flat_map(|folder| NOTATION_FILES.map(|name| folder.join(name)))
-        .collect();
-    drawings.retain(|path| is_file(path));
+    let mut drawings = Vec::new();
+    for folder in &folders {
+        drawings.extend(list(folder)?);
+    }
+    drawings.retain(|path| {
+        is_notation_file(&path.file_name().unwrap_or_default().to_string_lossy()) && is_file(path)
+    });
 
     let mut removed = Vec::new();
     let mut freed = 0;

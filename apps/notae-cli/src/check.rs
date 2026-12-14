@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use notae_domain::{
-    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
-    SidecarEntry, SidecarFile, Version, validate_page_ranges, validate_versions,
+    NOTATION_WIDTHS, Notation, NotationKind, PageRanges, SIDECAR_DIR, SIDECAR_FILE,
+    SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile, Version,
+    notation_file, validate_page_ranges, validate_versions,
 };
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
@@ -777,7 +778,17 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
             add(&mut report.errors, format!("{folder} is a symbolic link"));
         }
         let mut packed = vec![format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256)];
-        for name in NOTATION_FILES {
+        // What it lists, and what a build may write there.
+        let mut names = entry
+            .notation
+            .as_ref()
+            .map(Notation::all_files)
+            .unwrap_or_default();
+        for kind in NotationKind::ALL {
+            names.push(format!("{}.pdf", kind.name()));
+            names.extend(NOTATION_WIDTHS.map(|width| notation_file(kind, width)));
+        }
+        for name in names {
             packed.push(format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256));
         }
         for path in packed {
@@ -788,11 +799,8 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
     }
 }
 
-/// The only files taken from a `.notae/notation/<sha256>/` folder.
 /// The page sets and versions `build` would write for a score.
 type Expected = (Option<PageSets>, Option<Vec<Version>>);
-
-pub(crate) const NOTATION_FILES: [&str; 2] = ["chant.pdf", "modern.pdf"];
 
 /// Compares `library.json` with the files, the index and the layout it was built from. Returns
 /// how many of its warnings another build would clear.
@@ -858,13 +866,8 @@ fn check_sidecar(
             stale += 1;
         }
         let notation = entry.notation.clone().unwrap_or_default();
-        for (drawn_from, name) in [notation.chant, notation.modern]
-            .into_iter()
-            .zip(NOTATION_FILES)
-        {
-            if drawn_from.is_some()
-                && !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256))
-            {
+        for name in notation.all_files() {
+            if !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256)) {
                 report
                     .warnings
                     .push(format!("{path:?}: no {name} notation"));

@@ -13,8 +13,7 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::build::{hex, require_library};
 use crate::check::{
-    FontChecker, NOTATION_FILES, archive_problems, check_with, copy_declared, is_package,
-    source_problems,
+    FontChecker, archive_problems, check_with, copy_declared, is_package, source_problems,
 };
 use crate::notation::SOURCES_DIR;
 use crate::pages::PageCounter;
@@ -114,10 +113,9 @@ pub fn pack_with(
         }
         let folder = format!("{SIDECAR_NOTATION}/{}", entry.sha256);
         let listed = entry.notation.clone().unwrap_or_default();
-        for (drawn_from, name) in [listed.chant, listed.modern].iter().zip(NOTATION_FILES) {
+        for name in listed.all_files() {
             let notation = format!("{folder}/{name}");
-            if drawn_from.is_some()
-                && is_regular_folder(&library.join(&folder))
+            if is_regular_folder(&library.join(&folder))
                 && is_regular_file(&library.join(&notation))
             {
                 files.insert(

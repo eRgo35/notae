@@ -32,16 +32,16 @@ impl FontChecker for Fakes {
 }
 
 impl Engraver for Fakes {
-    fn lilypond(&self, _source: &Path, out: &Path) -> Result<(), String> {
+    fn lilypond(&self, _source: &Path, _width: u32, out: &Path) -> Result<(), String> {
         fs::write(out, b"lines").map_err(|e| e.to_string())
     }
 
-    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.lilypond(source, out)
+    fn musicxml(&self, source: &Path, _width: u32, out: &Path) -> Result<(), String> {
+        self.lilypond(source, 120, out)
     }
 
-    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.lilypond(source, out)
+    fn gregorio(&self, source: &Path, _width: u32, out: &Path) -> Result<(), String> {
+        self.lilypond(source, 120, out)
     }
 
     fn missing(&self, _format: Format) -> Option<&'static str> {
@@ -634,7 +634,11 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
         musicxml2ly failed: musicxml2ly: error: bad note";
     assert!(text.contains(wanted), "{text}");
     let drawn = tree(&dir.path().join(".notae/notation"));
-    assert_eq!(drawn.len(), 4, "two files in their folders: {drawn:?}");
+    assert_eq!(
+        drawn.len(),
+        10,
+        "two drawings of four widths in their folders: {drawn:?}"
+    );
     assert!(
         drawn
             .values()
@@ -685,7 +689,7 @@ fn clean_then_build_gives_the_same_library() {
         "says how much it freed: {report:?}"
     );
     assert!(
-        report.notes[0].contains("3 thumbnails, 1 drawing,"),
+        report.notes[0].contains("3 thumbnails, 4 drawings,"),
         "{report:?}"
     );
     build(dir.path());

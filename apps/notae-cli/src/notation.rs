@@ -12,11 +12,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry, SidecarFile};
+use notae_domain::{
+    NOTATION_WIDTHS, Notation, NotationKind, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry,
+    SidecarFile, is_notation_file, notation_file,
+};
 use sha2::{Digest, Sha256};
 
 use crate::build::{hex, is_sha256};
-use crate::check::{NOTATION_FILES, one_line};
+use crate::check::one_line;
 use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFUNITE};
 use crate::{Report, ToolError, musicxml, say};
 
@@ -43,9 +46,13 @@ impl Kind {
     const ALL: [Self; 2] = [Self::Chant, Self::Modern];
 
     fn name(self) -> &'static str {
+        self.domain().name()
+    }
+
+    fn domain(self) -> NotationKind {
         match self {
-            Self::Chant => "chant",
-            Self::Modern => "modern",
+            Self::Chant => NotationKind::Chant,
+            Self::Modern => NotationKind::Modern,
         }
     }
 
@@ -77,26 +84,27 @@ impl Format {
     const ALL: [Self; 3] = [Self::Gregorio, Self::LilyPond, Self::MusicXml];
 }
 
-/// Draws a score's source as a PDF with one line of music per page.
+/// Draws a score's source as a PDF with one line of music per page, the lines `width`
+/// millimetres wide.
 pub trait Engraver: Sync {
     /// Draws the LilyPond file `source` to exactly `out`; its folder is the search path.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
-    fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String>;
+    fn lilypond(&self, source: &Path, width: u32, out: &Path) -> Result<(), String>;
 
     /// Draws the MusicXML file `source`, which is compressed if its extension is `.mxl`, to
     /// exactly `out`.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
-    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String>;
+    fn musicxml(&self, source: &Path, width: u32, out: &Path) -> Result<(), String>;
 
     /// Draws the LaTeX file `source`, which uses Gregorio, to exactly `out`; its folder is the search path.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
-    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String>;
+    fn gregorio(&self, source: &Path, width: u32, out: &Path) -> Result<(), String>;
 
     /// Names a program that drawing this format needs and that is not installed.
     fn missing(&self, format: Format) -> Option<&'static str>;
@@ -106,15 +114,18 @@ pub trait Engraver: Sync {
 pub struct Programs;
 
 /// Loads the cutting function and makes it the page builder's output, without touching the
-/// source: a 400 pt line on a page so high that nearly every score fits on one. The PDF gets no
-/// `/ID`, which would depend on the folder.
-const CHANT_HOOKS: &str = r"\pdfvariable suppressoptionalinfo 512 \AddToHook{begindocument/before}{\RequirePackage{geometry}\geometry{papersize={420pt,16000pt},margin=10pt}}\AddToHook{begindocument/end}{\directlua{dofile('notae-lines.lua')}\output={\directlua{notae_cut()}\setbox255\box255 \deadcycles0 }}\input{notae-source.tex}";
+/// source: a line `width` millimetres wide on a page so high that nearly every score fits on one.
+/// The PDF gets no `/ID`, which would depend on the folder.
+fn chant_hooks(width: u32) -> String {
+    format!(
+        r"\pdfvariable suppressoptionalinfo 512 \AddToHook{{begindocument/before}}{{\RequirePackage{{geometry}}\geometry{{papersize={{{:.2}mm,16000pt}},hmargin=10pt,vmargin=10pt}}}}\AddToHook{{begindocument/end}}{{\directlua{{dofile('notae-lines.lua')}}\output={{\directlua{{notae_cut()}}\setbox255\box255 \deadcycles0 }}}}\input{{notae-source.tex}}",
+        // The margins, 10 pt on each side, come on top of the line.
+        f64::from(width) + 20.0 * 25.4 / 72.27
+    )
+}
 
-/// Added to `modern-lines.ly` for MusicXML, which comes without the paper and the breaks it was
-/// laid out for: lines as wide as in the maintainer's own LilyPond scores, and words
-/// and hyphens that do not run together.
+/// Added to `modern-lines.ly` for MusicXML: words and hyphens that do not run together.
 const MUSICXML_SETTINGS: &str = r"
-\paper { line-width = 177\mm }
 \layout {
   \context {
     \Lyrics
@@ -125,15 +136,15 @@ const MUSICXML_SETTINGS: &str = r"
 ";
 
 impl Engraver for Programs {
-    fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String> {
+    fn lilypond(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
         in_work_folder(source, out, |sources, work| {
             // Nothing of the file's name reaches LilyPond.
             fs::copy(source, work.join("source.ly")).map_err(|e| e.to_string())?;
-            draw_lines(sources, work, "", out)
+            draw_lines(sources, work, width, "", out)
         })
     }
 
-    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
+    fn musicxml(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
         in_work_folder(source, out, |sources, work| {
             let score = musicxml::read(source)?;
             fs::write(work.join("score.musicxml"), score).map_err(|e| e.to_string())?;
@@ -150,11 +161,11 @@ impl Engraver for Programs {
             let converted = fs::read_to_string(work.join("source.ly"))
                 .map_err(|e| format!("reading what musicxml2ly wrote: {e}"))?;
             musicxml::check_converted(&converted)?;
-            draw_lines(sources, work, MUSICXML_SETTINGS, out)
+            draw_lines(sources, work, width, MUSICXML_SETTINGS, out)
         })
     }
 
-    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
+    fn gregorio(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
         in_work_folder(source, out, |sources, work| {
             // Gregorio writes its compiled files beside the chants, so it gets a copy of them.
             copy_folder(sources, work).map_err(|e| format!("copying the sources: {e}"))?;
@@ -170,7 +181,8 @@ impl Engraver for Programs {
                 run(
                     program(LUALATEX.name, work)
                         .args(["-interaction=nonstopmode", "-halt-on-error"])
-                        .args(["-shell-restricted", "-jobname=notae-out", CHANT_HOOKS]),
+                        .args(["-shell-restricted", "-jobname=notae-out"])
+                        .arg(chant_hooks(width)),
                     LIMIT,
                 )?;
                 let references = ["aux", "gaux"]
@@ -204,9 +216,17 @@ impl Engraver for Programs {
     }
 }
 
-/// Draws `source.ly` in the work folder line by line to `out`, with `settings` before it.
-fn draw_lines(sources: &Path, work: &Path, settings: &str, out: &Path) -> Result<(), String> {
-    let lines = [include_str!("modern-lines.ly"), settings].concat();
+/// Draws `source.ly` in the work folder line by line, `width` millimetres wide, to `out`, with
+/// `settings` before it.
+fn draw_lines(
+    sources: &Path,
+    work: &Path,
+    width: u32,
+    settings: &str,
+    out: &Path,
+) -> Result<(), String> {
+    let width = format!("#(define notae-width {width})\n");
+    let lines = [include_str!("modern-lines.ly"), &width, settings].concat();
     fs::write(work.join("notae-lines.ly"), lines).map_err(|e| e.to_string())?;
     run(
         program(LILYPOND.name, work)
@@ -550,7 +570,7 @@ fn loads_package(text: &str, package: &str) -> bool {
     })
 }
 
-/// One drawing to make.
+/// One drawing to make, at every width of [`NOTATION_WIDTHS`].
 struct Job {
     /// The score, for messages.
     path: String,
@@ -559,20 +579,40 @@ struct Job {
     format: Format,
     source: PathBuf,
     digest: String,
-    /// Where it is drawn first.
-    temp: PathBuf,
 }
 
-/// Where a score's drawing belongs.
-fn target(library: &Path, sha256: &str, kind: Kind) -> PathBuf {
-    library
-        .join(SIDECAR_NOTATION)
-        .join(sha256)
-        .join(format!("{}.pdf", kind.name()))
+impl Job {
+    /// Where the drawing at `width` is made first.
+    fn temp(&self, staging: &Path, width: u32) -> PathBuf {
+        staging.join(format!("{}-{}-{width}.pdf", self.sha256, self.kind.name()))
+    }
+}
+
+/// What a drawing was made from, and at which widths; no widths for the one of 0.17.0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Drawn {
+    digest: String,
+    widths: Vec<u32>,
+}
+
+/// The folder of a score's drawings.
+fn folder(library: &Path, sha256: &str) -> PathBuf {
+    library.join(SIDECAR_NOTATION).join(sha256)
+}
+
+/// The files of a drawing, as [`Notation::files`] names them.
+fn files(kind: Kind, drawn: &Drawn) -> Vec<String> {
+    if drawn.widths.is_empty() {
+        return vec![format!("{}.pdf", kind.name())];
+    }
+    let name = |&width| notation_file(kind.domain(), width);
+    drawn.widths.iter().map(name).collect()
 }
 
 /// Sets each entry's notation: the drawings in `.notae/` that are still current and, with an
-/// `engraver`, new ones in `staging` for the rest. Returns the new files and where they belong.
+/// `engraver`, new ones in `staging` for the rest, at every width of [`NOTATION_WIDTHS`]. Returns
+/// the new files and where they belong. Without an engraver, a drawing of 0.17.0 at one width
+/// stays while its source is unchanged; with one, it is drawn again at every width.
 pub(crate) fn draw(
     library: &Path,
     staging: &Path,
@@ -581,7 +621,14 @@ pub(crate) fn draw(
     report: &mut Report,
 ) -> Result<Vec<(PathBuf, PathBuf)>, ToolError> {
     let mut listed = listed_notation(library);
-    listed.retain(|(sha256, kind), _| target(library, sha256, *kind).is_file());
+    listed.retain(|(sha256, kind), drawn| {
+        files(*kind, drawn)
+            .iter()
+            .all(|name| folder(library, sha256).join(name).is_file())
+    });
+    if engraver.is_some() {
+        listed.retain(|_, drawn| drawn.widths == NOTATION_WIDTHS);
+    }
     let sources = match Sources::open(library) {
         Ok(sources) => sources,
         Err(e) if engraver.is_none() => {
@@ -592,7 +639,7 @@ pub(crate) fn draw(
         Err(e) => return Err(e),
     };
     // By the PDF's hash, as the files are: two equal PDFs share their drawings.
-    let mut current: BTreeMap<(String, Kind), String> = BTreeMap::new();
+    let mut current: BTreeMap<(String, Kind), Drawn> = BTreeMap::new();
     let mut jobs: Vec<Job> = Vec::new();
     let mut without_notes: Vec<String> = Vec::new();
     let mut not_used: BTreeSet<String> = BTreeSet::new();
@@ -623,14 +670,14 @@ pub(crate) fn draw(
                 Err(e) => {
                     unreadable.insert(format!("{e}; {KEPT}"));
                     not_drawn += 1;
-                    if let Some(digest) = listed.remove(&key) {
-                        current.insert(key, digest);
+                    if let Some(drawn) = listed.remove(&key) {
+                        current.insert(key, drawn);
                     }
                     continue;
                 }
             };
-            if listed.get(&key) == Some(&digest) {
-                current.insert(key, digest);
+            if let Some(drawn) = listed.get(&key).filter(|drawn| drawn.digest == digest) {
+                current.insert(key, drawn.clone());
                 continue;
             }
             jobs.push(Job {
@@ -640,7 +687,6 @@ pub(crate) fn draw(
                 format,
                 source: sources.dir.join(source),
                 digest,
-                temp: staging.join(format!("{}-{}.pdf", entry.sha256, kind.name())),
             });
         }
     }
@@ -664,12 +710,23 @@ pub(crate) fn draw(
         }
         let unchanged = current.len();
         fs::create_dir_all(staging).map_err(|e| ToolError::new("creating staging directory", e))?;
-        let results = draw_all(&jobs, engraver);
+        let results = draw_all(&jobs, staging, engraver);
+        let mut new = 0;
         for (job, result) in jobs.iter().zip(results) {
             match result {
                 Ok(()) => {
-                    staged.push((job.temp.clone(), target(library, &job.sha256, job.kind)));
-                    current.insert((job.sha256.clone(), job.kind), job.digest.clone());
+                    new += 1;
+                    let drawn = Drawn {
+                        digest: job.digest.clone(),
+                        widths: NOTATION_WIDTHS.to_vec(),
+                    };
+                    for (width, name) in NOTATION_WIDTHS.iter().zip(files(job.kind, &drawn)) {
+                        staged.push((
+                            job.temp(staging, *width),
+                            folder(library, &job.sha256).join(name),
+                        ));
+                    }
+                    current.insert((job.sha256.clone(), job.kind), drawn);
                 }
                 Err(e) => report.warnings.push(format!(
                     "{:?}: the {} notation was not drawn: {e}",
@@ -679,10 +736,9 @@ pub(crate) fn draw(
             }
         }
         report.notes.push(format!(
-            "notation: {} drawn, {unchanged} unchanged, {} without notes, {} failed",
-            staged.len(),
+            "notation: {new} drawn, {unchanged} unchanged, {} without notes, {} failed",
             without_notes.len(),
-            jobs.len() - staged.len() + not_drawn
+            jobs.len() - new + not_drawn
         ));
         if !without_notes.is_empty() {
             report
@@ -701,15 +757,27 @@ pub(crate) fn draw(
     Ok(staged)
 }
 
-/// Lists in each entry the drawings it has.
-fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind), String>) {
+/// Lists in each entry the drawings it has. Its two drawings were made at the same widths, or
+/// one of 0.17.0 is kept beside a new one; then the old one goes, as a score lists one set of
+/// widths.
+fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind), Drawn>) {
     for entry in entries {
-        let drawn = |kind| current.get(&(entry.sha256.clone(), kind)).cloned();
+        let drawn = |kind| current.get(&(entry.sha256.clone(), kind));
+        let (chant, modern) = (drawn(Kind::Chant), drawn(Kind::Modern));
+        let widths = chant
+            .into_iter()
+            .chain(modern)
+            .map(|d| d.widths.clone())
+            .max_by_key(Vec::len)
+            .unwrap_or_default();
+        let keep = |d: Option<&Drawn>| d.filter(|d| d.widths == widths).map(|d| d.digest.clone());
         let notation = Notation {
-            chant: drawn(Kind::Chant),
-            modern: drawn(Kind::Modern),
+            chant: keep(chant),
+            modern: keep(modern),
+            widths,
         };
-        entry.notation = (notation != Notation::default()).then_some(notation);
+        entry.notation =
+            (notation.chant.is_some() || notation.modern.is_some()).then_some(notation);
     }
 }
 
@@ -744,8 +812,9 @@ pub(crate) fn outdated(library: &Path, scores: &[SidecarEntry]) -> Vec<String> {
     warnings
 }
 
-/// Draws the jobs on all cores and returns their results in the order of the jobs.
-fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
+/// Draws the jobs on all cores, each at every width, and returns their results in the order of
+/// the jobs.
+fn draw_all(jobs: &[Job], staging: &Path, engraver: &dyn Engraver) -> Vec<Result<(), String>> {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let next = AtomicUsize::new(0);
     let done = Mutex::new(BTreeMap::new());
@@ -756,7 +825,9 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     jobs.get(i).map(|job| (i, job))
                 } {
-                    let result = draw_one(job, engraver);
+                    let result = NOTATION_WIDTHS.iter().try_for_each(|&width| {
+                        draw_one(job, width, &job.temp(staging, width), engraver)
+                    });
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     done.insert(i, result);
                     say(format_args!(
@@ -774,29 +845,33 @@ fn draw_all(jobs: &[Job], engraver: &dyn Engraver) -> Vec<Result<(), String>> {
     done.into_values().collect()
 }
 
-fn draw_one(job: &Job, engraver: &dyn Engraver) -> Result<(), String> {
+fn draw_one(job: &Job, width: u32, out: &Path, engraver: &dyn Engraver) -> Result<(), String> {
     match job.format {
-        Format::Gregorio => engraver.gregorio(&job.source, &job.temp),
-        Format::LilyPond => engraver.lilypond(&job.source, &job.temp),
-        Format::MusicXml => engraver.musicxml(&job.source, &job.temp),
+        Format::Gregorio => engraver.gregorio(&job.source, width, out),
+        Format::LilyPond => engraver.lilypond(&job.source, width, out),
+        Format::MusicXml => engraver.musicxml(&job.source, width, out),
     }?;
-    match fs::metadata(&job.temp) {
+    match fs::metadata(out) {
         Ok(m) if m.is_file() && m.len() > 0 => Ok(()),
         _ => Err("no output file".to_owned()),
     }
 }
 
-/// What the library.json of the last build says its drawings were made from.
-fn listed_notation(library: &Path) -> BTreeMap<(String, Kind), String> {
+/// What the library.json of the last build says its drawings were made from, and at which widths.
+fn listed_notation(library: &Path) -> BTreeMap<(String, Kind), Drawn> {
     let file = fs::read(library.join(SIDECAR_FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<SidecarFile>(&bytes).ok());
     let mut listed = BTreeMap::new();
     for entry in file.into_iter().flat_map(|file| file.scores) {
         let notation = entry.notation.unwrap_or_default();
-        for (kind, digest) in Kind::ALL.into_iter().zip([notation.chant, notation.modern]) {
-            if let Some(digest) = digest {
-                listed.insert((entry.sha256.clone(), kind), digest);
+        for kind in Kind::ALL {
+            if let Some(digest) = notation.drawn(kind.domain()) {
+                let drawn = Drawn {
+                    digest: digest.to_owned(),
+                    widths: notation.widths.clone(),
+                };
+                listed.insert((entry.sha256.clone(), kind), drawn);
             }
         }
     }
@@ -818,18 +893,19 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
         if !is_sha256(&name) || !item.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
-        let notation = scores
+        let wanted = scores
             .iter()
             .find(|entry| entry.sha256 == name)
-            .and_then(|entry| entry.notation.clone())
+            .and_then(|entry| entry.notation.as_ref())
+            .map(Notation::all_files)
             .unwrap_or_default();
-        for (digest, file) in [notation.chant, notation.modern]
-            .into_iter()
-            .zip(NOTATION_FILES)
-        {
-            let path = item.path().join(file);
-            if digest.is_none() && path.is_file() {
-                fs::remove_file(&path).map_err(|e| ToolError::new(ctx, e))?;
+        let inside = fs::read_dir(item.path()).map_err(|e| ToolError::new(ctx, e))?;
+        for file in inside {
+            let file = file.map_err(|e| ToolError::new(ctx, e))?;
+            let file_name = file.file_name().to_string_lossy().into_owned();
+            let is_file = file.file_type().is_ok_and(|t| t.is_file());
+            if is_file && is_notation_file(&file_name) && !wanted.contains(&file_name) {
+                fs::remove_file(file.path()).map_err(|e| ToolError::new(ctx, e))?;
             }
         }
         // Fails, as it should, while anything is left in it.

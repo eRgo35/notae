@@ -14,8 +14,19 @@ pub const SIDECAR_DIR: &str = ".notae";
 pub const SIDECAR_FILE: &str = ".notae/library.json";
 /// Sidecar thumbnail directory, relative to the library root.
 pub const SIDECAR_THUMBNAILS: &str = ".notae/thumbnails";
-/// Native notation directory, relative to the library root: `<sha256>/<chant|modern>.pdf`.
+/// Native notation directory, relative to the library root: `<sha256>/<chant|modern>-<width>.pdf`,
+/// or `<chant|modern>.pdf` from before widths.
 pub const SIDECAR_NOTATION: &str = ".notae/notation";
+
+/// The line widths, in millimetres, `notae build --notation` draws every source at: a phone in
+/// portrait, a phone in landscape or a tablet in portrait, a tablet in landscape, a large screen.
+pub const NOTATION_WIDTHS: [u32; 4] = [60, 120, 180, 270];
+
+/// The narrowest and widest width a `notation` may list, in millimetres.
+const NOTATION_WIDTH_RANGE: std::ops::RangeInclusive<u32> = 20..=1000;
+
+/// The most widths a `notation` may list.
+const MAX_NOTATION_WIDTHS: usize = 8;
 
 /// The whole `library.json` document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +125,95 @@ pub struct Notation {
     /// `modern.pdf`, drawn with LilyPond.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modern: Option<String>,
+    /// The line widths in millimetres each drawing was made at, narrowest first, its files then
+    /// `<kind>-<width>.pdf`; empty for the one width of 0.17.0, in `<kind>.pdf`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub widths: Vec<u32>,
+}
+
+/// A kind of native notation, and the name its files start with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NotationKind {
+    /// Square notation, drawn with Gregorio.
+    Chant,
+    /// Modern notation, drawn with LilyPond.
+    Modern,
+}
+
+impl NotationKind {
+    /// Both kinds.
+    pub const ALL: [Self; 2] = [Self::Chant, Self::Modern];
+
+    /// `chant` or `modern`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Chant => "chant",
+            Self::Modern => "modern",
+        }
+    }
+}
+
+impl Notation {
+    /// The digest of the drawing of `kind`, when the score has one.
+    #[must_use]
+    pub fn drawn(&self, kind: NotationKind) -> Option<&str> {
+        match kind {
+            NotationKind::Chant => self.chant.as_deref(),
+            NotationKind::Modern => self.modern.as_deref(),
+        }
+    }
+
+    /// The files of the drawing of `kind`, in the score's folder of [`SIDECAR_NOTATION`], with
+    /// their widths narrowest first; empty when there is no such drawing.
+    #[must_use]
+    pub fn files(&self, kind: NotationKind) -> Vec<(Option<u32>, String)> {
+        if self.drawn(kind).is_none() {
+            return Vec::new();
+        }
+        if self.widths.is_empty() {
+            return vec![(None, format!("{}.pdf", kind.name()))];
+        }
+        self.widths
+            .iter()
+            .map(|&width| (Some(width), notation_file(kind, width)))
+            .collect()
+    }
+
+    /// Every file the score's drawings have, chant first.
+    #[must_use]
+    pub fn all_files(&self) -> Vec<String> {
+        NotationKind::ALL
+            .into_iter()
+            .flat_map(|kind| self.files(kind))
+            .map(|(_, name)| name)
+            .collect()
+    }
+}
+
+/// The file of a drawing of `kind` at `width` millimetres.
+#[must_use]
+pub fn notation_file(kind: NotationKind, width: u32) -> String {
+    format!("{}-{width}.pdf", kind.name())
+}
+
+/// Whether a file in a score's notation folder is one a drawing may have: `chant.pdf`,
+/// `modern-120.pdf` and the like.
+#[must_use]
+pub fn is_notation_file(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".pdf") else {
+        return false;
+    };
+    NotationKind::ALL.into_iter().any(|kind| {
+        stem.strip_prefix(kind.name()).is_some_and(|rest| {
+            rest.is_empty()
+                || rest.strip_prefix('-').is_some_and(|width| {
+                    !width.is_empty()
+                        && width.len() <= 4
+                        && width.bytes().all(|b| b.is_ascii_digit())
+                })
+        })
+    })
 }
 
 impl SidecarEntry {
@@ -160,9 +260,23 @@ impl SidecarEntry {
     /// The drawings the score has, or an error when the value names neither.
     pub fn notation(&self) -> Result<Option<&Notation>, PackageError> {
         match &self.notation {
-            Some(notation) if *notation == Notation::default() => Err(PackageError::Invalid(
-                "notation names neither chant nor modern".to_owned(),
-            )),
+            Some(notation) if notation.chant.is_none() && notation.modern.is_none() => Err(
+                PackageError::Invalid("notation names neither chant nor modern".to_owned()),
+            ),
+            Some(notation)
+                if notation.widths.len() > MAX_NOTATION_WIDTHS
+                    || notation.widths.windows(2).any(|pair| pair[0] >= pair[1])
+                    || notation
+                        .widths
+                        .iter()
+                        .any(|width| !NOTATION_WIDTH_RANGE.contains(width)) =>
+            {
+                Err(PackageError::Invalid(format!(
+                    "notation widths must be at most {MAX_NOTATION_WIDTHS}, rising, each from {} to {} mm",
+                    NOTATION_WIDTH_RANGE.start(),
+                    NOTATION_WIDTH_RANGE.end()
+                )))
+            }
             notation => Ok(notation.as_ref()),
         }
     }
@@ -336,6 +450,77 @@ mod tests {
             let error = e.page_sets().expect_err(set).to_string();
             assert!(error.contains("not a list of page pairs"), "{set}: {error}");
         }
+    }
+
+    #[test]
+    fn notation_files_follow_the_widths() {
+        let old = Notation {
+            chant: Some("aa".to_owned()),
+            modern: None,
+            widths: Vec::new(),
+        };
+        assert_eq!(
+            old.files(NotationKind::Chant),
+            [(None, "chant.pdf".to_owned())]
+        );
+        assert_eq!(old.files(NotationKind::Modern), []);
+        let new = Notation {
+            modern: Some("bb".to_owned()),
+            widths: vec![60, 120],
+            ..old
+        };
+        assert_eq!(
+            new.all_files(),
+            [
+                "chant-60.pdf",
+                "chant-120.pdf",
+                "modern-60.pdf",
+                "modern-120.pdf"
+            ]
+        );
+        assert_eq!(
+            new.files(NotationKind::Modern)[1],
+            (Some(120), "modern-120.pdf".to_owned())
+        );
+        let json = serde_json::to_string(&new).expect("serialize");
+        assert_eq!(json, r#"{"chant":"aa","modern":"bb","widths":[60,120]}"#);
+        for name in ["chant.pdf", "modern.pdf", "chant-60.pdf", "modern-1000.pdf"] {
+            assert!(is_notation_file(name), "{name}");
+        }
+        for name in [
+            "chant-.pdf",
+            "chant-6a.pdf",
+            "other.pdf",
+            "chant.png",
+            "modern-12345.pdf",
+        ] {
+            assert!(!is_notation_file(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn bad_widths_are_a_problem() {
+        let mut e = entry(None);
+        for widths in [
+            vec![120, 60],
+            vec![60, 60],
+            vec![10],
+            vec![2000],
+            (21..30).collect(),
+        ] {
+            e.notation = Some(Notation {
+                chant: Some("aa".to_owned()),
+                modern: None,
+                widths: widths.clone(),
+            });
+            assert!(e.notation().is_err(), "{widths:?}");
+        }
+        e.notation = Some(Notation {
+            chant: Some("aa".to_owned()),
+            modern: None,
+            widths: NOTATION_WIDTHS.to_vec(),
+        });
+        assert!(e.notation().is_ok());
     }
 
     #[test]
