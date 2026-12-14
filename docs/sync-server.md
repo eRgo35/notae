@@ -45,8 +45,10 @@ curl -s http://127.0.0.1:18787/v1/health   # {"ok":true}
 ## Calls from the web app
 
 The web app runs on another origin, so the server answers a browser's preflight (`OPTIONS`, any path) with `204`
-and puts `Access-Control-Allow-Origin: *` on every answer. That opens nothing: the bearer token is the only key, and
-a browser never sends it by itself. A proxy in front must pass `OPTIONS` through and not add a second
+and puts `Access-Control-Allow-Origin: *` on every answer. That gives no access to
+existing chains: the bearer token is their only key, and a browser never sends it by itself. Creating a chain is open
+to anyone, so any web page can now make its visitors' browsers create chains, as curl always could: limit the request
+rate at the proxy and watch the disk. A proxy in front must pass `OPTIONS` through and not add a second
 `Access-Control-Allow-Origin`.
 
 ## Slow and oversized clients
@@ -124,6 +126,7 @@ cargo test -p notae-sync -p notae-sync-server
 - A push response carries at most 4 MiB of conflict blobs. Past that, a conflict has its `version`
   and no `blob`; the device pulls the record. A conflict on a record the server does not have also
   has no `blob`, and `version` 0.
-- `limit` defaults to 500 and is clamped to 1–500. A malformed chain id or query is `400`, a
+- `limit` defaults to 500 and is clamped to 1–500. A pull page also ends at 8 MiB of blobs (16 MiB as hex), with
+  `more: true`; it always has at least one record. A malformed chain id or query is `400`, a
   missing or malformed token `401`, an unknown path or method `404`, a deleted chain `410`, a storage error
   `500 {"error": "internal"}`.

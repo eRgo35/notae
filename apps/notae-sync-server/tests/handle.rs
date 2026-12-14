@@ -236,6 +236,31 @@ fn pull_pages_follow_the_cursor() {
 }
 
 #[test]
+fn pull_pages_end_at_the_byte_cap() {
+    let mut store = store();
+    // Four 3-byte records; a page may carry 7 bytes of blobs, so two.
+    let writes: Vec<Value> = (1..=4)
+        .map(|n| json!({"id": id(n), "base": 0, "blob": "010203"}))
+        .collect();
+    results(&push(&mut store, TOKEN, Value::Array(writes)));
+    store.limits.pull_bytes = 7;
+    let first = pull(&mut store, "");
+    assert_eq!(
+        (first.records.len(), first.cursor, first.more),
+        (2, 2, true)
+    );
+    let last = pull(&mut store, "?since=2");
+    assert_eq!((last.records.len(), last.cursor, last.more), (2, 4, false));
+    // A record over the cap still comes, alone, so a device always gets on.
+    store.limits.pull_bytes = 1;
+    let alone = pull(&mut store, "?since=2");
+    assert_eq!(
+        (alone.records.len(), alone.cursor, alone.more),
+        (1, 3, true)
+    );
+}
+
+#[test]
 fn compare_and_set_answers_conflicts_with_the_current_record() {
     let mut store = store();
     results(&push(
@@ -345,6 +370,7 @@ fn limits_are_too_large() {
         body: 400,
         push: 2,
         pull: 500,
+        pull_bytes: 8 << 20,
         chain_bytes: 10,
         chain_records: 3,
         conflict_bytes: 4 << 20,
@@ -419,11 +445,21 @@ fn the_designed_limits() {
             limits.body,
             limits.push,
             limits.pull,
+            limits.pull_bytes,
             limits.chain_bytes,
             limits.chain_records,
             limits.conflict_bytes
         ),
-        (1 << 20, 8 << 20, 100, 500, 64 << 20, 20_000, 4 << 20)
+        (
+            1 << 20,
+            8 << 20,
+            100,
+            500,
+            8 << 20,
+            64 << 20,
+            20_000,
+            4 << 20
+        )
     );
 }
 

@@ -6,8 +6,8 @@
 //! refused before it is read when the method takes none (`GET`, `DELETE`), when `Content-Length`
 //! is missing on a `POST` or over the limit, or when it is chunked.
 //!
-//! Any web page may call the server (CORS `*`): the bearer token is the only key, and a browser
-//! sends none by itself.
+//! Any web page may call the server (CORS `*`), as curl may: it reaches no existing chain without
+//! that chain's bearer token, which a browser never sends by itself, and creating one is open to all.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -184,6 +184,7 @@ fn write_response(mut stream: &TcpStream, response: &Response) -> io::Result<()>
         401 => "Unauthorized",
         404 => "Not Found",
         408 => "Request Timeout",
+        410 => "Gone",
         413 => "Content Too Large",
         _ => "Internal Server Error",
     };
