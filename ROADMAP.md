@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.17.0
+## Released: 0.18.0
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -31,7 +31,10 @@ piece in a set and fixes what a design and accessibility review found;
 0.16.0 switches a chant score between chant and modern notation and fixes
 phone layouts and dialogs. 0.17.0 opens `.ntz` packages with sections, page
 sets and scores drawn line by line, and replaces the PC sidecar with the
-`notae` tool ([ADR 0007](docs/adr/0007-notae-package.md)). See
+`notae` tool ([ADR 0007](docs/adr/0007-notae-package.md)). 0.18.0 adds
+end-to-end encrypted sync to the Android app
+([ADR 0008](docs/adr/0008-end-to-end-encrypted-sync.md)), versions of a
+score and native notation that fits the screen. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1

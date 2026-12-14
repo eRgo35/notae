@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-notae-domain = { path = "../notae-domain", version = "0.17.0" }
+notae-domain = { path = "../notae-domain", version = "0.18.0" }
 rusqlite = { workspace = true }
 thiserror = { workspace = true }
 

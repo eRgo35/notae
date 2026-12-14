@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-14
+
+Notae 0.18.0 adds end-to-end encrypted sync to the Android app, versions of a score and native notation that fits the screen. See
+[`docs/release-notes/v0.18.0.md`](docs/release-notes/v0.18.0.md).
+
 ### Added
 
 - A score can have named versions, such as `Chorał: 1-2; Współczesny: 3-5` or `Cyfrowa: 1-2; Skan: 3-4`, from the new `Wersje` column of `Indeks.csv`. The viewer's View menu offers them under **Version**, with **All pages**, on Android and the web; the name last chosen applies to every score, and one without it opens its first version. Libraries with the older chant and modern columns show them as the versions Chant and Modern. `notae check` reports versions without a name, named twice or past the end of the PDF.
