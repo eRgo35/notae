@@ -68,15 +68,17 @@ pub enum PushResult {
         /// The record's new version.
         version: u64,
     },
-    /// Not stored: the server's copy is not at `base`. Here is the server's copy (`version` 0 and
-    /// an empty `blob` when the server has none).
+    /// Not stored: the server's copy is not at `base`. Here is the server's copy: `version` 0 and
+    /// no `blob` when the server has none; a `version` and no `blob` when the response already
+    /// carries the most conflict blobs it may, so the device pulls the record.
     Conflict {
         /// The record id.
         id: String,
         /// The server's version of the record.
         version: u64,
-        /// The server's blob (hex).
-        blob: String,
+        /// The server's blob (hex), if it is in this response.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blob: Option<String>,
     },
 }
 
@@ -106,11 +108,20 @@ mod tests {
         let conflict = PushResult::Conflict {
             id: "aa".into(),
             version: 4,
-            blob: "0102".into(),
+            blob: Some("0102".into()),
         };
         assert_eq!(
             serde_json::to_value(&conflict).unwrap(),
             json!({"id": "aa", "status": "conflict", "version": 4, "blob": "0102"})
+        );
+        let pull_it = PushResult::Conflict {
+            id: "aa".into(),
+            version: 4,
+            blob: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&pull_it).unwrap(),
+            json!({"id": "aa", "status": "conflict", "version": 4})
         );
         let back: PushResponse = serde_json::from_value(
             json!({"results": [{"id": "aa", "status": "ok", "version": 3}]}),

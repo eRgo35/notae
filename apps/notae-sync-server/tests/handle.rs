@@ -249,7 +249,6 @@ fn compare_and_set_answers_conflicts_with_the_current_record() {
         json!([
             {"id": id(1), "base": 0, "blob": "b1"},
             {"id": id(2), "base": 0, "blob": "b2"},
-            {"id": id(1), "base": 1, "blob": "c1"},
             {"id": id(3), "base": 7, "blob": "c3"},
         ]),
     ));
@@ -259,26 +258,83 @@ fn compare_and_set_answers_conflicts_with_the_current_record() {
             PushResult::Conflict {
                 id: id(1),
                 version: 1,
-                blob: "a1".into()
+                blob: Some("a1".into())
             },
             PushResult::Ok {
                 id: id(2),
                 version: 2
             },
-            PushResult::Ok {
-                id: id(1),
-                version: 3
-            },
             PushResult::Conflict {
                 id: id(3),
                 version: 0,
-                blob: String::new()
+                blob: None
             },
         ]
+    );
+    let written = results(&push(
+        &mut store,
+        TOKEN,
+        json!([{"id": id(1), "base": 1, "blob": "c1"}]),
+    ));
+    assert_eq!(
+        written,
+        vec![PushResult::Ok {
+            id: id(1),
+            version: 3
+        }]
     );
     let page = pull(&mut store, "");
     assert_eq!(page.records.len(), 2);
     assert_eq!(page.records[1].blob, "c1");
+}
+
+#[test]
+fn a_push_naming_one_record_twice_is_refused() {
+    let mut store = store();
+    results(&push(
+        &mut store,
+        TOKEN,
+        json!([{"id": id(1), "base": 0, "blob": "a1"}]),
+    ));
+    let twice =
+        json!([{"id": id(1), "base": 0, "blob": "b1"}, {"id": id(1), "base": 0, "blob": "b1"}]);
+    assert_eq!(
+        error(&push(&mut store, TOKEN, twice)),
+        (400, "bad_request".into())
+    );
+    assert_eq!(pull(&mut store, "").records.len(), 1);
+}
+
+#[test]
+fn conflict_blobs_stop_at_the_response_cap() {
+    let mut store = store();
+    // Three 3-byte records; the response may carry 7 bytes of conflict blobs, so two.
+    let writes: Vec<Value> = (1..=3)
+        .map(|n| json!({"id": id(n), "base": 0, "blob": "010203"}))
+        .collect();
+    results(&push(&mut store, TOKEN, Value::Array(writes.clone())));
+    store.limits.conflict_bytes = 7;
+    let written = results(&push(&mut store, TOKEN, Value::Array(writes)));
+    assert_eq!(
+        written,
+        vec![
+            PushResult::Conflict {
+                id: id(1),
+                version: 1,
+                blob: Some("010203".into())
+            },
+            PushResult::Conflict {
+                id: id(2),
+                version: 2,
+                blob: Some("010203".into())
+            },
+            PushResult::Conflict {
+                id: id(3),
+                version: 3,
+                blob: None
+            },
+        ]
+    );
 }
 
 #[test]
@@ -291,6 +347,7 @@ fn limits_are_too_large() {
         pull: 500,
         chain_bytes: 10,
         chain_records: 3,
+        conflict_bytes: 4 << 20,
     };
     let too_large = (413, "too_large".to_owned());
     assert_eq!(
@@ -363,9 +420,10 @@ fn the_designed_limits() {
             limits.push,
             limits.pull,
             limits.chain_bytes,
-            limits.chain_records
+            limits.chain_records,
+            limits.conflict_bytes
         ),
-        (1 << 20, 8 << 20, 100, 500, 64 << 20, 20_000)
+        (1 << 20, 8 << 20, 100, 500, 64 << 20, 20_000, 4 << 20)
     );
 }
 

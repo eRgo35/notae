@@ -19,6 +19,8 @@ pub struct Limits {
     pub chain_bytes: u64,
     /// The most records one chain may hold.
     pub chain_records: u64,
+    /// The most conflict blob bytes one push response carries; past it a conflict has no blob.
+    pub conflict_bytes: usize,
 }
 
 impl Default for Limits {
@@ -30,6 +32,7 @@ impl Default for Limits {
             pull: 500,
             chain_bytes: 64 << 20,
             chain_records: 20_000,
+            conflict_bytes: 4 << 20,
         }
     }
 }
@@ -71,10 +74,12 @@ pub(crate) enum Written {
         id: Vec<u8>,
         version: i64,
     },
+    /// `blob` is `None` when the server has no such record, or when the response already carries
+    /// [`Limits::conflict_bytes`] of conflict blobs (the device pulls the record instead).
     Conflict {
         id: Vec<u8>,
         version: i64,
-        blob: Vec<u8>,
+        blob: Option<Vec<u8>>,
     },
 }
 
@@ -187,20 +192,28 @@ impl Store {
             |row| row.get(0),
         )?;
         let mut results = Vec::with_capacity(writes.len());
+        let mut conflict_budget = limits.conflict_bytes;
         for write in writes {
-            let current: Option<(i64, Vec<u8>)> = tx
+            let current: Option<(i64, i64)> = tx
                 .query_row(
-                    "SELECT version, blob FROM records WHERE chain = ?1 AND id = ?2",
+                    "SELECT version, length(blob) FROM records WHERE chain = ?1 AND id = ?2",
                     params![chain, write.id],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            let (version, old_len) = match &current {
-                Some((version, blob)) => (*version, len_i64(blob)),
-                None => (0, 0),
-            };
+            let (version, old_len) = current.unwrap_or((0, 0));
             if version != write.base {
-                let (version, blob) = current.unwrap_or_default();
+                let size = usize::try_from(old_len).unwrap_or(usize::MAX);
+                let blob = if current.is_some() && size <= conflict_budget {
+                    conflict_budget -= size;
+                    Some(tx.query_row(
+                        "SELECT blob FROM records WHERE chain = ?1 AND id = ?2",
+                        params![chain, write.id],
+                        |row| row.get(0),
+                    )?)
+                } else {
+                    None
+                };
                 results.push(Written::Conflict {
                     id: write.id.clone(),
                     version,

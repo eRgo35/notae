@@ -155,8 +155,13 @@ fn push(store: &mut Store, request: &Request, chain: &str) -> Result<Response, F
         return Err(Fail::TooLarge);
     }
     let mut writes = Vec::with_capacity(body.records.len());
+    let mut ids = std::collections::HashSet::new();
     for record in &body.records {
         let id = key(&record.id).ok_or(Fail::BadRequest)?;
+        // One write per record: a repeated id would only repeat its conflict.
+        if !ids.insert(id) {
+            return Err(Fail::BadRequest);
+        }
         let blob = hex::decode(&record.blob).map_err(|_| Fail::BadRequest)?;
         if blob.len() > store.limits.blob {
             return Err(Fail::TooLarge);
@@ -184,7 +189,7 @@ fn push(store: &mut Store, request: &Request, chain: &str) -> Result<Response, F
             } => Ok(PushResult::Conflict {
                 id: hex::encode(&id),
                 version: version(v)?,
-                blob: hex::encode(&blob),
+                blob: blob.map(|blob| hex::encode(&blob)),
             }),
         })
         .collect::<Result<Vec<_>, Fail>>()?;

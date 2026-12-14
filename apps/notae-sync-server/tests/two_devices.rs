@@ -107,10 +107,9 @@ impl Device {
                     }
                     PushResult::Conflict { id, version, blob } => {
                         conflicts += 1;
-                        let server = self
-                            .keys
-                            .open_envelope(&id, &hex::decode(&blob).unwrap())
-                            .unwrap();
+                        // Every conflict here fits the response's blob cap.
+                        let blob = hex::decode(&blob.unwrap()).unwrap();
+                        let server = self.keys.open_envelope(&id, &blob).unwrap();
                         let entry = self.records.get_mut(&key).unwrap();
                         if entry.0.wins_over(&server) {
                             entry.1 = version;
