@@ -591,7 +591,15 @@ class NotaeViewModel internal constructor(
     private inner class Listener : CoreListener {
         override fun onSnapshot(snapshot: Snapshot) = contained("snapshot") { offer(snapshot) }
 
-        override fun onEffect(effect: Effect) = contained("effect") { pendingEffects.trySend(effect) }
+        // The sync secret is kept here, not by the activity: a first round may end while the
+        // app is in the background, and the secret must be saved before the process can die.
+        override fun onEffect(effect: Effect) = contained("effect") {
+            when (effect) {
+                is Effect.StoreSyncSecret -> storeSyncSecret(effect.server, effect.seedHex)
+                Effect.ForgetSyncSecret -> forgetSyncSecret()
+                else -> pendingEffects.trySend(effect)
+            }
+        }
 
         private inline fun contained(what: String, block: () -> Unit) {
             try {

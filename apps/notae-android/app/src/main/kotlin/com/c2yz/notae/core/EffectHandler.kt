@@ -101,8 +101,8 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
             Effect.SyncSoon -> model.syncSoon()
-            is Effect.StoreSyncSecret -> model.storeSyncSecret(effect.server, effect.seedHex)
-            Effect.ForgetSyncSecret -> model.forgetSyncSecret()
+            // Handled by the view model as they arrive.
+            is Effect.StoreSyncSecret, Effect.ForgetSyncSecret -> Unit
             // A language pulled from another device.
             is Effect.ApplyLanguage -> setAppLanguage(effect.tag)
         }

@@ -34,9 +34,28 @@ fun syncExchange(request: HttpRequest, userAgent: String): HttpResponse {
         val status = connection.responseCode
         // An error's body is in the error stream; an answer without a body has neither.
         val stream = if (status >= HttpURLConnection.HTTP_BAD_REQUEST) connection.errorStream else connection.inputStream
-        val body = stream?.use { it.readBytes().decodeToString() }.orEmpty()
+        val limit = if (status >= HttpURLConnection.HTTP_BAD_REQUEST) MAX_ERROR_BYTES else MAX_RESPONSE_BYTES
+        val body = stream?.use { readAtMost(it, limit).decodeToString() }.orEmpty()
         return HttpResponse(status.toUShort(), body)
     } finally {
         connection.disconnect()
+    }
+}
+
+/** The largest answer read from a sync server: a pull page of the server's 64 MiB chain, in hex, fits. */
+internal const val MAX_RESPONSE_BYTES = 160 * 1024 * 1024
+
+/** The largest error body read; the core only needs its short JSON reason. */
+internal const val MAX_ERROR_BYTES = 64 * 1024
+
+/** Reads [input] to its end, or throws [IOException] once it is longer than [limit] bytes. */
+internal fun readAtMost(input: java.io.InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) return out.toByteArray()
+        if (out.size() + read > limit) throw java.io.IOException("the sync server sent more than $limit bytes")
+        out.write(buffer, 0, read)
     }
 }
