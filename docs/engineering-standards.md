@@ -7,8 +7,8 @@ Use Rust 1.98.1 from `rust-toolchain.toml`, including `rustfmt` and `clippy`. Th
 `scripts/check.sh` runs the gates from any directory and stops at the first failure:
 
 ```sh
-scripts/check.sh        # fast: the first eleven gates below
-scripts/check.sh full   # all eighteen, including the Gradle gates of the Android app
+scripts/check.sh        # fast: the first twelve gates below
+scripts/check.sh full   # all nineteen, including the Gradle gates of the Android app
 ```
 
 Both modes first check that `node`, `pnpm`, `wasm-bindgen` at the crate's version and Playwright's Chromium are installed (see [The web app](#the-web-app)), and `full` also that Playwright's Firefox, `podman` with Playwright's image `mcr.microsoft.com/playwright:v1.65.2-noble`, `cargo-deny`, `cargo-llvm-cov`, `cargo-ndk`, `cargo-about` and the Android SDK are installed and names the install command for anything missing. Run `fast` while working and `full` before merging. The gates, in order:
@@ -18,6 +18,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
+cargo check -p notae-sync --target wasm32-unknown-unknown
 cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 cargo test --workspace
 pnpm -C apps/notae-web install --frozen-lockfile
@@ -42,7 +43,7 @@ The measured workspace line-coverage baseline was 85.48% (89.72% in 0.5.0); the 
 
 ## The web core (wasm)
 
-The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-wasm-rs`), so they need a system `clang` with the wasm32 target (Fedora's and Ubuntu's `clang` packages have it). The wasm32 Clippy pass holds `notae-web`, the crate the browser loads, to the same panic policy as the host libraries.
+The wasm32 gates compile SQLite's C code for `wasm32-unknown-unknown` (`sqlite-wasm-rs`), so they need a system `clang` with the wasm32 target (Fedora's and Ubuntu's `clang` packages have it). `notae-sync` (the sync code, keys and record encryption the apps will share) is checked for `wasm32-unknown-unknown` too; it takes `getrandom`'s `wasm_js` feature on wasm32, which is all `getrandom` 0.4 needs for the browser. The wasm32 Clippy pass holds `notae-web`, the crate the browser loads, to the same panic policy as the host libraries.
 
 `apps/notae-web/scripts/build-wasm.sh` builds the browser module: `notae-web` for `wasm32-unknown-unknown` with the `wasm` profile of the workspace `Cargo.toml` (`release` with LTO, one codegen unit and `opt-level = "s"`, not `"z"`, so the scan stays fast; Android keeps the plain `release` profile), then the JS glue with `wasm-bindgen --target web --remove-name-section` (the function-name section only helps debugging) into `apps/notae-web/src/wasm/pkg/` (generated, not committed). It stops unless `wasm-bindgen --version` equals the `wasm-bindgen` crate version in `Cargo.lock`; install the matching CLI with `cargo install --locked --version 0.2.130 wasm-bindgen-cli`. It prints the module's size and its gzip size.
 

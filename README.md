@@ -342,8 +342,11 @@ crates/
                     rescan reconciler.
   notae-app-core/   The app logic (state, stores, browse, search, sets,
                     scans) behind a UniFFI API for the Kotlin app.
+  notae-sync/       Sync code, keys and record encryption for end-to-end
+                    encrypted sync (prototype, not used by the apps yet).
 apps/
   notae-cli/        The `notae` PC tool: builds, checks and packs a library.
+  notae-sync-server/ The sync server prototype (local only, not deployed).
   notae-android/    The Android app (Gradle): Jetpack Compose UI and the
                     Storage Access Framework, PDF and speech platform code.
 docs/               Release procedure, engineering standards, debugging guide,
@@ -401,6 +404,8 @@ privately.
   gates and the development workflow from issue to release.
 - [`docs/package-format.md`](docs/package-format.md): the `.ntz` package,
   `Indeks.csv`, `notae.json` and `library.json`.
+- [`docs/sync-server.md`](docs/sync-server.md): the end-to-end encrypted sync
+  server prototype, run locally.
 - [`docs/android-release.md`](docs/android-release.md): cutting a release,
   signing and verification.
 - [`docs/android-debugging.md`](docs/android-debugging.md): emulator setup,
