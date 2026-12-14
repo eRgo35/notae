@@ -155,7 +155,8 @@ pub struct SyncStores<'a> {
 /// Whether a pulled record replaces the local item changed at `local` (`None` when there is
 /// none): the newer wins, and a tie goes to the server.
 fn pulled_wins(local: Option<i64>, pulled: &Envelope) -> bool {
-    local.is_none_or(|local| !Envelope::tombstone(pulled.kind, local).wins_over(pulled))
+    local
+        .is_none_or(|local| !Envelope::tombstone(pulled.kind, &pulled.key, local).wins_over(pulled))
 }
 
 fn to_value(value: &impl Serialize) -> Option<Value> {
@@ -237,10 +238,11 @@ impl SyncStores<'_> {
         records
     }
 
-    /// Applies a pulled record of `kind` under `key`, unless the local item is newer. A
-    /// tombstone deletes the item (a set's also deletes its drawings). Data that does not fit
-    /// the kind is ignored.
-    pub fn apply(&mut self, kind: Kind, key: &str, envelope: &Envelope) -> Applied {
+    /// Applies a pulled record (its kind and natural key are in the envelope), unless the local
+    /// item is newer. A tombstone deletes the item (a set's also deletes its drawings). Data that
+    /// does not fit the kind is ignored.
+    pub fn apply(&mut self, envelope: &Envelope) -> Applied {
+        let key = envelope.key.as_str();
         let data = if envelope.deleted {
             None
         } else {
@@ -249,7 +251,7 @@ impl SyncStores<'_> {
                 None => return Applied::default(),
             }
         };
-        match kind {
+        match envelope.kind {
             Kind::Favorite => self.apply_favorite(key, envelope, data),
             Kind::Set => self.apply_set(key, envelope, data),
             Kind::ScoreNote => self.apply_note(key, envelope, data),

@@ -139,7 +139,12 @@ fn filled() -> Device {
 }
 
 fn envelope(record: &LocalRecord) -> Envelope {
-    Envelope::new(record.kind, record.modified, record.data.clone())
+    Envelope::new(
+        record.kind,
+        &record.key,
+        record.modified,
+        record.data.clone(),
+    )
 }
 
 #[test]
@@ -196,10 +201,7 @@ fn each_kind_maps_to_records_and_back() {
     let mut to = Device::new();
     let mut changed = Changed::default();
     for record in &records {
-        changed |= to
-            .stores()
-            .apply(record.kind, &record.key, &envelope(record))
-            .changed;
+        changed |= to.stores().apply(&envelope(record)).changed;
     }
     assert!(changed.contains(Changed::FAVORITES));
     assert!(changed.contains(Changed::SETS));
@@ -243,30 +245,28 @@ fn newer_local_item_is_kept() {
     device.sets.put(set("s1", "Mine", 2_000));
     let pulled_note = Envelope::new(
         Kind::ScoreNote,
+        &key('a'),
         1_999,
         json!({"key": key('a'), "path": "a.pdf", "text": "theirs", "modified": 1_999}),
     );
-    let applied = device
-        .stores()
-        .apply(Kind::ScoreNote, &key('a'), &pulled_note);
+    let applied = device.stores().apply(&pulled_note);
     assert_eq!(applied.changed, Changed::default());
     assert_eq!(device.notes.get(&key('a')), Some("mine"));
 
     let theirs = set("s1", "Theirs", 1_000);
     let pulled_set = Envelope::new(
         Kind::Set,
+        "s1",
         1_000,
         serde_json::to_value(&theirs).expect("json"),
     );
-    device.stores().apply(Kind::Set, "s1", &pulled_set);
+    device.stores().apply(&pulled_set);
     assert_eq!(device.sets.get("s1").expect("the set").name, "Mine");
 
     // A tombstone older than the local item deletes nothing.
-    let applied = device.stores().apply(
-        Kind::ScoreNote,
-        &key('a'),
-        &Envelope::tombstone(Kind::ScoreNote, 1_000),
-    );
+    let applied = device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::ScoreNote, &key('a'), 1_000));
     assert_eq!(applied.changed, Changed::default());
     assert_eq!(device.notes.get(&key('a')), Some("mine"));
 }
@@ -281,10 +281,11 @@ fn newer_pulled_item_wins() {
         .expect("drawing saved");
     let pulled = Envelope::new(
         Kind::ScoreNote,
+        &key('a'),
         1_001,
         json!({"key": key('a'), "path": "a.pdf", "text": "theirs", "modified": 1_001}),
     );
-    let applied = device.stores().apply(Kind::ScoreNote, &key('a'), &pulled);
+    let applied = device.stores().apply(&pulled);
     assert!(applied.changed.contains(Changed::NOTES));
     assert_eq!(device.notes.get(&key('a')), Some("theirs"));
     assert_eq!(device.notes.items()[0].modified, 1_001);
@@ -293,10 +294,11 @@ fn newer_pulled_item_wins() {
     theirs.pages[0].strokes[0].color = 0xFFFF_0000;
     let pulled = Envelope::new(
         Kind::Drawing,
+        "s1/i1",
         5_000,
         serde_json::to_value(&theirs).expect("json"),
     );
-    let applied = device.stores().apply(Kind::Drawing, "s1/i1", &pulled);
+    let applied = device.stores().apply(&pulled);
     assert!(applied.changed.contains(Changed::OVERLAYS));
     assert_eq!(device.overlays.get("s1", "i1"), Some(theirs));
 }
@@ -312,28 +314,31 @@ fn tie_goes_to_the_server_copy() {
     device.notes.set(piece('b'), "mine", 0);
     let pulled = Envelope::new(
         Kind::Favorite,
+        &key('a'),
         0,
         json!({"key": key('a'), "path": "new.pdf"}),
     );
-    let applied = device.stores().apply(Kind::Favorite, &key('a'), &pulled);
+    let applied = device.stores().apply(&pulled);
     assert!(applied.changed.contains(Changed::FAVORITES));
     assert_eq!(device.favorites.items()[0].path, "new.pdf");
 
     let pulled = Envelope::new(
         Kind::ScoreNote,
+        &key('b'),
         0,
         json!({"key": key('b'), "path": "b.pdf", "text": "theirs", "modified": 0}),
     );
-    device.stores().apply(Kind::ScoreNote, &key('b'), &pulled);
+    device.stores().apply(&pulled);
     assert_eq!(device.notes.get(&key('b')), Some("theirs"));
 
     device.prefs.settings_modified = 7;
     let pulled = Envelope::new(
         Kind::Settings,
+        "settings",
         7,
         json!({"native_notation": true, "viewer_version": null, "language": "", "open_scores_in": "Notae"}),
     );
-    device.stores().apply(Kind::Settings, "settings", &pulled);
+    device.stores().apply(&pulled);
     assert!(device.prefs.native_notation);
 }
 
@@ -345,58 +350,46 @@ fn tombstone_deletes_and_set_tombstone_drops_drawings() {
         .put("s1", "i2", &drawing(&key('b'), 1))
         .expect("drawing saved");
 
-    let applied = device.stores().apply(
-        Kind::Favorite,
-        &key('a'),
-        &Envelope::tombstone(Kind::Favorite, 1_000),
-    );
+    let applied = device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::Favorite, &key('a'), 1_000));
     assert!(applied.changed.contains(Changed::FAVORITES));
     assert!(device.favorites.items().is_empty());
 
-    device.stores().apply(
-        Kind::ScoreNote,
-        &key('b'),
-        &Envelope::tombstone(Kind::ScoreNote, 1_000),
-    );
+    device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::ScoreNote, &key('b'), 1_000));
     assert_eq!(device.notes.get(&key('b')), None);
 
-    device.stores().apply(
-        Kind::Recent,
-        &key('c'),
-        &Envelope::tombstone(Kind::Recent, 1_000),
-    );
+    device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::Recent, &key('c'), 1_000));
     assert!(device.recent.keys().is_empty());
 
-    device.stores().apply(
-        Kind::Drawing,
-        "s1/i2",
-        &Envelope::tombstone(Kind::Drawing, 1_000),
-    );
+    device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::Drawing, "s1/i2", 1_000));
     assert!(device.overlays.get("s1", "i2").is_none());
     assert!(device.overlays.get("s1", "i1").is_some());
 
     let applied = device
         .stores()
-        .apply(Kind::Set, "s1", &Envelope::tombstone(Kind::Set, 1_000));
+        .apply(&Envelope::tombstone(Kind::Set, "s1", 1_000));
     assert!(applied.changed.contains(Changed::SETS));
     assert!(applied.changed.contains(Changed::OVERLAYS));
     assert!(device.sets.get("s1").is_none());
     assert!(!device.overlays.has_any("s1"));
 
     // A tombstone for something this device never had changes nothing.
-    let applied = device.stores().apply(
-        Kind::Favorite,
-        &key('z'),
-        &Envelope::tombstone(Kind::Favorite, 1_000),
-    );
+    let applied = device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::Favorite, &key('z'), 1_000));
     assert_eq!(applied.changed, Changed::default());
     // Settings are never deleted.
     let before = device.prefs.clone();
-    device.stores().apply(
-        Kind::Settings,
-        "settings",
-        &Envelope::tombstone(Kind::Settings, 9_999),
-    );
+    device
+        .stores()
+        .apply(&Envelope::tombstone(Kind::Settings, "settings", 9_999));
     assert_eq!(device.prefs, before);
 }
 
@@ -408,8 +401,13 @@ fn pulled_set_keeps_local_last_opened_item() {
     device.sets.put(mine);
     let mut theirs = set("s1", "Advent II", 200);
     theirs.last_opened_item = Some("elsewhere".to_owned());
-    let pulled = Envelope::new(Kind::Set, 200, serde_json::to_value(&theirs).expect("json"));
-    device.stores().apply(Kind::Set, "s1", &pulled);
+    let pulled = Envelope::new(
+        Kind::Set,
+        "s1",
+        200,
+        serde_json::to_value(&theirs).expect("json"),
+    );
+    device.stores().apply(&pulled);
     let applied = device.sets.get("s1").expect("the set");
     assert_eq!(applied.name, "Advent II");
     assert_eq!(applied.modified_ms, 200);
@@ -418,10 +416,11 @@ fn pulled_set_keeps_local_last_opened_item() {
     // A new set arrives with nothing opened yet.
     let pulled = Envelope::new(
         Kind::Set,
+        "s2",
         300,
         serde_json::to_value(set("s2", "Lent", 300)).expect("json"),
     );
-    device.stores().apply(Kind::Set, "s2", &pulled);
+    device.stores().apply(&pulled);
     assert_eq!(
         device.sets.get("s2").expect("the set").last_opened_item,
         None
@@ -439,10 +438,11 @@ fn recent_merges_to_thirty_newest_and_reports_trimmed() {
     let pulled_key = format!("{:064x}", 1000);
     let pulled = Envelope::new(
         Kind::Recent,
+        &pulled_key,
         155,
         json!({"key": pulled_key, "path": "new.pdf", "opened": 155}),
     );
-    let applied = device.stores().apply(Kind::Recent, &pulled_key, &pulled);
+    let applied = device.stores().apply(&pulled);
     assert!(applied.changed.contains(Changed::RECENT));
     assert_eq!(applied.trimmed, [local[0].clone()], "the oldest drops out");
     let entries = device.recent.entries();
@@ -461,20 +461,22 @@ fn recent_merges_to_thirty_newest_and_reports_trimmed() {
     let old_key = format!("{:064x}", 2000);
     let pulled = Envelope::new(
         Kind::Recent,
+        &old_key,
         1,
         json!({"key": old_key, "path": "", "opened": 1}),
     );
-    let applied = device.stores().apply(Kind::Recent, &old_key, &pulled);
+    let applied = device.stores().apply(&pulled);
     assert_eq!(applied.trimmed, std::slice::from_ref(&old_key));
     assert!(!device.recent.keys().contains(&old_key));
 
     // A score opened here more recently keeps its local time.
     let pulled = Envelope::new(
         Kind::Recent,
+        &local[29],
         5,
         json!({"key": local[29], "path": "", "opened": 5}),
     );
-    let applied = device.stores().apply(Kind::Recent, &local[29], &pulled);
+    let applied = device.stores().apply(&pulled);
     assert_eq!(applied.changed, Changed::default());
     assert_eq!(device.recent.keys()[0], local[29]);
 }
@@ -486,6 +488,7 @@ fn settings_record_applies_whole_and_reports_language() {
     device.prefs.language = "en".to_owned();
     let pulled = Envelope::new(
         Kind::Settings,
+        "settings",
         20,
         json!({
             "native_notation": true,
@@ -494,7 +497,7 @@ fn settings_record_applies_whole_and_reports_language() {
             "open_scores_in": "SystemApp",
         }),
     );
-    let applied = device.stores().apply(Kind::Settings, "settings", &pulled);
+    let applied = device.stores().apply(&pulled);
     assert!(applied.changed.contains(Changed::PREFS));
     assert_eq!(applied.language.as_deref(), Some("pl"));
     assert!(device.prefs.native_notation);
@@ -506,10 +509,11 @@ fn settings_record_applies_whole_and_reports_language() {
     // The same language again is not reported.
     let pulled = Envelope::new(
         Kind::Settings,
+        "settings",
         30,
         json!({"native_notation": false, "viewer_version": null, "language": "pl", "open_scores_in": "Notae"}),
     );
-    let applied = device.stores().apply(Kind::Settings, "settings", &pulled);
+    let applied = device.stores().apply(&pulled);
     assert_eq!(applied.language, None);
     assert!(!device.prefs.native_notation);
     assert_eq!(device.prefs.viewer_version, None);
@@ -709,11 +713,12 @@ fn settings_record_equal_to_local_changes_nothing() {
     device.prefs.language = "pl".to_owned();
     let pulled = Envelope::new(
         Kind::Settings,
+        "settings",
         40,
         json!({"native_notation": true, "viewer_version": null, "language": "pl", "open_scores_in": "Notae"}),
     );
     let before = device.prefs.clone();
-    let applied = device.stores().apply(Kind::Settings, "settings", &pulled);
+    let applied = device.stores().apply(&pulled);
     assert_eq!(applied, notae_app_core::sync::Applied::default());
     assert_eq!(device.prefs, before);
 }
@@ -726,8 +731,13 @@ fn pulled_favorite_with_a_bad_key_is_refused() {
         path: "x.pdf".to_owned(),
     };
     assert!(!device.favorites.put(bad.clone(), 1));
-    let pulled = Envelope::new(Kind::Favorite, 1, serde_json::to_value(&bad).expect("json"));
-    let applied = device.stores().apply(Kind::Favorite, "not-a-key", &pulled);
+    let pulled = Envelope::new(
+        Kind::Favorite,
+        "not-a-key",
+        1,
+        serde_json::to_value(&bad).expect("json"),
+    );
+    let applied = device.stores().apply(&pulled);
     assert_eq!(applied.changed, Changed::default());
     assert!(device.favorites.items().is_empty());
 }

@@ -87,7 +87,7 @@ impl Device {
             let mut writes = Vec::new();
             for key in &keys {
                 let (envelope, base) = &self.records[key];
-                let (id, blob) = self.keys.seal_envelope(envelope, &key.1).unwrap();
+                let (id, blob) = self.keys.seal_envelope(envelope).unwrap();
                 writes.push(json!({"id": id, "base": base, "blob": hex::encode(&blob)}));
             }
             let (status, body) = call(
@@ -140,15 +140,7 @@ impl Device {
                     .keys
                     .open_envelope(&record.id, &hex::decode(&record.blob).unwrap())
                     .unwrap();
-                let key = self
-                    .records
-                    .keys()
-                    .find(|(kind, natural)| {
-                        *kind == server.kind
-                            && self.keys.record_id(kind.as_str(), natural) == record.id
-                    })
-                    .cloned()
-                    .unwrap_or_else(|| (server.kind, natural_key(&server)));
+                let key = (server.kind, server.key.clone());
                 let mine = self.records.get(&key);
                 if self.changed.contains(&key)
                     && mine.is_some_and(|(local, _)| local.wins_over(&server))
@@ -166,18 +158,13 @@ impl Device {
     }
 }
 
-/// The natural key a record carries in its data, as the core will (here `data.key`).
-fn natural_key(envelope: &Envelope) -> String {
-    envelope
-        .data
-        .as_ref()
-        .and_then(|d| d["key"].as_str())
-        .unwrap_or_default()
-        .to_owned()
-}
-
 fn note(key: &str, text: &str, modified: i64) -> Envelope {
-    Envelope::new(Kind::ScoreNote, modified, json!({"key": key, "text": text}))
+    Envelope::new(
+        Kind::ScoreNote,
+        key,
+        modified,
+        json!({"key": key, "text": text}),
+    )
 }
 
 #[test]
@@ -208,6 +195,7 @@ fn two_devices_converge_and_a_third_code_sees_nothing() {
         "k1",
         Envelope::new(
             Kind::Favorite,
+            "k1",
             1_000,
             json!({"key": "k1", "starred": 1_000}),
         ),
@@ -233,7 +221,7 @@ fn two_devices_converge_and_a_third_code_sees_nothing() {
     a.edit(
         Kind::Favorite,
         "k1",
-        Envelope::tombstone(Kind::Favorite, 6_000),
+        Envelope::tombstone(Kind::Favorite, "k1", 6_000),
     );
     assert_eq!(a.push(), 0);
     assert_eq!(b.push(), 2);

@@ -44,14 +44,19 @@ impl Kind {
 }
 
 /// The plaintext of a record, as JSON:
-/// `{"schema": 1, "kind": …, "modified": <unix ms>, "deleted": false, "data": …}`.
-/// A deletion (tombstone) has `"deleted": true` and no `data`.
+/// `{"schema": 1, "kind": …, "key": …, "modified": <unix ms>, "deleted": false, "data": …}`.
+/// A deletion (tombstone) has `"deleted": true` and no `data`. The record id is made from `kind`
+/// and `key`, and [`ChainKeys::open_envelope`] checks that it is, so a record cannot be moved
+/// under another key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Envelope {
     /// The envelope's format, 1.
     pub schema: u32,
     /// What the record holds.
     pub kind: Kind,
+    /// The natural key of the item (see the design's record model).
+    #[serde(default)]
+    pub key: String,
     /// When the device that wrote it last changed it, in unix milliseconds by that device's clock.
     pub modified: i64,
     /// Whether this is a tombstone.
@@ -63,10 +68,11 @@ pub struct Envelope {
 
 impl Envelope {
     /// A record with content.
-    pub fn new(kind: Kind, modified: i64, data: serde_json::Value) -> Self {
+    pub fn new(kind: Kind, key: &str, modified: i64, data: serde_json::Value) -> Self {
         Self {
             schema: 1,
             kind,
+            key: key.to_owned(),
             modified,
             deleted: false,
             data: Some(data),
@@ -74,10 +80,11 @@ impl Envelope {
     }
 
     /// A deletion.
-    pub fn tombstone(kind: Kind, modified: i64) -> Self {
+    pub fn tombstone(kind: Kind, key: &str, modified: i64) -> Self {
         Self {
             schema: 1,
             kind,
+            key: key.to_owned(),
             modified,
             deleted: true,
             data: None,
@@ -134,22 +141,24 @@ impl ChainKeys {
             .map_err(|_| Error::Open)
     }
 
-    /// The record id and blob of `envelope` under `natural_key`.
-    pub fn seal_envelope(
-        &self,
-        envelope: &Envelope,
-        natural_key: &str,
-    ) -> Result<(String, Vec<u8>), Error> {
-        let id = self.record_id(envelope.kind.as_str(), natural_key);
+    /// The record id and blob of `envelope`, named by its kind and key.
+    pub fn seal_envelope(&self, envelope: &Envelope) -> Result<(String, Vec<u8>), Error> {
+        let id = self.record_id(envelope.kind.as_str(), &envelope.key);
         let json = serde_json::to_vec(envelope).map_err(|e| Error::Json(e.to_string()))?;
         let blob = self.seal(&id, &json)?;
         Ok((id, blob))
     }
 
-    /// The envelope in a blob of the record `record_id`.
+    /// The envelope in a blob of the record `record_id`. An envelope whose kind and key do not
+    /// name `record_id` is [`Error::Open`]: a peer sealed it under another record's id.
     pub fn open_envelope(&self, record_id: &str, blob: &[u8]) -> Result<Envelope, Error> {
         let json = self.open(record_id, blob)?;
-        serde_json::from_slice(&json).map_err(|e| Error::Json(e.to_string()))
+        let envelope: Envelope =
+            serde_json::from_slice(&json).map_err(|e| Error::Json(e.to_string()))?;
+        if self.record_id(envelope.kind.as_str(), &envelope.key) != record_id {
+            return Err(Error::Open);
+        }
+        Ok(envelope)
     }
 
     fn cipher(&self) -> XChaCha20Poly1305 {
@@ -217,25 +226,31 @@ mod tests {
     fn envelope_json_has_the_designed_shape() {
         let note = Envelope::new(
             Kind::ScoreNote,
+            "k1",
             1_700_000_000_000,
             json!({"text": "slower"}),
         );
         assert_eq!(
             serde_json::to_value(&note).unwrap(),
-            json!({"schema": 1, "kind": "score_note", "modified": 1_700_000_000_000_i64, "deleted": false, "data": {"text": "slower"}})
+            json!({"schema": 1, "kind": "score_note", "key": "k1", "modified": 1_700_000_000_000_i64, "deleted": false, "data": {"text": "slower"}})
         );
-        let gone = Envelope::tombstone(Kind::Drawing, 5);
+        let gone = Envelope::tombstone(Kind::Drawing, "s1/i1", 5);
         assert_eq!(
             serde_json::to_value(&gone).unwrap(),
-            json!({"schema": 1, "kind": "drawing", "modified": 5, "deleted": true})
+            json!({"schema": 1, "kind": "drawing", "key": "s1/i1", "modified": 5, "deleted": true})
         );
+        let keyless: Envelope = serde_json::from_value(
+            json!({"schema": 1, "kind": "favorite", "modified": 5, "deleted": true}),
+        )
+        .unwrap();
+        assert_eq!(keyless.key, "");
     }
 
     #[test]
     fn envelopes_seal_under_their_kind_and_key() {
         let keys = keys(3);
-        let set = Envelope::new(Kind::Set, 10, json!({"name": "Advent"}));
-        let (id, blob) = keys.seal_envelope(&set, "set-1").unwrap();
+        let set = Envelope::new(Kind::Set, "set-1", 10, json!({"name": "Advent"}));
+        let (id, blob) = keys.seal_envelope(&set).unwrap();
         assert_eq!(id, keys.record_id("set", "set-1"));
         assert_eq!(keys.open_envelope(&id, &blob).unwrap(), set);
         let not_json = keys.seal(&id, b"{").unwrap();
@@ -246,11 +261,29 @@ mod tests {
     }
 
     #[test]
+    fn an_envelope_under_another_records_id_does_not_open() {
+        let keys = keys(3);
+        // A peer seals set-2's envelope under set-1's id, to move it under another key.
+        let id = keys.record_id("set", "set-1");
+        let moved = Envelope::new(Kind::Set, "set-2", 10, json!({"name": "Advent"}));
+        let blob = keys
+            .seal(&id, &serde_json::to_vec(&moved).unwrap())
+            .unwrap();
+        assert_eq!(keys.open_envelope(&id, &blob), Err(Error::Open));
+        // The kind is part of the id too.
+        let renamed = Envelope::new(Kind::ScoreNote, "set-1", 10, json!({}));
+        let blob = keys
+            .seal(&id, &serde_json::to_vec(&renamed).unwrap())
+            .unwrap();
+        assert_eq!(keys.open_envelope(&id, &blob), Err(Error::Open));
+    }
+
+    #[test]
     fn newer_modified_wins_and_ties_go_to_the_server() {
-        let mine = Envelope::tombstone(Kind::Favorite, 20);
-        assert!(mine.wins_over(&Envelope::tombstone(Kind::Favorite, 19)));
-        assert!(!mine.wins_over(&Envelope::tombstone(Kind::Favorite, 20)));
-        assert!(!mine.wins_over(&Envelope::tombstone(Kind::Favorite, 21)));
+        let mine = Envelope::tombstone(Kind::Favorite, "k", 20);
+        assert!(mine.wins_over(&Envelope::tombstone(Kind::Favorite, "k", 19)));
+        assert!(!mine.wins_over(&Envelope::tombstone(Kind::Favorite, "k", 20)));
+        assert!(!mine.wins_over(&Envelope::tombstone(Kind::Favorite, "k", 21)));
     }
 
     #[test]

@@ -63,7 +63,7 @@ A **record** is one encrypted, versioned piece of the user's data. The server se
 | `recent` | device id (random, per install) | that device's list of `{key, path, opened}` | `recent.txt` |
 
 - **Record id:** `hex(HMAC-SHA256(id key, kind || 0x00 || natural key))`. Stable on every device, opaque to the server (it hides the kind and the content key).
-- **Plaintext:** JSON `{"schema": 1, "kind": …, "modified": <unix ms, device clock>, "deleted": false, "data": …}`. A deletion is the same record with `"deleted": true` and no `data` (a tombstone), encrypted like any other, so the server cannot tell a deletion from an edit. Deleting a set also writes tombstones for its drawings.
+- **Plaintext:** JSON `{"schema": 1, "kind": …, "key": <natural key>, "modified": <unix ms, device clock>, "deleted": false, "data": …}`. The natural key travels inside, so a device can tell which item a pulled record (a tombstone too) is; opening checks that `kind` and `key` make the record id, so a record cannot be moved under another key. A deletion is the same record with `"deleted": true` and no `data` (a tombstone), encrypted like any other, so the server cannot tell a deletion from an edit. Deleting a set also writes tombstones for its drawings.
 - **Blob:** `nonce (24 bytes) || XChaCha20-Poly1305 ciphertext+tag`, with a fresh random nonce and `AAD = "notae-sync v1" || chain id || record id`. The AAD stops the server from swapping blobs between ids or chains.
 - **Recent** is one record per device so it never conflicts; each device shows the newest 30 across all `recent` records.
 
