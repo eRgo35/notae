@@ -238,3 +238,17 @@ fn ui_model_keeps_a_score_in_recent_when_its_pdf_changes() {
         [key('b')]
     );
 }
+
+#[test]
+fn a_two_column_line_keeps_a_path_with_a_tab() {
+    let text = format!("{}\tHymns\t2.pdf\n", key('a'));
+    let recent = RecentScores::from_text(&text);
+    assert_eq!(
+        recent.entries(),
+        [RecentEntry {
+            key: key('a'),
+            path: "Hymns\t2.pdf".to_owned(),
+            opened: 0,
+        }]
+    );
+}

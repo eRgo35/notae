@@ -478,7 +478,7 @@ fn language_round_trips_in_ui_prefs() {
 
 #[test]
 fn settings_actions_stamp_settings_modified() {
-    let start = notae_app_core::ui::unix_now_ms();
+    let start = notae_app_core::clock::unix_now_ms();
     let stamped = |model: &UiModel| model.ui_prefs().settings_modified >= start;
 
     let mut model = UiModel::new();

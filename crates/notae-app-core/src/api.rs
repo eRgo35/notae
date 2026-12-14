@@ -1037,7 +1037,7 @@ impl CoreState {
             Action::CloseLicenses => report(model.dispatch(UiEvent::CloseLicenses)),
             Action::ExportSets => {
                 self.export = None;
-                let (suggested_name, json) = model.export_sets(crate::ui::unix_now());
+                let (suggested_name, json) = model.export_sets(crate::clock::unix_now());
                 return vec![Effect::WriteExport {
                     suggested_name,
                     json,

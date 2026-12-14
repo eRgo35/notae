@@ -342,7 +342,7 @@ impl SetStore {
             date: fields.date,
             notes: fields.notes,
             modified: now,
-            modified_ms: crate::ui::unix_now_ms(),
+            modified_ms: crate::clock::unix_now_ms(),
             items: Vec::new(),
             last_opened_item: None,
         });
@@ -358,7 +358,7 @@ impl SetStore {
         set.date = fields.date;
         set.notes = fields.notes;
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 
@@ -395,7 +395,7 @@ impl SetStore {
             _ => return false,
         }
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 
@@ -415,7 +415,7 @@ impl SetStore {
         }
         item.set_note = new;
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 
@@ -430,7 +430,7 @@ impl SetStore {
             title: None,
         });
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         Some(id)
     }
 
@@ -448,7 +448,7 @@ impl SetStore {
             set.last_opened_item = None;
         }
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 
@@ -472,7 +472,7 @@ impl SetStore {
         let item = set.items.remove(from);
         set.items.insert(to, item);
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 
@@ -492,7 +492,7 @@ impl SetStore {
         let item = set.items.remove(from);
         set.items.insert(to, item);
         set.modified = now;
-        set.modified_ms = crate::ui::unix_now_ms();
+        set.modified_ms = crate::clock::unix_now_ms();
         true
     }
 

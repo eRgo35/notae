@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use notae_domain::Layout;
 
+use crate::clock::{unix_now, unix_now_ms};
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
@@ -1983,33 +1984,6 @@ fn log_prefs_error(result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("notae: cannot save UI preferences: {error}");
     }
-}
-
-/// The current time in Unix seconds; 0 if the clock is before 1970.
-#[must_use]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "web_time: std on native, JS clock on wasm32"
-)]
-pub fn unix_now() -> u64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
-
-/// The current time in unix milliseconds, the time stores keep for sync; 0 if the clock is
-/// before 1970.
-#[must_use]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "web_time: std on native, JS clock on wasm32"
-)]
-pub fn unix_now_ms() -> i64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
 }
 
 impl Default for UiModel {

@@ -729,7 +729,7 @@ fn old_file_reads_times_as_zero() {
 
 #[test]
 fn set_mutations_stamp_modified_ms() {
-    let start = notae_app_core::ui::unix_now_ms();
+    let start = notae_app_core::clock::unix_now_ms();
     let mut store = SetStore::default();
     let id = store.create(fields("Mass"), 1);
     let stamped = |store: &SetStore| store.get(&id).expect("the set").modified_ms;

@@ -33,7 +33,7 @@ fn settings_indices_round_trip() {
 
 #[test]
 fn set_language_chosen_stamps_settings_modified() {
-    let start = notae_app_core::ui::unix_now_ms();
+    let start = notae_app_core::clock::unix_now_ms();
     let mut model = UiModel::new();
     model.set_language("pl-PL", true).expect("no file to save");
     assert_eq!(model.ui_prefs().language, "pl");

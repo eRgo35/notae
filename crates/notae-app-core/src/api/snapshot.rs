@@ -1023,7 +1023,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         browse::LibrarySection::Set(id) if !on_search => model.sets().get(id),
         _ => None,
     };
-    let set_cards = browse::set_cards(model.sets(), crate::ui::unix_now());
+    let set_cards = browse::set_cards(model.sets(), crate::clock::unix_now());
     let library_keys = model.library_keys();
     let subtitle = if let Some(set) = open_set {
         let subtitle = browse::set_subtitle(set);

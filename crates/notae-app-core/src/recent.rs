@@ -49,8 +49,13 @@ impl RecentScores {
             let (key, rest) = line
                 .split_once('\t')
                 .map_or((line.trim(), None), |(key, rest)| (key.trim(), Some(rest)));
+            // The last field is the time only when it is a number: an older two-column line
+            // keeps its whole path, tabs and all.
             let (path, opened) = match rest.and_then(|rest| rest.rsplit_once('\t')) {
-                Some((path, opened)) => (Some(path), opened.trim().parse::<i64>().unwrap_or(0)),
+                Some((path, opened)) => match opened.trim().parse::<i64>() {
+                    Ok(opened) => (Some(path), opened),
+                    Err(_) => (rest, 0),
+                },
                 None => (rest, 0),
             };
             if !is_content_key(key)
