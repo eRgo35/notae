@@ -3,15 +3,18 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use notae_domain::{PageRanges, parse_page_ranges};
+use notae_domain::{PageRanges, Version, parse_page_ranges, parse_versions};
 
 use crate::ToolError;
 
 const CHANT_SET: &str = "Strony chorałowe";
 const MODERN_SET: &str = "Strony współczesne";
+const SPLIT: &str = "Zapis współczesny od strony";
+pub(crate) const VERSIONS: &str = "Wersje";
 
-/// Every column the tool reads, in the order `notae init` writes them.
-pub(crate) const COLUMNS: [&str; 10] = [
+/// The columns `notae init` writes, in order. The tool also reads the old columns that `Wersje`
+/// replaces: `Zapis współczesny od strony`, `Strony chorałowe` and `Strony współczesne`.
+pub(crate) const COLUMNS: [&str; 8] = [
     "ID",
     "Tytuł",
     "Autor",
@@ -19,9 +22,7 @@ pub(crate) const COLUMNS: [&str; 10] = [
     "Tagi",
     "Nazwa pliku",
     "Tekst OCR",
-    "Zapis współczesny od strony",
-    CHANT_SET,
-    MODERN_SET,
+    VERSIONS,
 ];
 
 /// The catalogue fields of one `Indeks.csv` row.
@@ -45,6 +46,8 @@ pub struct CsvRow {
     pub chant_pages: Option<PageRanges>,
     /// `Strony współczesne` column (optional), page ranges such as `1-2,5`.
     pub modern_pages: Option<PageRanges>,
+    /// `Wersje` column (optional), versions such as `Chorał: 1-2; Współczesny: 3-5`.
+    pub versions: Option<Vec<Version>>,
 }
 
 /// Reads the catalogue, keyed by its `Nazwa pliku` column.
@@ -54,7 +57,8 @@ pub struct CsvRow {
 /// # Errors
 /// Returns an error when the file cannot be read, is not valid CSV, lacks the
 /// `Nazwa pliku` column, or has an `ID` or `Zapis współczesny od strony` that is not a number (the page must be at least 1), has a
-/// page set that is not valid page ranges, or fills in only one of `Strony chorałowe` and `Strony współczesne`.
+/// page set that is not valid page ranges, fills in only one of `Strony chorałowe` and `Strony współczesne`, has
+/// `Wersje` that are not valid versions, or fills in `Wersje` and an old column.
 pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
     let ctx = || format!("reading {}", path.display());
     let bytes = std::fs::read(path).map_err(|e| ToolError::new(&ctx(), e))?;
@@ -69,7 +73,8 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
         .ok_or_else(|| ToolError::new(&ctx(), "missing column `Nazwa pliku`"))?;
     let (id_col, title_col, author_col) = (column("ID"), column("Tytuł"), column("Autor"));
     let (kind_col, tags_col, text_col) = (column("Rodzaj"), column("Tagi"), column("Tekst OCR"));
-    let modern_col = column("Zapis współczesny od strony");
+    let modern_col = column(SPLIT);
+    let versions_col = column(VERSIONS);
     let (chant_set_col, modern_set_col) = (column(CHANT_SET), column(MODERN_SET));
 
     let mut rows = HashMap::new();
@@ -89,10 +94,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
         };
         let modern_from_page = match trimmed(modern_col) {
             Some(v) => Some(v.parse::<u32>().ok().filter(|&n| n > 0).ok_or_else(|| {
-                ToolError::new(
-                    &ctx(),
-                    format!("bad `Zapis współczesny od strony` `{v}` for {file}"),
-                )
+                ToolError::new(&ctx(), format!("bad `{SPLIT}` `{v}` for {file}"))
             })?),
             None => None,
         };
@@ -113,6 +115,26 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
             return Err(ToolError::new(
                 &ctx(),
                 format!("`{missing}` is empty for {file}; fill in both page sets or neither"),
+            ));
+        }
+        let versions = match trimmed(versions_col) {
+            Some(v) => Some(parse_versions(v).map_err(|e| {
+                ToolError::new(&ctx(), format!("bad `{VERSIONS}` `{v}` for {file}: {e}"))
+            })?),
+            None => None,
+        };
+        if versions.is_some()
+            && let Some(old) = [
+                (modern_col, SPLIT),
+                (chant_set_col, CHANT_SET),
+                (modern_set_col, MODERN_SET),
+            ]
+            .into_iter()
+            .find_map(|(col, name)| trimmed(col).map(|_| name))
+        {
+            return Err(ToolError::new(
+                &ctx(),
+                format!("{file} fills in both `{VERSIONS}` and `{old}`; keep `{VERSIONS}` alone"),
             ));
         }
         let tags = field(tags_col)
@@ -142,6 +164,7 @@ pub fn read_index(path: &Path) -> Result<HashMap<String, CsvRow>, ToolError> {
                 modern_from_page,
                 chant_pages,
                 modern_pages,
+                versions,
             },
         );
     }

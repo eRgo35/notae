@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use notae_domain::{
     Layout, PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
-    SidecarEntry, SidecarFile, parse_filename, validate_page_ranges,
+    SidecarEntry, SidecarFile, Version, parse_filename, validate_page_ranges, validate_versions,
 };
 use sha2::{Digest, Sha256};
 
@@ -188,13 +188,21 @@ pub fn run(
             }
             None => None,
         };
-        entries.push(entry(
+        let versions = row
+            .as_ref()
+            .and_then(|r| r.versions.as_ref())
+            .and_then(|versions| {
+                checked_versions(rel, &full, versions, page_counter, &mut report.errors)
+            });
+        let mut entry = entry(
             rel,
             bytes.len() as u64,
             hex(&Sha256::digest(&bytes)),
             row.as_ref(),
             sets,
-        ));
+        );
+        entry.versions = versions;
+        entries.push(entry);
     }
     let mut orphans: Vec<_> = rows.keys().cloned().collect();
     orphans.sort();
@@ -400,6 +408,28 @@ fn page_sets(
     })
 }
 
+/// Checks the versions against the PDF's page count; a problem goes to `errors` and the score
+/// gets no versions.
+fn checked_versions(
+    rel: &str,
+    pdf: &Path,
+    versions: &[Version],
+    counter: &dyn PageCounter,
+    errors: &mut Vec<String>,
+) -> Option<Vec<Version>> {
+    let checked = counter.pages(pdf).and_then(|count| {
+        validate_versions(versions, Some(count))
+            .map_err(|e| format!("{}: {e} ({count} pages)", crate::index_csv::VERSIONS))
+    });
+    match checked {
+        Ok(()) => Some(versions.to_vec()),
+        Err(e) => {
+            errors.push(format!("{rel}: {e}"));
+            None
+        }
+    }
+}
+
 /// The page where modern notation starts when the sets are a plain split of
 /// the PDF: chant exactly `1-k`, modern exactly `k+1` to the last of `count` pages.
 pub(crate) fn plain_split(chant: &PageRanges, modern: &PageRanges, count: u32) -> Option<u32> {
@@ -464,6 +494,7 @@ pub(crate) fn entry(
         chant_pages,
         modern_pages,
         notation: None,
+        versions: None,
     }
 }
 

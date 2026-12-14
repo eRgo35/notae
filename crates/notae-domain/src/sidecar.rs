@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
-use crate::{Layout, PackageError, PageRanges, PageSets, validate_page_ranges};
+use crate::{
+    Layout, PackageError, PageRanges, PageSets, Version, validate_page_ranges, validate_versions,
+};
 
 /// Version of the sidecar format this build reads and writes.
 pub const SIDECAR_VERSION: u32 = 1;
@@ -93,6 +95,13 @@ pub struct SidecarEntry {
         deserialize_with = "lenient"
     )]
     pub notation: Option<Notation>,
+    /// The score's named versions, in order; read them with [`SidecarEntry::versions`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub versions: Option<Vec<Version>>,
 }
 
 /// Which native notation files a score has, in [`SIDECAR_NOTATION`] under the score's SHA-256.
@@ -127,6 +136,15 @@ impl SidecarEntry {
             chant: chant.clone(),
             modern: modern.clone(),
         }))
+    }
+
+    /// The named versions, or an error when they are not valid ([`validate_versions`]). The page
+    /// count is not known here, so a page past the end passes.
+    pub fn versions(&self) -> Result<Option<&[Version]>, PackageError> {
+        match &self.versions {
+            Some(versions) => validate_versions(versions, None).map(|()| Some(versions.as_slice())),
+            None => Ok(None),
+        }
     }
 
     /// The page where the modern notation starts, or an error when the value is not a page.
@@ -210,6 +228,7 @@ mod tests {
             chant_pages: None,
             modern_pages: None,
             notation: None,
+            versions: None,
         }
     }
 
@@ -316,6 +335,38 @@ mod tests {
             let e: SidecarEntry = serde_json::from_str(&json).expect(set);
             let error = e.page_sets().expect_err(set).to_string();
             assert!(error.contains("not a list of page pairs"), "{set}: {error}");
+        }
+    }
+
+    #[test]
+    fn versions_round_trip_and_a_bad_one_leaves_the_entry_readable() {
+        let mut e = entry(None);
+        e.versions = Some(vec![Version {
+            name: "Skan".to_owned(),
+            pages: vec![(3, 4)],
+        }]);
+        let json = serde_json::to_string(&e).expect("serialize");
+        assert!(
+            json.ends_with(r#""versions":[{"name":"Skan","pages":[[3,4]]}]}"#),
+            "{json}"
+        );
+        let again: SidecarEntry = serde_json::from_str(&json).expect("reparse");
+        assert_eq!(again, e);
+        assert_eq!(again.versions().expect("valid").map(<[_]>::len), Some(1));
+        for bad in [
+            r#""Skan: 3-4""#,
+            r#"[{"name":"","pages":[[1,2]]}]"#,
+            "[]",
+            r#"[{"name":"A"}]"#,
+        ] {
+            let json = serde_json::to_string(&entry(None))
+                .expect("serialize")
+                .replace(
+                    r#""text":null"#,
+                    &format!(r#""text":null,"versions":{bad}"#),
+                );
+            let e: SidecarEntry = serde_json::from_str(&json).expect(bad);
+            assert!(e.versions().is_err(), "{bad}");
         }
     }
 

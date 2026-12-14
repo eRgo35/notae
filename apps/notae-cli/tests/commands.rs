@@ -315,13 +315,13 @@ fn init_then_build_then_check_is_clean() {
     let csv = fs::read_to_string(dir.path().join("Indeks.csv")).expect("csv");
     assert_eq!(
         csv,
-        "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Zapis współczesny od strony,Strony chorałowe,Strony współczesne\n\
-         1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,,,\n\
-         1200,2+3,,,,1200 - =2+3.pdf,,,,\n\
-         1201,plus+,,,,1201 - - @ plus+.pdf,,,,\n\
-         ,bez numeru,,,,bez numeru.pdf,,,,\n\
-         12,Bóg,,,,pieśni/012 - Bóg.PDF,,,,\n\
-         ,Inna,,,,pieśni/1 - Inna.pdf,,,,\n"
+        "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Wersje\n\
+         1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,\n\
+         1200,2+3,,,,1200 - =2+3.pdf,,\n\
+         1201,plus+,,,,1201 - - @ plus+.pdf,,\n\
+         ,bez numeru,,,,bez numeru.pdf,,\n\
+         12,Bóg,,,,pieśni/012 - Bóg.PDF,,\n\
+         ,Inna,,,,pieśni/1 - Inna.pdf,,\n"
     );
     let layout = notae_cli::read_layout(dir.path())
         .expect("valid")
@@ -433,6 +433,7 @@ fn info_counts_match_the_library() {
     assert!(text.contains(" outside them: 1\n"), "{text}");
     assert_eq!(line(&text, "No text"), "2, for `notae ocr` to read");
     assert_eq!(line(&text, "Drawings"), "0 chant, 1 modern");
+    assert_eq!(line(&text, "Versions"), "0 scores");
     assert_eq!(line(&text, ".notae/"), "up to date");
     assert_eq!(tree(dir.path()), before, "reads only");
 }

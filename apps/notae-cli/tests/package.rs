@@ -1412,3 +1412,57 @@ fn fonts_without_unicode_are_one_warning_in_all() {
         "only the first three: {fonts:?}"
     );
 }
+
+#[test]
+fn check_finds_versions_past_the_end_unnamed_or_too_long() {
+    let long = vec!["1-4"; 2501].join(",");
+    for (cell, entry, expected) in [
+        (
+            "A: 1-2; B: 3-4".to_owned(),
+            serde_json::json!([{"name": "A", "pages": [[1, 2]]}, {"name": "B", "pages": [[3, 4]]}]),
+            None,
+        ),
+        (
+            "A: 1-2; B: 3-9".to_owned(),
+            serde_json::json!([{"name": "A", "pages": [[1, 2]]}, {"name": "B", "pages": [[3, 9]]}]),
+            Some(
+                "\"1 - A.pdf\": Wersje: version \"B\": page 9 is past the end of the PDF (4 pages)",
+            ),
+        ),
+        (
+            format!("A: {long}"),
+            serde_json::json!([{"name": "A", "pages": vec![[1, 4]; 2501]}]),
+            Some(
+                "\"1 - A.pdf\": Wersje: version \"A\": over 10000 pages, repeats counted (4 pages)",
+            ),
+        ),
+    ] {
+        let entry = serde_json::json!({ "versions": entry });
+        for dir in with_pages("Wersje", &format!("\"{cell}\""), entry.clone()) {
+            let expected = expected.map(str::to_owned);
+            assert_eq!(check_dir(dir.path()).errors, Vec::from_iter(expected));
+        }
+    }
+    // A name given twice, in library.json alone: the index refuses it when read.
+    let entry = serde_json::json!({ "versions": [
+        {"name": "A", "pages": [[1, 2]]}, {"name": "A", "pages": [[3, 4]]}
+    ]});
+    let [_, sidecar] = with_pages("Wersje", "\"A: 1-2; B: 3-4\"", entry);
+    let report = check_dir(sidecar.path());
+    assert!(has(&report.errors, "named twice"), "{report:?}");
+}
+
+#[test]
+fn check_warns_about_pages_in_no_version() {
+    let entry = serde_json::json!({ "versions": [
+        {"name": "A", "pages": [[1, 2]]}, {"name": "B", "pages": [[2, 3]]}
+    ]});
+    for dir in with_pages("Wersje", "\"A: 1-2; B: 2-3\"", entry) {
+        let report = check_dir(dir.path());
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(
+            has(&report.warnings, "pages in no version: 4"),
+            "{report:?}"
+        );
+    }
+}

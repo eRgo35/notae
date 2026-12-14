@@ -609,3 +609,58 @@ fn a_split_that_leaves_a_page_out_is_not_plain() {
     assert_eq!(e.modern_pages, Some(vec![(3, 3)]));
     assert_eq!(e.modern_from_page, None);
 }
+
+fn versions_csv(dir: &Path, versions: &str, old_split: &str) {
+    let csv = format!(
+        "ID,Tytuł,Nazwa pliku,Wersje,Zapis współczesny od strony\n\
+         1,Adeste Fideles,001 - Adeste Fideles.pdf,\"{versions}\",{old_split}\n"
+    );
+    fs::write(dir.join("Indeks.csv"), csv).expect("csv");
+    fs::remove_file(dir.join("Plain Title.pdf")).expect("rm");
+}
+
+#[test]
+fn wersje_become_versions() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    versions_csv(dir.path(), "Cyfrowa: 1-2; Skan: 3-4", "");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let e = &load(dir.path()).scores[0];
+    let versions = e.versions.as_ref().expect("versions");
+    let names: Vec<_> = versions.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["Cyfrowa", "Skan"]);
+    assert_eq!(versions[1].pages, vec![(3, 4)]);
+    assert_eq!(
+        (&e.chant_pages, &e.modern_pages, e.modern_from_page),
+        (&None, &None, None)
+    );
+}
+
+#[test]
+fn wersje_and_an_old_column_together_are_an_error() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    versions_csv(dir.path(), "Chorał: 1-2; Współczesny: 3-4", "3");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+    assert!(report.errors[0].contains("Wersje"), "{:?}", report.errors);
+    assert!(!dir.path().join(".notae").exists());
+}
+
+#[test]
+fn a_version_past_the_end_or_named_twice_is_an_error() {
+    for versions in ["A: 1-2; B: 3-5", "A: 1-2; A: 3-4", ": 1"] {
+        let dir = tempfile::tempdir().expect("tmp");
+        fixture(dir.path());
+        versions_csv(dir.path(), versions, "");
+        let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+        assert_eq!(report.errors.len(), 1, "{versions}: {:?}", report.errors);
+        assert!(
+            report.errors[0].contains("001 - Adeste Fideles.pdf"),
+            "{:?}",
+            report.errors
+        );
+        assert!(!dir.path().join(".notae").exists());
+    }
+}
