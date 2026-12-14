@@ -9,6 +9,19 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-14
+
+Notae 0.19.0 can show line-by-line music black on white. See
+[`docs/release-notes/v0.19.0.md`](docs/release-notes/v0.19.0.md).
+
+### Added
+
+- The View menu of a score shown line by line has a **White background** switch: black music on white, in the light and the dark theme, instead of the app's colours. The choice applies to every score and stays on the device; it does not sync.
+
+### Fixed
+
+- A refused sync code is explained in the app's language: the Polish app showed the reason in English.
+
 ## [0.18.0] - 2026-12-14
 
 Notae 0.18.0 adds end-to-end encrypted sync to the Android app, versions of a score and native notation that fits the screen. See
