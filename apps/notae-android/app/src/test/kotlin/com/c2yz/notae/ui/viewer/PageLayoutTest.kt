@@ -2,6 +2,8 @@ package com.c2yz.notae.ui.viewer
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import com.c2yz.notae.core.LineFile
 import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
@@ -10,6 +12,7 @@ import com.c2yz.notae.ui.components.HeightClass.REGULAR
 import com.c2yz.notae.ui.components.WidthClass.EXPANDED
 import com.c2yz.notae.ui.components.WidthClass.MEDIUM
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,4 +126,59 @@ class PageLayoutTest {
         assertTrue(1f in tiny)
     }
 
+
+    private val widths = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/chant-$it.pdf") }
+
+    @Test
+    fun the_widest_drawing_that_fits_the_window_is_picked() {
+        // A phone: 360 dp is 57 mm, under the narrowest, which it gets anyway.
+        assertEquals(60u, pickLineFile(widths, 360f, 1f)?.widthMm)
+        assertEquals(60u, pickLineFile(widths, 430f, 1f)?.widthMm)
+        // 120 mm is 756 dp.
+        assertEquals(60u, pickLineFile(widths, 755f, 1f)?.widthMm)
+        assertEquals(120u, pickLineFile(widths, 800f, 1f)?.widthMm)
+        assertEquals(180u, pickLineFile(widths, 1280f, 1f)?.widthMm)
+        assertEquals(270u, pickLineFile(widths, 1800f, 1f)?.widthMm)
+    }
+
+    @Test
+    fun zooming_in_picks_a_narrower_drawing() {
+        assertEquals(180u, pickLineFile(widths, 1280f, 1.1f)?.widthMm)
+        assertEquals(120u, pickLineFile(widths, 1280f, 1.2f)?.widthMm)
+        assertEquals(60u, pickLineFile(widths, 1280f, 3f)?.widthMm)
+        assertEquals("never narrower than the narrowest", 60u, pickLineFile(widths, 1280f, 10f)?.widthMm)
+        assertEquals("zoomed out, wider", 270u, pickLineFile(widths, 1280f, 0.7f)?.widthMm)
+    }
+
+    @Test
+    fun an_old_single_drawing_is_always_picked() {
+        val old = LineFile(null, ".notae/notation/abc/chant.pdf")
+        assertEquals(old, pickLineFile(listOf(old), 360f, 1f))
+        assertEquals(old, pickLineFile(listOf(old), 1800f, 3f))
+        assertNull(pickLineFile(emptyList(), 1280f, 1f))
+    }
+
+    @Test
+    fun the_line_read_keeps_its_place_in_another_drawing() {
+        assertEquals(20, sameFraction(10, 40, 80))
+        assertEquals(5, sameFraction(10, 40, 20))
+        assertEquals(0, sameFraction(0, 40, 80))
+        assertEquals("the last stays in range", 19, sameFraction(39, 40, 20))
+    }
+
+    /** [inkMatrix] applied to an opaque pixel of 0–255 channels: red, green, blue, alpha. */
+    private fun inked(ink: Color, r: Float, g: Float, b: Float): List<Float> {
+        val m = inkMatrix(ink).values
+        return (0 until 4).map { row -> m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 3] * 255f + m[row * 5 + 4] }
+    }
+
+    @Test
+    fun lines_are_inked_in_the_text_colour_on_nothing() {
+        val ink = Color(0xFFE6E8EC)
+        val black = inked(ink, 0f, 0f, 0f)
+        assertEquals(listOf(ink.red, ink.green, ink.blue, 1f).map { it * 255f }, black)
+        assertEquals("white is transparent", 0f, inked(ink, 255f, 255f, 255f)[3], 0.01f)
+        assertEquals("grey is half", 127.5f, inked(ink, 127.5f, 127.5f, 127.5f)[3], 0.01f)
+        assertEquals("the colour does not change", black.take(3), inked(ink, 127.5f, 127.5f, 127.5f).take(3))
+    }
 }

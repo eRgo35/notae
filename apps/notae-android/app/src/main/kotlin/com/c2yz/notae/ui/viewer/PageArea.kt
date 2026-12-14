@@ -2,7 +2,6 @@ package com.c2yz.notae.ui.viewer
 
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -45,6 +44,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -67,13 +68,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageSource
+import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private val PAGE_GAP = 8.dp
 
-/** The widest a column of lines of music gets: wider, the notes are larger than print needs and fewer fit. */
+/**
+ * The widest a column of lines drawn at one width only (before widths) gets: wider, the notes are larger than print
+ * needs and fewer fit.
+ */
 private val LINES_MAX_WIDTH = 900.dp
 
 /** The part of the window a turn scrolls lines of music by; the rest stays, so a line cut at the edge shows whole. */
@@ -110,8 +115,8 @@ class PageKeys {
  * fingers zoom anywhere ([pinchZoom]) on top of the chosen scale, from half the fit to four times the printed size, and
  * a double tap in the middle returns to it. [overlay] draws over each page, sized to it. A turn past the last page, or
  * before the first, calls [onBeyond] with 1 or -1 instead, and so does a swipe past them when the pages are turned a row
- * at a time. Lines of music ([ViewLook.lines]) are one sheet of paper: no gaps, at most [LINES_MAX_WIDTH] wide, and a
- * turn scrolls most of a window.
+ * at a time. Lines of music ([ViewLook.lines]) are one sheet: no gaps, in the app's colours ([inkFilter]), the width
+ * of the area ([ViewLook.fill]) or at most [LINES_MAX_WIDTH], and a turn scrolls most of a window.
  */
 @Composable
 fun PageArea(
@@ -392,6 +397,7 @@ private fun PageBox(
     renderWidth: Int,
     overlay: @Composable (pageIndex: Int) -> Unit,
     lines: Boolean = false,
+    tint: ColorFilter? = null,
     box: () -> Rect,
 ) {
     val description = stringResource(if (lines) R.string.viewer_line_description else R.string.viewer_page_description, index + 1, source.pageCount)
@@ -404,7 +410,7 @@ private fun PageBox(
             }
             .semantics { contentDescription = description },
     ) {
-        PageImage(source, index, renderWidth.coerceAtLeast(1))
+        PageImage(source, index, renderWidth.coerceAtLeast(1), tint)
         overlay(index)
     }
 }
@@ -501,10 +507,10 @@ private fun ScrolledRows(
     val dpi = screenDpi()
     val spacing = if (look.lines) 0.dp else PAGE_GAP
     val gap = with(LocalDensity.current) { spacing.toPx() }
-    val linesWidth = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
-    // White is what the lines are drawn on, in light and dark.
-    val sheet = if (look.lines) Modifier.background(Color.White) else Modifier
-    BoxWithConstraints(modifier.fillMaxSize().then(sheet)) {
+    val linesWidth = if (look.fill) Float.POSITIVE_INFINITY else with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
+    val ink = NotaeTheme.colors.foreground
+    val tint = remember(look.lines, ink) { if (look.lines) inkFilter(ink) else null }
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
         val fitted = if (look.lines) Size(minOf(area.width, linesWidth), Float.POSITIVE_INFINITY) else area
@@ -571,7 +577,7 @@ private fun ScrolledRows(
                         },
                     ) {
                         aspects.indices.forEach { at ->
-                            PageBox(source, row.first + at, renderWidth(fitBoxes[at].width, zoomed, aspects[at], area.width), overlay, look.lines) {
+                            PageBox(source, row.first + at, renderWidth(fitBoxes[at].width, zoomed, aspects[at], area.width), overlay, look.lines, tint) {
                                 pageBoxes(aspects, base * zoom.factor, gap * zoom.factor)[at]
                             }
                         }
@@ -583,9 +589,27 @@ private fun ScrolledRows(
 }
 
 @Composable
-private fun PageImage(source: PageSource, index: Int, widthPx: Int) {
+private fun PageImage(source: PageSource, index: Int, widthPx: Int, tint: ColorFilter?) {
     val bitmap by produceState<ImageBitmap?>(null, source, index, widthPx) {
         value = runCatching { source.render(index, widthPx) }.getOrNull()
     }
-    bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = tint) }
 }
+
+/**
+ * Black and white made [ink] on nothing: each pixel takes [ink]'s colour, as opaque as it is dark (1 − luminance), so
+ * white paper lets the app's background through.
+ */
+internal fun inkMatrix(ink: Color): ColorMatrix {
+    val dark = floatArrayOf(-0.299f, -0.587f, -0.114f, 0f, 255f)
+    return ColorMatrix(
+        floatArrayOf(
+            0f, 0f, 0f, 0f, ink.red * 255f,
+            0f, 0f, 0f, 0f, ink.green * 255f,
+            0f, 0f, 0f, 0f, ink.blue * 255f,
+        ) + dark,
+    )
+}
+
+/** [inkMatrix] as a filter for a page's bitmap. */
+internal fun inkFilter(ink: Color): ColorFilter = ColorFilter.colorMatrix(inkMatrix(ink))
