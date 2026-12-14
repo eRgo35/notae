@@ -99,6 +99,8 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             is Effect.OpenUrl -> openUrl(activity, effect.url)
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
+            // Sync and the synced language are not wired on Android yet.
+            Effect.SyncSoon, is Effect.StoreSyncSecret, Effect.ForgetSyncSecret, is Effect.ApplyLanguage -> Unit
         }
     }
 

@@ -158,6 +158,22 @@
     "count": 2,
     "type": "Scores"
   },
+  "sync": {
+    "kinds": {
+      "drawings": true,
+      "everything": true,
+      "favorites": true,
+      "recent": true,
+      "score_notes": true,
+      "sets": true,
+      "settings": true
+    },
+    "last_error": null,
+    "last_success_ms": null,
+    "phase": "Off",
+    "running": false,
+    "server": null
+  },
   "title": {
     "type": "All"
   },

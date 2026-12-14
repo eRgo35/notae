@@ -55,4 +55,24 @@ pub enum Effect {
         /// The set as a plain-text list.
         text: String,
     },
+    /// Synced data changed here while sync is on: start a
+    /// [`SyncTrigger::LocalChange`](crate::sync::SyncTrigger::LocalChange) round after the
+    /// debounce, unless a round runs.
+    SyncSoon,
+    /// The first round on a chain succeeded: keep the seed (Android Keystore, web IndexedDB) and
+    /// hand it to [`NotaeCore::sync_resume`](super::NotaeCore::sync_resume) at the next start.
+    StoreSyncSecret {
+        /// The server address.
+        server: String,
+        /// The 32-byte seed, as 64 lowercase hex digits.
+        seed_hex: String,
+    },
+    /// Sync was turned off, deleted, or found deleted on the server, or the kept seed does not
+    /// open: delete the kept seed.
+    ForgetSyncSecret,
+    /// A pulled settings record changed the app's language: apply it (the core already has it).
+    ApplyLanguage {
+        /// `""` (follow the system), `en` or `pl`.
+        tag: String,
+    },
 }

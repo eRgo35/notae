@@ -144,8 +144,9 @@ pub struct SyncStores<'a> {
     pub sets: &'a mut SetStore,
     /// Score notes.
     pub notes: &'a mut ScoreNotes,
-    /// Drawings, which write their own files.
-    pub overlays: &'a OverlayStore,
+    /// Drawings, which write their own files; `None` without a data folder, when drawings
+    /// neither sync nor apply.
+    pub overlays: Option<&'a OverlayStore>,
     /// Recently opened scores.
     pub recent: &'a mut RecentScores,
     /// UI preferences, holding the synced settings.
@@ -203,9 +204,11 @@ impl SyncStores<'_> {
                 );
             }
         }
-        if kinds.allows(Kind::Drawing) {
+        if kinds.allows(Kind::Drawing)
+            && let Some(overlays) = self.overlays
+        {
             for set in self.sets.sets() {
-                for (item, overlay) in self.overlays.all_for(&set.id) {
+                for (item, overlay) in overlays.all_for(&set.id) {
                     let key = format!("{}/{item}", set.id);
                     push(Kind::Drawing, key, overlay.modified, to_value(&overlay));
                 }
@@ -285,8 +288,10 @@ impl SyncStores<'_> {
             return Applied::default();
         }
         let Some(data) = data else {
-            let had_drawings = self.overlays.has_any(key);
-            self.overlays.remove_set(key);
+            let had_drawings = self.overlays.is_some_and(|overlays| overlays.has_any(key));
+            if let Some(overlays) = self.overlays {
+                overlays.remove_set(key);
+            }
             return Applied::changed(match (self.sets.delete(key), had_drawings) {
                 (true, true) => Changed::SETS | Changed::OVERLAYS,
                 (true, false) => Changed::SETS,
@@ -338,10 +343,10 @@ impl SyncStores<'_> {
     }
 
     fn apply_drawing(&mut self, key: &str, envelope: &Envelope, data: Option<Value>) -> Applied {
-        let Some((set_id, item_id)) = key.split_once('/') else {
+        let (Some((set_id, item_id)), Some(overlays)) = (key.split_once('/'), self.overlays) else {
             return Applied::default();
         };
-        let local = self.overlays.get(set_id, item_id);
+        let local = overlays.get(set_id, item_id);
         if !pulled_wins(local.as_ref().map(|overlay| overlay.modified), envelope) {
             return Applied::default();
         }
@@ -349,7 +354,7 @@ impl SyncStores<'_> {
             if local.is_none() {
                 return Applied::default();
             }
-            self.overlays.remove_item(set_id, item_id);
+            overlays.remove_item(set_id, item_id);
             return Applied::changed(Changed::OVERLAYS);
         };
         let Ok(mut overlay) = serde_json::from_value::<Overlay>(data) else {
@@ -359,7 +364,7 @@ impl SyncStores<'_> {
         if local.as_ref() == Some(&overlay) {
             return Applied::default();
         }
-        match self.overlays.put(set_id, item_id, &overlay) {
+        match overlays.put(set_id, item_id, &overlay) {
             Ok(()) => Applied::changed(Changed::OVERLAYS),
             Err(error) => {
                 eprintln!("notae: cannot save pulled drawings: {error}");
