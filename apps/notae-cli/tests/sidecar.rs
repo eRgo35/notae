@@ -55,6 +55,10 @@ impl PageCounter for FakePages {
         self.asked.borrow_mut().push(pdf.to_path_buf());
         Ok(self.pages)
     }
+
+    fn page_widths(&self, _pdf: &Path) -> Result<Vec<f64>, String> {
+        Ok(Vec::new())
+    }
 }
 
 fn run(library: &Path, renderer: &dyn Renderer) -> Result<Report, ToolError> {

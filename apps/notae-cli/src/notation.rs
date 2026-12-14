@@ -20,13 +20,17 @@ use sha2::{Digest, Sha256};
 
 use crate::build::{hex, is_sha256};
 use crate::check::one_line;
-use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFUNITE};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO, PDFUNITE};
+use crate::pages::PageCounter;
 use crate::{Report, ToolError, musicxml, say};
 
 /// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
-const DRAWING_VERSION: &str = "1";
+const DRAWING_VERSION: &str = "2";
 /// How long one run of a program may take: a source can hold a loop that never ends.
 const LIMIT: Duration = Duration::from_secs(5 * 60);
+/// How much wider than its lines a page of a drawing may be, in millimetres: the margins, 3.5 mm
+/// on each side, and a little more.
+pub(crate) const SLACK: f64 = 10.0;
 /// The folder of transcription sources, relative to the library root.
 pub(crate) const SOURCES_DIR: &str = "sources";
 
@@ -200,9 +204,9 @@ impl Engraver for Programs {
 
     fn missing(&self, format: Format) -> Option<&'static str> {
         let programs = match format {
-            Format::Gregorio => [LUALATEX, GREGORIO].as_slice(),
-            Format::LilyPond => &[LILYPOND, PDFUNITE],
-            Format::MusicXml => &[LILYPOND, PDFUNITE, MUSICXML2LY],
+            Format::Gregorio => [LUALATEX, GREGORIO, PDFINFO].as_slice(),
+            Format::LilyPond => &[LILYPOND, PDFUNITE, PDFINFO],
+            Format::MusicXml => &[LILYPOND, PDFUNITE, MUSICXML2LY, PDFINFO],
         };
         let missing = programs.iter().find(|program| {
             let started = program
@@ -612,12 +616,14 @@ fn files(kind: Kind, drawn: &Drawn) -> Vec<String> {
 /// Sets each entry's notation: the drawings in `.notae/` that are still current and, with an
 /// `engraver`, new ones in `staging` for the rest, at every width of [`NOTATION_WIDTHS`]. Returns
 /// the new files and where they belong. Without an engraver, a drawing of 0.17.0 at one width
-/// stays while its source is unchanged; with one, it is drawn again at every width.
+/// stays while its source is unchanged; with one, it is drawn again at every width. A new drawing
+/// with a page wider than its width is left out at that width, and so drawn again next time.
 pub(crate) fn draw(
     library: &Path,
     staging: &Path,
     entries: &mut [SidecarEntry],
     engraver: Option<&dyn Engraver>,
+    pages: &dyn PageCounter,
     report: &mut Report,
 ) -> Result<Vec<(PathBuf, PathBuf)>, ToolError> {
     let mut listed = listed_notation(library);
@@ -715,12 +721,16 @@ pub(crate) fn draw(
         for (job, result) in jobs.iter().zip(results) {
             match result {
                 Ok(()) => {
+                    let widths = fitting_widths(job, staging, pages, &mut report.warnings);
+                    if widths.is_empty() {
+                        continue;
+                    }
                     new += 1;
                     let drawn = Drawn {
                         digest: job.digest.clone(),
-                        widths: NOTATION_WIDTHS.to_vec(),
+                        widths,
                     };
-                    for (width, name) in NOTATION_WIDTHS.iter().zip(files(job.kind, &drawn)) {
+                    for (width, name) in drawn.widths.iter().zip(files(job.kind, &drawn)) {
                         staged.push((
                             job.temp(staging, *width),
                             folder(library, &job.sha256).join(name),
@@ -757,20 +767,62 @@ pub(crate) fn draw(
     Ok(staged)
 }
 
-/// Lists in each entry the drawings it has. Its two drawings were made at the same widths, or
-/// one of 0.17.0 is kept beside a new one; then the old one goes, as a score lists one set of
-/// widths.
+/// The widths of a new drawing whose pages are no wider than the width and [`SLACK`]; a warning
+/// for each other one.
+fn fitting_widths(
+    job: &Job,
+    staging: &Path,
+    pages: &dyn PageCounter,
+    warnings: &mut Vec<String>,
+) -> Vec<u32> {
+    let mut fitting = Vec::new();
+    for width in NOTATION_WIDTHS {
+        let why = match pages.page_widths(&job.temp(staging, width)) {
+            Ok(pages) => match pages.into_iter().reduce(f64::max) {
+                Some(widest) if widest > f64::from(width) + SLACK => {
+                    format!("a page is {widest:.0} mm wide")
+                }
+                _ => {
+                    fitting.push(width);
+                    continue;
+                }
+            },
+            Err(e) => e,
+        };
+        warnings.push(format!(
+            "{:?}: the {} notation is left out at {width} mm: {why}",
+            job.path,
+            job.kind.name()
+        ));
+    }
+    fitting
+}
+
+/// Lists in each entry the drawings it has, at the widths all of them were made at, as a score
+/// lists one set of widths. A drawing of 0.17.0 beside a new one goes.
 fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind), Drawn>) {
     for entry in entries {
         let drawn = |kind| current.get(&(entry.sha256.clone(), kind));
         let (chant, modern) = (drawn(Kind::Chant), drawn(Kind::Modern));
-        let widths = chant
-            .into_iter()
-            .chain(modern)
-            .map(|d| d.widths.clone())
-            .max_by_key(Vec::len)
-            .unwrap_or_default();
-        let keep = |d: Option<&Drawn>| d.filter(|d| d.widths == widths).map(|d| d.digest.clone());
+        let new = || {
+            chant
+                .into_iter()
+                .chain(modern)
+                .filter(|d| !d.widths.is_empty())
+        };
+        let widths: Vec<u32> = if new().next().is_some() {
+            let shared = |width: &&u32| new().all(|d| d.widths.contains(width));
+            NOTATION_WIDTHS.iter().filter(shared).copied().collect()
+        } else {
+            Vec::new()
+        };
+        let keep = |d: Option<&Drawn>| {
+            d.filter(|d| {
+                d.widths.is_empty() == widths.is_empty()
+                    && widths.iter().all(|w| d.widths.contains(w))
+            })
+            .map(|d| d.digest.clone())
+        };
         let notation = Notation {
             chant: keep(chant),
             modern: keep(modern),
@@ -1017,11 +1069,11 @@ mod tests {
             }
             hex(&Sha256::digest(bytes))
         };
-        assert_eq!(digest("a.ly", Format::LilyPond), expected("1", "a.ly"));
-        assert_eq!(digest("a.tex", Format::Gregorio), expected("1", "a.tex"));
+        assert_eq!(digest("a.ly", Format::LilyPond), expected("2", "a.ly"));
+        assert_eq!(digest("a.tex", Format::Gregorio), expected("2", "a.tex"));
         assert_eq!(
             digest("a.mxl", Format::MusicXml),
-            expected(&format!("1{MUSICXML_SETTINGS}"), "a.mxl")
+            expected(&format!("2{MUSICXML_SETTINGS}"), "a.mxl")
         );
     }
 
