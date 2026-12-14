@@ -239,7 +239,7 @@
     <string name="settings_build">Kompilacja</string>
     <string name="settings_license">Licencja</string>
     <string name="settings_repository">Repozytorium</string>
-    <string name="settings_local_note">Twoja biblioteka zostaje na tym urządzeniu. Notae łączy się z siecią tylko dla linku do biblioteki i, gdy ją włączysz, dla zaszyfrowanej synchronizacji z wybranym serwerem.</string>
+    <string name="settings_local_note">Twoja biblioteka zostaje na tym urządzeniu. Notae łączy się z siecią tylko dla linku do biblioteki i, gdy ją włączysz, dla zaszyfrowanej synchronizacji z wybranym serwerem.</string>
     <string name="settings_privacy_policy">Polityka prywatności</string>
     <string name="settings_no_browser">Żadna aplikacja nie może otworzyć linku</string>
     <string name="settings_licenses">Licencje open source</string>
@@ -256,7 +256,7 @@
     <string name="settings_export_failed">Nie udało się wyeksportować zestawów: %1$s</string>
     <!-- Synchronizacja (0.18.0). -->
     <string name="settings_sync">Synchronizacja</string>
-    <string name="sync_intro">Miej te same ulubione, zestawy, notatki i rysunki na wszystkich urządzeniach. Wszystko jest szyfrowane kodem, który zostaje u Ciebie.</string>
+    <string name="sync_intro">Miej te same ulubione, zestawy, notatki i rysunki na wszystkich urządzeniach. Wszystko jest szyfrowane kodem, który zostaje u Ciebie.</string>
     <string name="sync_server">Adres serwera</string>
     <string name="sync_server_hint">Na przykład https://sync.example.com</string>
     <string name="sync_create">Utwórz kod</string>
@@ -282,17 +282,17 @@
     <string name="sync_kind_recent">Ostatnie</string>
     <string name="sync_kind_settings">Ustawienia</string>
     <string name="sync_turn_off">Wyłącz synchronizację</string>
-    <string name="sync_turn_off_hint">Usuwa kod z tego urządzenia. Twoje dane zostają tutaj.</string>
-    <string name="sync_delete_server">Usuń dane z serwera</string>
+    <string name="sync_turn_off_hint">Usuwa kod z tego urządzenia. Twoje dane zostają tutaj.</string>
+    <string name="sync_delete_server">Usuń dane z serwera</string>
     <string name="sync_delete_title">Usunąć zsynchronizowane dane?</string>
-    <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
+    <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
     <string name="sync_delete_confirm">Usuń</string>
     <string name="sync_error_address">Podaj adres zaczynający się od https://</string>
     <string name="sync_error_code">Kod nie został przyjęty: %s</string>
     <string name="sync_error_no_chain">Na tym serwerze nie ma danych synchronizacji dla tego kodu</string>
-    <string name="sync_error_deleted">Dane synchronizacji zostały usunięte z serwera</string>
+    <string name="sync_error_deleted">Dane synchronizacji zostały usunięte z serwera</string>
     <string name="sync_error_unauthorized">Serwer nie przyjął tego kodu</string>
-    <string name="sync_error_offline">Nie można połączyć się z serwerem</string>
+    <string name="sync_error_offline">Nie można połączyć się z serwerem</string>
     <string name="sync_error_server">Serwer zwrócił błąd (%d)</string>
     <string name="sync_error_bad_response">Serwer wysłał odpowiedź, której Notae nie potrafi odczytać</string>
     <plurals name="sync_error_too_large">
