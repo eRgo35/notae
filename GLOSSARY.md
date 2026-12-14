@@ -7,6 +7,7 @@ The domain terms Notae's code, docs and issues use. Use these words; avoid the s
 - **Number** and **title**: parsed from a file named `<number> - <title>.pdf`. Other names work and have no number.
 - **Details**: the editable metadata of a score (number, title, composer, tags). Edits live in the index and never rename the PDF.
 - **File identity**: the SHA-256 content hash that keeps a renamed or moved PDF one record.
+- **Sync**: the optional, end-to-end encrypted copy of favorites, sets, notes, drawings, recent scores and some settings between a person's devices, through a server they type. A **chain** is the set of devices that share one **sync code** (24 words, or a QR code of it); the code gives the chain id, the token and the keys. A **record** is one encrypted item (a favorite, a set, a note) on the server; a **tombstone** is a record that says the item was deleted. _Avoid:_ account, backup, cloud.
 - **Scan**: walking the library to build or refresh the index. Starts when a folder is picked and when the app starts with a library open, or when the user taps Rescan; never in the background. _Avoid:_ sync.
 - **Index**: the SQLite database (with FTS5 search) built from a library. On Android it is private to the app.
 - **Package**: a library in one file named `.ntz`: a ZIP of the PDFs and the sidecar, written by `notae pack`. A plain `.zip` with the same content works the same. See `docs/package-format.md`. _Avoid:_ archive, bundle.

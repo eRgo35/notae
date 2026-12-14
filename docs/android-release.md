@@ -120,6 +120,17 @@ The service account key can only release to testing tracks; if it leaks, delete 
 
 If the upload key ever leaks, Google can reset it for Play without users reinstalling, but GitHub users are still on the same key, so treat it as a leak of the release key.
 
+### Data safety for sync (0.18.0)
+
+Notae 0.18.0 adds end-to-end encrypted sync to a server the user types, and a camera for scanning a QR code. The answers stay "No data collected" by the developer. Check them in Play Console before rolling 0.18.0 out to a testing track that is reviewed or to production.
+
+1. Open **Policy and programs → App content**, find **Data safety** and click **Manage**.
+2. Under **Data collection and security**, **Does your app collect or share any of the required user data types?** stays **No**. Do not tick any data type. Notae's developer receives nothing: the records are end-to-end encrypted and go only to a server the user types. Google excludes data that is "unreadable by you or anyone other than the sender and recipient" and data sent at the user's own choice to a server the developer does not run.
+3. Camera: do not add a data type for it. The camera frames are processed on the device only (to find a QR code) and are never stored or sent.
+4. Click **Next**, check the **Preview**, then **Save** and **Submit**. The privacy policy URL on **App content → Privacy policy** stays `https://notae.c2yz.com/privacy/`; it carries the new Sync section.
+5. The release adds the `CAMERA` permission to the manifest. Play needs no special declaration form for it (not like SMS or all-files access). Under **Release → Production** (or the testing track), the new release may show "this release adds a permission": that is only a note.
+6. Do not enter the maintainer's own sync server address anywhere in the store listing; Notae has no default server.
+
 ## Local runner
 
 CI and release jobs can run on the maintainer's own Linux machine instead of GitHub's, which is about four times

@@ -52,5 +52,5 @@ Planned, with no version yet.
 
 ## Not planned
 
-- Cloud sync, accounts, or network access beyond downloading the library from its link (ADR 0005).
+- Accounts, or a Notae-run server: sync (ADR 0008) goes only to a server the user types.
 - Desktop or iOS apps.

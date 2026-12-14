@@ -6,11 +6,11 @@ This is the privacy policy of Notae, a score library app for Android developed b
 
 ## Summary
 
-Notae does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting. It connects to the internet only to download your library from a link you typed, and sends nothing about you. Everything Notae stores stays on your device, under your control. No data reaches the developer.
+Notae does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no crash reporting. It connects to the internet only to download your library from a link you typed and, if you turn on sync, to the sync server you typed. Both are off until you set them up. Everything Notae stores stays on your device, under your control, unless you turn on sync, and then it goes, encrypted, only to that server. No data reaches the developer.
 
 ## Permissions
 
-Notae requests no permission that you have to approve: no storage, microphone, camera, location or contacts access. It has the internet permission, used only for the library link below, and the network state permission, used only to check for updates on Wi-Fi (or another unmetered network) and not on mobile data. The only other permission is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
+Notae asks you to approve one permission, the camera, and only when you tap **Scan QR code** to join sync. It has no storage, microphone, location or contacts access. The camera frames are read on the device to find a QR code; they are never saved or sent anywhere. If you refuse, you can type the sync code instead. It has the internet permission, used only for the library link and for sync below, and the network state permission, used only to check for updates on Wi-Fi (or another unmetered network) and not on mobile data. The only other permission is an internal one, added by Android's support libraries, that keeps the app's own messages private to the app.
 
 ## Your PDF folder
 
@@ -24,6 +24,22 @@ Instead of a folder, you can import a ZIP file of PDF scores: one you pick in An
 
 **From a link** downloads the ZIP from the address you type (HTTPS only). With **Keep up to date** on, Notae keeps that address and, when you open the app on Wi-Fi or another unmetered network (at most once an hour) or tap **Check now** in Settings, asks the server whether the ZIP changed and downloads it if it did. Each request contains only the address, the app's name and version (`Notae/0.13.0`, not your device model), a fixed app key that is the same in every copy of Notae (it identifies the app, not you; it goes only to the Notae library servers `files.c2yz.com` and `czyz.icu`), and the version markers the server sent last time; the server also sees your IP address, as with any download. Notae sends no identifier, account or usage data. The server that hosts the link, and any server it redirects to (chosen by whoever gave you the link, not by Notae), may log these requests under its own policy. **Stop updating** in Settings forgets the address. If a link leads to a web page rather than a ZIP, Notae offers to open it in your browser.
 
+## Sync
+
+Sync is off until you turn it on in Settings. Notae has no default server: you type the address of a sync server, and Notae sends sync requests only there, and none while sync is off. The server may be your own or one someone gives you. Notae has no accounts. You create a chain on one device, which shows a 24-word sync code (and a QR code), and join other devices by typing, pasting or scanning it.
+
+The code never leaves your devices. Notae derives from it a chain id, a bearer token and the encryption keys. Records are encrypted on the device (XChaCha20-Poly1305) before they are sent. What the server receives:
+
+- the chain id and the bearer token;
+- for each record, an id (a keyed hash, not your score's name) and an encrypted blob, with its size and the times it was written and read;
+- your IP address, as with any request.
+
+The server's operator cannot read your records. They can see how many there are, how large and when they change. Your PDFs, the library index and thumbnails are never synced. You choose what syncs: favorites, sets (with set notes), score notes, drawings, recent scores and some settings. The choice stays on the device. Anyone who has your sync code can read and change the synced records, so keep it private. If you lose every device and the code, the synced copy cannot be recovered.
+
+**Turn off sync** forgets the code on this device, keeps all its data and stops all sync requests. The chain stays on the server and other devices keep syncing. **Delete data on the server** removes the chain and its records for every device. The server then refuses that chain for good, and the devices turn sync off and keep their data. The server may keep its own backups and logs under its operator's policy.
+
+The code is kept in Android's private storage, encrypted with a key held in the Android Keystore. Anyone who has your device unlocked, or root access to it, can read it. The web app, which does not have sync yet, will keep it in the browser's IndexedDB, where script from the same site can read it.
+
 ## Data stored on your device
 
 Notae keeps the following in its private app storage, which other apps cannot read:
@@ -33,7 +49,8 @@ Notae keeps the following in its private app storage, which other apps cannot re
 - **a thumbnail** of each score's first page;
 - **your favorites, recently opened scores, sets** (with their descriptions, text items and set notes) **and score notes**;
 - **a shared set you received**, until you accept or decline it;
-- **your settings:** display preferences, language, and the section and score last shown.
+- **your settings:** display preferences, language, and the section and score last shown;
+- **if you use sync:** the server address, the sync code (encrypted with an Android Keystore key), the sync choices, and a record of what was synced.
 
 Notae updates this data when you scan your folder, edit something, or open a score.
 
@@ -57,7 +74,7 @@ Data leaves Notae only when you act. The app that receives it then handles it un
 
 ## Security
 
-Notae's data is protected by Android's app sandbox: other apps cannot read it. Notae never sends your data anywhere (its only network use is downloading the library link), and it offers other apps only the files you hand them: a set you share, or a score you open in another app.
+Notae's data is protected by Android's app sandbox: other apps cannot read it. Notae sends your data nowhere except, if you turn on sync, encrypted to the server you typed (its only other network use is downloading the library link), and it offers other apps only the files you hand them: a set you share, or a score you open in another app.
 
 ## Google Play
 
