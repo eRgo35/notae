@@ -247,7 +247,7 @@
     <string name="settings_open_scores_in">Otwieraj nuty w</string>
     <string name="settings_open_in_system">Domyślna aplikacja systemowa</string>
     <string name="settings_native_notation">Nuty natywnie</string>
-    <string name="settings_native_notation_hint">Otwieraj nuty linijka po linijce, w kolorach aplikacji, gdy biblioteka je ma</string>
+    <string name="settings_native_notation_hint">Otwieraj nuty linijka po linijce, w kolorach aplikacji, gdy biblioteka je ma</string>
     <string name="settings_language">Język</string>
     <string name="settings_language_system">Język systemu</string>
     <string name="settings_sets">Zestawy i ulubione</string>

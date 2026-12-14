@@ -11,6 +11,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
@@ -100,6 +103,18 @@ class SettingsScreenTest {
         compose.onNodeWithText("System default app").performClick()
 
         assertEquals(listOf<Action>(Action.SetOpenScoresIn(OpenScoresIn.SYSTEM_APP)), actions)
+    }
+
+    @Test
+    fun native_notation_switch_dispatches_the_setting() {
+        show(settings())
+        compose.scrollListTo("Native notation").assertIsDisplayed()
+        compose.onNodeWithText("Open scores line by line, in the app's colours, when the library has them").assertIsDisplayed()
+        compose.onNode(hasText("Native notation") and isToggleable()).assertIsOff().performClick()
+        shown = settings().let { it.copy(layout = it.layout.copy(nativeNotation = true)) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Native notation") and isToggleable()).assertIsOn().performClick()
+        assertEquals(listOf<Action>(Action.SetNativeNotation(true), Action.SetNativeNotation(false)), actions)
     }
 
     @Test
