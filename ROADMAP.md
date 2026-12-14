@@ -41,8 +41,11 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.18.0
 
-0 of 0 done ([milestone](https://github.com/eRgo35/notae/milestone/22)).
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/22)).
 
+- [ ] [#131](https://github.com/eRgo35/notae/issues/131) Native notation: 67 scores are drawn as one unbreakable line
+- [ ] [#132](https://github.com/eRgo35/notae/issues/132) Native notation: the Skan version shows the engraved lines
+- [ ] [#133](https://github.com/eRgo35/notae/issues/133) Line view: the column of lines is not centred on a wide window
 
 ## Later
 
