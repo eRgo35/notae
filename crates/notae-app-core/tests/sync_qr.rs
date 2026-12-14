@@ -81,3 +81,58 @@ fn address_rules() {
         assert!(check_address(bad).is_none(), "{bad}");
     }
 }
+
+#[test]
+fn qr_decode_refuses_empty_dimensions() {
+    assert!(qr_decode(&[], 0, 5).is_none());
+    assert!(qr_decode(&[], 5, 0).is_none());
+    assert!(qr_decode(&[], 0, 0).is_none());
+}
+
+#[test]
+fn address_host_rules() {
+    for bad in [
+        "https://h\u{0}",
+        "https://h\x7f",
+        "https://exämple.com",
+        "https://h%2f",
+        "https://a..b",
+        "https://h;x",
+        "https://.h",
+        "https://h.",
+        "https://-h",
+        "https://h-",
+        "https://[::1]",
+    ] {
+        assert!(check_address(bad).is_none(), "{bad:?}");
+    }
+}
+
+#[test]
+fn address_is_lowercased() {
+    assert_eq!(
+        check_address("HTTPS://Sync.Example.com").as_deref(),
+        Some("https://sync.example.com")
+    );
+    assert_eq!(
+        check_address("HTTP://LocalHost:1").as_deref(),
+        Some("http://localhost:1")
+    );
+}
+
+#[test]
+fn address_port_rules() {
+    assert!(check_address("https://h:0").is_none());
+    assert!(check_address("https://h:99999").is_none());
+    assert_eq!(
+        check_address("https://h:8443").as_deref(),
+        Some("https://h:8443")
+    );
+}
+
+#[test]
+fn payload_refuses_padded_server() {
+    let hex = "07".repeat(32);
+    assert!(parse_payload(&format!("notae-sync:1: https://a.b#{hex}")).is_none());
+    assert!(parse_payload(&format!("notae-sync:1:https://a.b #{hex}")).is_none());
+}

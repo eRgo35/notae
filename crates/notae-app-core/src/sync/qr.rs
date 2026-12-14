@@ -32,6 +32,9 @@ pub fn payload(server: &str, seed: &[u8; 32]) -> String {
 /// Reads a scanned text; anything but a valid payload with a valid server address is `None`.
 pub fn parse_payload(text: &str) -> Option<QrPayload> {
     let (server, seed_hex) = text.strip_prefix(PREFIX)?.rsplit_once('#')?;
+    if server != server.trim() {
+        return None;
+    }
     let server = check_address(server)?;
     if seed_hex.len() != 64
         || !seed_hex
@@ -64,7 +67,7 @@ pub fn qr_encode(server: &str, seed: &[u8; 32]) -> Option<QrMatrix> {
 /// Other QR codes in the picture are skipped.
 pub fn qr_decode(gray: &[u8], width: u32, height: u32) -> Option<QrPayload> {
     let (w, h) = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
-    if w.checked_mul(h)? != gray.len() {
+    if w == 0 || h == 0 || w.checked_mul(h)? != gray.len() {
         return None;
     }
     let mut image = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| gray[y * w + x]);
