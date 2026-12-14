@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -243,7 +245,8 @@ internal fun versionLabel(name: VersionName): String = when (name) {
 
 /**
  * The Version group: its title over a segmented toggle of [versions] then All pages, with [version] (or All pages when
- * null) filled. The segments that do not fit on a line go on the next; a name too long for one ends in an ellipsis.
+ * null) filled. The segments sit side by side when they all fit on one line, and otherwise stack one per line across
+ * the track's width; a name too long for a line ends in an ellipsis.
  */
 @Composable
 private fun VersionToggle(versions: List<String>, version: Int?, onPick: (VersionChoice) -> Unit) {
@@ -252,14 +255,39 @@ private fun VersionToggle(versions: List<String>, version: Int?, onPick: (Versio
         // The track sits 4 dp inside the segments' 48 dp touch targets: 40 dp tall on one line.
         Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
         val width = Modifier.widthIn(max = if (windowWidthClass() == WidthClass.COMPACT) 300.dp else 480.dp)
-        FlowRow(width.padding(horizontal = 2.dp).selectableGroup()) {
-            versions.forEachIndexed { index, name -> Segment(name, version == index) { onPick(VersionChoice.Named(name)) } }
-            Segment(stringResource(R.string.viewer_version_all), version == null) { onPick(VersionChoice.All) }
+        Layout(
+            content = {
+                versions.forEachIndexed { index, name -> Segment(name, version == index) { onPick(VersionChoice.Named(name)) } }
+                Segment(stringResource(R.string.viewer_version_all), version == null) { onPick(VersionChoice.All) }
+            },
+            modifier = width.padding(horizontal = 2.dp).selectableGroup(),
+        ) { segments, constraints ->
+            val widths = segments.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+            if (widths.sum() <= constraints.maxWidth) {
+                val placed = segments.mapIndexed { index, segment -> segment.measure(Constraints.fixedWidth(widths[index])) }
+                layout(widths.sum(), placed.maxOf { it.height }) {
+                    var x = 0
+                    for (segment in placed) {
+                        segment.placeRelative(x, 0)
+                        x += segment.width
+                    }
+                }
+            } else {
+                val line = Constraints.fixedWidth(constraints.maxWidth)
+                val placed = segments.map { it.measure(line) }
+                layout(constraints.maxWidth, placed.sumOf { it.height }) {
+                    var y = 0
+                    for (segment in placed) {
+                        segment.placeRelative(0, y)
+                        y += segment.height
+                    }
+                }
+            }
         }
     }
 }
 
-/** One segment of the Version toggle: a 36 dp pill in a 48 dp target, filled with the accent when [selected]. */
+/** One segment of the Version toggle: a 36 dp pill across a 48 dp target, filled with the accent when [selected]. */
 @Composable
 private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = NotaeTheme.colors
@@ -279,7 +307,7 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
