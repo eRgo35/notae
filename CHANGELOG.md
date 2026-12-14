@@ -11,6 +11,7 @@ The hand-written release notes for each version live in
 
 ### Added
 
+- Scanning a QR code with the schola's library link (`https://czyz.icu/nutki`), or tapping that link, opens Notae with the link filled in; the download starts when you tap **Download** (#78).
 - The web app syncs end-to-end encrypted with the same codes and server as the Android app, under **Settings → Sync**: create or join with the 24 words or the QR code, a switch per kind, **Turn off sync** and **Delete data on the server**. It also gets a **Language** setting and the **White background** switch of the line-by-line view.
 - The sync server answers web apps (CORS), ends a pull page at 8 MiB and stops its database growing past 4 GiB.
 

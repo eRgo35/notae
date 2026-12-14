@@ -28,6 +28,7 @@ import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
 import com.c2yz.notae.platform.isZip
+import com.c2yz.notae.platform.libraryLink
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
 import com.c2yz.notae.ui.settings.QrScanScreen
@@ -35,6 +36,7 @@ import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.settings.SyncJoinScannedDialog
 import com.c2yz.notae.ui.settings.importStatusText
 import com.c2yz.notae.ui.settings.syncErrorText
+import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlinx.coroutines.Deferred
@@ -45,10 +47,13 @@ import kotlinx.coroutines.withContext
 /**
  * The app's only activity: draws the core's snapshots and carries out its effects, and reads a file opened with or shared
  * to Notae: a ZIP of scores becomes the library, anything else (a shared set, or a backup) goes to the core, which checks
- * what it is.
+ * what it is. A library link opened in Notae is offered for download.
  */
 class MainActivity : AppCompatActivity() {
     private val model: NotaeViewModel by viewModels()
+
+    /** A library link opened in Notae, until the user downloads it or closes the dialog that shows it. */
+    private var openedLink by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Transparent, with no contrast scrim: a dialog's scrim must dim the navigation bar too (3-button navigation).
@@ -96,6 +101,7 @@ class MainActivity : AppCompatActivity() {
                     syncWords = model::syncWords,
                     syncQr = model::syncQr,
                 )
+                openedLink?.let { link -> ZipImportDialog(zip, opened = link) { openedLink = null } }
                 // The scanned code names its server; joining waits until the user has seen and confirmed it.
                 scanned?.let { payload ->
                     SyncJoinScannedDialog(payload.server, onCancel = { scanned = null }) {
@@ -150,6 +156,10 @@ class MainActivity : AppCompatActivity() {
      * it, may not be open.
      */
     private fun receive(intent: Intent) {
+        libraryLink(intent)?.let {
+            openedLink = it
+            return
+        }
         val uri = importUri(intent) ?: return
         lifecycleScope.launch(Dispatchers.IO) {
             // A ZIP of scores becomes the library; anything else is a shared set or a backup.
