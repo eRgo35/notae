@@ -10,6 +10,7 @@ members = [
     "crates/notae-web",
     "crates/notae-sync",
     "apps/notae-cli",
+    "apps/notae-sync-server",
 ]
 
 [workspace.package]

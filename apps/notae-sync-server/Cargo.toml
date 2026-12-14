@@ -1,0 +1,25 @@
+[package]
+name = "notae-sync-server"
+description = "The Notae sync server prototype: stores and serves end-to-end encrypted records per sync chain."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "notae-sync-server"
+path = "src/main.rs"
+
+[dependencies]
+notae-sync = { path = "../../crates/notae-sync" }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.11"
+tiny_http = { version = "0.12", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
