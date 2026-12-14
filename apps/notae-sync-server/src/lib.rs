@@ -46,6 +46,8 @@ enum Fail {
     BadRequest,
     Unauthorized,
     NotFound,
+    /// The chain was deleted; it is never recreated.
+    Gone,
     TooLarge,
     Internal,
 }
@@ -56,6 +58,7 @@ impl Fail {
             Fail::BadRequest => (400, "bad_request"),
             Fail::Unauthorized => (401, "unauthorized"),
             Fail::NotFound => (404, "not_found"),
+            Fail::Gone => (410, "deleted"),
             Fail::TooLarge => (413, "too_large"),
             Fail::Internal => (500, "internal"),
         };
@@ -104,6 +107,7 @@ fn route(store: &mut Store, request: &Request) -> Result<Response, Fail> {
 
 fn pull(store: &mut Store, request: &Request, chain: &str, query: &str) -> Result<Response, Fail> {
     let chain = key(chain).ok_or(Fail::BadRequest)?;
+    refuse_deleted(store, &chain)?;
     let mut since: u64 = 0;
     let mut limit = store.limits.pull;
     for pair in query.split('&').filter(|pair| !pair.is_empty()) {
@@ -146,6 +150,7 @@ fn pull(store: &mut Store, request: &Request, chain: &str, query: &str) -> Resul
 
 fn push(store: &mut Store, request: &Request, chain: &str) -> Result<Response, Fail> {
     let chain = key(chain).ok_or(Fail::BadRequest)?;
+    refuse_deleted(store, &chain)?;
     let auth_hash = token_hash(request)?;
     if request.body.len() > store.limits.body {
         return Err(Fail::TooLarge);
@@ -198,12 +203,22 @@ fn push(store: &mut Store, request: &Request, chain: &str) -> Result<Response, F
 
 fn delete(store: &mut Store, request: &Request, chain: &str) -> Result<Response, Fail> {
     let chain = key(chain).ok_or(Fail::BadRequest)?;
+    refuse_deleted(store, &chain)?;
     authorize(store, request, &chain)?;
     store.delete(&chain)?;
     Ok(Response {
         status: 204,
         body: Vec::new(),
     })
+}
+
+/// `410` for a deleted chain, before any token check: there is no data left to protect.
+fn refuse_deleted(store: &Store, chain: &[u8]) -> Result<(), Fail> {
+    if store.is_deleted(chain)? {
+        Err(Fail::Gone)
+    } else {
+        Ok(())
+    }
 }
 
 /// Checks the bearer token of a request on an existing chain: `404` for an unknown chain, `401`

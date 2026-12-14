@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS chains  (chain BLOB PRIMARY KEY, auth_hash BLOB NOT N
                                     bytes INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS records (chain BLOB NOT NULL, id BLOB NOT NULL, version INTEGER NOT NULL,
                                     blob BLOB NOT NULL, PRIMARY KEY (chain, id));
+CREATE TABLE IF NOT EXISTS deleted_chains (chain BLOB PRIMARY KEY, deleted INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS records_by_version ON records (chain, version);
 ";
 
@@ -130,6 +131,15 @@ impl Store {
                 |row| row.get(0),
             )
             .optional()
+    }
+
+    /// Whether the chain was deleted; a deleted chain never comes back.
+    pub(crate) fn is_deleted(&self, chain: &[u8]) -> rusqlite::Result<bool> {
+        self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM deleted_chains WHERE chain = ?1)",
+            [chain],
+            |row| row.get(0),
+        )
     }
 
     /// Up to `limit` records with `version > since`, oldest first, and whether more follow.
@@ -255,6 +265,10 @@ impl Store {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM records WHERE chain = ?1", [chain])?;
         let removed = tx.execute("DELETE FROM chains WHERE chain = ?1", [chain])?;
+        tx.execute(
+            "INSERT OR IGNORE INTO deleted_chains (chain, deleted) VALUES (?1, unixepoch())",
+            [chain],
+        )?;
         tx.commit()?;
         Ok(removed > 0)
     }

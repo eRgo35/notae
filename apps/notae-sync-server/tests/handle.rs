@@ -444,29 +444,74 @@ fn delete_removes_the_chain_and_its_records() {
             &request("GET", &records_url(CHAIN), Some(TOKEN), b"")
         ))
         .0,
-        404
+        410
     );
-    assert_eq!(
-        error(&handle(
-            &mut store,
-            &request("DELETE", &chain_url, Some(TOKEN), b"")
-        ))
-        .0,
-        404
-    );
-    // The chain can start again, even with another token, from version 1.
-    let written = results(&push(
-        &mut store,
-        OTHER,
-        json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+}
+
+fn delete_chain(store: &mut Store) {
+    results(&push(
+        store,
+        TOKEN,
+        json!([{"id": id(1), "base": 0, "blob": "aa"}]),
     ));
-    assert_eq!(
-        written,
-        vec![PushResult::Ok {
-            id: id(1),
-            version: 1
-        }]
+    let deleted = handle(
+        store,
+        &request("DELETE", &format!("/v1/chains/{CHAIN}"), Some(TOKEN), b""),
     );
+    assert_eq!(deleted.status, 204);
+}
+
+#[test]
+fn delete_then_pull_is_gone() {
+    let mut store = store();
+    delete_chain(&mut store);
+    let response = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&response), (410, "deleted".to_owned()));
+    assert_eq!(response.body, br#"{"error":"deleted"}"#);
+}
+
+#[test]
+fn delete_then_push_does_not_recreate() {
+    let mut store = store();
+    delete_chain(&mut store);
+    for token in [TOKEN, OTHER] {
+        let response = push(
+            &mut store,
+            token,
+            json!([{"id": id(1), "base": 0, "blob": "bb"}]),
+        );
+        assert_eq!(error(&response), (410, "deleted".to_owned()));
+    }
+    // Nothing was created: the chain stays gone for a pull too.
+    let pulled = handle(
+        &mut store,
+        &request("GET", &records_url(CHAIN), Some(TOKEN), b""),
+    );
+    assert_eq!(pulled.status, 410);
+}
+
+#[test]
+fn delete_then_delete_is_gone() {
+    let mut store = store();
+    delete_chain(&mut store);
+    let again = handle(
+        &mut store,
+        &request("DELETE", &format!("/v1/chains/{CHAIN}"), Some(TOKEN), b""),
+    );
+    assert_eq!(error(&again), (410, "deleted".to_owned()));
+}
+
+#[test]
+fn deleted_answer_needs_no_token() {
+    let mut store = store();
+    delete_chain(&mut store);
+    for token in [Some(OTHER), None] {
+        let response = handle(&mut store, &request("GET", &records_url(CHAIN), token, b""));
+        assert_eq!(response.status, 410);
+    }
 }
 
 #[test]
