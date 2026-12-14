@@ -132,6 +132,34 @@ impl Favorites {
         }
     }
 
+    /// Stores `piece` as starred at `starred` (a pulled favorite): an existing one takes the new
+    /// path and time in its place, a new one goes before the first starred earlier. Returns
+    /// whether anything changed.
+    pub fn put(&mut self, piece: PieceRef, starred: i64) -> bool {
+        if let Some(existing) = self.items.iter_mut().find(|item| item.key == piece.key) {
+            let changed = *existing != piece || self.starred.get(&piece.key) != Some(&starred);
+            *existing = piece.clone();
+            self.starred.insert(piece.key, starred);
+            return changed;
+        }
+        let at = self
+            .items
+            .iter()
+            .position(|item| self.starred.get(&item.key).copied().unwrap_or_default() < starred)
+            .unwrap_or(self.items.len());
+        self.starred.insert(piece.key.clone(), starred);
+        self.items.insert(at, piece);
+        true
+    }
+
+    /// Removes the favorite with this content key. Returns whether it was there.
+    pub fn remove(&mut self, key: &str) -> bool {
+        let before = self.items.len();
+        self.items.retain(|item| item.key != key);
+        self.starred.remove(key);
+        self.items.len() != before
+    }
+
     /// When the score with this content key was starred, in unix ms (0 when not known);
     /// `None` when it is not a favorite.
     #[must_use]

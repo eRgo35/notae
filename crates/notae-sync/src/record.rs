@@ -22,8 +22,11 @@ pub enum Kind {
     ScoreNote,
     /// A drawing on a set's piece, keyed by `<set id>/<item id>`.
     Drawing,
-    /// One opened score, keyed by its content key.
+    /// One opened score, keyed by its content key: one record per score, holding its last known
+    /// path and when it was opened.
     Recent,
+    /// The settings that follow the user across devices; one record per chain, keyed `settings`.
+    Settings,
 }
 
 impl Kind {
@@ -35,6 +38,7 @@ impl Kind {
             Kind::ScoreNote => "score_note",
             Kind::Drawing => "drawing",
             Kind::Recent => "recent",
+            Kind::Settings => "settings",
         }
     }
 }
@@ -250,6 +254,11 @@ mod tests {
     }
 
     #[test]
+    fn settings_kind_is_named_settings() {
+        assert_eq!(Kind::Settings.as_str(), "settings");
+    }
+
+    #[test]
     fn kind_names_match_serde() {
         for kind in [
             Kind::Favorite,
@@ -257,6 +266,7 @@ mod tests {
             Kind::ScoreNote,
             Kind::Drawing,
             Kind::Recent,
+            Kind::Settings,
         ] {
             assert_eq!(serde_json::to_value(kind).unwrap(), json!(kind.as_str()));
         }
