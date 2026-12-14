@@ -1,6 +1,6 @@
 //! The recently opened scores and the Recent section.
 
-use notae_app_core::recent::{RECENT_LIMIT, RecentScores};
+use notae_app_core::recent::{RECENT_LIMIT, RecentEntry, RecentScores};
 use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
@@ -37,18 +37,19 @@ fn row(c: char, title: &str) -> SearchRow {
 #[test]
 fn record_moves_key_to_front_without_duplicates() {
     let mut recent = RecentScores::default();
-    recent.record(&key('a'));
-    recent.record(&key('b'));
-    recent.record(&key('a'));
+    recent.record_at(&key('a'), "", 1);
+    recent.record_at(&key('b'), "", 1);
+    recent.record_at(&key('a'), "", 1);
     assert_eq!(recent.keys(), [key('a'), key('b')]);
 }
 
 #[test]
-fn record_keeps_at_most_the_limit() {
+fn trim_keeps_at_most_the_limit() {
     let mut recent = RecentScores::default();
     for index in 0..(RECENT_LIMIT + 5) {
-        recent.record(&format!("{index:064x}"));
+        recent.record_at(&format!("{index:064x}"), "", 1);
     }
+    recent.trim(RECENT_LIMIT);
     assert_eq!(recent.keys().len(), RECENT_LIMIT);
     assert_eq!(recent.keys()[0], format!("{:064x}", RECENT_LIMIT + 4));
 }
@@ -75,7 +76,7 @@ fn save_then_load_round_trips_and_missing_file_is_empty() {
     );
 
     let mut recent = RecentScores::default();
-    recent.record(&key('c'));
+    recent.record_at(&key('c'), "", 1);
     recent
         .save(&StoreFile::fs(&path).expect("store file"))
         .expect("save recent");
@@ -129,14 +130,73 @@ fn reads_key_only_lines_and_writes_paths() {
     let text = format!("{}\tOne.pdf\n{}\n", key('a'), key('b'));
     let recent = RecentScores::from_text(&text);
     assert_eq!(recent.keys(), [key('a'), key('b')]);
-    assert_eq!(recent.to_text(), text);
+    assert_eq!(
+        recent.to_text(),
+        format!("{}\tOne.pdf\t0\n{}\t\t0\n", key('a'), key('b'))
+    );
+}
+
+#[test]
+fn old_file_reads_times_as_zero() {
+    let text = format!("{}\tOne.pdf\n{}\n", key('a'), key('b'));
+    let recent = RecentScores::from_text(&text);
+    assert_eq!(
+        recent.entries(),
+        [
+            RecentEntry {
+                key: key('a'),
+                path: "One.pdf".to_owned(),
+                opened: 0,
+            },
+            RecentEntry {
+                key: key('b'),
+                path: String::new(),
+                opened: 0,
+            },
+        ]
+    );
+}
+
+#[test]
+fn record_stamps_opened_and_trim_returns_dropped_keys() {
+    let mut recent = RecentScores::default();
+    recent.record_at(&key('a'), "One.pdf", 100);
+    recent.record_at(&key('b'), "Two.pdf", 200);
+    recent.record_at(&key('c'), "", 300);
+    recent.record_at(&key('a'), "", 400);
+    assert_eq!(
+        recent.entries(),
+        [
+            RecentEntry {
+                key: key('a'),
+                path: "One.pdf".to_owned(),
+                opened: 400,
+            },
+            RecentEntry {
+                key: key('c'),
+                path: String::new(),
+                opened: 300,
+            },
+            RecentEntry {
+                key: key('b'),
+                path: "Two.pdf".to_owned(),
+                opened: 200,
+            },
+        ]
+    );
+    let reloaded = RecentScores::from_text(&recent.to_text());
+    assert_eq!(reloaded, recent);
+
+    assert_eq!(recent.trim(1), [key('c'), key('b')]);
+    assert_eq!(recent.keys(), [key('a')]);
+    assert!(recent.trim(1).is_empty());
 }
 
 #[test]
 fn relink_follows_a_changed_pdf_by_path() {
     let mut recent = RecentScores::default();
-    recent.record_at(&key('a'), "One.pdf");
-    recent.record_at(&key('c'), "Three.pdf");
+    recent.record_at(&key('a'), "One.pdf", 1);
+    recent.record_at(&key('c'), "Three.pdf", 1);
     let library = [
         (key('b'), "One.pdf".to_owned()),
         (key('c'), "Three.pdf".to_owned()),
@@ -145,7 +205,7 @@ fn relink_follows_a_changed_pdf_by_path() {
     assert_eq!(recent.keys(), [key('c'), key('b')]);
     assert_eq!(
         recent.to_text(),
-        format!("{}\tThree.pdf\n{}\tOne.pdf\n", key('c'), key('b'))
+        format!("{}\tThree.pdf\t1\n{}\tOne.pdf\t1\n", key('c'), key('b'))
     );
     assert!(!recent.relink(&library));
 }
@@ -153,9 +213,9 @@ fn relink_follows_a_changed_pdf_by_path() {
 #[test]
 fn relink_drops_a_repeat_and_keeps_unknown_paths() {
     let mut recent = RecentScores::default();
-    recent.record_at(&key('d'), "Gone.pdf");
-    recent.record_at(&key('a'), "One.pdf");
-    recent.record_at(&key('b'), "One.pdf");
+    recent.record_at(&key('d'), "Gone.pdf", 1);
+    recent.record_at(&key('a'), "One.pdf", 1);
+    recent.record_at(&key('b'), "One.pdf", 1);
     let library = [(key('b'), "One.pdf".to_owned())];
     assert!(recent.relink(&library));
     assert_eq!(recent.keys(), [key('b'), key('d')]);

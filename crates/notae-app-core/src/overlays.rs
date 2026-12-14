@@ -67,6 +67,11 @@ pub struct Overlay {
     pub content_key: String,
     /// Pages with drawings.
     pub pages: Vec<PageOverlay>,
+    /// When the drawings last changed, in unix ms; 0 in a file from before sync. The core stamps
+    /// it when it saves the drawings, so the apps leave it as it is.
+    #[serde(default)]
+    #[uniffi(default = 0)]
+    pub modified: i64,
 }
 
 impl Overlay {
@@ -135,7 +140,8 @@ impl OverlayStore {
         self.get(set_id, item_id).is_some()
     }
 
-    /// Saves the item's drawings; an empty overlay removes the file.
+    /// Saves the item's drawings, with the `modified` time they carry; an empty overlay removes
+    /// the file.
     ///
     /// # Errors
     ///

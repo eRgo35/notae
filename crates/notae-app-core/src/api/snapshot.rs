@@ -96,6 +96,9 @@ pub struct Snapshot {
     pub import_available: bool,
     /// The import confirmation, while a read export file waits for Import or Cancel.
     pub import_confirmation: Option<ImportConfirmation>,
+    /// The app's language: `""` (follow the system), `en` or `pl`.
+    #[uniffi(default = "")]
+    pub language: String,
 }
 
 /// The screen on display. The details screen is [`Snapshot::selection`] over the library.
@@ -1243,6 +1246,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         import_confirmation: extras
             .pending_import
             .and_then(|file| import_confirmation(model, file)),
+        language: model.ui_prefs().language.clone(),
     }
 }
 

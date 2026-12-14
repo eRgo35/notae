@@ -1,7 +1,6 @@
 //! What the user did, as the Kotlin app reports it through [`NotaeCore::dispatch`].
 //!
-//! One variant per callback 0.3.0 wired (its `android_main.rs` and its `wire_sets`),
-//! except the language choice, which Kotlin applies through AppCompat on its own. The deferred
+//! One variant per callback 0.3.0 wired (its `android_main.rs` and its `wire_sets`). The deferred
 //! sets features add their variants with their tasks.
 //!
 //! [`NotaeCore::dispatch`]: super::NotaeCore::dispatch
@@ -105,6 +104,14 @@ pub enum Action {
     SetNativeNotation {
         /// On or off.
         on: bool,
+    },
+    /// The language: picked in Settings (`chosen`), or reported by the app at startup as the one
+    /// it already uses (not `chosen`, so it is not a change to sync).
+    SetLanguage {
+        /// A locale tag: `""` follows the system, `en`, `pl`; another language follows the system.
+        tag: String,
+        /// The user picked it.
+        chosen: bool,
     },
     /// The viewer saw a stylus for the first time.
     StylusSeen,

@@ -1,8 +1,10 @@
-//! Favorite scores, stored as content keys with their library paths in a private JSON file.
+//! Favorite scores, stored as content keys with their library paths and the time each was
+//! starred in a private JSON file.
 
 #![forbid(unsafe_code)]
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::io;
 
 use serde::{Deserialize, Serialize};
@@ -21,16 +23,28 @@ pub struct PieceRef {
     pub path: String,
 }
 
+/// A favorite in the file: the piece and when it was starred (unix ms; 0 in a file from before
+/// sync).
+#[derive(Serialize, Deserialize)]
+struct FavoriteEntry {
+    #[serde(flatten)]
+    piece: PieceRef,
+    #[serde(default)]
+    starred: i64,
+}
+
 #[derive(Serialize, Deserialize)]
 struct FavoritesFile {
     schema_version: u32,
-    items: Vec<PieceRef>,
+    items: Vec<FavoriteEntry>,
 }
 
 /// Favorite scores, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Favorites {
     items: Vec<PieceRef>,
+    /// When each key was starred, in unix ms.
+    starred: HashMap<String, i64>,
 }
 
 impl Favorites {
@@ -47,15 +61,24 @@ impl Favorites {
         if file.schema_version != SCHEMA_VERSION {
             return None;
         }
-        Some(Self::from_items(file.items))
+        Some(Self::from_entries(
+            file.items
+                .into_iter()
+                .map(|entry| (entry.piece, entry.starred)),
+        ))
     }
 
-    /// Favorites in the given order; invalid keys and repeats are dropped.
+    /// Favorites in the given order, starred at time 0; invalid keys and repeats are dropped.
     #[must_use]
     pub fn from_items(items: Vec<PieceRef>) -> Self {
+        Self::from_entries(items.into_iter().map(|piece| (piece, 0)))
+    }
+
+    fn from_entries(entries: impl IntoIterator<Item = (PieceRef, i64)>) -> Self {
         let mut favorites = Self::default();
-        for piece in items {
+        for (piece, starred) in entries {
             if is_content_key(&piece.key) && !favorites.contains(&piece.key) {
+                favorites.starred.insert(piece.key.clone(), starred);
                 favorites.items.push(piece);
             }
         }
@@ -67,7 +90,14 @@ impl Favorites {
     pub fn to_json(&self) -> String {
         let file = FavoritesFile {
             schema_version: SCHEMA_VERSION,
-            items: self.items.clone(),
+            items: self
+                .items
+                .iter()
+                .map(|piece| FavoriteEntry {
+                    piece: piece.clone(),
+                    starred: self.starred(&piece.key).unwrap_or_default(),
+                })
+                .collect(),
         };
         serde_json::to_string(&file).unwrap_or_default()
     }
@@ -88,15 +118,25 @@ impl Favorites {
         file.replace_text(&self.to_json(), |text| Self::parse(text).is_some())
     }
 
-    /// Adds `piece` at the front, or removes it if already present. Returns the new state.
-    pub fn toggle(&mut self, piece: PieceRef) -> bool {
+    /// Adds `piece` at the front, starred at `now_ms`, or removes it if already present. Returns
+    /// the new state.
+    pub fn toggle(&mut self, piece: PieceRef, now_ms: i64) -> bool {
         if self.contains(&piece.key) {
             self.items.retain(|existing| existing.key != piece.key);
+            self.starred.remove(&piece.key);
             false
         } else {
+            self.starred.insert(piece.key.clone(), now_ms);
             self.items.insert(0, piece);
             true
         }
+    }
+
+    /// When the score with this content key was starred, in unix ms (0 when not known);
+    /// `None` when it is not a favorite.
+    #[must_use]
+    pub fn starred(&self, key: &str) -> Option<i64> {
+        self.starred.get(key).copied()
     }
 
     /// Whether the score with this content key is a favorite.
@@ -115,6 +155,10 @@ impl Favorites {
     pub fn merge(&mut self, other: &Favorites) {
         for piece in &other.items {
             if !self.contains(&piece.key) {
+                self.starred.insert(
+                    piece.key.clone(),
+                    other.starred(&piece.key).unwrap_or_default(),
+                );
                 self.items.push(piece.clone());
             }
         }
@@ -123,14 +167,20 @@ impl Favorites {
     /// Points each favorite whose key is not in `library` at the entry with the same path.
     /// `library` holds `(key, path)` pairs. A favorite that ends up with a key already listed
     /// earlier is dropped. Returns whether anything changed.
+    /// Each favorite keeps its starred time.
     pub fn relink(&mut self, library: &[(String, String)]) -> bool {
         let mut changed = false;
-        for piece in &mut self.items {
-            changed |= piece.relink(library);
-        }
         let before = self.items.len();
-        let mut seen = HashSet::new();
-        self.items.retain(|piece| seen.insert(piece.key.clone()));
+        let mut starred = HashMap::with_capacity(before);
+        for mut piece in std::mem::take(&mut self.items) {
+            let time = self.starred(&piece.key).unwrap_or_default();
+            changed |= piece.relink(library);
+            if let Entry::Vacant(slot) = starred.entry(piece.key.clone()) {
+                slot.insert(time);
+                self.items.push(piece);
+            }
+        }
+        self.starred = starred;
         changed || self.items.len() != before
     }
 }

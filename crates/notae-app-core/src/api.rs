@@ -974,6 +974,7 @@ impl CoreState {
                 log_prefs(model.set_viewer_version(choice));
             }
             Action::SetNativeNotation { on } => log_prefs(model.set_native_notation(on)),
+            Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::CloseViewer => {
                 model.close_viewer();

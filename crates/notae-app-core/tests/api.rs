@@ -196,6 +196,22 @@ fn fresh_core_starts_unconfigured() {
 }
 
 #[test]
+fn set_language_shows_in_the_snapshot_and_survives_a_restart() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().language, "");
+    harness.core.dispatch(Action::SetLanguage {
+        tag: "pl".to_owned(),
+        chosen: true,
+    });
+    assert_eq!(harness.core.snapshot().language, "pl");
+    drop(harness);
+
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().language, "pl");
+}
+
+#[test]
 fn picking_root_and_rescan_produces_library_rows() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
@@ -2519,6 +2535,7 @@ fn a_stroke(content_key: &str) -> notae_app_core::overlays::Overlay {
             }],
             texts: Vec::new(),
         }],
+        modified: 0,
     }
 }
 
@@ -2541,6 +2558,7 @@ fn draw_on_first_piece(harness: &Harness, in_set: &Snapshot) -> (String, String)
 
 #[test]
 fn a_saved_overlay_shows_in_the_viewer() {
+    use notae_app_core::overlays::Overlay;
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave Maria"]));
     let library = open_and_scan(&harness);
@@ -2555,7 +2573,15 @@ fn a_saved_overlay_shows_in_the_viewer() {
     );
     open(&harness, &in_set.rows[0]);
     let viewer = harness.core.snapshot().viewer.expect("viewer");
-    assert_eq!(viewer.overlay, Some(a_stroke(&in_set.rows[0].note_key)));
+    let overlay = viewer.overlay.expect("the drawings");
+    assert!(overlay.modified > 0, "the core stamps the saved drawings");
+    assert_eq!(
+        Overlay {
+            modified: 0,
+            ..overlay
+        },
+        a_stroke(&in_set.rows[0].note_key)
+    );
     assert!(!viewer.content_changed);
 }
 
@@ -2761,6 +2787,7 @@ fn keep_both_gives_the_drawings_to_the_copy() {
         overlay: notae_app_core::overlays::Overlay {
             content_key: String::new(),
             pages: Vec::new(),
+            modified: 0,
         },
     });
 

@@ -22,6 +22,9 @@ pub struct ScoreNote {
     pub path: String,
     /// The trimmed, non-blank text.
     pub text: String,
+    /// When the text last changed, in unix ms; 0 in a file from before sync.
+    #[serde(default)]
+    pub modified: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -96,9 +99,9 @@ impl ScoreNotes {
             .map(|note| note.text.as_str())
     }
 
-    /// Stores the trimmed `text` for `piece`; blank text removes the note. Returns whether
-    /// anything changed.
-    pub fn set(&mut self, piece: PieceRef, text: &str) -> bool {
+    /// Stores the trimmed `text` for `piece` as changed at `now_ms`; blank text removes the note.
+    /// Returns whether anything changed.
+    pub fn set(&mut self, piece: PieceRef, text: &str, now_ms: i64) -> bool {
         let text = text.trim();
         let existing = self.notes.iter().position(|note| note.key == piece.key);
         match (existing, text.is_empty()) {
@@ -112,13 +115,17 @@ impl ScoreNotes {
                     key: piece.key,
                     path: piece.path,
                     text: text.to_owned(),
+                    modified: now_ms,
                 });
                 true
             }
             (Some(index), false) => {
                 let note = &mut self.notes[index];
                 let changed = note.text != text || note.path != piece.path;
-                text.clone_into(&mut note.text);
+                if note.text != text {
+                    text.clone_into(&mut note.text);
+                    note.modified = now_ms;
+                }
                 note.path = piece.path;
                 changed
             }
@@ -163,6 +170,7 @@ impl ScoreNotes {
             match kept.iter_mut().find(|kept| kept.key == note.key) {
                 Some(kept) if kept.text != note.text => {
                     kept.text = format!("{}\n\n{}", kept.text, note.text);
+                    kept.modified = kept.modified.max(note.modified);
                 }
                 Some(_) => {}
                 None => kept.push(note),

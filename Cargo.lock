@@ -645,6 +645,7 @@ version = "0.17.0"
 dependencies = [
  "notae-domain",
  "notae-index",
+ "notae-sync",
  "pollster",
  "rusqlite",
  "serde",

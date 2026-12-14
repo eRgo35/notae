@@ -34,6 +34,8 @@ export type Snapshot = {
   pdf_open_error: PdfOpenError | null;
   import_available: boolean;
   import_confirmation: ImportConfirmation | null;
+  /** The app's language: '' follows the system, or 'en' or 'pl'. */
+  language: string;
 };
 
 export type Screen =
@@ -260,7 +262,8 @@ export type VersionName = { type: 'Chant' } | { type: 'Modern' } | { type: 'Name
 
 export type PageSpan = { from: number; to: number };
 
-export type Overlay = { content_key: string; pages: PageOverlay[] };
+/** `modified` (unix ms) is stamped by the core when it saves the drawings; the UI may leave it out. */
+export type Overlay = { content_key: string; pages: PageOverlay[]; modified?: number };
 export type PageOverlay = { page: number; strokes: Stroke[]; texts: TextBox[] };
 export type Stroke = {
   tool: 'pen' | 'highlighter';
@@ -370,6 +373,8 @@ export type Action =
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'SetNativeNotation'; on: boolean }
+  /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
+  | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }
@@ -477,6 +482,7 @@ export const SNAPSHOT_KEYS = [
   'pdf_open_error',
   'import_available',
   'import_confirmation',
+  'language',
 ] as const satisfies readonly (keyof Snapshot)[];
 
 export const ROW_KEYS = [
