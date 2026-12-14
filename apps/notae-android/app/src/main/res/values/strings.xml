@@ -236,7 +236,7 @@
     <string name="settings_license_name" translatable="false">MIT License</string>
     <string name="settings_repository">Repository</string>
     <string name="settings_repository_url" translatable="false">https://github.com/eRgo35/notae</string>
-    <string name="settings_local_note">Your library stays on this device. Notae does not send data over the network.</string>
+    <string name="settings_local_note">Your library stays on this device. Notae uses the network only for the library link and, when you turn it on, for encrypted sync with the server you choose.</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_no_browser">No app can open the link</string>
     <string name="settings_licenses">Open-source licenses</string>
@@ -256,6 +256,55 @@
     <string name="settings_export">Export sets</string>
     <string name="settings_exported">Favorites and sets exported</string>
     <string name="settings_export_failed">Could not export sets: %1$s</string>
+    <!-- Sync (0.18.0). -->
+    <string name="settings_sync">Sync</string>
+    <string name="sync_intro">Keep favorites, sets, notes and drawings the same on your devices. Everything is encrypted with a code that stays with you.</string>
+    <string name="sync_server">Server address</string>
+    <string name="sync_server_hint">For example https://sync.example.com</string>
+    <string name="sync_create">Create code</string>
+    <string name="sync_join">Join</string>
+    <string name="sync_words">Code words</string>
+    <string name="sync_words_hint">Type or paste the 24 words</string>
+    <string name="sync_scan_qr">Scan QR code</string>
+    <string name="sync_copy">Copy</string>
+    <string name="sync_copied">Copied</string>
+    <string name="sync_show_code">Your code</string>
+    <string name="sync_show_qr">Show QR code</string>
+    <string name="sync_hide_qr">Hide QR code</string>
+    <string name="sync_code_secret">Keep this code secret. Anyone who has it can read your synced data.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_running">Syncing…</string>
+    <string name="sync_last">Last synced %s</string>
+    <string name="sync_never">Not synced yet</string>
+    <string name="sync_everything">Sync everything</string>
+    <string name="sync_kind_favorites">Favorites</string>
+    <string name="sync_kind_sets">Sets</string>
+    <string name="sync_kind_score_notes">Score notes</string>
+    <string name="sync_kind_drawings">Drawings</string>
+    <string name="sync_kind_recent">Recent</string>
+    <string name="sync_kind_settings">Settings</string>
+    <string name="sync_turn_off">Turn off sync</string>
+    <string name="sync_turn_off_hint">Forgets the code on this device. Your data stays here.</string>
+    <string name="sync_delete_server">Delete data on the server</string>
+    <string name="sync_delete_title">Delete synced data?</string>
+    <string name="sync_delete_body">This removes the data from the server for all your devices. Your data stays on each device. Sync turns off here.</string>
+    <string name="sync_delete_confirm">Delete</string>
+    <string name="sync_error_address">Enter an address that starts with https://</string>
+    <string name="sync_error_code">The code was not accepted: %s</string>
+    <string name="sync_error_no_chain">No sync data for this code on this server</string>
+    <string name="sync_error_deleted">Sync data was deleted from the server</string>
+    <string name="sync_error_unauthorized">The server did not accept this code</string>
+    <string name="sync_error_offline">Could not reach the server</string>
+    <string name="sync_error_server">The server returned an error (%d)</string>
+    <string name="sync_error_bad_response">The server sent an answer Notae could not read</string>
+    <plurals name="sync_error_too_large">
+        <item quantity="one">%d item is too large to sync</item>
+        <item quantity="other">%d items are too large to sync</item>
+    </plurals>
+    <string name="sync_scan_title">Scan QR code</string>
+    <string name="sync_scan_hint">Point the camera at the QR code on your other device</string>
+    <string name="sync_camera_denied">No camera access. Type the code words instead.</string>
+    <string name="sync_qr_not_notae">This is not a Notae sync code</string>
     <!-- Sets (Task 17): English copied from 0.3.0. -->
     <string name="set_no_date">No date</string>
     <string name="set_edited_today">Edited today</string>
