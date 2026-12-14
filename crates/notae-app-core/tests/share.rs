@@ -577,6 +577,7 @@ fn drawing(x: f32) -> Overlay {
             }],
             texts: Vec::new(),
         }],
+        modified: 0,
     }
 }
 

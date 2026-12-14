@@ -1,6 +1,6 @@
-//! Private UI preferences: library layout, per-orientation sidebar visibility, and the library
-//! section and details score on display. The language is not one of them: Android keeps the
-//! per-app language (AppCompat), and a `language` line from an older build is ignored.
+//! Private UI preferences: library layout, per-orientation sidebar visibility, the library
+//! section and details score on display, and the language. Android applies the language through
+//! AppCompat and reports it here; the core keeps it so sync can carry it.
 //!
 //! Stored as `key=value` lines next to the recent list, using the same
 //! temporary-file-and-rename write as [`crate::recent`].
@@ -278,6 +278,11 @@ pub struct UiPrefs {
     pub viewer_version: Option<VersionChoice>,
     /// A score with native notation opens in it, line by line, rather than as its PDF.
     pub native_notation: bool,
+    /// The app's language as a [`LanguageChoice::tag`]: `""` (follow the system), `en` or `pl`.
+    pub language: String,
+    /// When the user last changed a synced setting (Open scores in, the version, native notation,
+    /// the language), in unix ms; 0 when never.
+    pub settings_modified: i64,
 }
 
 impl Default for UiPrefs {
@@ -296,6 +301,8 @@ impl Default for UiPrefs {
             viewer_scale: ViewerScale::Auto,
             viewer_version: None,
             native_notation: false,
+            language: String::new(),
+            settings_modified: 0,
         }
     }
 }
@@ -369,6 +376,16 @@ impl UiPrefs {
                         prefs.native_notation = on;
                     }
                 }
+                "language" => {
+                    LanguageChoice::from_tag(value)
+                        .tag()
+                        .clone_into(&mut prefs.language);
+                }
+                "settings_modified" => {
+                    if let Ok(ms) = value.parse::<i64>() {
+                        prefs.settings_modified = ms;
+                    }
+                }
                 // Not trimmed: a name may end in a space.
                 "viewer_version" => prefs.viewer_version = VersionChoice::from_key(raw),
                 _ => {}
@@ -381,7 +398,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\n",
+            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
@@ -398,6 +415,8 @@ impl UiPrefs {
                 .map(VersionChoice::key)
                 .unwrap_or_default(),
             self.native_notation,
+            self.language,
+            self.settings_modified,
         )
     }
 

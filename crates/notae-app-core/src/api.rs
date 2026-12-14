@@ -974,6 +974,7 @@ impl CoreState {
                 log_prefs(model.set_viewer_version(choice));
             }
             Action::SetNativeNotation { on } => log_prefs(model.set_native_notation(on)),
+            Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::CloseViewer => {
                 model.close_viewer();
@@ -1036,7 +1037,7 @@ impl CoreState {
             Action::CloseLicenses => report(model.dispatch(UiEvent::CloseLicenses)),
             Action::ExportSets => {
                 self.export = None;
-                let (suggested_name, json) = model.export_sets(crate::ui::unix_now());
+                let (suggested_name, json) = model.export_sets(crate::clock::unix_now());
                 return vec![Effect::WriteExport {
                     suggested_name,
                     json,

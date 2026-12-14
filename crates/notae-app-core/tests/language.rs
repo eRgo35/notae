@@ -1,6 +1,7 @@
 //! The language choice and its Android tags.
 
-use notae_app_core::ui_prefs::{LanguageChoice, UiPrefs};
+use notae_app_core::ui::UiModel;
+use notae_app_core::ui_prefs::LanguageChoice;
 
 #[test]
 fn android_locale_tags_map_to_choices() {
@@ -31,10 +32,25 @@ fn settings_indices_round_trip() {
 }
 
 #[test]
-fn prefs_ignore_the_language_line() {
-    // AppCompat keeps the per-app language (spec §4.3, ruling R5): a line from an older
-    // build is ignored, and none is written.
-    let prefs = UiPrefs::from_text("library_view=list\nlanguage=pl\n");
-    assert_eq!(prefs, UiPrefs::from_text("library_view=list\n"));
-    assert!(!prefs.to_text().contains("language"), "{}", prefs.to_text());
+fn set_language_chosen_stamps_settings_modified() {
+    let start = notae_app_core::clock::unix_now_ms();
+    let mut model = UiModel::new();
+    model.set_language("pl-PL", true).expect("no file to save");
+    assert_eq!(model.ui_prefs().language, "pl");
+    assert!(model.ui_prefs().settings_modified >= start);
+}
+
+#[test]
+fn set_language_unchosen_does_not_stamp() {
+    let mut model = UiModel::new();
+    model.set_language("en", false).expect("no file to save");
+    assert_eq!(model.ui_prefs().language, "en");
+    assert_eq!(model.ui_prefs().settings_modified, 0);
+    model.set_language("fr", false).expect("no file to save");
+    assert_eq!(
+        model.ui_prefs().language,
+        "",
+        "an unsupported tag follows the system"
+    );
+    assert_eq!(model.ui_prefs().settings_modified, 0);
 }

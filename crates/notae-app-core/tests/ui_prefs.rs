@@ -459,3 +459,51 @@ fn viewer_version_round_trips_and_falls_back() {
         None
     );
 }
+
+#[test]
+fn language_round_trips_in_ui_prefs() {
+    for tag in ["", "en", "pl"] {
+        let prefs = UiPrefs {
+            language: tag.to_owned(),
+            settings_modified: 1_700_000_000_123,
+            ..UiPrefs::default()
+        };
+        assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+    }
+    let old = UiPrefs::from_text("library_view=list\n");
+    assert_eq!(old.language, "");
+    assert_eq!(old.settings_modified, 0);
+    assert_eq!(UiPrefs::from_text("language=de\n").language, "");
+}
+
+#[test]
+fn settings_actions_stamp_settings_modified() {
+    let start = notae_app_core::clock::unix_now_ms();
+    let stamped = |model: &UiModel| model.ui_prefs().settings_modified >= start;
+
+    let mut model = UiModel::new();
+    model
+        .set_open_scores_in(OpenScoresIn::SystemApp)
+        .expect("no file to save");
+    assert!(stamped(&model));
+
+    let mut model = UiModel::new();
+    model
+        .set_viewer_version(VersionChoice::All)
+        .expect("no file to save");
+    assert!(stamped(&model));
+
+    let mut model = UiModel::new();
+    model.set_native_notation(true).expect("no file to save");
+    assert!(stamped(&model));
+
+    let mut model = UiModel::new();
+    model
+        .set_library_view(LibraryView::List)
+        .expect("no file to save");
+    assert_eq!(
+        model.ui_prefs().settings_modified,
+        0,
+        "the library layout is not synced"
+    );
+}

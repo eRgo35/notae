@@ -22,7 +22,7 @@ pub enum Kind {
     ScoreNote,
     /// A drawing on a set's piece, keyed by `<set id>/<item id>`.
     Drawing,
-    /// One device's recent scores, keyed by that device's id.
+    /// One opened score, keyed by its content key.
     Recent,
 }
 

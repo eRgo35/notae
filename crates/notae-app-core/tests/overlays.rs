@@ -30,6 +30,7 @@ fn drawing(content_key: &str) -> Overlay {
                 size: 0.025,
             }],
         }],
+        modified: 0,
     }
 }
 
@@ -61,6 +62,7 @@ fn an_empty_overlay_deletes_the_file() {
             strokes: Vec::new(),
             texts: Vec::new(),
         }],
+        modified: 0,
     };
     store.put("set1", "item1", &empty).expect("removed");
     assert!(!dir.path().join("overlays/set1/item1.json").exists());
@@ -101,4 +103,32 @@ fn ids_cannot_reach_outside_the_overlay_folder() {
     store.remove_item("overlays/..", "keep");
     assert!(outside.exists(), "removal never leaves the folder");
     assert!(dir.path().exists());
+}
+
+#[test]
+fn old_file_reads_times_as_zero() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let store = store(dir.path());
+    std::fs::create_dir_all(dir.path().join("overlays/set1")).expect("dir");
+    std::fs::write(
+        dir.path().join("overlays/set1/item1.json"),
+        r#"{"schema_version":1,"content_key":"aa","pages":[{"page":0,"strokes":[],"texts":[{"x":0.5,"y":0.5,"text":"p","size":0.025}]}]}"#,
+    )
+    .expect("write");
+    assert_eq!(
+        store.get("set1", "item1").map(|overlay| overlay.modified),
+        Some(0)
+    );
+}
+
+#[test]
+fn overlay_put_keeps_modified() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let store = store(dir.path());
+    let overlay = Overlay {
+        modified: 1_700_000_000_123,
+        ..drawing("aa")
+    };
+    store.put("set1", "item1", &overlay).expect("saved");
+    assert_eq!(store.get("set1", "item1"), Some(overlay));
 }

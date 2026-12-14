@@ -173,6 +173,7 @@ pub fn parse_import(text: &str) -> Result<ImportFile, BackupError> {
                     path: note.path,
                 },
                 &note.text,
+                note.modified,
             );
         }
     }

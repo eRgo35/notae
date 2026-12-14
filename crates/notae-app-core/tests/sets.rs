@@ -719,3 +719,197 @@ fn a_save_keeps_a_file_that_did_not_load_beside_the_new_one() {
         store
     );
 }
+
+#[test]
+fn old_file_reads_times_as_zero() {
+    let json = r#"{"schema_version":2,"sets":[{"id":"s1","name":"Mass","date":null,"notes":null,"modified":5,"items":[],"last_opened_item":null}]}"#;
+    let store = SetStore::from_json(json);
+    assert_eq!(store.sets()[0].modified_ms, 0);
+}
+
+#[test]
+fn set_mutations_stamp_modified_ms() {
+    let start = notae_app_core::clock::unix_now_ms();
+    let mut store = SetStore::default();
+    let id = store.create(fields("Mass"), 1);
+    let stamped = |store: &SetStore| store.get(&id).expect("the set").modified_ms;
+    assert!(stamped(&store) >= start);
+    let reset = |store: &mut SetStore| {
+        let mut set = store.get(&id).expect("the set").clone();
+        set.modified_ms = 0;
+        store.put(set);
+    };
+
+    reset(&mut store);
+    assert_eq!(stamped(&store), 0, "put keeps the time it is given");
+    assert!(store.update(&id, fields("Vespers"), 2));
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    let first = store.add_piece(&id, piece('a'), 3).expect("added");
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    let note = store.add_note(&id, "Psalm".to_owned(), 4).expect("added");
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    assert!(store.edit_note(&id, &note, "Gloria".to_owned(), 5));
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    assert!(store.edit_set_note(&id, &first, "capo", 6));
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    assert!(store.move_item(&id, &first, 1, 7));
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    assert!(store.move_item_to(&id, &first, 0, 8));
+    assert!(stamped(&store) >= start);
+
+    reset(&mut store);
+    assert!(store.mark_opened(&id, &first));
+    assert_eq!(stamped(&store), 0, "opening an item is not a change");
+    assert!(store.remove_item(&id, &note, 9));
+    assert!(stamped(&store) >= start);
+
+    let reloaded = SetStore::from_json(&store.to_json());
+    assert_eq!(reloaded, store);
+}
+
+/// Remembers every deletion the model reports.
+#[derive(Default)]
+struct RecordingLog(std::sync::Mutex<Vec<(notae_sync::Kind, String)>>);
+
+impl notae_app_core::ui::DeletionLog for RecordingLog {
+    fn deleted(&self, kind: notae_sync::Kind, natural_key: &str, now_ms: i64) {
+        assert!(now_ms > 0, "a deletion has a time");
+        self.0
+            .lock()
+            .expect("the log")
+            .push((kind, natural_key.to_owned()));
+    }
+}
+
+impl RecordingLog {
+    fn take(&self) -> Vec<(notae_sync::Kind, String)> {
+        std::mem::take(&mut *self.0.lock().expect("the log"))
+    }
+}
+
+fn drawn(key: &str) -> notae_app_core::overlays::Overlay {
+    use notae_app_core::overlays::{Overlay, PageOverlay, Stroke, Tool};
+    Overlay {
+        content_key: key.to_owned(),
+        pages: vec![PageOverlay {
+            page: 0,
+            strokes: vec![Stroke {
+                tool: Tool::Pen,
+                color: 0xFF00_0000,
+                width: 0.003,
+                points: vec![0.1, 0.2, 0.3, 0.4],
+            }],
+            texts: Vec::new(),
+        }],
+        modified: 0,
+    }
+}
+
+#[test]
+fn user_deletions_reach_the_log() {
+    use notae_sync::Kind;
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let mut model = UiModel::new();
+    model.set_data_files(std::sync::Arc::new(
+        notae_app_core::data_files::FsDataFiles::new(dir.path().to_path_buf()).expect("data files"),
+    ));
+    let log = std::sync::Arc::new(RecordingLog::default());
+    model.set_deletion_log(log.clone());
+    let a = "a".repeat(64);
+    let b = "b".repeat(64);
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: vec![
+                kyrie_row('a'),
+                SearchRow {
+                    relative_path: "Gloria.pdf".to_owned(),
+                    ..kyrie_row('b')
+                },
+            ],
+        })
+        .expect("rows");
+
+    // Unfavorite; starring is not a deletion.
+    model.toggle_favorite(&a).expect("starred");
+    assert!(log.take().is_empty());
+    model.toggle_favorite(&a).expect("unstarred");
+    assert_eq!(log.take(), [(Kind::Favorite, a.clone())]);
+
+    // Delete a set with two drawings.
+    let set = model.create_set(fields("Mass")).expect("created");
+    model.set_membership_toggled(&set, &a);
+    model.set_membership_toggled(&set, &b);
+    let items: Vec<String> = model
+        .sets()
+        .get(&set)
+        .expect("the set")
+        .items
+        .iter()
+        .map(|item| item.id.clone())
+        .collect();
+    for item in &items {
+        model.save_overlay(&set, item, &drawn(&a));
+    }
+    assert!(log.take().is_empty());
+    model.delete_set(&set);
+    let mut logged = log.take();
+    logged.sort();
+    let mut expected = vec![
+        (Kind::Set, set.clone()),
+        (Kind::Drawing, format!("{set}/{}", items[0])),
+        (Kind::Drawing, format!("{set}/{}", items[1])),
+    ];
+    expected.sort();
+    assert_eq!(logged, expected);
+
+    // Erase a drawing to empty, and remove an item with drawings.
+    let set = model.create_set(fields("Vespers")).expect("created");
+    model.set_membership_toggled(&set, &a);
+    model.set_membership_toggled(&set, &b);
+    let items: Vec<String> = model
+        .sets()
+        .get(&set)
+        .expect("the set")
+        .items
+        .iter()
+        .map(|item| item.id.clone())
+        .collect();
+    model.save_overlay(&set, &items[0], &drawn(&a));
+    let mut erased = drawn(&a);
+    erased.pages.clear();
+    model.save_overlay(&set, &items[0], &erased);
+    assert_eq!(log.take(), [(Kind::Drawing, format!("{set}/{}", items[0]))]);
+    model.save_overlay(&set, &items[0], &erased);
+    assert!(log.take().is_empty(), "nothing left to erase");
+    model.save_overlay(&set, &items[1], &drawn(&b));
+    model.set_membership_toggled(&set, &b);
+    model.confirm_remove_item();
+    assert_eq!(log.take(), [(Kind::Drawing, format!("{set}/{}", items[1]))]);
+
+    // Clear a score note.
+    model.set_score_note(&a, "slowly");
+    assert!(log.take().is_empty());
+    model.set_score_note(&a, "  ");
+    assert_eq!(log.take(), [(Kind::ScoreNote, a.clone())]);
+
+    // The recent list drops its oldest score.
+    for index in 0..=notae_app_core::recent::RECENT_LIMIT {
+        model
+            .record_opened(&format!("{index:064x}"))
+            .expect("recorded");
+    }
+    assert_eq!(log.take(), [(Kind::Recent, format!("{:064x}", 0))]);
+}

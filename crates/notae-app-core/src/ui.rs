@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use notae_domain::Layout;
 
+use crate::clock::{unix_now, unix_now_ms};
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
 use crate::operations::events::{OperationEvent, RescanSummary};
@@ -44,6 +45,20 @@ use crate::ui::search::SearchRow;
 use crate::ui_prefs::{
     LibraryView, OpenScoresIn, UiPrefs, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
+
+/// Where the model reports deletions the user makes, so sync can send them on as tombstones.
+/// The default reports nowhere.
+pub trait DeletionLog: Send + Sync {
+    /// The item of `kind` with `natural_key` was deleted at `now_ms` (unix ms).
+    fn deleted(&self, kind: notae_sync::Kind, natural_key: &str, now_ms: i64) {
+        let _ = (kind, natural_key, now_ms);
+    }
+}
+
+/// The log that reports nowhere, until sync sets its own.
+struct NoDeletionLog;
+
+impl DeletionLog for NoDeletionLog {}
 
 /// What the app may present while a previously selected library is restored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +205,8 @@ pub struct UiModel {
     result_shown_at: Option<web_time::Instant>,
     /// The result warns about the library's package, so it stays until dismissed.
     result_warns: bool,
+    /// Where the user's deletions go.
+    deletion_log: Arc<dyn DeletionLog>,
 }
 
 /// How long a successful operation result stays in the banner before it clears itself.
@@ -239,7 +256,17 @@ impl UiModel {
             startup_presentation: StartupPresentation::Restoring,
             result_shown_at: None,
             result_warns: false,
+            deletion_log: Arc::new(NoDeletionLog),
         }
+    }
+
+    /// Reports the user's deletions to `log` from now on.
+    pub fn set_deletion_log(&mut self, log: Arc<dyn DeletionLog>) {
+        self.deletion_log = log;
+    }
+
+    fn log_deleted(&self, kind: notae_sync::Kind, natural_key: &str) {
+        self.deletion_log.deleted(kind, natural_key, unix_now_ms());
     }
 
     /// Builds a `UiModel` around a fresh `AppController` and an
@@ -457,10 +484,16 @@ impl UiModel {
         else {
             return Ok(false);
         };
-        let now = self.favorites.toggle(PieceRef {
-            key: note_key.to_owned(),
-            path,
-        });
+        let now = self.favorites.toggle(
+            PieceRef {
+                key: note_key.to_owned(),
+                path,
+            },
+            unix_now_ms(),
+        );
+        if !now {
+            self.log_deleted(notae_sync::Kind::Favorite, note_key);
+        }
         if let Some(file) = &self.favorites_file {
             self.favorites.save(file)?;
         }
@@ -506,7 +539,11 @@ impl UiModel {
             key: key.to_owned(),
             path,
         };
-        if self.score_notes.set(piece, text) {
+        let had_note = self.score_notes.get(key).is_some();
+        if self.score_notes.set(piece, text, unix_now_ms()) {
+            if had_note && self.score_notes.get(key).is_none() {
+                self.log_deleted(notae_sync::Kind::ScoreNote, key);
+            }
             self.save_score_notes();
         }
     }
@@ -547,10 +584,20 @@ impl UiModel {
             eprintln!("notae: drawings for a set item that no longer exists are dropped");
             return;
         }
-        if let Some(store) = &self.overlays
-            && let Err(error) = store.put(set_id, item_id, overlay)
-        {
-            eprintln!("notae: cannot save drawings: {error}");
+        let Some(store) = &self.overlays else {
+            return;
+        };
+        let erased = overlay.is_empty() && store.has(set_id, item_id);
+        let stamped = Overlay {
+            modified: unix_now_ms(),
+            ..overlay.clone()
+        };
+        match store.put(set_id, item_id, &stamped) {
+            Ok(()) if erased => {
+                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
+            }
+            Ok(()) => {}
+            Err(error) => eprintln!("notae: cannot save drawings: {error}"),
         }
     }
 
@@ -567,7 +614,11 @@ impl UiModel {
     fn remove_item_with_drawings(&mut self, set_id: &str, item_id: &str, now: u64) -> bool {
         let removed = self.sets.remove_item(set_id, item_id, now);
         if removed && let Some(store) = &self.overlays {
+            let drawn = store.has(set_id, item_id);
             store.remove_item(set_id, item_id);
+            if drawn {
+                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
+            }
         }
         removed
     }
@@ -708,6 +759,7 @@ impl UiModel {
     pub fn import_shared_set(&mut self, shared: &crate::share::SharedSet, keep_both: bool) {
         let mut set = crate::share::match_pieces(shared, &self.search_rows).set;
         set.modified = unix_now();
+        set.modified_ms = unix_now_ms();
         let set = if keep_both {
             crate::share::keep_both(set, &self.sets)
         } else {
@@ -1286,7 +1338,11 @@ impl UiModel {
         if !self.sets.delete(id) {
             return;
         }
+        self.log_deleted(notae_sync::Kind::Set, id);
         if let Some(store) = &self.overlays {
+            for (item_id, _) in store.all_for(id) {
+                self.log_deleted(notae_sync::Kind::Drawing, &format!("{id}/{item_id}"));
+            }
             store.remove_set(id);
         }
         self.save_sets();
@@ -1417,6 +1473,7 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.open_scores_in = choice;
+        self.ui_prefs.settings_modified = unix_now_ms();
         self.save_ui_prefs()
     }
 
@@ -1461,6 +1518,7 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.viewer_version = Some(choice);
+        self.ui_prefs.settings_modified = unix_now_ms();
         self.save_ui_prefs()
     }
 
@@ -1474,6 +1532,26 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.native_notation = on;
+        self.ui_prefs.settings_modified = unix_now_ms();
+        self.save_ui_prefs()
+    }
+
+    /// Sets the app's language from a locale tag (an unsupported one follows the system), and
+    /// persists a change. `chosen` is true when the user picked it, which counts as a change to
+    /// sync; false when the app reports the language it already uses.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_language(&mut self, tag: &str, chosen: bool) -> std::io::Result<()> {
+        let tag = crate::ui_prefs::LanguageChoice::from_tag(tag).tag();
+        if self.ui_prefs.language == tag {
+            return Ok(());
+        }
+        tag.clone_into(&mut self.ui_prefs.language);
+        if chosen {
+            self.ui_prefs.settings_modified = unix_now_ms();
+        }
         self.save_ui_prefs()
     }
 
@@ -1536,9 +1614,15 @@ impl UiModel {
     ///
     /// Returns the I/O error when the list cannot be saved; the in-memory list is still updated.
     pub fn record_opened(&mut self, note_key: &str) -> std::io::Result<()> {
-        match self.search_rows.iter().find(|row| row.note_key == note_key) {
-            Some(row) => self.recent.record_at(note_key, &row.relative_path),
-            None => self.recent.record(note_key),
+        let path = self
+            .search_rows
+            .iter()
+            .find(|row| row.note_key == note_key)
+            .map(|row| row.relative_path.as_str())
+            .unwrap_or_default();
+        self.recent.record_at(note_key, path, unix_now_ms());
+        for dropped in self.recent.trim(crate::recent::RECENT_LIMIT) {
+            self.log_deleted(notae_sync::Kind::Recent, &dropped);
         }
         match &self.recent_file {
             Some(file) => self.recent.save(file),
@@ -1900,18 +1984,6 @@ fn log_prefs_error(result: std::io::Result<()>) {
     if let Err(error) = result {
         eprintln!("notae: cannot save UI preferences: {error}");
     }
-}
-
-/// The current time in Unix seconds; 0 if the clock is before 1970.
-#[must_use]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "web_time: std on native, JS clock on wasm32"
-)]
-pub fn unix_now() -> u64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 impl Default for UiModel {

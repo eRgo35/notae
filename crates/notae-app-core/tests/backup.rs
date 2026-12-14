@@ -42,12 +42,21 @@ fn fields(name: &str) -> SetFields {
     }
 }
 
+/// Favorites starred at time 0: an export keeps no starred times.
 fn favorites(pieces: &[PieceRef]) -> Favorites {
     let mut favorites = Favorites::default();
     for piece in pieces.iter().rev() {
-        favorites.toggle(piece.clone());
+        favorites.toggle(piece.clone(), 0);
     }
     favorites
+}
+
+/// The drawings without the time the model stamped on them.
+fn unstamped(overlay: Option<Overlay>) -> Option<Overlay> {
+    overlay.map(|overlay| Overlay {
+        modified: 0,
+        ..overlay
+    })
 }
 
 #[test]
@@ -249,7 +258,7 @@ fn ui_model_exports_both_stores_with_the_suggested_name() {
 
 fn notes_and_set_with_notes() -> (ScoreNotes, SetStore, String) {
     let mut score_notes = ScoreNotes::default();
-    score_notes.set(piece('a', "Psalmy/005.pdf"), "Capo na 2");
+    score_notes.set(piece('a', "Psalmy/005.pdf"), "Capo na 2", 1);
     let mut sets = SetStore::default();
     let id = sets.create(fields("Zaduszki"), 100);
     let item = sets
@@ -304,6 +313,7 @@ fn drawing(content_key: &str, x: f32) -> Overlay {
             }],
             texts: Vec::new(),
         }],
+        modified: 0,
     }
 }
 
@@ -352,7 +362,15 @@ fn export_includes_overlays_as_schema_3() {
         })
         .collect();
     expected.sort_by(|a, b| a.item_id.cmp(&b.item_id));
-    assert_eq!(backup.overlays, expected);
+    let exported: Vec<ItemOverlay> = backup
+        .overlays
+        .into_iter()
+        .map(|drawn| ItemOverlay {
+            overlay: unstamped(Some(drawn.overlay)).expect("drawings"),
+            ..drawn
+        })
+        .collect();
+    assert_eq!(exported, expected);
 }
 
 #[test]
@@ -368,8 +386,14 @@ fn schema_2_backup_still_imports_and_keeps_local_drawings() {
     assert!(!v2.contains("overlays"), "{v2}");
     model.import_backup(parse_backup(&v2).expect("v2 parses"));
     let overlays = model.overlays().expect("store");
-    assert_eq!(overlays.get(&id, &items[0]), Some(drawing(&key('a'), 0.1)));
-    assert_eq!(overlays.get(&id, &items[1]), Some(drawing(&key('a'), 0.2)));
+    assert_eq!(
+        unstamped(overlays.get(&id, &items[0])),
+        Some(drawing(&key('a'), 0.1))
+    );
+    assert_eq!(
+        unstamped(overlays.get(&id, &items[1])),
+        Some(drawing(&key('a'), 0.2))
+    );
 }
 
 #[test]
@@ -400,7 +424,7 @@ fn imported_drawings_win_and_local_ones_fill_gaps() {
         "the file's drawings win"
     );
     assert_eq!(
-        overlays.get(&id, "n2"),
+        unstamped(overlays.get(&id, "n2")),
         Some(drawing(&key('a'), 0.2)),
         "local drawings fill gaps"
     );
