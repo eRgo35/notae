@@ -3,10 +3,10 @@
 #
 # Usage: check.sh [fast|full]
 #
-#   fast  (default) cargo fmt, both Clippy passes, the wasm32 check of the core, the wasm32 Clippy
-#         pass of notae-web and the test suite, then the web app's gates: install, the wasm build,
-#         ESLint and Prettier, svelte-check and the Vitest suite in headless Chromium. Run it while
-#         working; the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
+#   fast  (default) cargo fmt, both Clippy passes, the wasm32 checks of the core and of notae-sync,
+#         the wasm32 Clippy pass of notae-web and the test suite, then the web app's gates: install,
+#         the wasm build, ESLint and Prettier, svelte-check and the Vitest suite in headless Chromium.
+#         Run it while working; the opt-in pre-push hook (scripts/hooks/pre-push) runs it too.
 #   full  fast, then the web app's end-to-end tests in Chromium and Firefox and, in Playwright's
 #         podman image, WebKit, rustdoc, cargo deny, the coverage floor, the third-party license
 #         notices and the Gradle gates of the Android app (lint, unit and screenshot tests,
@@ -126,6 +126,7 @@ gate cargo fmt --check
 gate cargo clippy --workspace --all-targets -- -D warnings -A clippy::unwrap_used -A clippy::expect_used
 gate cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 gate cargo check -p notae-app-core --target wasm32-unknown-unknown --lib --no-default-features
+gate cargo check -p notae-sync --target wasm32-unknown-unknown
 gate cargo clippy -p notae-web --target wasm32-unknown-unknown -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 gate cargo test --workspace
 gate pnpm -C apps/notae-web install --frozen-lockfile

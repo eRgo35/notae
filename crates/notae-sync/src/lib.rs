@@ -12,6 +12,7 @@ mod code;
 pub mod hex;
 mod keys;
 mod record;
+pub mod wire;
 mod wordlist;
 
 pub use code::SyncCode;
