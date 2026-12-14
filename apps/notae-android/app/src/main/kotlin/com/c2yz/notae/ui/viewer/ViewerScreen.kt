@@ -165,6 +165,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
     val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
     val nativeNotation = layout?.nativeNotation ?: false
+    val whitePaper = layout?.whitePaper ?: false
     var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
     val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
     // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
@@ -425,6 +426,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                             finishDrawing()
                             linesChosen = on
                         },
+                        whitePaper,
+                        { onAction(Action.SetWhitePaper(it)) },
                     ) { l, p, s ->
                         onAction(Action.SetViewerLook(l, p, s))
                     }
@@ -477,7 +480,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
             if (sheet != null) {
                 val drawn = linesDrawn
-                val linesLook = if (drawn?.widthMm != null) FILLED_LINES_LOOK.copy(across = lineFill(drawn, sheet.pageWidthPoints(0))) else LINES_LOOK
+                val linesLook = (if (drawn?.widthMm != null) FILLED_LINES_LOOK.copy(across = lineFill(drawn, sheet.pageWidthPoints(0))) else LINES_LOOK).copy(whitePaper = whitePaper)
                 key(sheet) { PageArea(sheet, linesLook, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) }
             } else shown?.takeUnless { openAtEnd }?.let { pages ->
                 key(pages) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -510,8 +511,8 @@ private fun ScrolledRows(
     val gap = with(LocalDensity.current) { spacing.toPx() }
     val linesMax = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
     val ink = NotaeTheme.colors.foreground
-    val tint = remember(look.lines, ink) { if (look.lines) inkFilter(ink) else null }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val tint = remember(look.lines, look.whitePaper, ink) { if (look.lines && !look.whitePaper) inkFilter(ink) else null }
+    BoxWithConstraints(modifier.fillMaxSize().then(if (look.whitePaper) Modifier.background(Color.White) else Modifier)) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
         val linesWidth = if (look.fill) area.width * look.across else minOf(area.width, linesMax)
