@@ -114,7 +114,7 @@ class SettingsScreenTest {
     fun native_notation_switch_dispatches_the_setting() {
         show(settings())
         compose.scrollListTo("Native notation").assertIsDisplayed()
-        compose.onNodeWithText("Open scores line by line, in the app's colours, when the library has them").assertIsDisplayed()
+        compose.onNodeWithText("Open scores line by line, in the app's colors, when the library has them").assertIsDisplayed()
         compose.onNode(hasText("Native notation") and isToggleable()).assertIsOff().performClick()
         shown = settings().let { it.copy(layout = it.layout.copy(nativeNotation = true)) }
         compose.waitForIdle()

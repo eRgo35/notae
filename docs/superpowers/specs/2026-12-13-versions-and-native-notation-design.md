@@ -36,10 +36,13 @@ name opens its first version. **All pages** is remembered the same way. There is
 `viewer_notation` preference is not carried over.
 
 **Drawings and versions (rule).** Native notation stays drawn per kind, chant and modern, and `notation` keeps its
-form. A score's **first version shows the chant drawing and every other version the modern one**, when the score has
-both; with one drawing, every version shows it. **All pages** shows the first version's drawing. Old fields become
-`[Chant, Modern]` in that order, so line by line works as in 0.17.0; the schola's chant pieces, converted to
-`Chorał; Współczesny`, work the same.
+form. A drawing stands only for the version it was engraved from: with both drawings, **version 1 shows the chant and
+version 2 the modern**; with one drawing, version 1 only. **Every other version shows its PDF pages**, also with Native
+notation on (a `Skan` after `Cyfrowa`, say). **All pages**, and a score with fewer than two valid versions, show
+version 1's drawing. The core decides this once: the viewer's `notes.by_version` lists each version's drawings by its
+place, and both apps take the one for the version on screen. Old fields become `[Chant, Modern]` in that order, so line
+by line works as in 0.17.0; the schola's chant pieces, converted to `Chorał; Współczesny`, work the same. (Amended in
+0.18.0, #132: the first rule gave the modern drawing to every version after the first.)
 
 **Schola.** A script in the schola repository fills `Wersje`: a PDF with a scan of the same name in `skany/` and more
 pages than the scan gets `Cyfrowa: 1-k; Skan: k+1-n`, the scan being the last pages; a chant piece 6xx with
@@ -76,6 +79,12 @@ app's background; in dark mode the notes are light on dark. No colour choice.
 **Zoom.** The window's width in millimetres divided by the zoom picks the widest drawing that fits, or the narrowest
 when none does; that drawing fills the window's width. Pinching moves between drawings in steps, and the verses wrap
 again. Old single-width files are shown as now.
+
+**A drawing wider than its width (#131, #133).** A drawing's page is its lines' width and 3.5 mm on each side. A page
+more than 1.25 times the width it was drawn for has lines that did not break: the apps do not use it but take the next
+width that fits, else show the PDF. A page wider than its lines, but within that, keeps the lines where they are drawn,
+on its left: the lines and their margins fill the window, centred in it, and the rest of the page passes the right
+edge, to be panned to.
 
 **Setting.** Settings gets **Native notation** (Nuty natywnie), off at first. When it is on, a score with drawings
 opens line by line; one without shows its PDF. The View menu's line-by-line switch still turns it off for the score

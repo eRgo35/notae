@@ -12,6 +12,7 @@ import com.c2yz.notae.ui.components.HeightClass.REGULAR
 import com.c2yz.notae.ui.components.WidthClass.EXPANDED
 import com.c2yz.notae.ui.components.WidthClass.MEDIUM
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,6 +157,29 @@ class PageLayoutTest {
         assertEquals(old, pickLineFile(listOf(old), 360f, 1f))
         assertEquals(old, pickLineFile(listOf(old), 1800f, 3f))
         assertNull(pickLineFile(emptyList(), 1280f, 1f))
+    }
+
+    /** Points for [mm] millimetres. */
+    private fun points(mm: Float) = mm * 72f / 25.4f
+
+    @Test
+    fun a_drawing_much_wider_than_its_width_is_too_wide() {
+        val drawn = LineFile(120u, ".notae/notation/abc/modern-120.pdf")
+        // Its lines and 3.5 mm on each side.
+        assertFalse(tooWide(drawn, points(127f)))
+        assertFalse("up to a quarter wider", tooWide(drawn, points(150f)))
+        assertTrue("lines that did not break", tooWide(drawn, points(151f)))
+        assertTrue(tooWide(drawn, points(1470f)))
+        assertFalse("an old drawing has no width to keep", tooWide(LineFile(null, ".notae/notation/abc/modern.pdf"), points(1470f)))
+    }
+
+    @Test
+    fun a_page_wider_than_its_lines_passes_the_right_edge() {
+        val drawn = LineFile(120u, ".notae/notation/abc/modern-120.pdf")
+        assertEquals("its lines and margins fill the window", 1f, lineFill(drawn, points(127f)), 0.001f)
+        assertEquals("never narrower than the window", 1f, lineFill(drawn, points(100f)), 0.001f)
+        assertEquals(1.15f, lineFill(drawn, points(127f * 1.15f)), 0.001f)
+        assertEquals(1f, lineFill(LineFile(null, ".notae/notation/abc/modern.pdf"), points(300f)), 0.001f)
     }
 
     @Test

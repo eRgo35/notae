@@ -59,8 +59,10 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LayoutPrefs
+import com.c2yz.notae.core.LineFile
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageRange
@@ -85,6 +87,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -110,7 +113,8 @@ import kotlinx.coroutines.withContext
  * [PdfPageSource]. A score with at least two valid versions ([scoreVersions]) shows only the pages of the stored
  * version, or All pages (picked in the View menu); page numbers on screen count within those pages, while drawings stay
  * on their PDF pages. A score with native notation can show that line by line instead, without drawings: the drawing
- * for the window's width ([pickLineFile]), in the app's colours. It opens so when the Native notation setting is on and
+ * of the version on screen ([ViewerNotes.byVersion]) for the window's width ([pickLineFile]), in the app's colours; a
+ * version without one, or whose drawings are all [tooWide], shows its pages. It opens so when the Native notation setting is on and
  * the piece has no hand drawings (which say so in a cue); the View menu's switch turns it off or on for the piece on
  * screen, and Draw turns it off. A pinch that zooms past another width's drawing takes it. When the file cannot be
  * opened the PDF stays.
@@ -154,25 +158,30 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowWidthClass(),
         windowHeightClass(),
     )
-    // The line-by-line view: the chant's drawings for the first version and All pages, the modern's for every other
-    // version, or the only ones there are. Not offered before the PDF opened, so a PDF that cannot be opened says so.
-    // On by the setting unless the piece has hand drawings, which belong to the PDF; the View menu's switch and Draw
-    // decide for the piece on screen.
-    val hasLines = viewer.notes.let { it != null && (it.chant.isNotEmpty() || it.modern.isNotEmpty()) }
+    // The line-by-line view: the drawings of the version on screen, as the core gives them, the first version's for the
+    // whole score and All pages; a version without them shows its pages. Not offered before the PDF opened, so a PDF that
+    // cannot be opened says so. On by the setting unless the piece has hand drawings, which belong to the PDF; the View
+    // menu's switch and Draw decide for the piece on screen.
+    val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
     val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
     val nativeNotation = layout?.nativeNotation ?: false
     var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
     val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
-    val linesFiles = viewer.notes?.takeIf { source != null }?.let { if (range != null && version != null && version > 0) it.modern.ifEmpty { it.chant } else it.chant.ifEmpty { it.modern } }.orEmpty()
+    // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
+    var tooWideFiles by remember(piece) { mutableStateOf(emptySet<String>()) }
+    val linesFiles = viewer.notes?.takeIf { source != null }?.byVersion?.getOrNull(if (range != null) version ?: 0 else 0).orEmpty()
+        .filterNot { it.path in tooWideFiles }
     // How far the lines are pinched across the drawings: a pinch past another width's drawing takes it.
     var linesZoom by rememberSaveable(piece) { mutableFloatStateOf(1f) }
     val windowDp = configuration.screenWidthDp.toFloat()
     val linesFile = pickLineFile(linesFiles, windowDp, linesZoom)
     val linesPath = linesFile?.path
-    // Also while the PDF or the file is still opening, as after a rotation: no drawing starts that the lines would cover.
-    val linesShown = linesOn && hasLines
-    // Open only while the view is on; until it is, the PDF stays. Another drawing replaces it once open.
+    // Also while the PDF is still opening, as after a rotation: no drawing starts that the lines would cover.
+    val linesShown = linesOn && if (source == null) hasLines else linesFiles.isNotEmpty()
+    // Open only while the view is on; until it is, the PDF stays. Another drawing replaces it once open, and the
+    // drawing it is ([linesDrawn]) with it.
     var lines by remember(piece, linesOn) { mutableStateOf<PageSource?>(null) }
+    var linesDrawn by remember(piece, linesOn) { mutableStateOf<LineFile?>(null) }
     // Not by the path, which is unknown until the PDF is open again after a rotation. [lineCount] is how many lines
     // [line] counts in, so another drawing (a pinch, a rotation) opens at the same place.
     var line by rememberSaveable(piece, choice) { mutableIntStateOf(0) }
@@ -226,11 +235,24 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     }
     val linesFailed = stringResource(R.string.viewer_lines_failed)
     LaunchedEffect(piece, linesPath, linesOn) {
-        if (!linesOn || linesPath == null) return@LaunchedEffect
-        holdOpen({ open(viewer.uri, linesPath) }, { opened ->
-            if (lineCount > 0 && lineCount != opened.pageCount) line = sameFraction(line, lineCount, opened.pageCount)
-            lineCount = opened.pageCount
-            lines = opened
+        val file = linesFile
+        if (!linesOn) return@LaunchedEffect
+        if (file == null) {
+            // A version without drawings, or none that fits: its pages.
+            lines = null
+            linesDrawn = null
+            return@LaunchedEffect
+        }
+        holdOpen({ open(viewer.uri, file.path) }, { opened ->
+            if (opened.pageCount > 0 && tooWide(file, opened.pageWidthPoints(0))) {
+                // Held until the next drawing opens, or the PDF shows.
+                tooWideFiles = tooWideFiles + file.path
+            } else {
+                if (lineCount > 0 && lineCount != opened.pageCount) line = sameFraction(line, lineCount, opened.pageCount)
+                lineCount = opened.pageCount
+                lines = opened
+                linesDrawn = file
+            }
         }) {
             linesChosen = false
             showCue(linesFailed)
@@ -423,10 +445,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                                 finishDrawing()
                             } else {
                                 // Drawings are on the PDF's pages.
-                                if (linesShown) {
-                                    linesChosen = false
-                                    showCue(drawOnPdf)
-                                }
+                                if (linesShown) showCue(drawOnPdf)
+                                if (linesOn) linesChosen = false
                                 showDrawings = true
                                 session = DrawSession(viewer.overlay, viewer.row.noteKey)
                             }
@@ -456,7 +476,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             val sheet = lines
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
             if (sheet != null) {
-                val linesLook = if (linesFile?.widthMm != null) FILLED_LINES_LOOK else LINES_LOOK
+                val drawn = linesDrawn
+                val linesLook = if (drawn?.widthMm != null) FILLED_LINES_LOOK.copy(across = lineFill(drawn, sheet.pageWidthPoints(0))) else LINES_LOOK
                 key(sheet) { PageArea(sheet, linesLook, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) }
             } else shown?.takeUnless { openAtEnd }?.let { pages ->
                 key(pages) {
@@ -662,20 +683,24 @@ private const val CUE_MILLIS = 1800L
 /** The pause between two cues in a row. */
 private const val CUE_GAP_MILLIS = 400L
 
-/** A set cue: the piece and its place, or where the set ends, in a pill over the bottom of the pages. */
+/**
+ * A cue: the piece and its place, where the set ends, or why the PDF shows, in a pill over the bottom of the pages. A
+ * raised card in the app's colours, as the viewer's hint, so it reads on a white page in light and dark.
+ */
 @Composable
 private fun SetCue(text: String) {
     val c = NotaeTheme.colors
+    val shape = RoundedCornerShape(20.dp)
     Text(
         text,
         Modifier
             .padding(24.dp)
             .widthIn(max = 560.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(c.foreground.copy(alpha = 0.88f))
+            .shadow(6.dp, shape)
+            .background(c.dialog, shape)
             .padding(horizontal = 20.dp, vertical = 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
-        color = c.background,
+        color = c.foreground,
         fontSize = 15.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

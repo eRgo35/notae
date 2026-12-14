@@ -100,20 +100,42 @@ export function versionPages(
 }
 
 /**
- * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line: with both
- * kinds the chant for the first version and All pages, the modern for every other; else the only kind there is; null
- * with none.
+ * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line, as the core
+ * gives them: the first version's for All pages and a score with fewer than two versions; null for a version without
+ * any, which shows its pages.
  */
 export function linesFile(
   notes: ViewerNotes,
   versionCount: number,
   shown: number | null,
 ): LineFile[] | null {
-  const { chant, modern } = notes;
-  const some = (files: LineFile[]) => (files.length > 0 ? files : null);
-  return versionCount >= 2 && shown !== null && shown > 0
-    ? (some(modern) ?? some(chant))
-    : (some(chant) ?? some(modern));
+  const files = notes.by_version[versionCount >= 2 && shown !== null ? shown : 0];
+  return files !== undefined && files.length > 0 ? files : null;
+}
+
+/** Millimetres in a PDF point, which is 1/72 inch. */
+const MM_PER_POINT = 25.4 / 72;
+/** What a drawing's page has beside its lines: 3.5 mm on each side. */
+const LINE_MARGINS_MM = 7;
+/** How much wider than its width a drawing's page may be before its lines count as not broken. */
+const MOST_ACROSS = 1.25;
+
+/**
+ * PageLayout.kt's `tooWide`: a drawing whose page ([pageWidthPoints] wide) is over a quarter wider than the width it
+ * was drawn for: its lines did not break, and shrunk to the window they would be unreadable. Never an old drawing.
+ */
+export function tooWide(file: LineFile, pageWidthPoints: number): boolean {
+  return file.width_mm !== null && pageWidthPoints * MM_PER_POINT > MOST_ACROSS * file.width_mm;
+}
+
+/**
+ * PageLayout.kt's `lineFill`: how many times the window's width a page of [file] ([pageWidthPoints] wide) is shown, so
+ * that its lines and their margins fill the window; a page wider than them keeps the lines on its left and the rest
+ * passes the right edge, to be scrolled to. Never under 1; 1 for an old drawing.
+ */
+export function lineFill(file: LineFile, pageWidthPoints: number): number {
+  if (file.width_mm === null) return 1;
+  return Math.max(1, (pageWidthPoints * MM_PER_POINT) / (file.width_mm + LINE_MARGINS_MM));
 }
 
 /** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */

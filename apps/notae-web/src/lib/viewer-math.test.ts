@@ -2,8 +2,10 @@ import { expect, test } from 'vitest';
 import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
+  lineFill,
   linesFile,
   lineWidthFile,
+  tooWide,
   MOBILE_CANVAS_PIXELS,
   pageCssSize,
   resolveLook,
@@ -126,23 +128,41 @@ test('the version shown: the first, every page, or the first of the name chosen'
   expect(shownVersion(labels, choose('Chorał'))).toBe(0);
 });
 
-test('line by line: the first version and All pages show the chant, the others the modern', () => {
+test('line by line: each version shows the drawing the core gives it, the first for All pages', () => {
   const c = [{ width_mm: 60, path: 'c-60.pdf' }];
   const m = [{ width_mm: 60, path: 'm-60.pdf' }];
-  const both = { chant: c, modern: m };
+  const both = { by_version: [c, m] };
   expect(linesFile(both, 3, 0)).toBe(c);
   expect(linesFile(both, 3, null)).toBe(c);
   expect(linesFile(both, 3, 1)).toBe(m);
-  expect(linesFile(both, 3, 2)).toBe(m);
-  // With one kind, every version shows it.
-  for (const shown of [0, 1, null]) {
-    expect(linesFile({ chant: [], modern: m }, 2, shown)).toBe(m);
-    expect(linesFile({ chant: c, modern: [] }, 2, shown)).toBe(c);
-  }
-  // Fewer than two versions: the chant, else the modern.
+  // A version past the drawings shows its pages.
+  expect(linesFile(both, 3, 2)).toBeNull();
+  expect(linesFile({ by_version: [m] }, 2, 1)).toBeNull();
+  // Fewer than two versions: the first drawing.
   expect(linesFile(both, 0, null)).toBe(c);
-  expect(linesFile({ chant: [], modern: m }, 0, null)).toBe(m);
-  expect(linesFile({ chant: [], modern: [] }, 2, 1)).toBeNull();
+  expect(linesFile({ by_version: [m] }, 0, null)).toBe(m);
+  expect(linesFile({ by_version: [] }, 0, null)).toBeNull();
+});
+
+/** Points for [mm] millimetres. */
+const points = (mm: number) => (mm * 72) / 25.4;
+
+test('a drawing over a quarter wider than its width is too wide: its lines did not break', () => {
+  const drawn = { width_mm: 120, path: 'm-120.pdf' };
+  // Its lines and 3.5 mm on each side.
+  expect(tooWide(drawn, points(127))).toBe(false);
+  expect(tooWide(drawn, points(150))).toBe(false);
+  expect(tooWide(drawn, points(151))).toBe(true);
+  expect(tooWide(drawn, points(1470))).toBe(true);
+  expect(tooWide({ width_mm: null, path: 'm.pdf' }, points(1470))).toBe(false);
+});
+
+test('a page wider than its lines passes the right edge, so its lines fill the window', () => {
+  const drawn = { width_mm: 120, path: 'm-120.pdf' };
+  expect(lineFill(drawn, points(127))).toBeCloseTo(1);
+  expect(lineFill(drawn, points(100))).toBe(1);
+  expect(lineFill(drawn, points(127 * 1.15))).toBeCloseTo(1.15);
+  expect(lineFill({ width_mm: null, path: 'm.pdf' }, points(300))).toBe(1);
 });
 
 test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {

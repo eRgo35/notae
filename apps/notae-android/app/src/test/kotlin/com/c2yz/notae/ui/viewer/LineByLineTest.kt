@@ -81,6 +81,7 @@ class LineByLineTest {
     private var dark by mutableStateOf(false)
     private var ink = Color.Unspecified
     private var paper = Color.Unspecified
+    private var raised = Color.Unspecified
 
     /** The notation files opened, in order. */
     private val opened = mutableListOf<Pair<String, FakeLines>>()
@@ -99,11 +100,12 @@ class LineByLineTest {
             NotaeTheme(dark = dark) {
                 ink = NotaeTheme.colors.foreground
                 paper = NotaeTheme.colors.background
+                raised = NotaeTheme.colors.dialog
                 shown?.let {
                     ViewerScreen(it, { action -> actions += action }, { _, path ->
                         hold(path)
                         if (path.startsWith(".notae/")) {
-                            (notation(path) ?: FakeLines(40, if (path.contains("chant")) 4 else 5)).also { lines -> opened += path to lines }
+                            (notation(path) ?: FakeLines(40, if (path.contains("chant")) 4 else 5, drawnWidth(path))).also { lines -> opened += path to lines }
                         } else {
                             this.pdf()
                         }
@@ -115,12 +117,19 @@ class LineByLineTest {
         compose.waitForIdle()
     }
 
+    /** As the core gives them: the chant's for version 1 and the modern's for version 2, or the only one for version 1. */
     private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
-        copy(notes = ViewerNotes(listOfNotNull(chant).map { LineFile(null, it) }, listOfNotNull(modern).map { LineFile(null, it) }))
+        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it)) }))
 
     private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf") }
 
-    private fun Viewer.withWidths() = copy(notes = ViewerNotes(widths("chant"), widths("modern")))
+    private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
+
+    /** Points for [mm] millimetres. */
+    private fun points(mm: Float) = mm * 72f / 25.4f
+
+    /** A drawing's page as `notae build` makes it: its width and 3.5 mm on each side; 400 points for an old one. */
+    private fun drawnWidth(path: String) = Regex("-(\\d+)\\.pdf$").find(path)?.let { points(it.groupValues[1].toFloat() + 7f) } ?: 400f
 
     private fun inSet() = Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").withNotes()
 
@@ -160,7 +169,7 @@ class LineByLineTest {
         compose.onNodeWithText("Version").assertDoesNotExist()
         compose.onNodeWithText("Pages").performClick()
 
-        for (none in listOf(null, ViewerNotes(emptyList(), emptyList()))) {
+        for (none in listOf(null, ViewerNotes(emptyList()))) {
             shown = Fixture.viewer().copy(notes = none)
             compose.waitForIdle()
             menu()
@@ -172,7 +181,7 @@ class LineByLineTest {
     }
 
     @Test
-    fun theFirstVersionAndAllPagesShowTheChantAndTheOthersTheModern() {
+    fun theFirstVersionAndAllPagesShowTheChantAndTheSecondTheModern() {
         val split = Fixture.viewer().copy(modernFromPage = 3u)
         show(split.withNotes())
         toggle()
@@ -184,34 +193,66 @@ class LineByLineTest {
         assertEquals("All pages shows the chant", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
         assertEquals("only the file shown stays open", listOf(true, true, false), opened.map { it.second.closed })
 
-        // The only one there is, under the version's name.
+        // The only one there is stands for the first version alone; the second shows its pages.
         opened.clear()
         shown = split.withNotes(chant = null)
         layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
-        shown = split.withNotes(modern = null)
+        assertLines()
         layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         compose.onNodeWithText("Modern").assertIsDisplayed()
-        assertEquals(MODERN, opened.first().first)
-        assertEquals(CHANT, opened.last().first)
+        assertVersionPdf(4)
+        assertEquals(listOf(MODERN), opened.map { it.first })
     }
 
+    /** Page 1 of a version's [count] pages, not the lines. */
+    private fun assertVersionPdf(count: Int) {
+        compose.onNodeWithContentDescription("Line 2 of 40").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Page 1 of $count").assertIsDisplayed()
+    }
+
+    private fun versions(vararg names: String) = Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) })
+
     @Test
-    fun theLibrarysVersionsShowTheChantFirstAndTheModernAfter() {
-        val names = listOf("Cyfrowa", "Skan", "Trzecia")
-        show(Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes())
+    fun theLibrarysVersionsShowTheChantFirstTheModernSecondAndTheRestTheirPages() {
+        show(versions("Chorał", "Współczesny", "Skan").withNotes())
         toggle()
-        for (name in names.drop(1)) {
+        assertLines()
+        for (name in listOf("Współczesny", "Skan")) {
             layout = layout.copy(viewerVersion = VersionChoice.Named(name))
             compose.waitForIdle()
             compose.onNodeWithText(name).assertIsDisplayed()
         }
+        assertVersionPdf(6)
         layout = layout.copy(viewerVersion = VersionChoice.All)
         compose.waitForIdle()
         compose.onNodeWithText("All pages").assertIsDisplayed()
-        assertEquals("the modern file stays open from Skan to Trzecia", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
+        assertLines()
+        assertEquals(listOf(CHANT, MODERN, CHANT), opened.map { it.first })
+        assertTrue("only the file shown stays open", opened.dropLast(1).all { it.second.closed })
+    }
+
+    /** #132: the scan of a score drawn once shows its pages, also with Native notation on. */
+    @Test
+    fun aScanShowsItsPagesNotTheDrawingOfAnotherVersion() {
+        layout = layout.copy(nativeNotation = true, viewerVersion = VersionChoice.Named("Skan"))
+        show(inSet().copy(versions = listOf("Cyfrowa", "Skan").map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes(modern = null))
+        assertVersionPdf(6)
+        assertEquals(emptyList<String>(), opened.map { it.first })
+        menu()
+        switch.assertDoesNotExist()
+        compose.onNodeWithText("Pages").performClick()
+        // Drawing on the scan says nothing about the lines.
+        compose.onNodeWithContentDescription("Draw").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertDoesNotExist()
+        compose.onNodeWithText("Done").assertIsDisplayed()
+
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Cyfrowa"))
+        compose.waitForIdle()
+        assertEquals("not while drawing", emptyList<String>(), opened.map { it.first })
     }
 
     private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
@@ -518,6 +559,44 @@ class LineByLineTest {
         assertEquals(1280f, line.right.value, 0.5f)
     }
 
+    /** #131: a drawing whose lines did not break is not used: the next width that fits is, else the PDF. */
+    @Test
+    fun aDrawingMuchWiderThanItsWidthIsNotUsed() {
+        notation = { path -> if (path.endsWith("-180.pdf")) FakeLines(40, width = points(400f)) else null }
+        show(Fixture.viewer().withWidths())
+        toggle()
+        assertEquals(listOf(".notae/notation/abc/chant-180.pdf", ".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        assertEquals("only the one shown stays open", listOf(true, false), opened.map { it.second.closed })
+        assertLines()
+
+        opened.clear()
+        notation = { FakeLines(40, width = points(1470f)) }
+        shown = Fixture.viewer(Fixture.rows[1]).withWidths()
+        compose.waitForIdle()
+        toggle()
+        assertEquals(listOf(180, 120, 60, 270).map { ".notae/notation/abc/chant-$it.pdf" }, opened.map { it.first })
+        assertTrue("none stays open", opened.all { it.second.closed })
+        assertPdf(1)
+        menu()
+        switch.assertDoesNotExist()
+    }
+
+    /**
+     * #133: a page wider than the lines it was drawn for keeps them where they are drawn, on its left: the lines and
+     * their margins fill the window, centred in it, and the rest of the page is to the right, to be panned to.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun aPageWiderThanItsLinesShowsTheLinesAcrossTheWindow() {
+        notation = { path -> if (path.endsWith("-120.pdf")) FakeLines(40, width = points(145f)) else null }
+        show(Fixture.viewer().withWidths())
+        toggle()
+        assertEquals(listOf(".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
+        assertEquals(0f, line.left.value, 0.5f)
+        assertEquals("127 mm of the 145 mm page across 800 dp", 800f * 145f / 127f, line.right.value, 1f)
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun aPhoneTakesTheNarrowestDrawing() {
@@ -530,7 +609,7 @@ class LineByLineTest {
 
     @Test
     fun pinchingInTakesANarrowerDrawingAtTheSamePlace() {
-        notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40) }
+        notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40, width = drawnWidth(path)) }
         show(Fixture.viewer().withWidths())
         toggle()
         press(Key.MoveEnd)
@@ -604,6 +683,23 @@ class LineByLineTest {
         compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
         menu()
         switch.assertIsOff()
+    }
+
+    /** #137: the cue is a raised card in the app's colours, so it reads on the white page in light and dark. */
+    @Test
+    fun theDrawCueReadsOnTheWhitePage() {
+        show(inSet())
+        for (scheme in listOf(false, true)) {
+            dark = scheme
+            compose.waitForIdle()
+            toggle()
+            compose.onNodeWithContentDescription("Draw").performClick()
+            compose.waitForIdle()
+            val cue = compose.onNodeWithText("Drawing is on the PDF, so it is shown").captureToImage().toPixelMap()
+            assertColour("dark=$scheme", raised, cue[cue.width / 2, 2])
+            compose.onNodeWithText("Done").performClick()
+            compose.mainClock.advanceTimeBy(3000)
+        }
     }
 
     @Test

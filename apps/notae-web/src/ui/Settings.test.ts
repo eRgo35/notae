@@ -109,7 +109,7 @@ test('Native notation is a switch with its hint, as the layout has it', async ()
   expect(off.labels?.[0]?.textContent).toContain('Native notation');
   const hint = document.getElementById(off.getAttribute('aria-describedby')!);
   expect(hint?.textContent).toBe(
-    "Open scores line by line, in the app's colours, when the library has them",
+    "Open scores line by line, in the app's colors, when the library has them",
   );
   off.click();
   expect(sent).toEqual([{ type: 'SetNativeNotation', on: true }]);
