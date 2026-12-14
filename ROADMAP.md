@@ -39,6 +39,11 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
+## Next: 0.18.0
+
+0 of 0 done ([milestone](https://github.com/eRgo35/notae/milestone/22)).
+
+
 ## Later
 
 Planned, with no version yet.
