@@ -13,9 +13,11 @@
 //! **Saving the stores first.** When an answer changed the stores it returns one
 //! [`SyncOutcome::Saved`], and the engine keeps the cursor and the seen records of that step in
 //! memory only: `next_request` is `None` until the host has written the stores and called
-//! [`SyncEngine::stores_saved`]. With `true` the engine writes `sync-state.json` and the round
-//! goes on; with `false` it forgets the step, ends the round with [`SyncError::Storage`] and the
-//! next round pulls the same records again. If the app dies in between, the old cursor is what
+//! [`SyncEngine::stores_saved`], and answers handed in meanwhile are ignored. With `true` the
+//! engine writes `sync-state.json` and the round goes on (a finished Create or Join round only now
+//! turns sync on and returns [`SyncOutcome::StoreSecret`]); with `false` it forgets the step, ends
+//! the round with [`SyncError::Storage`] (a Create or Join turns sync back off) and the next round
+//! pulls the same records again. If the app dies in between, the old cursor is what
 //! `sync-state.json` still holds, so nothing pulled is lost.
 //!
 //! A foreground round counts for the [`FOREGROUND_INTERVAL_MS`] throttle when it starts, so a
@@ -439,6 +441,10 @@ impl SyncEngine {
         stores: &mut SyncStores,
         now_ms: i64,
     ) -> Vec<SyncOutcome> {
+        // No answer is due while the host saves the stores of the last one.
+        if self.unsaved.is_some() {
+            return Vec::new();
+        }
         let Some(round) = self.round.take() else {
             return Vec::new();
         };
@@ -485,18 +491,9 @@ impl SyncEngine {
         }
         match result {
             Ok(Some(round)) => self.round = Some(round),
-            // A finished first round keeps the secret.
-            Ok(None) => {
-                if matches!(self.phase, SyncPhase::Creating | SyncPhase::Joining)
-                    && let Some(chain) = &self.chain
-                {
-                    self.phase = SyncPhase::On;
-                    outcomes.push(SyncOutcome::StoreSecret {
-                        server: chain.server.clone(),
-                        seed_hex: hex::encode(chain.code.seed()),
-                    });
-                }
-            }
+            // A finished first round keeps the secret, once its stores are saved.
+            Ok(None) if changed.is_empty() => outcomes.extend(self.first_round_done()),
+            Ok(None) => {}
             Err(error) => self.fail(error),
         }
         if changed.is_empty() {
@@ -508,19 +505,39 @@ impl SyncEngine {
         outcomes
     }
 
+    /// After a finished round: a first round turns sync on and hands the secret to the host.
+    fn first_round_done(&mut self) -> Vec<SyncOutcome> {
+        match &self.chain {
+            Some(chain) if matches!(self.phase, SyncPhase::Creating | SyncPhase::Joining) => {
+                self.phase = SyncPhase::On;
+                vec![SyncOutcome::StoreSecret {
+                    server: chain.server.clone(),
+                    seed_hex: hex::encode(chain.code.seed()),
+                }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// The host has written the stores of the last [`SyncOutcome::Saved`] (`ok`), or could not.
-    pub fn stores_saved(&mut self, ok: bool) {
+    pub fn stores_saved(&mut self, ok: bool) -> Vec<SyncOutcome> {
         let Some(before) = self.unsaved.take() else {
-            return;
+            return Vec::new();
         };
         if ok {
+            let outcomes = if self.round.is_none() {
+                self.first_round_done()
+            } else {
+                Vec::new()
+            };
             self.save();
-            return;
+            return outcomes;
         }
         self.state = before;
         self.round = None;
         self.fail(SyncError::Storage);
         self.save();
+        Vec::new()
     }
 
     fn handle_pull(

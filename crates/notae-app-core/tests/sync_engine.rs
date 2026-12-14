@@ -112,9 +112,9 @@ impl Device {
         body: &str,
         now_ms: i64,
     ) -> Vec<SyncOutcome> {
-        let outcomes = self.answer_unsaved(engine, status, body, now_ms);
+        let mut outcomes = self.answer_unsaved(engine, status, body, now_ms);
         if outcomes.iter().any(|o| matches!(o, SyncOutcome::Saved(_))) {
-            engine.stores_saved(true);
+            outcomes.extend(engine.stores_saved(true));
         }
         outcomes
     }
@@ -953,7 +953,7 @@ fn stores_not_saved_keeps_the_old_cursor_and_the_next_round_redoes_it() {
     assert!(outcomes.contains(&SyncOutcome::Saved(Changed::FAVORITES)));
     assert_eq!(device.next(&mut engine), None, "waits for the stores");
     assert!(engine.info().running);
-    engine.stores_saved(false);
+    assert_eq!(engine.stores_saved(false), Vec::new());
     let info = engine.info();
     assert!(!info.running);
     assert_eq!(info.last_error, Some(SyncError::Storage));
@@ -1210,5 +1210,86 @@ fn one_answer_reports_one_saved() {
     assert_eq!(
         saved,
         vec![&SyncOutcome::Saved(Changed::NOTES | Changed::FAVORITES)]
+    );
+}
+
+fn join_whose_only_page_changes_the_stores(device: &mut Device) -> (SyncEngine, Vec<SyncOutcome>) {
+    let mut engine = SyncEngine::load(Arc::clone(&device.files));
+    engine.set_kinds(no_settings());
+    engine
+        .join(SERVER, &SyncCode::from_seed(SEED).words())
+        .expect("join");
+    device.next(&mut engine).expect("a pull");
+    let outcomes = device.answer_unsaved(
+        &mut engine,
+        200,
+        &page(&[(&favorite('a', 10), 1)], 1, false),
+        1,
+    );
+    (engine, outcomes)
+}
+
+#[test]
+fn a_first_round_whose_stores_are_not_saved_turns_off_without_the_secret() {
+    let mut device = Device::new();
+    let (mut engine, outcomes) = join_whose_only_page_changes_the_stores(&mut device);
+    assert_eq!(outcomes, vec![SyncOutcome::Saved(Changed::FAVORITES)]);
+    assert_eq!(engine.info().phase, SyncPhase::Joining);
+    assert_eq!(engine.stores_saved(false), Vec::new());
+    let info = engine.info();
+    assert_eq!(info.phase, SyncPhase::Off);
+    assert_eq!(info.last_error, Some(SyncError::Storage));
+    assert!(!info.running);
+    assert_eq!(device.state(), None);
+}
+
+#[test]
+fn a_first_round_stores_the_secret_once_its_stores_are_saved() {
+    let mut device = Device::new();
+    let (mut engine, outcomes) = join_whose_only_page_changes_the_stores(&mut device);
+    assert!(
+        !outcomes
+            .iter()
+            .any(|o| matches!(o, SyncOutcome::StoreSecret { .. }))
+    );
+    let outcomes = engine.stores_saved(true);
+    assert_eq!(
+        outcomes,
+        vec![SyncOutcome::StoreSecret {
+            server: SERVER.to_owned(),
+            seed_hex: hex::encode(&SEED),
+        }]
+    );
+    let info = engine.info();
+    assert_eq!(info.phase, SyncPhase::On);
+    assert!(!info.running);
+    assert_eq!(info.last_error, None);
+    assert_eq!(device.state().expect("state").cursor, 1);
+}
+
+#[test]
+fn an_answer_while_the_stores_are_unsaved_is_ignored() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer_unsaved(
+        &mut engine,
+        200,
+        &page(&[(&favorite('a', 10), 3)], 3, true),
+        1,
+    );
+    let outcomes = device.answer_unsaved(
+        &mut engine,
+        200,
+        &page(&[(&favorite('b', 10), 4)], 4, false),
+        2,
+    );
+    assert_eq!(outcomes, Vec::new());
+    assert!(!device.favorites.contains(&key('b')));
+    assert!(engine.stores_saved(true).is_empty());
+    assert_eq!(
+        device.next(&mut engine).expect("the next page").url,
+        pull_url(3)
     );
 }
