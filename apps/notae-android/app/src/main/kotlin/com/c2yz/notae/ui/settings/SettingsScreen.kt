@@ -79,6 +79,7 @@ import com.c2yz.notae.core.ImportError
 import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.core.SharedSetReview
+import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.platform.appLanguage
 import com.c2yz.notae.platform.setAppLanguage
@@ -108,15 +109,28 @@ data class AboutInfo(val version: String, val build: String)
 
 /**
  * 0.3.0's `SettingsScreen`: back and "Settings", the operation banner, then a scrolling column (at most 720 dp,
- * centred) of cards: Library folder with Change, Library maintenance, About Notae ([about]) with Privacy policy and Open-source licenses, Language, Sets and
- * favorites with Export sets and its outcome, then Open scores in. The language is Android's per-app language (AppCompat), not the core's.
+ * centred) of cards: Library folder with Change, Open scores in, Sync ([SyncCard]; its Delete data on the server asks
+ * first with [SyncDeleteDialog]), Language, Sets and favorites with Export sets and its outcome, Library maintenance,
+ * then About Notae ([about]) with Privacy policy and Open-source licenses. The language is Android's per-app language
+ * (AppCompat); a choice is also dispatched to the core, so sync carries it. [syncActions], [syncWords] and [syncQr]
+ * are the Sync card's (see [SyncCard]).
  * The screen has the keys as soon as it shows, and again when the import confirmation closes: Escape closes it, Ctrl K
  * asks for search, as 0.3.0's root shortcuts do.
  */
 @Composable
-fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutInfo, modifier: Modifier = Modifier, zip: ZipImports = ZipImports.None) {
+fun SettingsScreen(
+    snapshot: Snapshot,
+    onAction: (Action) -> Unit,
+    about: AboutInfo,
+    modifier: Modifier = Modifier,
+    zip: ZipImports = ZipImports.None,
+    syncActions: SyncActions = SyncActions.None,
+    syncWords: () -> String? = { null },
+    syncQr: () -> QrMatrix? = { null },
+) {
     val c = NotaeTheme.colors
     var zipDialog by remember { mutableStateOf(false) }
+    var deleteSync by remember { mutableStateOf(false) }
     val keys = remember { FocusRequester() }
     // The import confirmation over Settings keeps the focus while open, and hands it back when it closes.
     val overlay = overlayOpen(snapshot)
@@ -126,6 +140,10 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
             .fillMaxSize()
             .screenBackground(c.background)
             .onPreviewKeyEvent { event ->
+                if (deleteSync && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    deleteSync = false
+                    return@onPreviewKeyEvent true
+                }
                 val action = when {
                     event.isCtrlK() -> Action.OpenSearch
                     event.type == KeyEventType.KeyDown && event.key == Key.Escape -> Action.CloseSettings
@@ -157,7 +175,8 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
                     // The choices first, then the library's state, and About last.
                     item { LibraryFolderCard(snapshot.settings.libraryName.orEmpty(), onAction, { zipDialog = true }, zip, card) }
                     item { OpenScoresInCard(snapshot.layout.openScoresIn, snapshot.layout.nativeNotation, onAction, card) }
-                    item { LanguageCard(card) }
+                    item { SyncCard(snapshot.sync, syncWords, syncQr, syncActions.copy(deleteOnServer = { deleteSync = true }), card) }
+                    item { LanguageCard(onAction, card) }
                     item { SetsCard(snapshot.settings, onAction, card) }
                     item { MaintenanceCard(snapshot.settings, snapshot.rescanEnabled, onAction, card) }
                     item { AboutCard(about, onAction, card) }
@@ -166,18 +185,24 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
             }
         }
         if (zipDialog) ZipImportDialog(zip) { zipDialog = false }
+        if (deleteSync) {
+            SyncDeleteDialog({ deleteSync = false }) {
+                deleteSync = false
+                syncActions.deleteOnServer()
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingsCard(modifier: Modifier, spacing: Int = 8, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(modifier: Modifier, spacing: Int = 8, content: @Composable ColumnScope.() -> Unit) {
     NotaeCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(spacing.dp), content = content)
     }
 }
 
 @Composable
-private fun CardTitle(text: String) {
+internal fun CardTitle(text: String) {
     // One UI names a settings group in the accent colour.
     Text(text, Modifier.semantics { heading() }, color = NotaeTheme.colors.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 }
@@ -290,7 +315,7 @@ private fun AboutCard(about: AboutInfo, onAction: (Action) -> Unit, modifier: Mo
  * change made in Android's own settings shows too.
  */
 @Composable
-private fun LanguageCard(modifier: Modifier) {
+private fun LanguageCard(onAction: (Action) -> Unit, modifier: Modifier) {
     var current by remember(LocalConfiguration.current) { mutableStateOf(appLanguage().substringBefore('-')) }
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_language))
@@ -299,6 +324,8 @@ private fun LanguageCard(modifier: Modifier) {
                 ChoiceRow(stringResource(label), selected = current == tag) {
                     setAppLanguage(tag)
                     current = tag
+                    // The core keeps it too, so sync can carry it to the other devices.
+                    onAction(Action.SetLanguage(tag, chosen = true))
                 }
             }
         }
@@ -311,7 +338,6 @@ private fun LanguageCard(modifier: Modifier) {
  */
 @Composable
 private fun OpenScoresInCard(current: OpenScoresIn, nativeNotation: Boolean, onAction: (Action) -> Unit, modifier: Modifier) {
-    val c = NotaeTheme.colors
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_open_scores_in))
         Column(Modifier.selectableGroup()) {
@@ -319,21 +345,30 @@ private fun OpenScoresInCard(current: OpenScoresIn, nativeNotation: Boolean, onA
                 ChoiceRow(stringResource(label), selected = current == choice) { onAction(Action.SetOpenScoresIn(choice)) }
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(nativeNotation, role = Role.Switch) { onAction(Action.SetNativeNotation(it)) }
-                .padding(end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_native_notation), color = c.foreground, fontSize = 16.sp)
-                Text(stringResource(R.string.settings_native_notation_hint), color = c.muted, fontSize = 14.sp)
-            }
-            NotaeSwitch(nativeNotation)
+        SwitchRow(stringResource(R.string.settings_native_notation), nativeNotation, stringResource(R.string.settings_native_notation_hint)) {
+            onAction(Action.SetNativeNotation(it))
         }
+    }
+}
+
+/** A row that toggles its [NotaeSwitch] at the end: the label at 16 sp, an optional [hint] under it, 48 dp at least. */
+@Composable
+internal fun SwitchRow(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
+    val c = NotaeTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(end = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = c.foreground, fontSize = 16.sp)
+            if (hint != null) Text(hint, color = c.muted, fontSize = 14.sp)
+        }
+        NotaeSwitch(checked)
     }
 }
 
