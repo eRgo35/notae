@@ -43,6 +43,7 @@ fn kyrie_row(c: char) -> SearchRow {
         modern_from_page: None,
         page_sets: None,
         notation: None,
+        versions: None,
     }
 }
 

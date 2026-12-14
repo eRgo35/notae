@@ -77,6 +77,13 @@ pub fn info(
         let chant = notation().filter(|n| n.chant.is_some()).count();
         let modern = notation().filter(|n| n.modern.is_some()).count();
         lines.push(("Drawings", format!("{chant} chant, {modern} modern")));
+        // Old page sets and splits are two versions in the apps.
+        let versions = file.scores.iter().filter(|e| {
+            e.versions.as_ref().is_some_and(|v| v.len() > 1)
+                || e.chant_pages.is_some()
+                || e.modern_from_page.is_some()
+        });
+        lines.push(("Versions", format!("{} scores", versions.count())));
     }
 
     let problems = found.report.errors.len() + contents.stale;

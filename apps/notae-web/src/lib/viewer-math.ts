@@ -1,12 +1,14 @@
-// The viewer's sizes and page sets: PageRenderer.kt's notationPages and PageLayout.kt's
+// The viewer's sizes and a score's versions: PageRenderer.kt's versions and PageLayout.kt's
 // resolveLook, rowsFor and rowSize, for CSS pixels and pdf.js canvases.
 import type {
-  PageSpan,
+  LineFile,
+  VersionChoice,
   Viewer,
   ViewerLayout,
-  ViewerNotation,
+  ViewerNotes,
   ViewerPages,
   ViewerScale,
+  ViewerVersion,
 } from './core/types';
 
 /** iOS refuses a canvas over about 16.7 M pixels and caps what all canvases hold: a phone gets less. */
@@ -41,43 +43,118 @@ export function canvasSize(
   return { width, height };
 }
 
-/** The most pages a page set may show, repeats counted: a package's ranges must not fill the memory. */
-const MAX_SET_PAGES = 10_000;
+/** The most pages a version may show, repeats counted: a package's ranges must not fill the memory. */
+const MAX_VERSION_PAGES = 10_000;
 
 /**
- * PageRenderer.kt `notationPages`: the 0-based pages of the PDF that [viewer]'s score shows in [notation], in order:
- * those of its page sets, or with no sets the chant before the 1-based page where the modern notation starts and the
- * modern from it; All is every page. Null, so the whole score shows with no choice, when it has neither, a set goes
- * past the end of the PDF or over MAX_SET_PAGES, or the split is not within pages 2 to the last.
+ * As PageRenderer.kt has them: the versions of [viewer]'s score in a PDF of [pageCount] pages: its own, or with
+ * none Chant before the 1-based page where the modern notation starts and Modern from it. None, so the whole score
+ * shows with no choice, when there are fewer than two, a version goes past the end of the PDF or over
+ * MAX_VERSION_PAGES, or the split is not within pages 2 to the last.
  */
-export function notationPages(
+export function scoreVersions(
   pageCount: number,
-  viewer: Pick<Viewer, 'modern_from_page' | 'chant_pages' | 'modern_pages'>,
-  notation: ViewerNotation,
-): number[] | null {
-  const { chant_pages, modern_pages, modern_from_page } = viewer;
-  let chant: PageSpan[];
-  let modern: PageSpan[];
-  if (chant_pages !== null && modern_pages !== null) {
-    // Before the spans are expanded: one may reach the largest u32, and a set may repeat them without end.
-    const valid = [chant_pages, modern_pages].every(
-      (set) =>
-        set.every(({ to }) => to <= pageCount) &&
-        set.reduce((sum, { from, to }) => sum + to - from + 1, 0) <= MAX_SET_PAGES,
+  viewer: Pick<Viewer, 'versions' | 'modern_from_page'>,
+): ViewerVersion[] {
+  const { versions, modern_from_page } = viewer;
+  if (versions.length > 0) {
+    // Before the spans are expanded: one may reach the largest u32, and a version may repeat them without end.
+    const valid = versions.every(
+      ({ pages }) =>
+        pages.every(({ to }) => to <= pageCount) &&
+        pages.reduce((sum, { from, to }) => sum + to - from + 1, 0) <= MAX_VERSION_PAGES,
     );
-    if (!valid) return null;
-    chant = chant_pages;
-    modern = modern_pages;
-  } else {
-    if (modern_from_page === null || modern_from_page < 2 || modern_from_page > pageCount)
-      return null;
-    chant = [{ from: 1, to: modern_from_page - 1 }];
-    modern = [{ from: modern_from_page, to: pageCount }];
+    return valid && versions.length >= 2 ? versions : [];
   }
-  const shown = { Chant: chant, Modern: modern, All: [{ from: 1, to: pageCount }] }[notation];
-  return shown.flatMap(({ from, to }) =>
+  if (modern_from_page === null || modern_from_page < 2 || modern_from_page > pageCount) return [];
+  return [
+    { name: { type: 'Chant' }, pages: [{ from: 1, to: modern_from_page - 1 }] },
+    { name: { type: 'Modern' }, pages: [{ from: modern_from_page, to: pageCount }] },
+  ];
+}
+
+/**
+ * The version on screen, by index in [labels], the versions' names: the first with nothing chosen, null (every page)
+ * for All pages, else the first of the name chosen, or the first version when the score has no version of that name.
+ */
+export function shownVersion(labels: string[], choice: VersionChoice | null): number | null {
+  if (choice === null) return 0;
+  if (choice.type === 'All') return null;
+  return Math.max(0, labels.indexOf(choice.name));
+}
+
+/**
+ * The 0-based pages of the PDF that version [shown] of [versions] shows, in order, every page for null (All pages);
+ * null, for the whole score, when the score has no versions.
+ */
+export function versionPages(
+  pageCount: number,
+  versions: ViewerVersion[],
+  shown: number | null,
+): number[] | null {
+  if (versions.length === 0) return null;
+  const spans = shown === null ? [{ from: 1, to: pageCount }] : (versions[shown]?.pages ?? []);
+  return spans.flatMap(({ from, to }) =>
     Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i),
   );
+}
+
+/**
+ * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line: with both
+ * kinds the chant for the first version and All pages, the modern for every other; else the only kind there is; null
+ * with none.
+ */
+export function linesFile(
+  notes: ViewerNotes,
+  versionCount: number,
+  shown: number | null,
+): LineFile[] | null {
+  const { chant, modern } = notes;
+  const some = (files: LineFile[]) => (files.length > 0 ? files : null);
+  return versionCount >= 2 && shown !== null && shown > 0
+    ? (some(modern) ?? some(chant))
+    : (some(chant) ?? some(modern));
+}
+
+/** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */
+const MM_PER_CSS_PIXEL = 25.4 / 160;
+
+/**
+ * Of a kind's drawings, narrowest first, the one for a window [px] CSS pixels wide at [zoom]: the widest no wider
+ * than the window's millimetres over the zoom, else the narrowest. A file from before widths is the only one.
+ */
+export function lineWidthFile(files: LineFile[], px: number, zoom: number): LineFile | null {
+  const target = (px * MM_PER_CSS_PIXEL) / zoom;
+  return (
+    files.filter(({ width_mm }) => width_mm !== null && width_mm <= target).at(-1) ??
+    files[0] ??
+    null
+  );
+}
+
+/** The red, green and blue of a computed CSS colour, `rgb(…)` or `rgba(…)`; black for any other. */
+export function rgbOf(css: string): { r: number; g: number; b: number } {
+  const [r = 0, g = 0, b = 0] =
+    /^rgba?\(([^)]*)\)/
+      .exec(css)?.[1]
+      ?.split(/[\s,/]+/)
+      .map(Number) ?? [];
+  return { r, g, b };
+}
+
+/**
+ * Native notation in the app's colours, in place on RGBA [pixels] drawn on white: each pixel takes the [ink] colour,
+ * as opaque as it was dark (255 − luminance), so white goes clear and black is the ink.
+ */
+export function tint(pixels: Uint8ClampedArray, ink: { r: number; g: number; b: number }): void {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const luminance = 0.299 * pixels[i]! + 0.587 * pixels[i + 1]! + 0.114 * pixels[i + 2]!;
+    const alpha = ((255 - luminance) * pixels[i + 3]!) / 255;
+    pixels[i] = ink.r;
+    pixels[i + 1] = ink.g;
+    pixels[i + 2] = ink.b;
+    pixels[i + 3] = alpha;
+  }
 }
 
 /** How the viewer shows a score: scrolled or turned, two pages side by side, at a scale never `Auto`. */

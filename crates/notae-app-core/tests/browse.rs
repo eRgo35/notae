@@ -42,6 +42,7 @@ fn row(
         modern_from_page: None,
         page_sets: None,
         notation: None,
+        versions: None,
     }
 }
 

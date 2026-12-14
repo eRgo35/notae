@@ -62,6 +62,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -154,7 +157,7 @@ fun SettingsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, about: AboutI
                     val card = Modifier.widthIn(max = 720.dp).fillMaxWidth()
                     // The choices first, then the library's state, and About last.
                     item { LibraryFolderCard(snapshot.settings.libraryName.orEmpty(), onAction, { zipDialog = true }, zip, card) }
-                    item { OpenScoresInCard(snapshot.layout.openScoresIn, onAction, card) }
+                    item { OpenScoresInCard(snapshot.layout.openScoresIn, snapshot.layout.nativeNotation, onAction, card) }
                     item { LanguageCard(card) }
                     item { SetsCard(snapshot.settings, onAction, card) }
                     item { MaintenanceCard(snapshot.settings, snapshot.rescanEnabled, onAction, card) }
@@ -303,15 +306,34 @@ private fun LanguageCard(modifier: Modifier) {
     }
 }
 
-/** "Open scores in": Notae's own viewer, or the system's default PDF app as before 0.8.0. */
+/**
+ * "Open scores in": Notae's own viewer, or the system's default PDF app as before 0.8.0; then the Native notation
+ * switch, whether Notae's viewer opens a score with native notation line by line.
+ */
 @Composable
-private fun OpenScoresInCard(current: OpenScoresIn, onAction: (Action) -> Unit, modifier: Modifier) {
+private fun OpenScoresInCard(current: OpenScoresIn, nativeNotation: Boolean, onAction: (Action) -> Unit, modifier: Modifier) {
+    val c = NotaeTheme.colors
     SettingsCard(modifier) {
         CardTitle(stringResource(R.string.settings_open_scores_in))
         Column(Modifier.selectableGroup()) {
             OPEN_SCORES_IN.forEach { (choice, label) ->
                 ChoiceRow(stringResource(label), selected = current == choice) { onAction(Action.SetOpenScoresIn(choice)) }
             }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(nativeNotation, role = Role.Switch) { onAction(Action.SetNativeNotation(it)) }
+                .padding(end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.settings_native_notation), color = c.foreground, fontSize = 16.sp)
+                Text(stringResource(R.string.settings_native_notation_hint), color = c.muted, fontSize = 14.sp)
+            }
+            Switch(nativeNotation, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
         }
     }
 }

@@ -7,11 +7,13 @@
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
   // opens the next piece, and before the first the previous one at its last page. The browser's
-  // scroll keys move a scrolled view without a click on it. A chant score
-  // with valid page sets or a valid split shows only the pages of the stored notation. A score
-  // with native notation can show that line by line instead (the View menu's switch, off for every
-  // score at first); when its file cannot be opened the PDF stays. Back and Escape close the viewer
-  // through the core (installBack).
+  // scroll keys move a scrolled view without a click on it. A score with
+  // at least two valid versions shows only the pages of the version chosen, or all of them. A score
+  // with native notation can show that line by line instead, in the drawing made for the window's
+  // width (the View menu's switch, for each score at first as the Native notation setting has it,
+  // off for a piece with hand drawings, and Draw turns it off: drawings belong to the PDF's pages);
+  // when its file cannot be opened the PDF stays. Back and Escape close the viewer through the core
+  // (installBack).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -19,8 +21,8 @@
     LayoutPrefs,
     Overlay,
     Viewer,
+    VersionName,
     ViewerLayout,
-    ViewerNotation,
     ViewerPages,
     ViewerScale,
   } from '../lib/core/types';
@@ -28,7 +30,16 @@
   import { DrawSession, type DrawTool } from '../lib/drawing';
   import { openScore, pageSizes } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
-  import { notationPages, pageCssSize, resolveLook, rowsFor } from '../lib/viewer-math';
+  import {
+    linesFile,
+    lineWidthFile,
+    pageCssSize,
+    resolveLook,
+    rowsFor,
+    scoreVersions,
+    shownVersion,
+    versionPages,
+  } from '../lib/viewer-math';
   import DrawLayer from './DrawLayer.svelte';
   import Icon from './Icon.svelte';
   import LinePages from './LinePages.svelte';
@@ -63,12 +74,11 @@
   /** How long the cue stays, as on Android. */
   const CUE_MILLIS = 1800;
 
-  /** The notations' names in the View menu and the bar. */
-  const NOTATIONS: Record<ViewerNotation, StringKey> = {
-    Chant: 'viewer_view_notation_chant',
-    Modern: 'viewer_view_notation_modern',
-    All: 'viewer_view_notation_all',
-  };
+  /** A version's name in the View menu and the bar. */
+  const label = (name: VersionName) =>
+    name.type === 'Named'
+      ? name.name
+      : t(name.type === 'Chant' ? 'viewer_version_chant' : 'viewer_version_modern');
 
   type Opened = { path: string; doc: PDFDocumentProxy; sizes: { w: number; h: number }[] };
 
@@ -86,7 +96,7 @@
   let viewButton = $state<HTMLButtonElement>();
   /** The first page on screen, from 0 within the part shown. */
   let page = $state(0);
-  /** The piece, notation and page sets the page above belongs to; the pages show only once it is set. */
+  /** The piece, version and versions the page above belongs to; the pages show only once it is set. */
   let shownKey = $state<string | null>(null);
   /** Turning back from a piece's first page opens the previous piece at its last page. */
   let openAtEnd = false;
@@ -142,8 +152,13 @@
 
   const loaded = $derived(opened !== null && opened.path === path);
   const sizes = $derived(loaded ? (opened?.sizes ?? []) : []);
-  /** The PDF's pages in the stored notation, or null for the whole score. */
-  const part = $derived(notationPages(sizes.length, viewer, layout.viewer_notation));
+  /** The score's versions, none before the PDF opened or with fewer than two valid ones. */
+  const versions = $derived(scoreVersions(sizes.length, viewer));
+  const labels = $derived(versions.map((version) => label(version.name)));
+  /** The version on screen, by index, or null for All pages. */
+  const shown = $derived(shownVersion(labels, layout.viewer_version));
+  /** The PDF's pages in the version shown, or null for the whole score. */
+  const part = $derived(versionPages(sizes.length, versions, shown));
   const count = $derived(part?.length ?? sizes.length);
   const looked = $derived(
     resolveLook(layout.viewer_layout, layout.viewer_pages, layout.viewer_scale, {
@@ -172,12 +187,12 @@
   );
   // The piece on screen: the set item (a set may hold the same score twice), else the score.
   const piece = $derived(viewer.row.item_id ?? viewer.row.note_key);
-  // A score without parts keeps its page when the line-by-line view picks another notation.
+  // A score without versions keeps its page whatever version is chosen.
   const pieceKey = $derived(
-    `${piece}|${part === null ? '' : layout.viewer_notation}|${JSON.stringify([viewer.chant_pages, viewer.modern_pages, viewer.modern_from_page])}`,
+    `${piece}|${part === null ? '' : shown}|${JSON.stringify([viewer.versions, viewer.modern_from_page])}`,
   );
 
-  // A new piece, notation or page set starts at its first page, or its last after turning back.
+  // A new piece, version or set of versions starts at its first page, or its last after turning back.
   $effect(() => {
     const key = pieceKey;
     const ready = loaded;
@@ -198,28 +213,36 @@
     });
   });
 
-  // The line-by-line view. Each piece starts with it off.
+  const nativeOn = $derived(layout.native_notation);
+  /** The piece has hand drawings, which belong to the PDF's pages. */
+  const handDrawn = $derived((viewer.overlay?.pages.length ?? 0) > 0);
+  // The line-by-line view. Each piece starts with it as the Native notation setting has it, off
+  // with hand drawings.
   let linesOn = $derived.by(() => {
     void piece;
-    return false;
+    return nativeOn && !handDrawn;
   });
-  // Its file for the stored notation, the chant's for All pages, or the only one there is. Not
-  // offered before the PDF opened, so a PDF that cannot be opened says so.
-  const linesPath = $derived.by(() => {
-    if (!loaded || viewer.notes === null) return null;
-    const { chant, modern } = viewer.notes;
-    return layout.viewer_notation === 'Modern' ? (modern ?? chant) : (chant ?? modern);
-  });
-  /** With both files the menu picks between them; All pages has no meaning there. */
-  const linesChoice = $derived(
-    linesOn && linesPath !== null && viewer.notes?.chant != null && viewer.notes.modern != null,
+  // Its drawings for the version shown (linesFile). Not offered before the PDF opened, so a PDF
+  // that cannot be opened says so.
+  const lineFiles = $derived(
+    !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown),
   );
+  const hasLines = $derived(lineFiles !== null);
+  // The one for the window's width. The browser's zoom is in its CSS pixels already, so the zoom
+  // here is 1: zooming the page in picks a narrower drawing.
+  const linePick = $derived(lineFiles === null ? null : lineWidthFile(lineFiles, innerWidth, 1));
+  const linesPath = $derived(linePick?.path ?? null);
+  /** Drawn for a width, so as wide as the window; an old drawing keeps its cap. */
+  const linesFill = $derived(linePick !== null && linePick.width_mm !== null);
   /** The open notation file; until it is open, the PDF stays. */
   let lines = $state.raw<Opened | null>(null);
   let linePages = $state<LinePages>();
-  /** The line being read, from 0, and the piece and notation it belongs to: another starts at its first line. */
-  let read = $state.raw({ key: '', line: 0 });
-  const lineKey = $derived(`${piece}|${layout.viewer_notation}`);
+  /**
+   * The line being read, from 0, of how many, and the piece and version it belongs to: another starts at its first
+   * line, and a drawing for another width at the same part of the piece.
+   */
+  let read = $state.raw({ key: '', line: 0, count: 1 });
+  const lineKey = $derived(`${piece}|${versions.length === 0 ? '' : shown}`);
   /** A sentence over the bottom of the pages, gone after a moment. Each is a new object, so the same one again counts. */
   let cue = $state.raw<{ text: string } | null>(null);
 
@@ -239,6 +262,20 @@
       close();
     };
   });
+
+  // A piece that would open line by line but has hand drawings shows its PDF, and says why.
+  $effect(() => {
+    void piece;
+    if (hasLines && untrack(() => nativeOn && handDrawn))
+      untrack(() => (cue = { text: t('viewer_lines_has_drawings') }));
+  });
+
+  /** The line to open [file] at: the one being read, at its part of the piece if the file has other lines. */
+  function startLine(file: Opened): number {
+    if (read.key !== lineKey) return 0;
+    const count = file.sizes.length;
+    return Math.min(count - 1, Math.round((read.line * count) / read.count));
+  }
 
   $effect(() => {
     if (cue === null) return;
@@ -326,6 +363,11 @@
   }
 
   function startDrawing(): void {
+    // Drawings belong to the PDF's pages.
+    if (linesOn) {
+      if (lines !== null) cue = { text: t('viewer_lines_draw_on_pdf') };
+      linesOn = false;
+    }
     const { set_id } = viewer;
     const { item_id, note_key } = viewer.row;
     if (set_id === null || item_id === null) return;
@@ -500,17 +542,9 @@
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 
-  /** The notation on screen, null when there is only the whole score. */
-  const notation = $derived.by((): ViewerNotation | null => {
-    if (lines !== null) return lines.path === viewer.notes?.chant ? 'Chant' : 'Modern';
-    return part === null ? null : layout.viewer_notation;
-  });
-  /** The notations the View menu offers, and the one marked. */
-  const choices = $derived<ViewerNotation[]>(
-    linesChoice ? ['Chant', 'Modern'] : part === null ? [] : ['Chant', 'Modern', 'All'],
-  );
-  const choice = $derived(
-    linesChoice && layout.viewer_notation === 'All' ? 'Chant' : layout.viewer_notation,
+  /** The name of the version on screen, null when there is only the whole score. */
+  const version = $derived(
+    versions.length === 0 ? null : shown === null ? t('viewer_version_all') : labels[shown],
   );
   const where = $derived(
     [
@@ -522,7 +556,7 @@
             viewer.set_position.total,
           )
         : null,
-      notation === null ? null : t(NOTATIONS[notation]),
+      version,
       // Lines are not pages, so they are not counted.
       loaded && count > 0 && lines === null ? t('viewer_page_of', page + 1, count) : null,
     ]
@@ -604,7 +638,6 @@
         class="icon"
         aria-label={t('viewer_draw')}
         aria-pressed={drawing !== null}
-        disabled={lines !== null}
         onclick={() => (drawing === null ? startDrawing() : finishDrawing())}
       >
         <Icon name="draw" />
@@ -704,8 +737,9 @@
           bind:this={linePages}
           doc={lines.doc}
           sizes={lines.sizes}
-          start={read.key === lineKey ? read.line : 0}
-          onLine={(line) => (read = { key: lineKey, line })}
+          start={startLine(lines)}
+          fill={linesFill}
+          onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
           onBeyond={beyond}
         />
       {:else if look.scroll}
@@ -770,23 +804,34 @@
     if (event.target === menu) menu.close();
   }}
 >
-  {#if choices.length > 0}
-    <section aria-labelledby="view-notation">
-      <h2 id="view-notation">{t('viewer_view_notation')}</h2>
+  {#if versions.length > 0}
+    <section aria-labelledby="view-version">
+      <h2 id="view-version">{t('viewer_view_version')}</h2>
       <div class="pills">
-        {#each choices as notation (notation)}
+        {#each labels as name, index (index)}
           <button
             type="button"
             class="pill"
-            aria-pressed={choice === notation}
+            aria-pressed={shown === index}
             onclick={() => {
               menu?.close();
-              send({ type: 'SetViewerNotation', notation });
+              send({ type: 'SetViewerVersion', choice: { type: 'Named', name } });
             }}
           >
-            {t(NOTATIONS[notation])}
+            {name}
           </button>
         {/each}
+        <button
+          type="button"
+          class="pill"
+          aria-pressed={shown === null}
+          onclick={() => {
+            menu?.close();
+            send({ type: 'SetViewerVersion', choice: { type: 'All' } });
+          }}
+        >
+          {t('viewer_version_all')}
+        </button>
       </div>
     </section>
   {/if}
@@ -800,6 +845,7 @@
         onchange={(event) => {
           menu?.close();
           linesOn = event.currentTarget.checked;
+          if (linesOn) finishDrawing();
         }}
       />
     </label>

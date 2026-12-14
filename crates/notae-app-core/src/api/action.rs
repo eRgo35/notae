@@ -9,7 +9,7 @@
 use crate::api::snapshot::SearchScope;
 use crate::overlays::Overlay;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
 
 /// One user action.
@@ -96,10 +96,15 @@ pub enum Action {
         /// Fit or a percentage.
         scale: ViewerScale,
     },
-    /// The viewer's switch between a score's chant and modern notation.
-    SetViewerNotation {
-        /// The notation to show.
-        notation: ViewerNotation,
+    /// The viewer's Version group: the version to show of every score, by its name.
+    SetViewerVersion {
+        /// The version, or every page.
+        choice: VersionChoice,
+    },
+    /// The Settings switch "Native notation": scores with native notation open in it.
+    SetNativeNotation {
+        /// On or off.
+        on: bool,
     },
     /// The viewer saw a stylus for the first time.
     StylusSeen,

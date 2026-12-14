@@ -31,7 +31,9 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
    a third choice, **All pages**, so every page can be reached.
 6. **Native notation is drawn on the PC, as a PDF with one line of music per page.** The apps draw no notation
    themselves: **Line by line** shows that PDF with the code they already have for PDFs. The score's own PDF stays the
-   default and the fallback.
+   default and the fallback. Since 0.18.0 each source is drawn at four line widths (60, 120, 180 and 270 mm), the
+   apps pick the one that fits the window and the zoom and show it in their own colours, and the setting **Native
+   notation** opens scores in it.
 7. **`sources/` can hold code.** A `.ly` file is a program for LilyPond and a `.tex` file one for LuaLaTeX, so
    `notae build --notation` is for trusted sources only. Without the flag nothing in `sources/` is run. `pack` leaves
    `sources/` out and `unpack` refuses a package that brings it.

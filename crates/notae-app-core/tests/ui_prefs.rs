@@ -6,7 +6,7 @@ use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
 use notae_app_core::ui_prefs::{
-    LibraryView, OpenScoresIn, UiPrefs, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, UiPrefs, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
 
 #[test]
@@ -281,6 +281,7 @@ fn row(composer: &str) -> SearchRow {
         modern_from_page: None,
         page_sets: None,
         notation: None,
+        versions: None,
     }
 }
 
@@ -410,31 +411,51 @@ fn bad_viewer_values_fall_back_to_auto() {
 }
 
 #[test]
-fn viewer_notation_round_trip_and_fallback() {
-    let prefs = UiPrefs {
-        viewer_notation: ViewerNotation::Modern,
+fn native_notation_round_trips_and_is_off_by_default() {
+    let on = UiPrefs {
+        native_notation: true,
         ..UiPrefs::default()
     };
-    let text = prefs.to_text();
-    assert!(text.contains("viewer_notation=modern"), "{text}");
-    assert_eq!(UiPrefs::from_text(&text), prefs);
-    assert_eq!(
-        UiPrefs::from_text("section=all\n").viewer_notation,
-        ViewerNotation::Chant
-    );
-    assert_eq!(
-        UiPrefs::from_text("viewer_notation=junk\n").viewer_notation,
-        ViewerNotation::Chant
-    );
+    assert!(on.to_text().contains("native_notation=true\n"));
+    assert_eq!(UiPrefs::from_text(&on.to_text()), on);
+    for text in ["", "native_notation=maybe\n", "native_notation=false\n"] {
+        assert!(!UiPrefs::from_text(text).native_notation, "{text:?}");
+    }
 }
 
 #[test]
-fn notation_pref_round_trips_all() {
-    let prefs = UiPrefs {
-        viewer_notation: ViewerNotation::All,
-        ..UiPrefs::default()
-    };
-    let text = prefs.to_text();
-    assert!(text.contains("viewer_notation=all"), "{text}");
-    assert_eq!(UiPrefs::from_text(&text), prefs);
+fn viewer_version_round_trips_and_falls_back() {
+    for choice in [
+        VersionChoice::All,
+        VersionChoice::Named {
+            name: "Chorał".to_owned(),
+        },
+        VersionChoice::Named {
+            name: "a=b \\ c\nd".to_owned(),
+        },
+    ] {
+        let prefs = UiPrefs {
+            viewer_version: Some(choice),
+            ..UiPrefs::default()
+        };
+        let text = prefs.to_text();
+        assert_eq!(
+            text.lines().count(),
+            UiPrefs::default().to_text().lines().count()
+        );
+        assert_eq!(UiPrefs::from_text(&text), prefs, "{text}");
+    }
+    assert!(UiPrefs::default().to_text().contains("viewer_version=\n"));
+    for text in [
+        "section=all\n",
+        "viewer_version=junk\n",
+        "viewer_version=name:\n",
+    ] {
+        assert_eq!(UiPrefs::from_text(text).viewer_version, None, "{text}");
+    }
+    // The choice of 0.17.0 is not carried over.
+    assert_eq!(
+        UiPrefs::from_text("viewer_notation=all\n").viewer_version,
+        None
+    );
 }

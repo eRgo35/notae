@@ -15,13 +15,14 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -36,14 +37,18 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.LineFile
 import com.c2yz.notae.core.Overlay
 import com.c2yz.notae.core.PageOverlay
+import com.c2yz.notae.core.PageSpan
 import com.c2yz.notae.core.Stroke
 import com.c2yz.notae.core.Tool
+import com.c2yz.notae.core.VersionChoice
+import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.Viewer
-import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
+import com.c2yz.notae.core.ViewerVersion
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -74,27 +79,31 @@ class LineByLineTest {
     private var shown by mutableStateOf<Viewer?>(null)
     private var layout by mutableStateOf(Fixture.layout.copy(viewerPages = ViewerPages.ONE))
     private var dark by mutableStateOf(false)
+    private var ink = Color.Unspecified
+    private var paper = Color.Unspecified
 
     /** The notation files opened, in order. */
     private val opened = mutableListOf<Pair<String, FakeLines>>()
-    private var notation: () -> PageSource? = { null }
+    private var notation: (path: String) -> FakeLines? = { null }
 
     /** What opening the file at a path waits for. */
     private var hold: suspend (path: String) -> Unit = {}
 
     private var pdf: () -> PageSource = { FakePages(6) }
 
-    /** [viewer] over a six-page PDF. A notation file is [notation]'s, or 40 lines. */
+    /** [viewer] over a six-page PDF. A notation file is [notation]'s, or 40 lines. The theme's colours land in [ink] and [paper]. */
     private fun show(viewer: Viewer, restoration: StateRestorationTester? = null, pdf: () -> PageSource = { FakePages(6) }) {
         shown = viewer
         this.pdf = pdf
         val content = @Composable {
             NotaeTheme(dark = dark) {
+                ink = NotaeTheme.colors.foreground
+                paper = NotaeTheme.colors.background
                 shown?.let {
                     ViewerScreen(it, { action -> actions += action }, { _, path ->
                         hold(path)
                         if (path.startsWith(".notae/")) {
-                            notation() ?: FakeLines(40, if (path == CHANT) 4 else 5).also { lines -> opened += path to lines }
+                            (notation(path) ?: FakeLines(40, if (path.contains("chant")) 4 else 5)).also { lines -> opened += path to lines }
                         } else {
                             this.pdf()
                         }
@@ -106,7 +115,12 @@ class LineByLineTest {
         compose.waitForIdle()
     }
 
-    private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) = copy(notes = ViewerNotes(chant, modern))
+    private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
+        copy(notes = ViewerNotes(listOfNotNull(chant).map { LineFile(null, it) }, listOfNotNull(modern).map { LineFile(null, it) }))
+
+    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf") }
+
+    private fun Viewer.withWidths() = copy(notes = ViewerNotes(widths("chant"), widths("modern")))
 
     private fun inSet() = Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").withNotes()
 
@@ -142,11 +156,11 @@ class LineByLineTest {
         menu()
         switch.assertIsDisplayed().assertIsOff().assertHeightIsAtLeast(48.dp)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
-        // This score has no page sets: the switch stands alone.
-        compose.onNodeWithText("Notation").assertDoesNotExist()
+        // This score has no versions: the switch stands alone.
+        compose.onNodeWithText("Version").assertDoesNotExist()
         compose.onNodeWithText("Pages").performClick()
 
-        for (none in listOf(null, ViewerNotes(null, null))) {
+        for (none in listOf(null, ViewerNotes(emptyList(), emptyList()))) {
             shown = Fixture.viewer().copy(notes = none)
             compose.waitForIdle()
             menu()
@@ -158,63 +172,83 @@ class LineByLineTest {
     }
 
     @Test
-    fun notesFollowTheNotationChoice() {
+    fun theFirstVersionAndAllPagesShowTheChantAndTheOthersTheModern() {
         val split = Fixture.viewer().copy(modernFromPage = 3u)
         show(split.withNotes())
         toggle()
         assertLines()
-        for (choice in listOf(ViewerNotation.MODERN, ViewerNotation.ALL)) {
-            layout = layout.copy(viewerNotation = choice)
+        for (choice in listOf(VersionChoice.Named("Modern"), VersionChoice.All)) {
+            layout = layout.copy(viewerVersion = choice)
             compose.waitForIdle()
         }
         assertEquals("All pages shows the chant", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
         assertEquals("only the file shown stays open", listOf(true, true, false), opened.map { it.second.closed })
 
-        // The only one there is.
+        // The only one there is, under the version's name.
         opened.clear()
         shown = split.withNotes(chant = null)
-        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
-        compose.waitForIdle()
-        compose.onNodeWithText("Modern").assertIsDisplayed()
-        shown = split.withNotes(modern = null)
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
+        shown = split.withNotes(modern = null)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Modern").assertIsDisplayed()
         assertEquals(MODERN, opened.first().first)
         assertEquals(CHANT, opened.last().first)
+    }
+
+    @Test
+    fun theLibrarysVersionsShowTheChantFirstAndTheModernAfter() {
+        val names = listOf("Cyfrowa", "Skan", "Trzecia")
+        show(Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes())
+        toggle()
+        for (name in names.drop(1)) {
+            layout = layout.copy(viewerVersion = VersionChoice.Named(name))
+            compose.waitForIdle()
+            compose.onNodeWithText(name).assertIsDisplayed()
+        }
+        layout = layout.copy(viewerVersion = VersionChoice.All)
+        compose.waitForIdle()
+        compose.onNodeWithText("All pages").assertIsDisplayed()
+        assertEquals("the modern file stays open from Skan to Trzecia", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
     }
 
     private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
 
     @Test
-    fun bothFilesOfferChantAndModernWhileTheViewIsOn() {
-        // No page sets and no split: with the view off there is nothing to choose.
-        show(Fixture.viewer().withNotes())
+    fun theVersionGroupStaysInTheLineByLineView() {
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
+        toggle()
         menu()
-        compose.onNodeWithText("Notation").assertDoesNotExist()
-        switch.performClick()
-        compose.waitForIdle()
-        menu()
+        compose.onNodeWithText("Version").assertIsDisplayed()
         segment("Chant").assertIsSelected()
-        segment("All pages").assertDoesNotExist()
+        segment("All pages").assertIsNotSelected()
         segment("Modern").assertIsNotSelected().performClick()
-        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        assertEquals(listOf<Action>(Action.SetViewerVersion(VersionChoice.Named("Modern"))), actions)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertEquals(listOf(CHANT, MODERN), opened.map { it.first })
         menu()
         segment("Modern").assertIsSelected()
-        // All pages, picked elsewhere, shows the chant and says so.
-        layout = layout.copy(viewerNotation = ViewerNotation.ALL)
-        compose.waitForIdle()
-        segment("Chant").assertIsSelected()
-        switch.performClick()
+    }
 
-        shown = Fixture.viewer().withNotes(modern = null)
-        compose.waitForIdle()
+    @Test
+    fun withoutVersionsTheLinesAreTheChantsWithNoChoice() {
+        show(Fixture.viewer().withNotes())
         toggle()
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
+        compose.waitForIdle()
+        assertLines()
+        assertEquals(listOf(CHANT), opened.map { it.first })
+
+        shown = Fixture.viewer().withNotes(chant = null)
+        compose.waitForIdle()
+        assertLines()
+        assertEquals(MODERN, opened.last().first)
         menu()
-        compose.onNodeWithText("Notation").assertDoesNotExist()
+        switch.assertIsOn()
+        compose.onNodeWithText("Version").assertDoesNotExist()
     }
 
     private val failedCue get() = compose.onNodeWithText("Line by line could not be opened")
@@ -223,9 +257,9 @@ class LineByLineTest {
     fun aFailureOfAFileNoLongerWantedChangesNothing() {
         val missing = CompletableDeferred<Unit>()
         hold = { if (it == CHANT) missing.await() }
-        show(Fixture.viewer().withNotes())
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         missing.completeExceptionally(FileNotFoundException("not found"))
@@ -272,7 +306,7 @@ class LineByLineTest {
         toggle()
         compose.runOnIdle {
             gate.complete(Unit)
-            layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+            layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         }
         compose.waitForIdle()
         assertEquals(listOf(CHANT to true, MODERN to false), opened.map { it.first to it.second.closed })
@@ -294,21 +328,23 @@ class LineByLineTest {
         assertTrue("the PDF is closed too", late.closed)
     }
 
+    /** Draw while the lines open again after a rotation: the lines do not come over the drawing. */
     @Test
-    fun drawingWaitsForTheLinesAfterARotation() {
+    fun drawingWinsOverLinesStillOpeningAfterARotation() {
         val restoration = StateRestorationTester(compose)
         show(inSet(), restoration)
         toggle()
         val gates = listOf(CompletableDeferred<Unit>(), CompletableDeferred())
         hold = { gates[if (it == CHANT) 1 else 0].await() }
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithContentDescription("Draw").assertIsNotEnabled()
         for (gate in gates) {
             gate.complete(Unit)
             compose.waitForIdle()
-            compose.onNodeWithContentDescription("Draw").assertIsNotEnabled()
+            if (gate === gates[0]) compose.onNodeWithContentDescription("Draw").performClick()
         }
-        assertLines()
+        compose.waitForIdle()
+        assertPdf(1)
+        compose.onNodeWithText("Done").assertIsDisplayed()
     }
 
     @Test
@@ -368,7 +404,7 @@ class LineByLineTest {
         show(Fixture.viewer().withNotes())
         repeat(2) { press(Key.PageDown) }
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         toggle()
@@ -381,7 +417,7 @@ class LineByLineTest {
         show(Fixture.viewer().withNotes(), restoration)
         repeat(2) { press(Key.PageDown) }
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         restoration.emulateSavedInstanceStateRestore()
@@ -396,7 +432,7 @@ class LineByLineTest {
         repeat(2) { press(Key.PageDown) }
         compose.onNodeWithContentDescription("Page 3 of 3").assertIsDisplayed()
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         toggle()
         compose.onNodeWithContentDescription("Page 1 of 3").assertIsDisplayed()
@@ -417,12 +453,19 @@ class LineByLineTest {
     }
 
     @Test
-    fun theBarNamesTheNotationWithoutAPageCount() {
-        show(Fixture.viewer().withNotes())
-        compose.onNodeWithText("1 / 6").assertIsDisplayed()
+    fun theBarNamesTheVersionWithoutAPageCount() {
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
+        compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
         toggle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
         compose.onNodeWithText(" / ", substring = true).assertDoesNotExist()
+
+        // Without versions there is nothing to name.
+        shown = Fixture.viewer(Fixture.rows[1]).withNotes()
+        compose.waitForIdle()
+        toggle()
+        assertLines()
+        compose.onNodeWithText("Chant").assertDoesNotExist()
     }
 
     @Test
@@ -435,24 +478,132 @@ class LineByLineTest {
         for (group in listOf("Layout", "On screen", "Scale", "Pages", "Fit width")) compose.onNodeWithText(group).assertDoesNotExist()
     }
 
-    /** Pixels of the sheet: beside the column, above a line's staff and between two lines. */
+    /**
+     * The lines are in the app's colours: the background beside the column, above a line's staff and between two lines,
+     * and the text colour on a note. The PDF stays on white.
+     */
     @Test
-    fun notesFollowThePageColours() {
+    fun notesAreInTheAppsColours() {
         show(Fixture.viewer().withNotes())
         val page = { compose.onNodeWithContentDescription("Page 1 of 6").captureToImage().toPixelMap().let { it[it.width / 2, it.height / 2] } }
         for (scheme in listOf(false, true)) {
             dark = scheme
             compose.waitForIdle()
-            val paper = page()
-            assertEquals(Color.White, paper)
+            assertEquals(Color.White, page())
             toggle()
             val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
             val pixels = compose.onRoot().captureToImage().toPixelMap()
             for (x in listOf(10, top.left.toInt() + 40, pixels.width - 10)) {
-                for (y in listOf(-3, -1, 0, 1, 3)) assertEquals("dark=$scheme, $x, $y", paper, pixels[x, top.top.toInt() + y])
+                for (y in listOf(-3, -1, 0, 1, 3)) assertColour("dark=$scheme, $x, $y", paper, pixels[x, top.top.toInt() + y])
             }
+            // A note of line 3 (index 2): 5 by 4 points from (20, 12), 1800 px for 400 points.
+            assertColour("dark=$scheme, a note", ink, pixels[(top.left + 22.5f * 4.5f).toInt(), (top.top + 14f * 4.5f).toInt()])
             toggle()
         }
+    }
+
+    private fun assertColour(message: String, expected: Color, actual: Color) {
+        for ((e, a) in listOf(expected.red to actual.red, expected.green to actual.green, expected.blue to actual.blue)) {
+            assertEquals("$message: $expected, not $actual", e, a, 2f / 255f)
+        }
+    }
+
+    @Test
+    fun theDrawingForTheWindowsWidthFillsIt() {
+        show(Fixture.viewer().withWidths())
+        toggle()
+        assertEquals("203 mm across takes the 180 mm lines", listOf(".notae/notation/abc/chant-180.pdf"), opened.map { it.first })
+        val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
+        assertEquals(0f, line.left.value, 0.5f)
+        assertEquals(1280f, line.right.value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun aPhoneTakesTheNarrowestDrawing() {
+        show(Fixture.viewer().copy(modernFromPage = 3u).withWidths())
+        toggle()
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
+        compose.waitForIdle()
+        assertEquals(listOf(".notae/notation/abc/chant-60.pdf", ".notae/notation/abc/modern-60.pdf"), opened.map { it.first })
+    }
+
+    @Test
+    fun pinchingInTakesANarrowerDrawingAtTheSamePlace() {
+        notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40) }
+        show(Fixture.viewer().withWidths())
+        toggle()
+        press(Key.MoveEnd)
+        compose.onRoot().performTouchInput {
+            pinch(center - Offset(50f, 0f), center - Offset(70f, 0f), center + Offset(50f, 0f), center + Offset(70f, 0f))
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        assertEquals(listOf(".notae/notation/abc/chant-180.pdf", ".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        assertEquals("only the one shown stays open", listOf(true, false), opened.map { it.second.closed })
+        compose.onNodeWithContentDescription("Line 79 of 80").assertIsDisplayed()
+        val line = compose.onNodeWithContentDescription("Line 79 of 80").getUnclippedBoundsInRoot()
+        assertEquals("filling the width again", 1280f, line.right.value - line.left.value, 0.5f)
+
+        // Pinched out again, the wider drawing comes back.
+        compose.onRoot().performTouchInput {
+            pinch(center - Offset(80f, 0f), center - Offset(20f, 0f), center + Offset(80f, 0f), center + Offset(20f, 0f))
+        }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        assertTrue("a wider drawing: ${opened.last().first}", opened.last().first.endsWith("-180.pdf") || opened.last().first.endsWith("-270.pdf"))
+    }
+
+    @Test
+    fun theSettingOpensScoresLineByLineAndTheSwitchTurnsItOffForOne() {
+        layout = layout.copy(nativeNotation = true)
+        show(Fixture.viewer().withNotes())
+        assertLines()
+        toggle()
+        assertPdf(1)
+        assertEquals("not stored", emptyList<Action>(), actions)
+
+        shown = Fixture.viewer(Fixture.rows[1]).withNotes()
+        compose.waitForIdle()
+        assertLines()
+        // A score without native notation shows its PDF.
+        shown = Fixture.viewer(Fixture.rows[2])
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Page 1 of 6").assertIsDisplayed()
+    }
+
+    private val drawnOn = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(0u, listOf(Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))), emptyList())))
+
+    @Test
+    fun handDrawingsOpenThePdfAndSaySo() {
+        layout = layout.copy(nativeNotation = true)
+        show(inSet().copy(overlay = drawnOn))
+        assertPdf(1)
+        compose.onNodeWithTag("drawings-0").assertExists()
+        // After the piece's cue.
+        compose.onNodeWithText("1 of 2 · ${Fixture.rows[0].title}").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(2500)
+        compose.onNodeWithText("This score has hand drawings, so it opens as the PDF").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened.map { it.first })
+
+        // Drawings all erased are none.
+        shown = inSet().copy(row = Fixture.rows[0].copy(itemId = "item-2"), overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(0u, emptyList(), emptyList()))))
+        compose.waitForIdle()
+        assertLines()
+    }
+
+    @Test
+    fun drawInTheLineViewShowsThePdf() {
+        show(inSet())
+        toggle()
+        assertLines()
+        compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertPdf(1)
+        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
+        menu()
+        switch.assertIsOff()
     }
 
     @Test
@@ -467,7 +618,6 @@ class LineByLineTest {
         assertLines()
         assertEquals(2, actions.filterIsInstance<Action.SaveOverlay>().single().overlay.pages.single().strokes.size)
         compose.onNodeWithText("Done").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Draw").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Hide drawings").assertDoesNotExist()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()
 
@@ -515,16 +665,16 @@ class LineByLineTest {
     private fun capture(window: String) {
         show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
         toggle()
-        for (choice in listOf(ViewerNotation.CHANT, ViewerNotation.MODERN)) {
+        for (name in listOf("Chant", "Modern")) {
             for (scheme in listOf(false, true)) {
-                layout = layout.copy(viewerNotation = choice)
+                layout = layout.copy(viewerVersion = VersionChoice.Named(name))
                 dark = scheme
                 compose.waitForIdle()
-                captureScreenRoboImage("src/test/screenshots/viewer-lines-${choice.name.lowercase()}-$window${if (scheme) "-dark" else ""}.png")
+                captureScreenRoboImage("src/test/screenshots/viewer-lines-${name.lowercase()}-$window${if (scheme) "-dark" else ""}.png")
             }
         }
         dark = false
-        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         menu()
         captureScreenRoboImage("src/test/screenshots/viewer-view-menu-lines-$window.png")
@@ -537,7 +687,7 @@ class LineByLineTest {
     @Test
     fun lines_tablet_screenshots() = capture("tablet")
 
-    /** The switch under three notations, in the longest language at a large font. */
+    /** The switch under three version choices, in the longest language at a large font. */
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
     fun lines_menu_phone_polish_screenshot() {

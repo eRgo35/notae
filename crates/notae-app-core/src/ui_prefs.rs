@@ -135,36 +135,58 @@ impl ViewerPages {
     }
 }
 
-/// Which notation the viewer shows of a score that has both.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
-)]
-pub enum ViewerNotation {
-    /// The chant notation, the pages before the split.
-    #[default]
-    Chant,
-    /// The modern notation, from the split onwards.
-    Modern,
+/// The version of a score the viewer shows, by its name, remembered for every score.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+#[serde(tag = "type")]
+pub enum VersionChoice {
     /// Every page of the PDF.
     All,
+    /// The version of this name; a score without one shows its first version.
+    Named {
+        /// The version's name, as the viewer shows it.
+        name: String,
+    },
 }
 
-impl ViewerNotation {
-    fn key(self) -> &'static str {
+impl VersionChoice {
+    /// The stored text: `all`, or `name:` and the name with `\\`, `\n` and `\r` escaped, so it
+    /// stays on its line.
+    fn key(&self) -> String {
         match self {
-            Self::Chant => "chant",
-            Self::Modern => "modern",
-            Self::All => "all",
+            Self::All => "all".to_owned(),
+            Self::Named { name } => {
+                let mut key = "name:".to_owned();
+                for c in name.chars() {
+                    match c {
+                        '\\' => key.push_str("\\\\"),
+                        '\n' => key.push_str("\\n"),
+                        '\r' => key.push_str("\\r"),
+                        c => key.push(c),
+                    }
+                }
+                key
+            }
         }
     }
 
     fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "chant" => Some(Self::Chant),
-            "modern" => Some(Self::Modern),
-            "all" => Some(Self::All),
-            _ => None,
+        if key == "all" {
+            return Some(Self::All);
         }
+        let escaped = key.strip_prefix("name:").filter(|name| !name.is_empty())?;
+        let mut name = String::new();
+        let mut chars = escaped.chars();
+        while let Some(c) = chars.next() {
+            name.push(match (c, c == '\\') {
+                (_, true) => match chars.next()? {
+                    'n' => '\n',
+                    'r' => '\r',
+                    other => other,
+                },
+                (c, false) => c,
+            });
+        }
+        Some(Self::Named { name })
     }
 }
 
@@ -252,8 +274,10 @@ pub struct UiPrefs {
     pub viewer_pages: ViewerPages,
     /// The viewer's scale.
     pub viewer_scale: ViewerScale,
-    /// The notation the viewer shows of a score that has both.
-    pub viewer_notation: ViewerNotation,
+    /// The version the viewer shows; `None` until one is chosen, which shows a score's first.
+    pub viewer_version: Option<VersionChoice>,
+    /// A score with native notation opens in it, line by line, rather than as its PDF.
+    pub native_notation: bool,
 }
 
 impl Default for UiPrefs {
@@ -270,7 +294,8 @@ impl Default for UiPrefs {
             viewer_layout: ViewerLayout::Auto,
             viewer_pages: ViewerPages::Auto,
             viewer_scale: ViewerScale::Auto,
-            viewer_notation: ViewerNotation::Chant,
+            viewer_version: None,
+            native_notation: false,
         }
     }
 }
@@ -289,8 +314,8 @@ impl UiPrefs {
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let mut prefs = Self::default();
-        for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
-            let (key, value) = (key.trim(), value.trim());
+        for (key, raw) in text.lines().filter_map(|line| line.split_once('=')) {
+            let (key, value) = (key.trim(), raw.trim());
             match key {
                 "library_view" => {
                     if let Some(view) = LibraryView::from_key(value) {
@@ -339,11 +364,13 @@ impl UiPrefs {
                         prefs.viewer_scale = scale;
                     }
                 }
-                "viewer_notation" => {
-                    if let Some(notation) = ViewerNotation::from_key(value) {
-                        prefs.viewer_notation = notation;
+                "native_notation" => {
+                    if let Some(on) = parse_bool(value) {
+                        prefs.native_notation = on;
                     }
                 }
+                // Not trimmed: a name may end in a space.
+                "viewer_version" => prefs.viewer_version = VersionChoice::from_key(raw),
                 _ => {}
             }
         }
@@ -354,7 +381,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_notation={}\n",
+            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\n",
             self.library_view.key(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
@@ -366,7 +393,11 @@ impl UiPrefs {
             self.viewer_layout.key(),
             self.viewer_pages.key(),
             self.viewer_scale.key(),
-            self.viewer_notation.key(),
+            self.viewer_version
+                .as_ref()
+                .map(VersionChoice::key)
+                .unwrap_or_default(),
+            self.native_notation,
         )
     }
 

@@ -40,8 +40,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   overlay: null,
   content_changed: false,
   modern_from_page: null,
-  chant_pages: null,
-  modern_pages: null,
+  versions: [],
   notes: null,
   ...more,
 });

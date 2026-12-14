@@ -1032,7 +1032,7 @@ mod tests {
             }
 
             let out = dir.path().join("out.pdf");
-            let error = Programs.musicxml(&source, &out).expect_err(name);
+            let error = Programs.musicxml(&source, 120, &out).expect_err(name);
             assert!(error.starts_with(REFUSED), "{name}: {error}");
             assert!(!hit.exists(), "{name}: it ran");
             assert!(!out.exists(), "{name}");
@@ -1068,7 +1068,7 @@ mod tests {
         let score = with_field(&score, "source-file", "D:\\scans\\a.pdf");
         std::fs::write(&source, score).expect("write");
         let out = dir.path().join("out.pdf");
-        Programs.musicxml(&source, &out).expect("draws");
+        Programs.musicxml(&source, 120, &out).expect("draws");
         assert_eq!(Pdfinfo.pages(&out), Ok(2));
     }
 }

@@ -4,11 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use notae_cli::clean;
 use notae_cli::{
     Engraver, FontChecker, FontsError, Format, PageCounter, Programs, Renderer, Report, check_with,
     pack_with, run, unpack,
 };
-use notae_domain::{Notation, SidecarEntry, SidecarFile};
+use notae_domain::{NOTATION_WIDTHS, Notation, SidecarEntry, SidecarFile};
 
 struct Fakes;
 
@@ -38,10 +39,18 @@ struct FakeEngraver {
 }
 
 impl FakeEngraver {
-    fn draw(&self, program: &str, source: &Path, out: &Path) -> Result<(), String> {
-        let name = source.file_name().expect("name").to_string_lossy();
-        self.drawn.lock().expect("lock").push(name.into_owned());
+    /// Writes `<program> <width>: <source>`; counts a source once, at the first width.
+    fn draw(&self, program: &str, source: &Path, width: u32, out: &Path) -> Result<(), String> {
+        if width == NOTATION_WIDTHS[0] {
+            let name = source.file_name().expect("name").to_string_lossy();
+            self.drawn.lock().expect("lock").push(name.into_owned());
+        }
         let text = fs::read_to_string(source).map_err(|e| e.to_string())?;
+        let program = if width == NOTATION_WIDTHS[0] {
+            program.to_owned()
+        } else {
+            format!("{program} {width}")
+        };
         fs::write(out, format!("{program}: {text}")).map_err(|e| e.to_string())?;
         if text.contains("broken") {
             return Err("boom".to_owned());
@@ -58,16 +67,16 @@ impl FakeEngraver {
 }
 
 impl Engraver for FakeEngraver {
-    fn lilypond(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.draw("lilypond", source, out)
+    fn lilypond(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
+        self.draw("lilypond", source, width, out)
     }
 
-    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.draw("musicxml", source, out)
+    fn musicxml(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
+        self.draw("musicxml", source, width, out)
     }
 
-    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.draw("gregorio", source, out)
+    fn gregorio(&self, source: &Path, width: u32, out: &Path) -> Result<(), String> {
+        self.draw("gregorio", source, width, out)
     }
 
     fn missing(&self, _format: Format) -> Option<&'static str> {
@@ -118,11 +127,31 @@ fn notation(dir: &Path, path: &str) -> Notation {
     entry.expect("score").notation.unwrap_or_default()
 }
 
-/// Where a score's notation file belongs.
-fn pdf(dir: &Path, path: &str, kind: &str) -> PathBuf {
+/// The folder of a score's notation files.
+fn folder(dir: &Path, path: &str) -> PathBuf {
     let entry = scores(dir).into_iter().find(|e| e.path == path);
     let sha = entry.expect("score").sha256;
-    dir.join(format!(".notae/notation/{sha}/{kind}.pdf"))
+    dir.join(format!(".notae/notation/{sha}"))
+}
+
+/// Where a score's notation file at the narrowest width belongs.
+fn pdf(dir: &Path, path: &str, kind: &str) -> PathBuf {
+    folder(dir, path).join(format!("{kind}-{}.pdf", NOTATION_WIDTHS[0]))
+}
+
+/// The files in a score's notation folder, sorted.
+fn listed(dir: &Path, path: &str) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder(dir, path))
+        .expect("list")
+        .map(|item| {
+            item.expect("item")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -155,6 +184,94 @@ fn ly_gives_modern_and_gregorio_tex_gives_chant() {
         assert!(n.chant.is_some() && n.modern.is_none(), "{path}");
     }
     assert_eq!(notation(dir.path(), "4 - D.pdf"), Notation::default());
+}
+
+#[test]
+fn every_source_is_drawn_at_every_width() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "c'4"),
+        ("sources/1 - A.tex", CHANT),
+        CHANT_STYLE,
+    ]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    assert_eq!(notation(dir.path(), "1 - A.pdf").widths, NOTATION_WIDTHS);
+    assert_eq!(
+        listed(dir.path(), "1 - A.pdf"),
+        [
+            "chant-120.pdf",
+            "chant-180.pdf",
+            "chant-270.pdf",
+            "chant-60.pdf",
+            "modern-120.pdf",
+            "modern-180.pdf",
+            "modern-270.pdf",
+            "modern-60.pdf",
+        ]
+    );
+    let wide = folder(dir.path(), "1 - A.pdf").join("modern-270.pdf");
+    assert_eq!(fs::read_to_string(wide).expect("file"), "lilypond 270: c'4");
+}
+
+/// A library built by 0.17.0: one drawing of `1 - A.ly`, in `modern.pdf`, without widths.
+fn drawn_by_0_17() -> tempfile::TempDir {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "c'4")]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    let folder = folder(dir.path(), "1 - A.pdf");
+    for name in listed(dir.path(), "1 - A.pdf") {
+        fs::remove_file(folder.join(name)).expect("remove");
+    }
+    fs::write(folder.join("modern.pdf"), "old").expect("write");
+    let json = dir.path().join(".notae/library.json");
+    let mut file: SidecarFile =
+        serde_json::from_slice(&fs::read(&json).expect("json")).expect("parse");
+    if let Some(notation) = file.scores[0].notation.as_mut() {
+        notation.widths.clear();
+    }
+    fs::write(json, serde_json::to_vec_pretty(&file).expect("json")).expect("write");
+    dir
+}
+
+#[test]
+fn a_drawing_of_one_width_is_kept_until_it_is_drawn_again() {
+    let dir = drawn_by_0_17();
+    let report = build(dir.path(), None);
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let old = notation(dir.path(), "1 - A.pdf");
+    assert!(old.modern.is_some() && old.widths.is_empty());
+    assert_eq!(listed(dir.path(), "1 - A.pdf"), ["modern.pdf"]);
+    let check = check_with(dir.path(), &Fakes, &Fakes).expect("check");
+    assert!(
+        check.errors.is_empty() && check.warnings.is_empty(),
+        "{check:?}"
+    );
+
+    // Packed as it is.
+    let out = tempfile::tempdir().expect("tmp");
+    let package = out.path().join("a.ntz");
+    let report = pack_with(dir.path(), &package, &[], &Fakes, &Fakes).expect("pack");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let copy = out.path().join("copy");
+    unpack(&package, &copy).expect("unpack");
+    assert_eq!(listed(&copy, "1 - A.pdf"), ["modern.pdf"]);
+
+    // Drawn again at every width, and the old file goes.
+    let engraver = FakeEngraver::default();
+    build(dir.path(), Some(&engraver));
+    assert_eq!(engraver.drawn(), ["1 - A.ly"]);
+    assert_eq!(notation(dir.path(), "1 - A.pdf").widths, NOTATION_WIDTHS);
+    assert_eq!(listed(dir.path(), "1 - A.pdf").len(), 4);
+    assert!(!listed(dir.path(), "1 - A.pdf").contains(&"modern.pdf".to_owned()));
+}
+
+#[test]
+fn clean_removes_drawings_of_every_width() {
+    let dir = drawn_by_0_17();
+    let folder = folder(dir.path(), "1 - A.pdf");
+    fs::write(folder.join("chant-120.pdf"), "x").expect("write");
+    let report = clean(dir.path()).expect("clean");
+    assert!(report.notes[0].contains("2 drawings"), "{report:?}");
+    assert!(!dir.path().join(".notae").exists());
 }
 
 #[test]
@@ -391,6 +508,7 @@ fn entries_without_notation_keep_their_bytes() {
     entry.notation = Some(Notation {
         chant: None,
         modern: Some("ab".to_owned()),
+        widths: Vec::new(),
     });
     let json = serde_json::to_string(&entry).expect("json");
     assert!(json.ends_with(r#","notation":{"modern":"ab"}}"#), "{json}");
@@ -406,7 +524,10 @@ fn check_reports_a_missing_notation_file() {
     fs::remove_file(pdf(dir.path(), "1 - A.pdf", "modern")).expect("remove");
     let report = check();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    assert_eq!(report.warnings, ["\"1 - A.pdf\": no modern.pdf notation"]);
+    assert_eq!(
+        report.warnings,
+        ["\"1 - A.pdf\": no modern-60.pdf notation"]
+    );
 }
 
 #[test]
@@ -489,15 +610,15 @@ fn pdfs_left_by_an_interrupted_run_are_not_scores() {
 struct Panics;
 
 impl Engraver for Panics {
-    fn lilypond(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+    fn lilypond(&self, _source: &Path, _width: u32, _out: &Path) -> Result<(), String> {
         panic!("on purpose")
     }
 
-    fn musicxml(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+    fn musicxml(&self, _source: &Path, _width: u32, _out: &Path) -> Result<(), String> {
         panic!("on purpose")
     }
 
-    fn gregorio(&self, _source: &Path, _out: &Path) -> Result<(), String> {
+    fn gregorio(&self, _source: &Path, _width: u32, _out: &Path) -> Result<(), String> {
         panic!("on purpose")
     }
 
@@ -728,9 +849,9 @@ fn renders_a_real_chant_line_by_line() {
     );
     let source = dir.path().join("sources/1 - It's, (ą)!.tex");
     let out = dir.path().join("chant.pdf");
-    Programs.gregorio(&source, &out).expect("draws");
+    Programs.gregorio(&source, 120, &out).expect("draws");
     let again = dir.path().join("again.pdf");
-    Programs.gregorio(&source, &again).expect("draws");
+    Programs.gregorio(&source, 120, &again).expect("draws");
     assert_eq!(fs::read(&out).expect("pdf"), fs::read(&again).expect("pdf"));
 
     let pages = notae_cli::Pdfinfo.pages(&out).expect("pages");
@@ -751,6 +872,16 @@ fn renders_a_real_chant_line_by_line() {
     let left = fs::read_dir(dir.path().join("sources/gabc")).expect("list");
     assert_eq!(left.count(), 1, "nothing is written into sources/");
     assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 3);
+
+    // Narrow lines are more lines, on narrower pages.
+    Programs.gregorio(&source, 60, &out).expect("draws");
+    let narrow = widths(&out);
+    Programs.gregorio(&source, 270, &again).expect("draws");
+    let wide = widths(&again);
+    assert!(
+        narrow.len() > wide.len() && narrow[0] < wide[0] / 3.0,
+        "{narrow:?} {wide:?}"
+    );
 }
 
 /// The width of each page in points.
@@ -785,12 +916,31 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
     );
     let source = dir.path().join("sources/1 - It's, (ą)!.ly");
     let out = dir.path().join("modern.pdf");
-    Programs.lilypond(&source, &out).expect("draws");
+    Programs.lilypond(&source, 120, &out).expect("draws");
 
+    // The source's break is for its paper: both tunes fit on one line.
     let widths = widths(&out);
-    assert_eq!(widths.len(), 4, "{widths:?}");
+    assert_eq!(widths.len(), 3, "{widths:?}");
     assert!(widths.iter().all(|w| *w == widths[0]), "{widths:?}");
     assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 2);
+
+    // A long tune takes more lines, on narrower pages, when the lines are narrow.
+    let long = format!("tune = {{ {} }}", "c'4 d' e' f' ".repeat(24));
+    write(dir.path(), &[("sources/gr/tune.ily", &long)]);
+    let pages_at = |width: u32| {
+        Programs.lilypond(&source, width, &out).expect("draws");
+        let widths = self::widths(&out);
+        assert!(
+            widths.iter().all(|w| *w == widths[0]),
+            "{width}: {widths:?}"
+        );
+        (widths.len(), widths[0])
+    };
+    let (narrow, wide) = (pages_at(60), pages_at(270));
+    assert!(
+        narrow.0 > wide.0 + 2 && narrow.1 < wide.1 / 3.0,
+        "{narrow:?} {wide:?}"
+    );
 }
 
 const MELODY: &str = include_str!("fixtures/musicxml/melody.musicxml");
@@ -813,7 +963,7 @@ fn mxl(score: &str) -> Vec<u8> {
 /// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
 #[test]
 #[ignore = "runs musicxml2ly and LilyPond"]
-fn renders_real_musicxml_at_the_width_of_the_other_scores() {
+fn renders_real_musicxml_at_the_width_it_is_asked_for() {
     let dir = tempfile::tempdir().expect("tmp");
     let out = dir.path().join("modern.pdf");
     let text = || {
@@ -831,7 +981,7 @@ fn renders_real_musicxml_at_the_width_of_the_other_scores() {
         (
             "1 - It's, (ą)!.musicxml",
             small_paper.into_bytes(),
-            4,
+            5,
             [
                 "Żółty księżyc",
                 "Łucja Święcicka",
@@ -845,17 +995,18 @@ fn renders_real_musicxml_at_the_width_of_the_other_scores() {
         (
             "2.MXL",
             mxl(PIANO),
-            2,
+            3,
             &["Mała etiuda", "Józef Gąska", "Fortepian"],
         ),
     ] {
         let source = dir.path().join(name);
         fs::write(&source, score).expect("write");
-        Programs.musicxml(&source, &out).expect("draws");
+        Programs.musicxml(&source, 120, &out).expect("draws");
         let widths = widths(&out);
         assert_eq!(widths.len(), pages, "{name}: {widths:?}");
         assert!(widths.iter().all(|w| *w == widths[0]), "{name}: {widths:?}");
-        assert!((500.0..560.0).contains(&widths[0]), "{name}: {widths:?}");
+        // A 120 mm line and 10 mm on each side, in points.
+        assert!((380.0..430.0).contains(&widths[0]), "{name}: {widths:?}");
         let text = text();
         for word in words {
             assert!(text.contains(word), "{name}: no {word:?} in {text}");
@@ -876,7 +1027,7 @@ fn renders_real_musicxml_at_the_width_of_the_other_scores() {
     ] {
         let source = dir.path().join(name);
         fs::write(&source, content).expect("write");
-        let error = Programs.musicxml(&source, &out).expect_err(name);
+        let error = Programs.musicxml(&source, 120, &out).expect_err(name);
         assert!(error.contains(why), "{name}: {error}");
         assert!(!out.exists(), "{name}");
         fs::remove_file(&source).expect("remove");

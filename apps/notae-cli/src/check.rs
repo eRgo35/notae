@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use notae_domain::{
-    PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
-    SidecarEntry, SidecarFile, validate_page_ranges,
+    NOTATION_WIDTHS, Notation, NotationKind, PageRanges, SIDECAR_DIR, SIDECAR_FILE,
+    SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile, Version,
+    notation_file, validate_page_ranges, validate_versions,
 };
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
@@ -18,7 +19,7 @@ use crate::build::{
     parse_layout, plain_split, require_library, score_number,
 };
 use crate::doctor::PDFFONTS;
-use crate::index_csv::{CsvRow, read_index};
+use crate::index_csv::{CsvRow, VERSIONS, read_index};
 use crate::notation::{SOURCES_DIR, outdated};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError};
@@ -562,11 +563,18 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
     };
     let sidecar = read_sidecar(&mut src, &mut report);
 
-    // What `build` would write for each score's page sets now; left out when the sets are bad.
-    let mut expected: HashMap<String, Option<PageSets>> = HashMap::new();
+    // What `build` would write for each score's page sets and versions now; left out when they
+    // are bad.
+    let mut expected: HashMap<String, Expected> = HashMap::new();
     if let Some(rows) = &rows {
         let pdfs = scores.pdfs.clone();
         for rel in &pdfs {
+            if let Some(versions) = rows.get(rel).and_then(|row| row.versions.as_ref()) {
+                if check_versions(&mut src, rel, versions, pages, &mut scores, &mut report) {
+                    expected.insert(rel.clone(), (None, Some(versions.clone())));
+                }
+                continue;
+            }
             let sets = rows
                 .get(rel)
                 .and_then(|row| row.chant_pages.as_ref().zip(row.modern_pages.as_ref()));
@@ -575,7 +583,7 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
                     if let Some(from) = rows.get(rel).and_then(|row| row.modern_from_page) {
                         check_split(&mut src, rel, from, pages, &mut scores, &mut report);
                     }
-                    expected.insert(rel.clone(), None);
+                    expected.insert(rel.clone(), (None, None));
                 }
                 Some((chant, modern)) => {
                     if let Some(ok) = check_sets(
@@ -587,7 +595,7 @@ pub(crate) fn inspect(source: &Path, pages: &dyn PageCounter) -> Result<Inspecte
                         &mut scores,
                         &mut report,
                     ) {
-                        expected.insert(rel.clone(), Some(ok));
+                        expected.insert(rel.clone(), (Some(ok), None));
                     }
                 }
             }
@@ -770,7 +778,17 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
             add(&mut report.errors, format!("{folder} is a symbolic link"));
         }
         let mut packed = vec![format!("{SIDECAR_THUMBNAILS}/{}.png", entry.sha256)];
-        for name in NOTATION_FILES {
+        // What it lists, and what a build may write there.
+        let mut names = entry
+            .notation
+            .as_ref()
+            .map(Notation::all_files)
+            .unwrap_or_default();
+        for kind in NotationKind::ALL {
+            names.push(format!("{}.pdf", kind.name()));
+            names.extend(NOTATION_WIDTHS.map(|width| notation_file(kind, width)));
+        }
+        for name in names {
             packed.push(format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256));
         }
         for path in packed {
@@ -781,15 +799,15 @@ fn check_links(src: &Source, file: &SidecarFile, report: &mut Report) {
     }
 }
 
-/// The only files taken from a `.notae/notation/<sha256>/` folder.
-pub(crate) const NOTATION_FILES: [&str; 2] = ["chant.pdf", "modern.pdf"];
+/// The page sets and versions `build` would write for a score.
+type Expected = (Option<PageSets>, Option<Vec<Version>>);
 
 /// Compares `library.json` with the files, the index and the layout it was built from. Returns
 /// how many of its warnings another build would clear.
 fn check_sidecar(
     src: &mut Source,
     file: &SidecarFile,
-    index: Option<(&Rows, &HashMap<String, Option<PageSets>>)>,
+    index: Option<(&Rows, &HashMap<String, Expected>)>,
     layout: Option<&notae_domain::Layout>,
     pages: &dyn PageCounter,
     scores: &mut Scores,
@@ -848,13 +866,8 @@ fn check_sidecar(
             stale += 1;
         }
         let notation = entry.notation.clone().unwrap_or_default();
-        for (drawn_from, name) in [notation.chant, notation.modern]
-            .into_iter()
-            .zip(NOTATION_FILES)
-        {
-            if drawn_from.is_some()
-                && !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256))
-            {
+        for name in notation.all_files() {
+            if !src.has(&format!("{SIDECAR_NOTATION}/{}/{name}", entry.sha256)) {
                 report
                     .warnings
                     .push(format!("{path:?}: no {name} notation"));
@@ -874,9 +887,18 @@ fn check_sidecar(
                 "{path:?}: only one of chant_pages and modern_pages is set"
             )),
         }
-        for error in [entry.split().err(), entry.notation().err()]
-            .into_iter()
-            .flatten()
+        if let Some(versions) = &entry.versions
+            && entry.versions().is_ok()
+        {
+            check_versions(src, path, versions, pages, scores, report);
+        }
+        for error in [
+            entry.split().err(),
+            entry.notation().err(),
+            entry.versions().err(),
+        ]
+        .into_iter()
+        .flatten()
         {
             report.errors.push(format!("{path:?}: {error}"));
         }
@@ -920,10 +942,11 @@ fn entry_now(
     path: &str,
     listed: &SidecarEntry,
     row: Option<&CsvRow>,
-    sets: Option<PageSets>,
+    (sets, versions): Expected,
 ) -> SidecarEntry {
     SidecarEntry {
         notation: listed.notation.clone(),
+        versions,
         ..entry(path, listed.size, listed.sha256.clone(), row, sets)
     }
 }
@@ -1029,6 +1052,47 @@ fn check_sets(
         modern.clone(),
         plain_split(chant, modern, count),
     ))
+}
+
+/// Checks versions against the PDF's page count, and warns about pages in none. Returns whether
+/// they are valid.
+fn check_versions(
+    src: &mut Source,
+    rel: &str,
+    versions: &[Version],
+    pages: &dyn PageCounter,
+    scores: &mut Scores,
+    report: &mut Report,
+) -> bool {
+    let count = match page_count(src, rel, pages, scores) {
+        Ok(count) => count,
+        Err(e) => {
+            add(&mut report.errors, format!("{rel:?}: {}", one_line(&e)));
+            return false;
+        }
+    };
+    if let Err(e) = validate_versions(versions, Some(count)) {
+        add(
+            &mut report.errors,
+            format!("{rel:?}: {VERSIONS}: {e} ({count} pages)"),
+        );
+        return false;
+    }
+    // Valid ranges lie inside the PDF, so one pass marks every page shown.
+    let mut shown = vec![false; count as usize];
+    for &(a, b) in versions.iter().flat_map(|v| &v.pages) {
+        for page in a..=b {
+            shown[page as usize - 1] = true;
+        }
+    }
+    let hidden: Vec<u32> = (1..=count).filter(|&p| !shown[p as usize - 1]).collect();
+    if !hidden.is_empty() {
+        add(
+            &mut report.warnings,
+            format!("{rel:?}: pages in no version: {}", spans(&hidden)),
+        );
+    }
+    true
 }
 
 /// `[4, 5, 6, 9]` as `4-6, 9`.

@@ -50,10 +50,11 @@ pub use effect::Effect;
 pub use snapshot::{
     AddPicker, AddToSetSheet, Banner, ComposerEntry, DeleteSetConfirmation, Edited, ExportStatus,
     ImportConfirmation, ImportError, ImportStatus, LayoutPrefs, LibraryLayout, LibrarySection,
-    MetadataDraft, Origin, PageSpan, PdfOpenError, PositionOf, RemoveItemConfirmation, Row,
-    ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection, SetCard,
-    SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen, SharedSetReview,
-    Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, Viewer, ViewerNotes,
+    LineFile, MetadataDraft, Origin, PageSpan, PdfOpenError, PositionOf, RemoveItemConfirmation,
+    Row, ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection,
+    SetCard, SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen,
+    SharedSetReview, Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, VersionName,
+    Viewer, ViewerNotes, ViewerVersion,
 };
 
 use crate::backup::{BackupError, ImportFile};
@@ -969,9 +970,10 @@ impl CoreState {
             } => {
                 log_prefs(model.set_viewer_look(layout, pages, scale));
             }
-            Action::SetViewerNotation { notation } => {
-                log_prefs(model.set_viewer_notation(notation));
+            Action::SetViewerVersion { choice } => {
+                log_prefs(model.set_viewer_version(choice));
             }
+            Action::SetNativeNotation { on } => log_prefs(model.set_native_notation(on)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::CloseViewer => {
                 model.close_viewer();

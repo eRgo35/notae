@@ -28,16 +28,17 @@
   "import_confirmation": null,
   "layout": {
     "library_view": "Grid",
+    "native_notation": false,
     "open_scores_in": "Notae",
     "sidebar_collapsed_landscape": false,
     "sidebar_collapsed_portrait": true,
     "stylus_seen": false,
     "viewer_layout": "Auto",
-    "viewer_notation": "Chant",
     "viewer_pages": "Auto",
     "viewer_scale": {
       "type": "Auto"
-    }
+    },
+    "viewer_version": null
   },
   "library_layout": null,
   "metadata_editor": null,

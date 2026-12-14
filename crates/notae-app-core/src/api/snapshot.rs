@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use notae_domain::{Layout, Notation, PageRanges, SIDECAR_NOTATION};
+use notae_domain::{Layout, Notation, NotationKind, PageRanges, SIDECAR_NOTATION, Version};
 
 use crate::backup::{ImportFile, plan_import};
 use crate::overlays::Overlay;
@@ -21,7 +21,7 @@ use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
 
 /// Everything Kotlin needs to draw the app.
@@ -691,33 +691,107 @@ pub struct Viewer {
     /// The drawings were made on a different version of the PDF.
     pub content_changed: bool,
     /// The page where the score's modern notation starts, as the sidecar gave it; not checked
-    /// against the page count, which only the app knows.
+    /// against the page count, which only the app knows. Used only when `versions` is empty: the
+    /// app makes it a Chant and a Modern version.
     pub modern_from_page: Option<u32>,
-    /// The pages of the chant view, in order; given together with `modern_pages`, and then used
-    /// instead of `modern_from_page`. Not checked against the page count either.
-    pub chant_pages: Option<Vec<PageSpan>>,
-    /// The pages of the modern view, as `chant_pages`.
-    pub modern_pages: Option<Vec<PageSpan>>,
+    /// The score's versions, in order: those the sidecar names, or the old page sets as Chant and
+    /// Modern. Not checked against the page count either.
+    pub versions: Vec<ViewerVersion>,
     /// The score's native notation, line by line; `None` when the library has none.
     pub notes: Option<ViewerNotes>,
 }
 
-/// Where a score's native notation is: PDFs with one line of music per page. Each is a library
-/// path the sidecar lists; whether the file is there, only opening it tells.
+/// Where a score's native notation is: PDFs with one line of music per page, each kind drawn at
+/// one or more line widths. Each is a library path the sidecar lists; whether the file is there,
+/// only opening it tells.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ViewerNotes {
-    /// The chant notation.
-    pub chant: Option<String>,
-    /// The modern notation.
-    pub modern: Option<String>,
+    /// The chant notation, narrowest first; empty when there is none.
+    pub chant: Vec<LineFile>,
+    /// The modern notation, narrowest first; empty when there is none.
+    pub modern: Vec<LineFile>,
+}
+
+/// A drawing of a score's notation at one line width.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct LineFile {
+    /// The line width in millimetres; `None` for the one drawing of a library from before
+    /// widths, whose lines are about 140 mm wide.
+    pub width_mm: Option<u32>,
+    /// The library path of the PDF.
+    pub path: String,
+}
+
+/// A version of a score: its name and its pages, in order.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct ViewerVersion {
+    /// Its name, which the app shows and remembers.
+    pub name: VersionName,
+    /// Its pages.
+    pub pages: Vec<PageSpan>,
+}
+
+/// A version's name: from the library, or the app's own word for an old page set.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Enum)]
+#[serde(tag = "type")]
+pub enum VersionName {
+    /// The chant pages of a library from before versions.
+    Chant,
+    /// The modern pages of a library from before versions.
+    Modern,
+    /// A name the library gives.
+    Named {
+        /// The name.
+        name: String,
+    },
+}
+
+/// The versions the viewer offers of a score: its own, or else its old page sets.
+fn viewer_versions(
+    versions: Option<&[Version]>,
+    sets: Option<&notae_domain::PageSets>,
+) -> Vec<ViewerVersion> {
+    if let Some(versions) = versions {
+        return versions
+            .iter()
+            .map(|version| ViewerVersion {
+                name: VersionName::Named {
+                    name: version.name.clone(),
+                },
+                pages: page_spans(&version.pages),
+            })
+            .collect();
+    }
+    sets.map(|sets| {
+        vec![
+            ViewerVersion {
+                name: VersionName::Chant,
+                pages: page_spans(&sets.chant),
+            },
+            ViewerVersion {
+                name: VersionName::Modern,
+                pages: page_spans(&sets.modern),
+            },
+        ]
+    })
+    .unwrap_or_default()
 }
 
 /// The files of `notation` for the score whose SHA-256 is `note_key`.
 fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
-    let path = |name| format!("{SIDECAR_NOTATION}/{note_key}/{name}.pdf");
+    let files = |kind| {
+        notation
+            .files(kind)
+            .into_iter()
+            .map(|(width_mm, name)| LineFile {
+                width_mm,
+                path: format!("{SIDECAR_NOTATION}/{note_key}/{name}"),
+            })
+            .collect()
+    };
     ViewerNotes {
-        chant: notation.chant.as_ref().map(|_| path("chant")),
-        modern: notation.modern.as_ref().map(|_| path("modern")),
+        chant: files(NotationKind::Chant),
+        modern: files(NotationKind::Modern),
     }
 }
 
@@ -778,7 +852,7 @@ pub struct LibrarySection {
 }
 
 /// The saved layout choices.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct LayoutPrefs {
     /// Grid or list, for every section.
     pub library_view: LibraryView,
@@ -796,8 +870,10 @@ pub struct LayoutPrefs {
     pub viewer_pages: ViewerPages,
     /// The viewer's scale.
     pub viewer_scale: ViewerScale,
-    /// The notation the viewer shows of a score that has both.
-    pub viewer_notation: ViewerNotation,
+    /// The version the viewer shows; `None` until one is chosen, which shows a score's first.
+    pub viewer_version: Option<VersionChoice>,
+    /// A score with native notation opens in it, line by line, rather than as its PDF.
+    pub native_notation: bool,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1031,11 +1107,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                 let place = model.viewer_place();
                 let overlay = model.viewer_overlay();
                 let modern_from_page = row.modern_from_page;
-                let (chant_pages, modern_pages) = row
-                    .page_sets
-                    .as_ref()
-                    .map(|sets| (page_spans(&sets.chant), page_spans(&sets.modern)))
-                    .unzip();
+                let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
                 let notes = row
                     .notation
                     .as_ref()
@@ -1061,8 +1133,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     overlay,
                     row,
                     modern_from_page,
-                    chant_pages,
-                    modern_pages,
+                    versions,
                     notes,
                 }
             }),
@@ -1108,7 +1179,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_layout: prefs.viewer_layout,
             viewer_pages: prefs.viewer_pages,
             viewer_scale: prefs.viewer_scale,
-            viewer_notation: prefs.viewer_notation,
+            viewer_version: prefs.viewer_version.clone(),
+            native_notation: prefs.native_notation,
         },
         library_layout: model.library_layout().map(Into::into),
         reordering: model.reordering(),

@@ -33,7 +33,8 @@ pub enum SidecarError {
 pub struct Sidecar {
     entries: HashMap<String, SidecarEntry>,
     layout: Option<Layout>,
-    /// One for an invalid layout, and one for each entry's invalid page sets, split and notation.
+    /// One for an invalid layout, and one for each entry's invalid page sets, split, notation and
+    /// versions.
     problems: usize,
 }
 
@@ -64,6 +65,7 @@ impl Sidecar {
                 entry.page_sets().err(),
                 entry.split().err(),
                 entry.notation().err(),
+                entry.versions().err(),
             ];
             for error in parts.into_iter().flatten() {
                 eprintln!("notae: ignoring a part of {}: {error}", entry.path);

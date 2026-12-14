@@ -1,10 +1,13 @@
 %% Writes every line of a score as a page of its own: line-1.pdf, line-2.pdf and so on. The pages
-%% have one width and a margin, so that nothing is cut off and a viewer can stack them.
+%% have one width and a margin, so that nothing is cut off and a viewer can stack them. The lines
+%% are `notae-width` millimetres wide, defined after this file, and break where LilyPond chooses:
+%% the source's own breaks are for its paper.
 \version "2.24.0"
 \include "lilypond-book-preamble.ly"
 
 #(define notae-cairo (resolve-module '(lily framework-cairo)))
 #(define notae-write (module-ref notae-cairo 'output-stencil))
+break = {}
 #(define notae-lines '())
 #(define notae-count 0)
 
@@ -31,6 +34,14 @@
       (caddr line))))
 
 #(define (toplevel-book-handler book)
+  (let* ((paper (ly:book-paper book))
+         (mm (ly:output-def-lookup paper 'mm)))
+    ;; The paper fits the line, or LilyPond takes the line from the paper's margins.
+    (ly:output-def-set-variable! paper 'paper-width (* (+ notae-width 20) mm))
+    (ly:output-def-set-variable! paper 'left-margin (* 10 mm))
+    (ly:output-def-set-variable! paper 'right-margin (* 10 mm))
+    (ly:output-def-set-variable! paper 'line-width (* notae-width mm))
+    (ly:output-def-set-variable! paper 'indent 0))
   (set! notae-lines '())
   (print-book-with-defaults-as-systems book)
   (let ((widths (map (lambda (line) (ly:stencil-extent (car line) X)) notae-lines)))

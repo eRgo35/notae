@@ -2,6 +2,7 @@ package com.c2yz.notae.ui.viewer
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import com.c2yz.notae.core.LineFile
 import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
@@ -13,12 +14,32 @@ import kotlin.math.sqrt
 
 /**
  * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
- * the pages are lines of music, read as one sheet.
+ * the pages are lines of music, read as one sheet; with [fill] too they were drawn for the window's width and fill it.
  */
-data class ViewLook(val scroll: Boolean, val twoPages: Boolean, val scale: ViewerScale, val lines: Boolean = false)
+data class ViewLook(val scroll: Boolean, val twoPages: Boolean, val scale: ViewerScale, val lines: Boolean = false, val fill: Boolean = false)
 
-/** The line-by-line view, whatever the stored choices. */
+/** The line-by-line view of a drawing from before widths, whatever the stored choices. */
 val LINES_LOOK = ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth, lines = true)
+
+/** The line-by-line view of a drawing picked for the window's width ([pickLineFile]): it fills the width. */
+val FILLED_LINES_LOOK = LINES_LOOK.copy(fill = true)
+
+/** Millimetres in a dp, which is 1/160 inch. */
+private const val MM_PER_DP = 0.15875f
+
+/**
+ * The drawing of [files] (one kind's, narrowest first) for a window [windowDp] wide zoomed by [zoom]: the widest whose
+ * lines fit the window's millimetres divided by the zoom, or the narrowest when none does. An old single drawing,
+ * without a width, is the one there is.
+ */
+fun pickLineFile(files: List<LineFile>, windowDp: Float, zoom: Float): LineFile? {
+    val target = windowDp * MM_PER_DP / zoom
+    return files.lastOrNull { file -> file.widthMm?.let { it.toFloat() <= target } == true } ?: files.firstOrNull()
+}
+
+/** Line [line] of [from] lines as the line the same way down [to] lines. */
+fun sameFraction(line: Int, from: Int, to: Int): Int =
+    if (from <= 0 || to <= 0) 0 else (line.toFloat() * to / from).roundToInt().coerceIn(0, to - 1)
 
 /**
  * The look from the stored choices; each `Auto` is what 0.8.0 did: two pages in a landscape window of EXPANDED width

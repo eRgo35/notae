@@ -1,6 +1,7 @@
 <script lang="ts">
   // Settings (SettingsScreen.kt): Back and the title, the banner, then cards: the library (its
-  // name; Change opens the Library sheet, which holds the ZIP and the link), Open scores in, Sets and
+  // name; Change opens the Library sheet, which holds the ZIP and the link), Open scores in with the
+  // Native notation switch, Sets and
   // favorites (Export sets, Import sets and how each went), storage on this device (use, whether the
   // browser keeps it, Keep data, and on an iPhone or iPad the install hint), library maintenance
   // (counts, the last scan, Scan library) and About (privacy policy, licenses).
@@ -99,6 +100,17 @@
         </label>
       {/each}
     </div>
+    <label class="line choice">
+      <span class="grow">{t('settings_native_notation')}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-describedby="settings-native-hint"
+        checked={snapshot.layout.native_notation}
+        onchange={(event) => send({ type: 'SetNativeNotation', on: event.currentTarget.checked })}
+      />
+    </label>
+    <p id="settings-native-hint" class="muted small">{t('settings_native_notation_hint')}</p>
   </section>
 
   <section aria-labelledby="settings-sets">

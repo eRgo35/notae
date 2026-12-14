@@ -28,6 +28,24 @@ pub struct PageSets {
     pub modern: PageRanges,
 }
 
+/// The most pages one page set or version may show, repeats counted: the viewers expand them.
+pub const MAX_SET_PAGES: u64 = 10_000;
+
+/// The most versions one score may have.
+pub const MAX_VERSIONS: usize = 100;
+
+/// The most page ranges all versions of one score may have together.
+pub const MAX_VERSION_RANGES: usize = 10_000;
+
+/// A named version of a score: the pages it shows, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Version {
+    /// The name shown in the viewer's Version group.
+    pub name: String,
+    /// 1-based inclusive page ranges.
+    pub pages: PageRanges,
+}
+
 /// A named run of catalogue numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {
@@ -140,9 +158,203 @@ pub fn validate_page_ranges(
     Ok(())
 }
 
+/// Parses versions written as `Name: 1-2,5; Name: 3-4`. A `;` at the end is allowed.
+pub fn parse_versions(text: &str) -> Result<Vec<Version>, PackageError> {
+    if text
+        .split(';')
+        .filter(|item| !item.trim().is_empty())
+        .count()
+        > MAX_VERSIONS
+    {
+        return Err(invalid(format!("over {MAX_VERSIONS} versions")));
+    }
+    if text.matches(',').count() >= MAX_VERSION_RANGES {
+        return Err(invalid(format!(
+            "over {MAX_VERSION_RANGES} page ranges in all versions"
+        )));
+    }
+    let versions = text
+        .split(';')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(|item| {
+            let (name, pages) = item
+                .split_once(':')
+                .ok_or_else(|| invalid(format!("\"{item}\" has no \"Name: pages\"")))?;
+            let pages = parse_page_ranges(pages)
+                .map_err(|e| invalid(format!("version \"{}\": {e}", name.trim())))?;
+            Ok(Version {
+                name: name.trim().to_owned(),
+                pages,
+            })
+        })
+        .collect::<Result<Vec<_>, PackageError>>()?;
+    validate_versions(&versions, None)?;
+    Ok(versions)
+}
+
+/// Versions as the JSON of `library.json`'s `versions`, for storing them as text.
+pub fn versions_to_json(versions: &[Version]) -> String {
+    serde_json::to_string(versions).unwrap_or_default()
+}
+
+/// Versions read back from [`versions_to_json`], and checked with [`validate_versions`].
+pub fn versions_from_json(text: &str) -> Result<Vec<Version>, PackageError> {
+    let versions: Vec<Version> =
+        serde_json::from_str(text).map_err(|e| invalid(format!("versions: {e}")))?;
+    validate_versions(&versions, None)?;
+    Ok(versions)
+}
+
+/// Checks there is a version but at most [`MAX_VERSIONS`], with at most [`MAX_VERSION_RANGES`]
+/// ranges in all, each has a name no other has, and its pages are valid ranges
+/// ([`validate_page_ranges`]); when `page_count` is known, also that each shows at most
+/// [`MAX_SET_PAGES`] pages.
+pub fn validate_versions(
+    versions: &[Version],
+    page_count: Option<u32>,
+) -> Result<(), PackageError> {
+    if versions.is_empty() {
+        return Err(invalid("no versions".to_owned()));
+    }
+    if versions.len() > MAX_VERSIONS {
+        return Err(invalid(format!("over {MAX_VERSIONS} versions")));
+    }
+    let ranges: usize = versions.iter().map(|v| v.pages.len()).sum();
+    if ranges > MAX_VERSION_RANGES {
+        return Err(invalid(format!(
+            "over {MAX_VERSION_RANGES} page ranges in all versions"
+        )));
+    }
+    let mut names = std::collections::HashSet::with_capacity(versions.len());
+    for (at, version) in versions.iter().enumerate() {
+        if version.name.trim().is_empty() {
+            return Err(invalid(format!("version {} has no name", at + 1)));
+        }
+        if !names.insert(version.name.as_str()) {
+            return Err(invalid(format!(
+                "version \"{}\" is named twice",
+                version.name
+            )));
+        }
+        validate_page_ranges(&version.pages, page_count)
+            .map_err(|e| invalid(format!("version \"{}\": {e}", version.name)))?;
+        if page_count.is_some() && page_total(&version.pages) > MAX_SET_PAGES {
+            return Err(invalid(format!(
+                "version \"{}\": over {MAX_SET_PAGES} pages, repeats counted",
+                version.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// How many pages the ranges show, repeats counted.
+pub fn page_total(ranges: &[(u32, u32)]) -> u64 {
+    ranges
+        .iter()
+        .map(|&(from, to)| u64::from(to.saturating_sub(from)) + 1)
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn version(name: &str, pages: &[(u32, u32)]) -> Version {
+        Version {
+            name: name.to_owned(),
+            pages: pages.to_vec(),
+        }
+    }
+
+    #[test]
+    fn versions_parse() {
+        assert_eq!(
+            parse_versions("Chorał: 1-2; Współczesny: 3-5"),
+            Ok(vec![
+                version("Chorał", &[(1, 2)]),
+                version("Współczesny", &[(3, 5)])
+            ])
+        );
+        assert_eq!(
+            parse_versions(" Cyfrowa : 1-2,5 ;Skan:3-4; "),
+            Ok(vec![
+                version("Cyfrowa", &[(1, 2), (5, 5)]),
+                version("Skan", &[(3, 4)])
+            ])
+        );
+        assert_eq!(
+            parse_versions("Jedna: 1"),
+            Ok(vec![version("Jedna", &[(1, 1)])])
+        );
+        for bad in [
+            "",
+            ";",
+            "1-2",
+            ": 1-2",
+            "A: 1; A: 2",
+            "A: 2-1",
+            "A: x",
+            "A:",
+        ] {
+            assert!(parse_versions(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn versions_round_trip_as_json() {
+        let versions = vec![
+            version("Chorał; 1: \"a\"", &[(1, 2), (5, 5)]),
+            version("B", &[(3, 4)]),
+        ];
+        let text = versions_to_json(&versions);
+        assert_eq!(versions_from_json(&text), Ok(versions));
+        assert!(versions_from_json("[]").is_err());
+        assert!(versions_from_json("nope").is_err());
+    }
+
+    #[test]
+    fn versions_and_their_ranges_are_capped() {
+        let names = |n: usize| {
+            (0..n)
+                .map(|i| format!("V{i}: 1"))
+                .collect::<Vec<_>>()
+                .join(";")
+        };
+        assert!(parse_versions(&names(MAX_VERSIONS)).is_ok());
+        let error = parse_versions(&names(MAX_VERSIONS + 1)).expect_err("too many");
+        assert_eq!(error.to_string(), "over 100 versions");
+        let many: Vec<Version> = (0..=MAX_VERSIONS)
+            .map(|i| version(&format!("V{i}"), &[(1, 1)]))
+            .collect();
+        assert!(validate_versions(&many, None).is_err());
+        let ranges = |n: usize| format!("A: {}", vec!["1"; n].join(","));
+        assert!(parse_versions(&ranges(MAX_VERSION_RANGES)).is_ok());
+        let error = parse_versions(&ranges(MAX_VERSION_RANGES + 1)).expect_err("too many");
+        assert_eq!(error.to_string(), "over 10000 page ranges in all versions");
+        let split = [
+            version("A", &vec![(1, 1); MAX_VERSION_RANGES / 2]),
+            version("B", &vec![(1, 1); MAX_VERSION_RANGES / 2 + 1]),
+        ];
+        assert!(validate_versions(&split, None).is_err());
+    }
+
+    #[test]
+    fn versions_are_checked_against_the_page_count_and_the_limit() {
+        let both = [version("A", &[(1, 2)]), version("B", &[(3, 5)])];
+        assert!(validate_versions(&both, Some(5)).is_ok());
+        let error = validate_versions(&both, Some(4)).expect_err("past the end");
+        assert_eq!(
+            error.to_string(),
+            "version \"B\": page 5 is past the end of the PDF"
+        );
+        let many = [version("A", &[(1, 5000), (1, 5001)])];
+        assert!(validate_versions(&many, Some(5001)).is_err());
+        assert!(validate_versions(&many, None).is_ok());
+        assert!(validate_versions(&[version("A", &[(1, 5000), (1, 5000)])], Some(5000)).is_ok());
+        assert!(validate_versions(&[version(" ", &[(1, 1)])], None).is_err());
+    }
 
     fn layout(step: Option<u32>, sections: &[(u32, u32)]) -> Layout {
         Layout {

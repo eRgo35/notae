@@ -15,18 +15,18 @@ use fake_platform::{FakePlatform, entry, readable, sha256_hex};
 use notae_app_core::SetStore;
 use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
-    LibraryLayout, LibrarySection, NotaeCore, PageSpan, PositionOf, Screen, SearchScope, SetEntry,
-    SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
-    ViewerNotes,
+    LibraryLayout, LibrarySection, LineFile, NotaeCore, PageSpan, PositionOf, Screen, SearchScope,
+    SetEntry, SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle,
+    UnmatchedPiece, VersionName, ViewerNotes, ViewerVersion,
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::store_file::StoreFile;
 use notae_app_core::text::{Failure, RowStatus};
 use notae_app_core::ui_prefs::{
-    OpenScoresIn, ViewerLayout, ViewerNotation, ViewerPages, ViewerScale,
+    OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
-use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile};
+use notae_domain::{Notation, SIDECAR_FILE, SIDECAR_VERSION, SidecarEntry, SidecarFile, Version};
 
 const ROOT: &str = "content://tree/scores";
 
@@ -2853,28 +2853,28 @@ fn a_blank_add_picker_lists_the_recently_opened_scores_first() {
 }
 
 #[test]
-fn set_viewer_notation_persists() {
+fn set_viewer_version_persists() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave"]));
     open_and_scan(&harness);
-    assert_eq!(
-        harness.core.snapshot().layout.viewer_notation,
-        ViewerNotation::Chant
-    );
-    harness.core.dispatch(Action::SetViewerNotation {
-        notation: ViewerNotation::Modern,
+    assert_eq!(harness.core.snapshot().layout.viewer_version, None);
+    let skan = VersionChoice::Named {
+        name: "Skan".to_owned(),
+    };
+    harness.core.dispatch(Action::SetViewerVersion {
+        choice: skan.clone(),
     });
     assert_eq!(
-        harness.core.snapshot().layout.viewer_notation,
-        ViewerNotation::Modern
+        harness.core.snapshot().layout.viewer_version,
+        Some(skan.clone())
     );
     let platform = Arc::clone(&harness.platform);
     drop(harness);
     let harness = start(dir.path(), platform);
     harness.listener.wait_for("the library", is_library);
     assert_eq!(
-        harness.core.snapshot().layout.viewer_notation,
-        ViewerNotation::Modern,
+        harness.core.snapshot().layout.viewer_version,
+        Some(skan),
         "the choice survives a restart"
     );
 }
@@ -2899,6 +2899,7 @@ fn ave_entry(title: &str, modern_from_page: Option<u32>) -> SidecarEntry {
         chant_pages: None,
         modern_pages: None,
         notation: None,
+        versions: None,
     }
 }
 
@@ -2960,14 +2961,82 @@ fn sidecar_page_sets_reach_the_viewer() {
     open(&harness, &library.rows[0]);
     let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
     assert_eq!(
-        viewer.chant_pages,
-        Some(vec![
-            PageSpan { from: 1, to: 2 },
-            PageSpan { from: 5, to: 5 }
-        ])
+        viewer.versions,
+        [
+            ViewerVersion {
+                name: VersionName::Chant,
+                pages: vec![PageSpan { from: 1, to: 2 }, PageSpan { from: 5, to: 5 }],
+            },
+            ViewerVersion {
+                name: VersionName::Modern,
+                pages: vec![PageSpan { from: 3, to: 4 }],
+            },
+        ]
     );
-    assert_eq!(viewer.modern_pages, Some(vec![PageSpan { from: 3, to: 4 }]));
     assert_eq!(viewer.modern_from_page, None);
+}
+
+#[test]
+fn sidecar_versions_reach_the_viewer_before_page_sets() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.chant_pages = Some(vec![(1, 2)]);
+    entry.modern_pages = Some(vec![(3, 4)]);
+    entry.versions = Some(vec![
+        Version {
+            name: "Cyfrowa".to_owned(),
+            pages: vec![(1, 2)],
+        },
+        Version {
+            name: "Skan".to_owned(),
+            pages: vec![(3, 3)],
+        },
+    ]);
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    let named = |name: &str| VersionName::Named {
+        name: name.to_owned(),
+    };
+    assert_eq!(
+        viewer.versions,
+        [
+            ViewerVersion {
+                name: named("Cyfrowa"),
+                pages: vec![PageSpan { from: 1, to: 2 }],
+            },
+            ViewerVersion {
+                name: named("Skan"),
+                pages: vec![PageSpan { from: 3, to: 3 }],
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_bad_version_list_is_a_package_problem_and_no_versions() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.versions = Some(vec![
+        Version {
+            name: "A".to_owned(),
+            pages: vec![(1, 2)],
+        },
+        Version {
+            name: "A".to_owned(),
+            pages: vec![(3, 3)],
+        },
+    ]);
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    assert_eq!(viewer.versions, []);
 }
 
 #[test]
@@ -2980,19 +3049,75 @@ fn notes_paths_come_from_the_sidecar() {
         entry.notation = Some(Notation {
             chant: digest(chant),
             modern: digest(modern),
+            widths: Vec::new(),
         });
         serve_sidecar(&platform, entry, None);
         let harness = start(dir.path(), platform);
         let library = open_and_scan(&harness);
         open(&harness, &library.rows[0]);
         let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
-        let path = |name| format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave"));
+        let file = |name| LineFile {
+            width_mm: None,
+            path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
+        };
         let expected = (chant || modern).then(|| ViewerNotes {
-            chant: chant.then(|| path("chant")),
-            modern: modern.then(|| path("modern")),
+            chant: chant.then(|| file("chant")).into_iter().collect(),
+            modern: modern.then(|| file("modern")).into_iter().collect(),
         });
         assert_eq!(viewer.notes, expected);
     }
+}
+
+#[test]
+fn notes_of_every_width_reach_the_viewer_narrowest_first() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.notation = Some(Notation {
+        chant: None,
+        modern: Some("ab".repeat(32)),
+        widths: vec![60, 120, 180, 270],
+    });
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    let notes = viewer.notes.expect("notes");
+    assert_eq!(notes.chant, []);
+    let folder = format!(".notae/notation/{}", sha256_hex(b"Ave"));
+    let modern: Vec<(Option<u32>, String)> = notes
+        .modern
+        .into_iter()
+        .map(|f| (f.width_mm, f.path))
+        .collect();
+    assert_eq!(
+        modern,
+        [60, 120, 180, 270].map(|w| (Some(w), format!("{folder}/modern-{w}.pdf")))
+    );
+}
+
+#[test]
+fn set_native_notation_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert!(
+        !harness.core.snapshot().layout.native_notation,
+        "off at first"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNativeNotation { on: true });
+    assert!(harness.core.snapshot().layout.native_notation);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        harness.core.snapshot().layout.native_notation,
+        "the choice survives a restart"
+    );
 }
 
 fn package_layout() -> LibraryLayout {

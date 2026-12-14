@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- A score can have named versions, such as `Chorał: 1-2; Współczesny: 3-5` or `Cyfrowa: 1-2; Skan: 3-4`, from the new `Wersje` column of `Indeks.csv`. The viewer's View menu offers them under **Version**, with **All pages**, on Android and the web; the name last chosen applies to every score, and one without it opens its first version. Libraries with the older chant and modern columns show them as the versions Chant and Modern. `notae check` reports versions without a name, named twice or past the end of the PDF.
+- Native notation fits the screen: `notae build --notation` draws every score at four line widths (60, 120, 180 and 270 mm), and **Line by line** shows the one that fits the window and the zoom, so pinching re-wraps the music. The lines take the app's colours, light or dark. The new setting **Native notation** opens scores line by line when the library has them; a score with hand drawings still opens as its PDF. Libraries drawn by 0.17.0 still open; run `notae build --notation` again to draw the new widths.
+
 ## [0.17.0] - 2026-12-12
 
 Notae 0.17.0 opens `.ntz` library packages with sections, page sets and scores

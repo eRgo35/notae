@@ -32,16 +32,16 @@ impl FontChecker for Fakes {
 }
 
 impl Engraver for Fakes {
-    fn lilypond(&self, _source: &Path, out: &Path) -> Result<(), String> {
+    fn lilypond(&self, _source: &Path, _width: u32, out: &Path) -> Result<(), String> {
         fs::write(out, b"lines").map_err(|e| e.to_string())
     }
 
-    fn musicxml(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.lilypond(source, out)
+    fn musicxml(&self, source: &Path, _width: u32, out: &Path) -> Result<(), String> {
+        self.lilypond(source, 120, out)
     }
 
-    fn gregorio(&self, source: &Path, out: &Path) -> Result<(), String> {
-        self.lilypond(source, out)
+    fn gregorio(&self, source: &Path, _width: u32, out: &Path) -> Result<(), String> {
+        self.lilypond(source, 120, out)
     }
 
     fn missing(&self, _format: Format) -> Option<&'static str> {
@@ -315,13 +315,13 @@ fn init_then_build_then_check_is_clean() {
     let csv = fs::read_to_string(dir.path().join("Indeks.csv")).expect("csv");
     assert_eq!(
         csv,
-        "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Zapis współczesny od strony,Strony chorałowe,Strony współczesne\n\
-         1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,,,\n\
-         1200,2+3,,,,1200 - =2+3.pdf,,,,\n\
-         1201,plus+,,,,1201 - - @ plus+.pdf,,,,\n\
-         ,bez numeru,,,,bez numeru.pdf,,,,\n\
-         12,Bóg,,,,pieśni/012 - Bóg.PDF,,,,\n\
-         ,Inna,,,,pieśni/1 - Inna.pdf,,,,\n"
+        "\u{feff}ID,Tytuł,Autor,Rodzaj,Tagi,Nazwa pliku,Tekst OCR,Wersje\n\
+         1,\"Ave, \"\"Maria\"\"\",,,,\"001 - Ave, \"\"Maria\"\".pdf\",,\n\
+         1200,2+3,,,,1200 - =2+3.pdf,,\n\
+         1201,plus+,,,,1201 - - @ plus+.pdf,,\n\
+         ,bez numeru,,,,bez numeru.pdf,,\n\
+         12,Bóg,,,,pieśni/012 - Bóg.PDF,,\n\
+         ,Inna,,,,pieśni/1 - Inna.pdf,,\n"
     );
     let layout = notae_cli::read_layout(dir.path())
         .expect("valid")
@@ -433,6 +433,7 @@ fn info_counts_match_the_library() {
     assert!(text.contains(" outside them: 1\n"), "{text}");
     assert_eq!(line(&text, "No text"), "2, for `notae ocr` to read");
     assert_eq!(line(&text, "Drawings"), "0 chant, 1 modern");
+    assert_eq!(line(&text, "Versions"), "0 scores");
     assert_eq!(line(&text, ".notae/"), "up to date");
     assert_eq!(tree(dir.path()), before, "reads only");
 }
@@ -633,7 +634,11 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
         musicxml2ly failed: musicxml2ly: error: bad note";
     assert!(text.contains(wanted), "{text}");
     let drawn = tree(&dir.path().join(".notae/notation"));
-    assert_eq!(drawn.len(), 4, "two files in their folders: {drawn:?}");
+    assert_eq!(
+        drawn.len(),
+        10,
+        "two drawings of four widths in their folders: {drawn:?}"
+    );
     assert!(
         drawn
             .values()
@@ -684,7 +689,7 @@ fn clean_then_build_gives_the_same_library() {
         "says how much it freed: {report:?}"
     );
     assert!(
-        report.notes[0].contains("3 thumbnails, 1 drawing,"),
+        report.notes[0].contains("3 thumbnails, 4 drawings,"),
         "{report:?}"
     );
     build(dir.path());
