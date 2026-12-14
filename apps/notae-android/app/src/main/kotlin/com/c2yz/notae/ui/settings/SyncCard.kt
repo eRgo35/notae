@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.text.format.DateUtils
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -272,7 +273,7 @@ fun syncErrorText(resources: Resources, error: SyncError): String = when (error)
 /** While shown, the window is kept out of screenshots, screen recording and the recent apps' thumbnail. */
 @Composable
 private fun HideFromScreenshots() {
-    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
