@@ -290,7 +290,7 @@
     <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
     <string name="sync_delete_confirm">Usuń</string>
     <string name="sync_error_address">Podaj adres zaczynający się od https://</string>
-    <string name="sync_error_code">Kod nie został przyjęty: %s</string>
+    <string name="sync_error_code">Kod nie został przyjęty. Sprawdź, czy ma wszystkie 24 słowa w dobrej kolejności.</string>
     <string name="sync_error_no_chain">Na tym serwerze nie ma danych synchronizacji dla tego kodu</string>
     <string name="sync_error_deleted">Dane synchronizacji zostały usunięte z serwera</string>
     <string name="sync_error_unauthorized">Serwer nie przyjął tego kodu</string>

@@ -292,7 +292,7 @@
     <string name="sync_delete_body">This removes the data from the server for all your devices. Your data stays on each device. Sync turns off here.</string>
     <string name="sync_delete_confirm">Delete</string>
     <string name="sync_error_address">Enter an address that starts with https://</string>
-    <string name="sync_error_code">The code was not accepted: %s</string>
+    <string name="sync_error_code">The code was not accepted. Check that it has all 24 words in the right order.</string>
     <string name="sync_error_no_chain">No sync data for this code on this server</string>
     <string name="sync_error_deleted">Sync data was deleted from the server</string>
     <string name="sync_error_unauthorized">The server did not accept this code</string>

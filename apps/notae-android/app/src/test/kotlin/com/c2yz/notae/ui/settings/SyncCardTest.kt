@@ -240,7 +240,7 @@ class SyncCardTest {
         val resources = RuntimeEnvironment.getApplication().resources
         val expected = mapOf(
             SyncError.BadAddress to "Enter an address that starts with https://",
-            SyncError.BadCode("word 3 is not in the list") to "The code was not accepted: word 3 is not in the list",
+            SyncError.BadCode("word 3 is not in the list") to "The code was not accepted. Check that it has all 24 words in the right order.",
             SyncError.NoChain to "No sync data for this code on this server",
             SyncError.Deleted to "Sync data was deleted from the server",
             SyncError.Unauthorized to "The server did not accept this code",

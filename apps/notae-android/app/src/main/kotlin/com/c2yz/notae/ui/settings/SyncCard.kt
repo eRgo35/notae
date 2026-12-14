@@ -257,7 +257,7 @@ fun syncErrorText(error: SyncError): String = syncErrorText(LocalResources.curre
 /** [syncErrorText] outside composition. */
 fun syncErrorText(resources: Resources, error: SyncError): String = when (error) {
     SyncError.BadAddress -> resources.getString(R.string.sync_error_address)
-    is SyncError.BadCode -> resources.getString(R.string.sync_error_code, error.detail)
+    is SyncError.BadCode -> resources.getString(R.string.sync_error_code)
     SyncError.NoChain -> resources.getString(R.string.sync_error_no_chain)
     SyncError.Deleted -> resources.getString(R.string.sync_error_deleted)
     SyncError.Unauthorized -> resources.getString(R.string.sync_error_unauthorized)
