@@ -30,6 +30,7 @@ fn row(c: char, title: &str) -> SearchRow {
         modern_from_page: None,
         page_sets: None,
         notation: None,
+        versions: None,
     }
 }
 

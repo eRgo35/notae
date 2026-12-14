@@ -240,13 +240,16 @@ export type Viewer = {
   overlay: Overlay | null;
   content_changed: boolean;
   modern_from_page: number | null;
-  chant_pages: PageSpan[] | null;
-  modern_pages: PageSpan[] | null;
+  versions: ViewerVersion[];
   notes: ViewerNotes | null;
 };
 
 /** Library paths of the score's native notation, PDFs with one line of music per page. */
 export type ViewerNotes = { chant: string | null; modern: string | null };
+/** A version of a score: its name and its pages, in order. */
+export type ViewerVersion = { name: VersionName; pages: PageSpan[] };
+/** A version's name: the library's, or the app's own word for an old page set. */
+export type VersionName = { type: 'Chant' } | { type: 'Modern' } | { type: 'Named'; name: string };
 
 export type PageSpan = { from: number; to: number };
 
@@ -269,7 +272,7 @@ export type LayoutPrefs = {
   viewer_layout: ViewerLayout;
   viewer_pages: ViewerPages;
   viewer_scale: ViewerScale;
-  viewer_notation: ViewerNotation;
+  viewer_version: VersionChoice | null;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -279,7 +282,8 @@ export type LibraryView = 'Grid' | 'List';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
-export type ViewerNotation = 'Chant' | 'Modern' | 'All';
+/** The version the viewer shows of every score, by its name. */
+export type VersionChoice = { type: 'All' } | { type: 'Named'; name: string };
 export type ViewerScale =
   | { type: 'Auto' }
   | { type: 'FitPage' }
@@ -356,7 +360,7 @@ export type Action =
   | { type: 'SetLibraryView'; view: LibraryView }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
-  | { type: 'SetViewerNotation'; notation: ViewerNotation }
+  | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'StylusSeen' }
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }

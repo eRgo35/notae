@@ -193,6 +193,19 @@ pub fn parse_versions(text: &str) -> Result<Vec<Version>, PackageError> {
     Ok(versions)
 }
 
+/// Versions as the JSON of `library.json`'s `versions`, for storing them as text.
+pub fn versions_to_json(versions: &[Version]) -> String {
+    serde_json::to_string(versions).unwrap_or_default()
+}
+
+/// Versions read back from [`versions_to_json`], and checked with [`validate_versions`].
+pub fn versions_from_json(text: &str) -> Result<Vec<Version>, PackageError> {
+    let versions: Vec<Version> =
+        serde_json::from_str(text).map_err(|e| invalid(format!("versions: {e}")))?;
+    validate_versions(&versions, None)?;
+    Ok(versions)
+}
+
 /// Checks there is a version but at most [`MAX_VERSIONS`], with at most [`MAX_VERSION_RANGES`]
 /// ranges in all, each has a name no other has, and its pages are valid ranges
 /// ([`validate_page_ranges`]); when `page_count` is known, also that each shows at most
@@ -287,6 +300,18 @@ mod tests {
         ] {
             assert!(parse_versions(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn versions_round_trip_as_json() {
+        let versions = vec![
+            version("Chorał; 1: \"a\"", &[(1, 2), (5, 5)]),
+            version("B", &[(3, 4)]),
+        ];
+        let text = versions_to_json(&versions);
+        assert_eq!(versions_from_json(&text), Ok(versions));
+        assert!(versions_from_json("[]").is_err());
+        assert!(versions_from_json("nope").is_err());
     }
 
     #[test]

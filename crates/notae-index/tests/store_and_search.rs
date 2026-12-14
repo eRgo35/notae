@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use notae_domain::{
     EpochTimestamp, IndexStatus, IndexedNote, MetadataField, MetadataOrigin, Notation, NoteId,
-    NoteMetadata, PageSets, PdfFingerprint, RelativePdfPath, Sha256Digest,
+    NoteMetadata, PageSets, PdfFingerprint, RelativePdfPath, Sha256Digest, Version,
 };
 use notae_index::{
     IndexError, IndexStore, MIGRATIONS, OcrText, ReindexOutcome, SCHEMA_VERSION, SearchScope,
@@ -1238,7 +1238,7 @@ fn the_schema_version_is_the_newest_migration() {
         "{versions:?}"
     );
     assert_eq!(versions.last().copied(), Some(SCHEMA_VERSION));
-    assert_eq!(SCHEMA_VERSION, 6, "the notation table is schema version 6");
+    assert_eq!(SCHEMA_VERSION, 7, "the versions table is schema version 7");
 }
 
 /// One SQL expression per `notes_fts` row, comparable across databases.
@@ -1292,6 +1292,7 @@ fn a_version_1_index_is_folded_in_place_when_it_is_opened() {
          DROP TABLE page_sets;
          DROP TABLE library_layout;
          DROP TABLE notation;
+         DROP TABLE versions;
          UPDATE notes_fts SET
              title    = (SELECT title FROM notes WHERE notes.row_id = notes_fts.rowid),
              composer = (SELECT composer_or_artist FROM notes WHERE notes.row_id = notes_fts.rowid),
@@ -1415,10 +1416,10 @@ fn a_snippet_with_a_leading_ellipsis_keeps_the_original_spelling() {
 }
 
 #[test]
-fn fresh_and_migrated_databases_are_at_version_6() {
+fn fresh_and_migrated_databases_are_at_version_7() {
     let fresh = temp_db("v3-fresh");
     let store = IndexStore::open(&fresh).expect("open fresh");
-    assert_eq!(store.schema_version().expect("version"), 6);
+    assert_eq!(store.schema_version().expect("version"), 7);
     drop(store);
     let _ = std::fs::remove_file(&fresh);
 
@@ -1427,7 +1428,7 @@ fn fresh_and_migrated_databases_are_at_version_6() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sidecar-provenance.sqlite");
     std::fs::copy(source, &copy).expect("copy fixture");
     let store = IndexStore::open(&copy).expect("migrate fixture");
-    assert_eq!(store.schema_version().expect("version"), 6);
+    assert_eq!(store.schema_version().expect("version"), 7);
     drop(store);
     let _ = std::fs::remove_file(&copy);
 }
@@ -1643,12 +1644,18 @@ fn listed_and_found_notes_carry_their_split() {
     store
         .set_notation(&digest(1), Some(&notation))
         .expect("set");
+    store
+        .set_versions(&digest(1), Some(&versions()))
+        .expect("set");
 
     let listed: Vec<_> = store
         .list_all_with_split()
         .expect("list")
         .into_iter()
-        .map(|(note, page, sets, notation)| (note.title().to_owned(), page, sets, notation))
+        .map(|(note, page, sets, notation, versions)| {
+            assert_eq!(versions.is_some(), note.title() == "Ave Maria");
+            (note.title().to_owned(), page, sets, notation)
+        })
         .collect();
     assert_eq!(
         listed,
@@ -1666,10 +1673,39 @@ fn listed_and_found_notes_carry_their_split() {
     assert_eq!(hits[0].modern_from_page, Some(3));
     assert_eq!(hits[0].page_sets, Some(page_sets()));
     assert_eq!(hits[0].notation, Some(notation));
+    assert_eq!(hits[0].versions, Some(versions()));
     let hits = store.search("credo", 10).expect("search");
     assert_eq!(hits[0].modern_from_page, None);
     assert_eq!(hits[0].page_sets, None);
     assert_eq!(hits[0].notation, None);
+    assert_eq!(hits[0].versions, None);
+}
+
+fn versions() -> Vec<Version> {
+    vec![
+        Version {
+            name: "Cyfrowa".to_owned(),
+            pages: vec![(1, 2)],
+        },
+        Version {
+            name: "Skan".to_owned(),
+            pages: vec![(3, 4)],
+        },
+    ]
+}
+
+#[test]
+fn versions_are_stored_and_cleared() {
+    let store = IndexStore::open(":memory:").expect("open in memory");
+    let hash = digest(7);
+    assert_eq!(store.versions(&hash).expect("read"), None);
+    store.set_versions(&hash, Some(&versions())).expect("set");
+    assert_eq!(store.versions(&hash).expect("read"), Some(versions()));
+    store.keep_sidecar_data([digest(8)]).expect("keep");
+    assert_eq!(store.versions(&hash).expect("read"), None);
+    store.set_versions(&hash, Some(&versions())).expect("set");
+    store.set_versions(&hash, None).expect("clear");
+    assert_eq!(store.versions(&hash).expect("read"), None);
 }
 
 fn page_sets() -> PageSets {
@@ -1754,13 +1790,14 @@ fn the_page_sets_migration_keeps_existing_rows() {
         "DELETE FROM schema_migrations WHERE version >= 5;
          DROP TABLE page_sets;
          DROP TABLE library_layout;
-         DROP TABLE notation;",
+         DROP TABLE notation;
+         DROP TABLE versions;",
     )
     .expect("version 4");
     drop(conn);
 
     let store = IndexStore::open(&file).expect("opening migrates");
-    assert_eq!(store.schema_version().expect("version"), 6);
+    assert_eq!(store.schema_version().expect("version"), 7);
     let listed = store.list_all_with_split().expect("list");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].0.title(), "Ave Maria");

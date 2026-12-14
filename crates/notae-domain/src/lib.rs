@@ -23,7 +23,7 @@ pub use ordering::{DuplicateId, compare_library_order, validate_unique_ids};
 pub use package::{
     Layout, MAX_SET_PAGES, MAX_VERSION_RANGES, MAX_VERSIONS, PackageError, PageRanges, PageSets,
     Section, Version, page_total, parse_page_ranges, parse_versions, validate_page_ranges,
-    validate_versions,
+    validate_versions, versions_from_json, versions_to_json,
 };
 pub use sidecar::{
     Notation, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
