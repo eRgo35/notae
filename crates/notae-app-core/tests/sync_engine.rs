@@ -9,8 +9,8 @@ use notae_app_core::recent::RecentScores;
 use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::sets::{ItemKind, Set, SetItem, SetStore};
 use notae_app_core::sync::{
-    HttpRequest, HttpResponse, SyncEngine, SyncError, SyncKinds, SyncOutcome, SyncPhase, SyncState,
-    SyncStores, SyncTrigger, Tombstone,
+    Changed, HttpRequest, HttpResponse, SyncEngine, SyncError, SyncKinds, SyncOutcome, SyncPhase,
+    SyncState, SyncStores, SyncTrigger, Tombstone,
 };
 use notae_app_core::ui_prefs::UiPrefs;
 use notae_sync::wire::{PushRequest, PushResult};
@@ -104,7 +104,23 @@ impl Device {
         engine.next_request(&self.stores())
     }
 
+    /// Hands an answer to the engine and, as a host does, saves the stores it changed.
     fn answer(
+        &mut self,
+        engine: &mut SyncEngine,
+        status: u16,
+        body: &str,
+        now_ms: i64,
+    ) -> Vec<SyncOutcome> {
+        let outcomes = self.answer_unsaved(engine, status, body, now_ms);
+        if outcomes.iter().any(|o| matches!(o, SyncOutcome::Saved(_))) {
+            engine.stores_saved(true);
+        }
+        outcomes
+    }
+
+    /// Hands an answer to the engine without confirming that the stores were saved.
+    fn answer_unsaved(
         &mut self,
         engine: &mut SyncEngine,
         status: u16,
@@ -396,7 +412,7 @@ fn conflict_with_blob_merges_and_retries_with_new_base() {
         }
     }).collect::<Vec<_>>()});
     let outcomes = device.answer(&mut engine, 200, &results.to_string(), 2);
-    assert!(outcomes.contains(&SyncOutcome::Saved(notae_app_core::sync::Changed::NOTES)));
+    assert!(outcomes.contains(&SyncOutcome::Saved(Changed::NOTES)));
     assert_eq!(device.notes.get(&key('b')), Some("newer"));
 
     let retry = device.next(&mut engine).expect("a retry");
@@ -904,4 +920,295 @@ fn leave_forgets_and_keeps_data() {
     assert_eq!(device.state(), None);
     assert_eq!(device.notes.get(&key('a')), Some("mine"));
     assert_eq!(engine.words(), None);
+}
+
+#[test]
+fn conflict_without_blob_takes_a_newer_server_copy() {
+    let mut device = Device::new();
+    device.notes.set(piece('a'), "mine", 2_000);
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer(&mut engine, 200, &empty_page(4), 1);
+    device.next(&mut engine).expect("a push");
+    let id = keys().record_id("score_note", &key('a'));
+    let body = json!({"results": [{"status": "conflict", "id": id, "version": 6}]});
+    device.answer(&mut engine, 200, &body.to_string(), 2);
+    let pull = device.next(&mut engine).expect("a pull again");
+    assert_eq!(pull.url, pull_url(4));
+    let newer = note('a', "theirs", 3_000);
+    device.answer(&mut engine, 200, &page(&[(&newer, 6)], 6, false), 3);
+    assert_eq!(device.notes.get(&key('a')), Some("theirs"));
+    assert_eq!(device.next(&mut engine), None, "nothing is pushed over it");
+}
+
+#[test]
+fn stores_not_saved_keeps_the_old_cursor_and_the_next_round_redoes_it() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    let body = page(&[(&favorite('a', 10), 3)], 3, false);
+    let outcomes = device.answer_unsaved(&mut engine, 200, &body, 1);
+    assert!(outcomes.contains(&SyncOutcome::Saved(Changed::FAVORITES)));
+    assert_eq!(device.next(&mut engine), None, "waits for the stores");
+    assert!(engine.info().running);
+    engine.stores_saved(false);
+    let info = engine.info();
+    assert!(!info.running);
+    assert_eq!(info.last_error, Some(SyncError::Storage));
+    assert_eq!(device.state().expect("state").cursor, 0);
+
+    // The host lost the change: the next round pulls the page again and applies it.
+    device.favorites = Favorites::default();
+    assert!(engine.start_round(SyncTrigger::Manual, 2));
+    assert_eq!(device.next(&mut engine).expect("a pull").url, pull_url(0));
+    let outcomes = device.answer(&mut engine, 200, &body, 3);
+    assert!(outcomes.contains(&SyncOutcome::Saved(Changed::FAVORITES)));
+    assert!(device.favorites.contains(&key('a')));
+    assert_eq!(device.state().expect("state").cursor, 3);
+}
+
+#[test]
+fn a_crash_before_the_stores_are_saved_reloads_the_old_cursor() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer_unsaved(
+        &mut engine,
+        200,
+        &page(&[(&favorite('a', 10), 3)], 3, false),
+        1,
+    );
+    drop(engine);
+    let engine = device.engine();
+    assert_eq!(device.state().expect("state").cursor, 0);
+    assert_eq!(engine.info().phase, SyncPhase::On);
+}
+
+#[test]
+fn a_kind_turned_on_during_a_round_is_repulled_next_round() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    engine.set_kinds(SyncKinds {
+        score_notes: false,
+        ..no_settings()
+    });
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    // The first round pulls from 0 because the engine was just set up; finish it.
+    quiet_round(&mut device, &mut engine, 5);
+    assert!(engine.start_round(SyncTrigger::Manual, 1));
+    assert_eq!(device.next(&mut engine).expect("a pull").url, pull_url(5));
+    engine.set_kinds(no_settings());
+    device.answer(&mut engine, 200, &empty_page(5), 2);
+    assert_eq!(device.next(&mut engine), None);
+    assert!(device.state().expect("state").repull);
+    assert!(engine.start_round(SyncTrigger::Manual, 3));
+    assert_eq!(device.next(&mut engine).expect("a pull").url, pull_url(0));
+}
+
+#[test]
+fn pushes_are_batched_by_count() {
+    let mut device = Device::new();
+    for n in 0..101u32 {
+        device.favorites.put(
+            PieceRef {
+                key: format!("{n:0>64}"),
+                path: format!("{n}.pdf"),
+            },
+            1,
+        );
+    }
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    let requests = quiet_round(&mut device, &mut engine, 0);
+    let sizes: Vec<usize> = requests
+        .iter()
+        .filter(|r| r.method == "POST")
+        .map(|r| push_body(r).records.len())
+        .collect();
+    assert_eq!(sizes, vec![100, 1]);
+}
+
+fn drawing_of(points: u32) -> Overlay {
+    Overlay {
+        content_key: key('a'),
+        pages: vec![PageOverlay {
+            page: 0,
+            strokes: vec![Stroke {
+                tool: Tool::Pen,
+                color: 0xFF00_0000,
+                width: 0.003,
+                points: (0..points).map(|n| n as f32 / 7.0).collect(),
+            }],
+            texts: Vec::new(),
+        }],
+        modified: 50,
+    }
+}
+
+#[test]
+fn pushes_are_batched_by_blob_size() {
+    let mut device = Device::new();
+    let mut set = a_set();
+    set.items = (1..=5)
+        .map(|n| SetItem {
+            id: format!("i{n}"),
+            kind: ItemKind::Piece(piece('a')),
+            set_note: None,
+            number: None,
+            title: None,
+        })
+        .collect();
+    device.sets.put(set);
+    // About 0.95 MiB of record JSON each (the data goes through a JSON value, which writes the
+    // points as f64), so about 1.9 MiB of hex once sealed.
+    let sample = serde_json::to_value(drawing_of(10_000)).expect("json");
+    let per_point = sample.to_string().len() / 10_000;
+    let points = u32::try_from(1_000_000 / per_point).expect("fits");
+    for n in 1..=5 {
+        device
+            .overlays
+            .put("s1", &format!("i{n}"), &drawing_of(points))
+            .expect("drawing");
+    }
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    let requests = quiet_round(&mut device, &mut engine, 0);
+    let mut drawings = 0;
+    for request in requests.iter().filter(|r| r.method == "POST") {
+        let body = push_body(request);
+        let big: Vec<usize> = body
+            .records
+            .iter()
+            .map(|r| r.blob.len())
+            .filter(|&len| len > 1 << 20)
+            .collect();
+        for len in &big {
+            assert!(
+                *len > 3 << 19 && *len <= 2 << 20,
+                "about 1.9 MiB of hex: {len}"
+            );
+        }
+        assert!(big.len() <= 2, "at most two per push: {big:?}");
+        assert!(body.records.iter().map(|r| r.blob.len()).sum::<usize>() <= 4 << 20);
+        drawings += big.len();
+    }
+    assert_eq!(drawings, 5);
+    assert_eq!(engine.info().last_error, None);
+}
+
+#[test]
+fn settings_sync_once_and_a_pulled_language_is_applied() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    engine.set_kinds(SyncKinds::default());
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    let requests = quiet_round(&mut device, &mut engine, 0);
+    let kinds: Vec<Kind> = requests
+        .iter()
+        .filter(|r| r.method == "POST")
+        .flat_map(|r| pushed(r).into_iter().map(|(e, _)| e.kind))
+        .collect();
+    assert_eq!(kinds, vec![Kind::Settings]);
+
+    assert!(engine.start_round(SyncTrigger::Manual, 1));
+    let requests = quiet_round(&mut device, &mut engine, 0);
+    assert!(requests.iter().all(|r| r.method == "GET"), "pushed once");
+
+    assert!(engine.start_round(SyncTrigger::Manual, 2));
+    device.next(&mut engine).expect("a pull");
+    let settings = Envelope::new(
+        Kind::Settings,
+        "settings",
+        100,
+        json!({"native_notation": false, "viewer_version": null, "language": "pl", "open_scores_in": "Notae"}),
+    );
+    let outcomes = device.answer(&mut engine, 200, &page(&[(&settings, 500)], 500, false), 3);
+    assert!(outcomes.contains(&SyncOutcome::ApplyLanguage {
+        tag: "pl".to_owned()
+    }));
+    assert_eq!(device.prefs.language, "pl");
+    assert_eq!(device.next(&mut engine), None, "not pushed back");
+}
+
+#[test]
+fn a_page_that_does_not_move_the_cursor_is_refused() {
+    let mut device = Device::new();
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer(&mut engine, 200, &page(&[], 0, true), 1);
+    assert_eq!(engine.info().last_error, Some(SyncError::BadResponse));
+    assert!(!engine.info().running);
+}
+
+#[test]
+fn a_push_answer_with_a_wrong_id_changes_nothing() {
+    let mut device = Device::new();
+    device.notes.set(piece('a'), "a", 5);
+    device.notes.set(piece('b'), "b", 5);
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer(&mut engine, 200, &empty_page(0), 1);
+    let push = device.next(&mut engine).expect("a push");
+    let writes = push_body(&push).records;
+    let body = json!({"results": [
+        {"status": "ok", "id": writes[0].id, "version": 1},
+        {"status": "ok", "id": "ff".repeat(32), "version": 2},
+    ]});
+    let before = device.state().expect("state");
+    device.answer(&mut engine, 200, &body.to_string(), 2);
+    assert_eq!(engine.info().last_error, Some(SyncError::BadResponse));
+    assert_eq!(device.state().expect("state").records, before.records);
+    // Nothing was taken from that answer: the next round pushes both again from base 0.
+    assert!(engine.start_round(SyncTrigger::Manual, 3));
+    device.next(&mut engine).expect("a pull");
+    device.answer(&mut engine, 200, &empty_page(0), 4);
+    let push = device.next(&mut engine).expect("a push");
+    let bases: Vec<u64> = push_body(&push).records.iter().map(|r| r.base).collect();
+    assert_eq!(bases, vec![0, 0]);
+}
+
+#[test]
+fn one_answer_reports_one_saved() {
+    let mut device = Device::new();
+    device.notes.set(piece('a'), "mine", 2_000);
+    device.favorites.put(piece('b'), 2_000);
+    let mut engine = device.engine();
+    assert!(engine.start_round(SyncTrigger::Manual, 0));
+    device.next(&mut engine).expect("a pull");
+    device.answer(&mut engine, 200, &empty_page(0), 1);
+    let push = device.next(&mut engine).expect("a push");
+    let keys = keys();
+    let (_, note_blob) = sealed(&keys, &note('a', "newer", 3_000));
+    let (_, fav_blob) = sealed(&keys, &favorite('b', 3_000));
+    let results: Vec<_> = push_body(&push)
+        .records
+        .iter()
+        .map(|w| {
+            let blob = if w.id == keys.record_id("score_note", &key('a')) {
+                &note_blob
+            } else {
+                &fav_blob
+            };
+            json!({"status": "conflict", "id": w.id, "version": 9, "blob": blob})
+        })
+        .collect();
+    let outcomes = device.answer(
+        &mut engine,
+        200,
+        &json!({"results": results}).to_string(),
+        2,
+    );
+    let saved: Vec<_> = outcomes
+        .iter()
+        .filter(|o| matches!(o, SyncOutcome::Saved(_)))
+        .collect();
+    assert_eq!(
+        saved,
+        vec![&SyncOutcome::Saved(Changed::NOTES | Changed::FAVORITES)]
+    );
 }

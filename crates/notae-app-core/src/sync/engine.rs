@@ -6,6 +6,21 @@
 //! the seen records are saved after each page) → push changed records and the user's deletions in
 //! batches → on a conflict, merge the server's copy and retry from its version (at most
 //! [`MAX_RETRIES`] times per record), or pull again when the conflict carries no blob → save.
+//!
+//! The host's loop: [`SyncEngine::next_request`] → send it → [`SyncEngine::handle_response`] (or
+//! [`SyncEngine::transport_failed`]) → repeat until `next_request` is `None`.
+//!
+//! **Saving the stores first.** When an answer changed the stores it returns one
+//! [`SyncOutcome::Saved`], and the engine keeps the cursor and the seen records of that step in
+//! memory only: `next_request` is `None` until the host has written the stores and called
+//! [`SyncEngine::stores_saved`]. With `true` the engine writes `sync-state.json` and the round
+//! goes on; with `false` it forgets the step, ends the round with [`SyncError::Storage`] and the
+//! next round pulls the same records again. If the app dies in between, the old cursor is what
+//! `sync-state.json` still holds, so nothing pulled is lost.
+//!
+//! A foreground round counts for the [`FOREGROUND_INTERVAL_MS`] throttle when it starts, so a
+//! failed one still holds back the next foreground round (not a manual one). A Join that fails
+//! after a page was merged turns sync back off but leaves the merged chain data in the stores.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -89,6 +104,8 @@ pub enum SyncError {
     },
     /// An answer, or a record in it, that does not read.
     BadResponse,
+    /// The host could not save the stores a step changed.
+    Storage,
     /// Records too large to sync were left out.
     TooLarge {
         /// How many.
@@ -192,6 +209,8 @@ struct Round {
     too_large: BTreeSet<String>,
     /// A record of a page did not open.
     bad_record: bool,
+    /// This round's pull started from 0 because a kind was turned on.
+    repull: bool,
 }
 
 impl Round {
@@ -201,6 +220,7 @@ impl Round {
             retries: BTreeMap::new(),
             too_large: BTreeSet::new(),
             bad_record: false,
+            repull: false,
         }
     }
 }
@@ -222,6 +242,8 @@ pub struct SyncEngine {
     state: SyncState,
     last_error: Option<SyncError>,
     round: Option<Round>,
+    /// The state as written before a step whose store changes the host has not confirmed.
+    unsaved: Option<SyncState>,
 }
 
 fn chain_for(server: &str, code: SyncCode) -> Result<Chain, SyncError> {
@@ -241,6 +263,7 @@ impl SyncEngine {
             state: SyncState::default(),
             last_error: None,
             round: None,
+            unsaved: None,
         }
     }
 
@@ -304,6 +327,7 @@ impl SyncEngine {
         self.chain = Some(chain);
         self.phase = SyncPhase::On;
         self.round = None;
+        self.unsaved = None;
         Ok(())
     }
 
@@ -317,12 +341,13 @@ impl SyncEngine {
         self.phase = phase;
         self.last_error = None;
         self.round = Some(Round::new(step));
+        self.unsaved = None;
     }
 
     /// Starts a round. False when off, when a round runs, or for a foreground round within
     /// [`FOREGROUND_INTERVAL_MS`] of the last one.
     pub fn start_round(&mut self, trigger: SyncTrigger, now_ms: i64) -> bool {
-        if self.phase != SyncPhase::On || self.round.is_some() {
+        if self.phase != SyncPhase::On || self.running() {
             return false;
         }
         if trigger == SyncTrigger::Foreground {
@@ -336,17 +361,23 @@ impl SyncEngine {
             self.state.last_foreground_ms = Some(now_ms);
             self.save();
         }
-        let since = if self.state.repull {
-            0
-        } else {
-            self.state.cursor
-        };
-        self.round = Some(Round::new(Step::Pull { since }));
+        let repull = self.state.repull;
+        let since = if repull { 0 } else { self.state.cursor };
+        let mut round = Round::new(Step::Pull { since });
+        round.repull = repull;
+        self.round = Some(round);
         true
+    }
+
+    fn running(&self) -> bool {
+        self.round.is_some() || self.unsaved.is_some()
     }
 
     /// The next request of the round, or `None` when no round runs.
     pub fn next_request(&mut self, stores: &SyncStores) -> Option<HttpRequest> {
+        if self.unsaved.is_some() {
+            return None;
+        }
         let chain = self.chain.as_ref()?;
         let round = self.round.as_mut()?;
         if matches!(round.step, Step::Create) {
@@ -427,22 +458,31 @@ impl SyncEngine {
             self.fail(status_error(response.status));
             return Vec::new();
         }
+        let before = self.state.clone();
+        let mut changed = Changed::default();
         let mut outcomes = Vec::new();
-        let result = match round.step.clone() {
-            Step::Pull { .. } => {
-                self.handle_pull(round, &response.body, stores, now_ms, &mut outcomes)
-            }
-            Step::Push { writes, create } => self.handle_push(
+        let result = match round.step {
+            Step::Pull { .. } => self.handle_pull(
                 round,
-                &writes,
-                create,
                 &response.body,
                 stores,
                 now_ms,
+                &mut changed,
+                &mut outcomes,
+            ),
+            Step::Push { .. } => self.handle_push(
+                round,
+                &response.body,
+                stores,
+                now_ms,
+                &mut changed,
                 &mut outcomes,
             ),
             Step::Create | Step::Delete => Err(SyncError::BadResponse),
         };
+        if result.is_err() {
+            self.state = before.clone();
+        }
         match result {
             Ok(Some(round)) => self.round = Some(round),
             // A finished first round keeps the secret.
@@ -459,7 +499,28 @@ impl SyncEngine {
             }
             Err(error) => self.fail(error),
         }
+        if changed.is_empty() {
+            self.save();
+        } else {
+            outcomes.push(SyncOutcome::Saved(changed));
+            self.unsaved = Some(before);
+        }
         outcomes
+    }
+
+    /// The host has written the stores of the last [`SyncOutcome::Saved`] (`ok`), or could not.
+    pub fn stores_saved(&mut self, ok: bool) {
+        let Some(before) = self.unsaved.take() else {
+            return;
+        };
+        if ok {
+            self.save();
+            return;
+        }
+        self.state = before;
+        self.round = None;
+        self.fail(SyncError::Storage);
+        self.save();
     }
 
     fn handle_pull(
@@ -468,13 +529,20 @@ impl SyncEngine {
         body: &str,
         stores: &mut SyncStores,
         now_ms: i64,
+        changed: &mut Changed,
         outcomes: &mut Vec<SyncOutcome>,
     ) -> Result<Option<Round>, SyncError> {
         let page: PullResponse = serde_json::from_str(body).map_err(|_| SyncError::BadResponse)?;
+        let Step::Pull { since } = round.step else {
+            return Err(SyncError::BadResponse);
+        };
+        if page.more && page.cursor <= since {
+            // A page that does not move the cursor would be asked for forever.
+            return Err(SyncError::BadResponse);
+        }
         let Some(chain) = &self.chain else {
             return Err(SyncError::BadResponse);
         };
-        let mut changed = Changed::default();
         let mut applied = Vec::new();
         for record in &page.records {
             let envelope = hex::decode(&record.blob)
@@ -501,7 +569,7 @@ impl SyncEngine {
                 stores,
                 &envelope,
                 now_ms,
-                &mut changed,
+                changed,
                 outcomes,
             );
             if pulled != Pulled::KindOff {
@@ -513,44 +581,51 @@ impl SyncEngine {
         }
         record_seen(&mut self.state, stores, &applied);
         self.state.cursor = page.cursor;
-        if !changed.is_empty() {
-            outcomes.push(SyncOutcome::Saved(changed));
-        }
         if page.more {
-            self.save();
             round.step = Step::Pull { since: page.cursor };
             return Ok(Some(round));
         }
-        self.state.repull = false;
-        self.save();
+        // Only the pass that started from 0 clears it: a kind turned on meanwhile waits for the
+        // next round.
+        if round.repull {
+            self.state.repull = false;
+            round.repull = false;
+        }
         Ok(self.next_push(round, stores, now_ms))
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn handle_push(
         &mut self,
         mut round: Round,
-        writes: &[Write],
-        create: bool,
         body: &str,
         stores: &mut SyncStores,
         now_ms: i64,
+        changed: &mut Changed,
         outcomes: &mut Vec<SyncOutcome>,
     ) -> Result<Option<Round>, SyncError> {
+        let Step::Push { writes, create } = &round.step else {
+            return Err(SyncError::BadResponse);
+        };
+        let (writes, create) = (writes.clone(), *create);
         let response: PushResponse =
             serde_json::from_str(body).map_err(|_| SyncError::BadResponse)?;
-        if response.results.len() != writes.len() {
+        // Check the whole answer before taking any of it.
+        let matches = response.results.len() == writes.len()
+            && writes.iter().zip(&response.results).all(|(write, result)| {
+                let (PushResult::Ok { id, .. } | PushResult::Conflict { id, .. }) = result;
+                *id == write.id
+            });
+        if !matches {
             return Err(SyncError::BadResponse);
         }
         let Some(chain) = &self.chain else {
             return Err(SyncError::BadResponse);
         };
-        let mut changed = Changed::default();
         let mut applied = Vec::new();
         let mut pull_again = false;
         for (write, result) in writes.iter().zip(response.results) {
             match result {
-                PushResult::Ok { id, version } if id == write.id => {
+                PushResult::Ok { id, version } => {
                     self.state.records.insert(
                         id,
                         Seen {
@@ -564,9 +639,8 @@ impl SyncEngine {
                         });
                     }
                 }
-                PushResult::Conflict { id, version, blob } if id == write.id => {
+                PushResult::Conflict { id, version, blob } => {
                     *round.retries.entry(id.clone()).or_default() += 1;
-                    see_version(&mut self.state, &id, version);
                     if version == 0
                         && let Some(seen) = self.state.records.get_mut(&id)
                     {
@@ -574,6 +648,9 @@ impl SyncEngine {
                     }
                     match blob {
                         Some(blob) => {
+                            // Without a blob the pull that follows raises the base, so it does
+                            // not skip the server's copy as this device's own.
+                            see_version(&mut self.state, &id, version);
                             let envelope = hex::decode(&blob)
                                 .and_then(|blob| chain.keys.open_envelope(&id, &blob));
                             match envelope {
@@ -583,7 +660,7 @@ impl SyncEngine {
                                         stores,
                                         &envelope,
                                         now_ms,
-                                        &mut changed,
+                                        changed,
                                         outcomes,
                                     );
                                     if pulled == Pulled::Taken {
@@ -601,14 +678,9 @@ impl SyncEngine {
                         None => {}
                     }
                 }
-                _ => return Err(SyncError::BadResponse),
             }
         }
         record_seen(&mut self.state, stores, &applied);
-        self.save();
-        if !changed.is_empty() {
-            outcomes.push(SyncOutcome::Saved(changed));
-        }
         if create || pull_again {
             let since = if create { 0 } else { self.state.cursor };
             round.step = Step::Pull { since };
@@ -643,7 +715,6 @@ impl SyncEngine {
                 records: u32::try_from(round.too_large.len()).unwrap_or(u32::MAX),
             })
         };
-        self.save();
     }
 
     /// The request could not be sent or answered.
@@ -675,14 +746,18 @@ impl SyncEngine {
         self.phase = SyncPhase::Off;
         self.chain = None;
         self.round = None;
+        self.unsaved = None;
         self.last_error = error;
     }
 
+    /// Writes the state, or while the host has not saved the stores of the last step, the state
+    /// from before that step.
     fn save(&self) {
         if self.phase == SyncPhase::Off {
             return;
         }
-        if let Err(error) = self.state.save(self.files.as_ref()) {
+        let state = self.unsaved.as_ref().unwrap_or(&self.state);
+        if let Err(error) = state.save(self.files.as_ref()) {
             eprintln!("notae: cannot save the sync state: {error}");
         }
     }
@@ -711,10 +786,11 @@ impl SyncEngine {
             Kind::Recent,
             Kind::Settings,
         ];
-        if all.iter().any(|&k| !old.allows(k) && kinds.allows(k)) {
-            self.state.repull = true;
+        let repull = all.iter().any(|&k| !old.allows(k) && kinds.allows(k));
+        for state in std::iter::once(&mut self.state).chain(self.unsaved.as_mut()) {
+            state.repull |= repull;
+            state.kinds = kinds;
         }
-        self.state.kinds = kinds;
         self.save();
     }
 
@@ -726,7 +802,7 @@ impl SyncEngine {
 
     /// Starts a round that deletes the chain on the server. False when not on or a round runs.
     pub fn delete_chain(&mut self) -> bool {
-        if self.phase != SyncPhase::On || self.round.is_some() {
+        if self.phase != SyncPhase::On || self.running() {
             return false;
         }
         self.phase = SyncPhase::Deleting;
@@ -741,7 +817,7 @@ impl SyncEngine {
             phase: self.phase,
             server: self.chain.as_ref().map(|chain| chain.server.clone()),
             kinds: self.state.kinds,
-            running: self.round.is_some(),
+            running: self.running(),
             last_success_ms: self.state.last_success_ms,
             last_error: self.last_error.clone(),
         }
@@ -752,7 +828,9 @@ impl SyncEngine {
         if self.phase == SyncPhase::Off {
             return;
         }
-        add_tombstone(&mut self.state, kind, key, now_ms);
+        for state in std::iter::once(&mut self.state).chain(self.unsaved.as_mut()) {
+            add_tombstone(state, kind, key, now_ms);
+        }
         self.save();
     }
 }
