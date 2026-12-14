@@ -14,19 +14,27 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.c2yz.notae.core.EffectHandler
 import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.NotaeViewModel
+import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
 import com.c2yz.notae.platform.isZip
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
+import com.c2yz.notae.ui.settings.QrScanScreen
+import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.settings.importStatusText
+import com.c2yz.notae.ui.settings.syncErrorText
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,12 +69,55 @@ class MainActivity : AppCompatActivity() {
                 check = { model.checkLink(manual = true) },
                 stopUpdating = model::stopUpdating,
             )
+            var scanning by rememberSaveable { mutableStateOf(false) }
+            val sync = SyncActions(
+                create = { server -> started(model.syncCreate(server)) },
+                join = { server, words -> started(model.syncJoin(server, words)) },
+                scan = { scanning = true },
+                syncNow = model::syncNow,
+                setKinds = model::syncSetKinds,
+                turnOff = model::syncLeave,
+                deleteOnServer = model::syncDelete,
+            )
             NotaeTheme {
-                NotaeNavDisplay(snapshot, onAction = model::dispatch, onBack = ::back, voiceAvailable = effects.voiceAvailable, zip = zip, systemSendsHome = systemSendsHome)
+                NotaeNavDisplay(
+                    snapshot,
+                    onAction = model::dispatch,
+                    onBack = ::back,
+                    voiceAvailable = effects.voiceAvailable,
+                    zip = zip,
+                    systemSendsHome = systemSendsHome,
+                    syncActions = sync,
+                    syncWords = model::syncWords,
+                    syncQr = model::syncQr,
+                )
+                // Scanning joins at once: the code names its server, so there is nothing left to type.
+                if (scanning) {
+                    QrScanScreen(
+                        onPayload = { payload ->
+                            scanning = false
+                            started(model.syncJoin(payload.server, payload.words))
+                        },
+                        onCancel = { scanning = false },
+                        onDenied = {
+                            scanning = false
+                            Toast.makeText(this, R.string.sync_camera_denied, Toast.LENGTH_LONG).show()
+                        },
+                        decode = model::syncDecodeQr,
+                    )
+                }
             }
         }
         // A recreated activity was handed the same intent again: its file was already read.
         if (savedInstanceState == null) receive(intent)
+    }
+
+    /** Create and Join refuse a bad address or code at once; the snapshot does not carry that, so it is a toast. */
+    private fun started(result: Deferred<SyncError?>) {
+        lifecycleScope.launch {
+            val error = result.await() ?: return@launch
+            Toast.makeText(this@MainActivity, syncErrorText(resources, error), Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Each time Notae comes to the foreground: is there a newer ZIP behind the library's link, and a sync round. */

@@ -96,7 +96,7 @@ fun NotaeNavDisplay(
     voiceAvailable: Boolean = false,
     zip: ZipImports = ZipImports.None,
     systemSendsHome: Boolean = false,
-    // Settings → Sync: no-op placeholders until MainActivity passes the ViewModel's. // wired in Task 12 merge
+    // Settings → Sync: MainActivity passes the view model's; the defaults do nothing (previews, tests).
     syncActions: SyncActions = SyncActions.None,
     syncWords: () -> String? = { null },
     syncQr: () -> QrMatrix? = { null },

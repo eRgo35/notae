@@ -6,6 +6,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.PersistableBundle
 import android.text.format.DateUtils
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,7 +92,8 @@ fun SyncCard(sync: SyncInfo, words: () -> String?, qr: () -> QrMatrix?, actions:
 private fun ColumnScope.SyncOff(error: SyncError?, actions: SyncActions) {
     val c = NotaeTheme.colors
     var server by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    // The words are a secret: kept in memory only, never in the saved instance state.
+    var code by remember { mutableStateOf("") }
     Text(stringResource(R.string.sync_intro), color = c.muted, fontSize = 14.sp)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TextField(
@@ -168,9 +171,10 @@ private fun Kinds(kinds: SyncKinds, setKinds: (SyncKinds) -> Unit) {
 @Composable
 private fun ColumnScope.YourCode(words: () -> String?, qr: () -> QrMatrix?) {
     val c = NotaeTheme.colors
-    var revealed by rememberSaveable { mutableStateOf(false) }
+    var revealed by remember { mutableStateOf(false) }
     PillButton(stringResource(R.string.sync_show_code), { revealed = !revealed }, Modifier.padding(top = 8.dp), tonal = true)
     if (!revealed) return
+    HideFromScreenshots()
     val code = remember { words() } ?: return
     var copied by remember { mutableStateOf(false) }
     var showQr by remember { mutableStateOf(false) }
@@ -248,5 +252,15 @@ fun syncErrorText(resources: Resources, error: SyncError): String = when (error)
     SyncError.Storage -> resources.getString(R.string.sync_error_storage)
     is SyncError.TooLarge -> error.records.toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt().let {
         resources.getQuantityString(R.plurals.sync_error_too_large, it, it)
+    }
+}
+
+/** While shown, the window is kept out of screenshots, screen recording and the recent apps' thumbnail. */
+@Composable
+private fun HideFromScreenshots() {
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    DisposableEffect(window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }

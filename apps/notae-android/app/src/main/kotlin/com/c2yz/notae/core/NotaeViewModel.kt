@@ -462,6 +462,16 @@ class NotaeViewModel internal constructor(
     /** The round a local change asks for ([syncSoon]), waiting for more changes. */
     private var soon: Job? = null
 
+    /** The 24 words of the sync code while sync is on, for the card. */
+    fun syncWords(): String? = core.syncWords()
+
+    /** The sync code as a QR matrix while sync is on, for the card. */
+    fun syncQr(): QrMatrix? = core.syncQr()
+
+    /** Finds a Notae sync QR code in a grey camera frame; called on the camera's thread. */
+    fun syncDecodeQr(gray: ByteArray, width: Int, height: Int): QrPayload? =
+        core.syncDecodeQr(gray, width.toUInt(), height.toUInt())
+
     /** Sync now, on the user's request. */
     fun syncNow() {
         syncRound { core.syncStartRound(SyncTrigger.MANUAL) }
