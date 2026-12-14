@@ -6,6 +6,7 @@ RUN cargo build --locked --release -p notae-sync-server
 
 FROM docker.io/library/debian:trixie-slim
 COPY --from=build /src/target/release/notae-sync-server /usr/local/bin/notae-sync-server
+RUN mkdir -p /var/lib/notae-sync && chown 65532:65532 /var/lib/notae-sync
 USER 65532:65532
 VOLUME /var/lib/notae-sync
 EXPOSE 8787
