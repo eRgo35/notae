@@ -95,7 +95,20 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.getByText('No sets yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('input[type=file][accept*="notae-set"]').setInputFiles({
+  // The picker opens in the click itself: Safari opens none after a round trip to the Worker.
+  await page.evaluate(() => {
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      document.body.dataset.pickedIn = window.event?.type ?? 'nothing';
+      click.call(this);
+    };
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import sets' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-picked-in', 'click');
+  await (
+    await chooser
+  ).setFiles({
     name: 'export.json',
     mimeType: 'application/json',
     buffer: readFileSync(path),
@@ -134,7 +147,8 @@ test('a set without a way to share files is downloaded as a .notae-set file', as
   expect((await downloaded).suggestedFilename()).toBe('Christmas.notae-set');
 });
 
-test('a drawing on a set piece is kept', async ({ page }) => {
+/** Opens Gaudete as the piece of a new set. */
+async function openInSet(page: Page): Promise<void> {
   await imported(page);
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Add to set…' }).click();
@@ -149,7 +163,18 @@ test('a drawing on a set piece is kept', async ({ page }) => {
     .click();
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
+}
 
+/**
+ * Waits until the core has the drawings the viewer sent: a save is a message to the Worker, which a reload in the
+ * very instant a line ends can outrun.
+ */
+async function saved(page: Page): Promise<void> {
+  await expect(page.locator('main.viewer')).not.toHaveAttribute('data-saving');
+}
+
+/** Draws one line on the first page. */
+async function drawLine(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Draw' }).click();
   const layer = page.locator('svg.layer').first();
   const box = (await layer.boundingBox())!;
@@ -157,12 +182,30 @@ test('a drawing on a set piece is kept', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4, { steps: 5 });
   await page.mouse.up();
+}
+
+test('a drawing on a set piece is kept', async ({ page }) => {
+  await openInSet(page);
+  await drawLine(page);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+  await saved(page);
 
   await page.reload();
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Hide drawings' })).toBeVisible();
+});
+
+test('a drawing is kept when the page reloads in drawing mode', async ({ page }) => {
+  await openInSet(page);
+  await drawLine(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+
+  await saved(page);
+  await page.reload();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 });

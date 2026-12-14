@@ -1,8 +1,12 @@
 <script lang="ts">
   // The drawings on one page of a set's piece (Drawing.kt `PageDrawings`), as SVG over the page,
   // and in drawing mode the pointer input (Pointer Events): a pen draws and its eraser end erases;
-  // a finger draws until a pen has been seen, then it is left alone, so a resting palm never draws;
-  // a mouse draws. The text tool places a text, or offers to delete the one tapped.
+  // a finger draws until a pen has been seen, then it moves the page, so a resting palm never draws;
+  // two fingers move the page; a mouse draws. The browser pans nothing here (touch-action: none):
+  // whether a touch draws is known only once it is down, and a pen must never scroll (Chromium and
+  // WebKit pan for a pen as for a finger), so a finger that moves the page scrolls it by hand. The
+  // text tool places a text, or offers to delete the one tapped. A text's size is a fraction of the
+  // page height, as on Android.
   import type { Overlay, Stroke } from '../lib/core/types';
   import { cssColor, routeTouch, type DrawTool } from '../lib/drawing';
 
@@ -46,6 +50,10 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const down = new Set<number>();
   let pointer: number | null = null;
+  /** Whether the line or erasing under way is a finger's: a second finger cancels it, a palm by a pen does not. */
+  let byFinger = false;
+  /** A finger moving the page, and where it last was. */
+  let pan: { id: number; x: number; y: number } | null = null;
 
   const shown = $derived(overlay?.pages.find((p) => p.page === page) ?? null);
   const strokes = $derived([
@@ -68,38 +76,71 @@
     return event.pointerType === 'mouse' ? 'mouse' : 'touch';
   }
 
+  function capture(id: number): void {
+    try {
+      layer?.setPointerCapture(id);
+    } catch {
+      // A pointer the browser no longer tracks: its events over the page still come.
+    }
+  }
+
+  /** The nearest box around the page that scrolls. */
+  function scroller(): Element | null {
+    for (let at = layer?.parentElement ?? null; at !== null; at = at.parentElement) {
+      const { overflowX, overflowY } = getComputedStyle(at);
+      const scrolls = /auto|scroll/.test(`${overflowX} ${overflowY}`);
+      if (scrolls && (at.scrollHeight > at.clientHeight || at.scrollWidth > at.clientWidth))
+        return at;
+    }
+    return null;
+  }
+
+  function startPan(event: PointerEvent): void {
+    pan = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    capture(event.pointerId);
+  }
+
   function pointerDown(event: PointerEvent): void {
     down.add(event.pointerId);
     const type = kind(event);
     const pen = type === 'pen' || type === 'eraser';
     if (pen && !stylusSeen) onStylus();
+    event.preventDefault();
+    event.stopPropagation();
     if (pointer !== null) {
-      // A second finger turns a line into a gesture, as on Android.
-      if (type === 'touch') {
+      // A second finger turns a finger's line into a gesture, as on Android.
+      if (type === 'touch' && byFinger) {
         onCancel();
         pointer = null;
+        startPan(event);
       }
       return;
     }
     const route = routeTouch(type, stylusSeen || pen, down.size, drawing);
-    if (route === 'move_page') return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (route === 'move_page') {
+      if (pan === null) startPan(event);
+      return;
+    }
+    // While the pen draws, a resting palm moves nothing either.
+    pan = null;
     const { x, y } = fraction(event);
     if (tool === 'text' && route === 'draw') {
       onText(page, x, y);
       return;
     }
-    try {
-      layer?.setPointerCapture(event.pointerId);
-    } catch {
-      // A pointer the browser no longer tracks: the line still follows its events over the page.
-    }
+    capture(event.pointerId);
     pointer = event.pointerId;
+    byFinger = type === 'touch';
     onBegin(page, x, y, route === 'erase');
   }
 
   function pointerMove(event: PointerEvent): void {
+    if (pan !== null && event.pointerId === pan.id) {
+      event.preventDefault();
+      scroller()?.scrollBy(pan.x - event.clientX, pan.y - event.clientY);
+      pan = { ...pan, x: event.clientX, y: event.clientY };
+      return;
+    }
     if (event.pointerId !== pointer) return;
     event.preventDefault();
     const events = event.getCoalescedEvents?.() ?? [];
@@ -111,6 +152,7 @@
 
   function pointerUp(event: PointerEvent): void {
     down.delete(event.pointerId);
+    if (event.pointerId === pan?.id) pan = null;
     if (event.pointerId !== pointer) return;
     pointer = null;
     if (event.type === 'pointercancel') onCancel();
@@ -169,7 +211,7 @@
       class:tappable={drawing && tool === 'text'}
       x={text.x * w}
       y={text.y * h}
-      font-size={text.size * w}
+      font-size={text.size * h}
       dominant-baseline="hanging"
       onpointerdown={(event) => {
         if (!drawing || tool !== 'text') return;
