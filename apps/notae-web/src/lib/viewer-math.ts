@@ -100,20 +100,17 @@ export function versionPages(
 }
 
 /**
- * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line: with both
- * kinds the chant for the first version and All pages, the modern for every other; else the only kind there is; null
- * with none.
+ * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line, as the core
+ * gives them: the first version's for All pages and a score with fewer than two versions; null for a version without
+ * any, which shows its pages.
  */
 export function linesFile(
   notes: ViewerNotes,
   versionCount: number,
   shown: number | null,
 ): LineFile[] | null {
-  const { chant, modern } = notes;
-  const some = (files: LineFile[]) => (files.length > 0 ? files : null);
-  return versionCount >= 2 && shown !== null && shown > 0
-    ? (some(modern) ?? some(chant))
-    : (some(chant) ?? some(modern));
+  const files = notes.by_version[versionCount >= 2 && shown !== null ? shown : 0];
+  return files !== undefined && files.length > 0 ? files : null;
 }
 
 /** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */

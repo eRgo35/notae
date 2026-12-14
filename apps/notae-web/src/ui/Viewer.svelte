@@ -222,8 +222,8 @@
     void piece;
     return nativeOn && !handDrawn;
   });
-  // Its drawings for the version shown (linesFile). Not offered before the PDF opened, so a PDF
-  // that cannot be opened says so.
+  // Its drawings for the version shown (linesFile); none for a version no drawing stands for. Not
+  // offered before the PDF opened, so a PDF that cannot be opened says so.
   const lineFiles = $derived(
     !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown),
   );

@@ -697,7 +697,7 @@ pub struct Viewer {
     /// The score's versions, in order: those the sidecar names, or the old page sets as Chant and
     /// Modern. Not checked against the page count either.
     pub versions: Vec<ViewerVersion>,
-    /// The score's native notation, line by line; `None` when the library has none.
+    /// The score's native notation, line by line, by version; `None` when the library has none.
     pub notes: Option<ViewerNotes>,
 }
 
@@ -706,10 +706,12 @@ pub struct Viewer {
 /// only opening it tells.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ViewerNotes {
-    /// The chant notation, narrowest first; empty when there is none.
-    pub chant: Vec<LineFile>,
-    /// The modern notation, narrowest first; empty when there is none.
-    pub modern: Vec<LineFile>,
+    /// The drawings each version shows line by line, by the version's place, each narrowest
+    /// first. A drawing stands only for the version it was engraved from: with a chant and a
+    /// modern drawing, version 1 shows the chant and version 2 the modern; with one drawing,
+    /// version 1 shows it. A version past these shows its PDF pages. The first also stands for
+    /// the whole score and All pages. Empty when there is no drawing.
+    pub by_version: Vec<Vec<LineFile>>,
 }
 
 /// A drawing of a score's notation at one line width.
@@ -789,10 +791,11 @@ fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
             })
             .collect()
     };
-    ViewerNotes {
-        chant: files(NotationKind::Chant),
-        modern: files(NotationKind::Modern),
-    }
+    let by_version = [files(NotationKind::Chant), files(NotationKind::Modern)]
+        .into_iter()
+        .filter(|files: &Vec<LineFile>| !files.is_empty())
+        .collect();
+    ViewerNotes { by_version }
 }
 
 /// A run of 1-based pages, both ends included.

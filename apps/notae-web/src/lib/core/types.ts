@@ -245,10 +245,12 @@ export type Viewer = {
 };
 
 /**
- * The score's native notation, PDFs with one line of music per page, each kind drawn at one or
- * more line widths, narrowest first; a kind the score lacks is empty.
+ * The score's native notation, PDFs with one line of music per page, drawn at one or more line
+ * widths, narrowest first: the drawings each version shows, by its place. With chant and modern
+ * drawings version 1 shows the chant and version 2 the modern; with one, version 1 only. A version
+ * past these shows its pages; the first also stands for the whole score and All pages.
  */
-export type ViewerNotes = { chant: LineFile[]; modern: LineFile[] };
+export type ViewerNotes = { by_version: LineFile[][] };
 /** A drawing at one line width; `width_mm` is null for a library from before widths. */
 export type LineFile = { width_mm: number | null; path: string };
 /** A version of a score: its name and its pages, in order. */

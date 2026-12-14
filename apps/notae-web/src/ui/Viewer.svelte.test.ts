@@ -68,7 +68,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   content_changed: false,
   modern_from_page: null,
   versions: [],
-  notes: { chant: old(CHANT), modern: old(MODERN) },
+  notes: { by_version: [old(CHANT), old(MODERN)] },
   ...more,
 });
 const layoutOf = (more: Partial<LayoutPrefs> = {}): LayoutPrefs => ({
@@ -161,7 +161,7 @@ test('the switch shows only when the library has a file, off for each score', as
   const props = show(viewerOf({ notes: null }));
   await onPage(1);
   expect(lineSwitch()).toBeNull();
-  props.viewer = viewerOf({ notes: { chant: [], modern: [] } });
+  props.viewer = viewerOf({ notes: { by_version: [] } });
   await settled();
   expect(lineSwitch()).toBeNull();
 
@@ -183,7 +183,7 @@ test('the switch shows only when the library has a file, off for each score', as
 const notationFiles = () =>
   opened.filter((doc) => doc.path.startsWith('.notae/')).map((doc) => doc.path);
 
-test('the first version and All pages show the chant line by line, the others the modern', async () => {
+test('the first version and All pages show the chant line by line, the second the modern, the third its pages', async () => {
   const props = show(viewerOf(VERSIONS));
   await toggle();
   await onLines();
@@ -192,19 +192,40 @@ test('the first version and All pages show the chant line by line, the others th
   props.layout = layoutOf(named('Modern'));
   await vi.waitFor(() => expect(bar()).toBe('Modern'));
   expect(notationFiles()).toEqual([CHANT, MODERN]);
+  // A version no drawing stands for shows its pages, also with the view on.
   props.layout = layoutOf(named('Organ'));
-  await vi.waitFor(() => expect(bar()).toBe('Organ'));
-  // The same file stays open.
-  await onLines();
-  expect(notationFiles()).toEqual([CHANT, MODERN]);
+  await onPage(1);
+  expect(bar()).toBe('Organ · 1 / 6');
+  expect(lineSwitch()).toBeNull();
+  expect(opened.filter((doc) => doc.path.startsWith('.notae/')).every((doc) => doc.closed)).toBe(
+    true,
+  );
   props.layout = layoutOf(ALL);
   await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN, CHANT]));
   await vi.waitFor(() => expect(bar()).toBe('All pages'));
-  // The only file there is, whatever is picked.
+  // The only file there is stands for the first version alone.
   props.layout = layoutOf(named('Chant'));
-  props.viewer = viewerOf({ ...VERSIONS, notes: { chant: [], modern: old(MODERN) } });
+  props.viewer = viewerOf({ ...VERSIONS, notes: { by_version: [old(MODERN)] } });
   await vi.waitFor(() => expect(notationFiles().at(-1)).toBe(MODERN));
   expect(bar()).toBe('Chant');
+  props.layout = layoutOf(named('Modern'));
+  await onPage(1);
+  expect(bar()).toBe('Modern · 1 / 6');
+});
+
+test('#132: a scan of a score drawn once shows its pages, also with Native notation on', async () => {
+  const scan = {
+    versions: ['Cyfrowa', 'Skan'].map((name) => ({
+      name: { type: 'Named' as const, name },
+      pages: [{ from: 1, to: 6 }],
+    })),
+    notes: { by_version: [old(CHANT)] },
+  };
+  show(viewerOf(scan), layoutOf({ native_notation: true, ...named('Skan') }));
+  await onPage(1);
+  await settled();
+  expect(notationFiles()).toEqual([]);
+  expect(bar()).toBe('Skan · 1 / 6');
 });
 
 test('a score with fewer than two versions shows the chant line by line, with no choice', async () => {
@@ -214,7 +235,7 @@ test('a score with fewer than two versions shows the chant line by line, with no
   expect(notationFiles()).toEqual([CHANT]);
   expect(bar()).toBeNull();
   expect(versions()).toEqual([]);
-  props.viewer = viewerOf({ notes: { chant: [], modern: old(MODERN) } });
+  props.viewer = viewerOf({ notes: { by_version: [old(MODERN)] } });
   await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN]));
 });
 
@@ -540,7 +561,7 @@ test('lines are drawn in the text colour, clear where the paper was', async () =
 });
 
 test('the drawing that fits the window opens, fills its width, and another as it changes', async () => {
-  show(viewerOf({ notes: { chant: widths('chant'), modern: [] } }));
+  show(viewerOf({ notes: { by_version: [widths('chant')] } }));
   await toggle();
   await onLines();
   // 1000 px is 158.75 mm: the 120 mm drawing, across the whole window.
@@ -589,7 +610,7 @@ test('with Native notation on, a score with drawings opens line by line, the swi
   props.viewer = viewerOf({ row: other });
   await onLines();
   // One without drawings shows its PDF, and no switch.
-  props.viewer = viewerOf({ row, notes: { chant: [], modern: [] } });
+  props.viewer = viewerOf({ row, notes: { by_version: [] } });
   await onPage(1);
   expect(lineSwitch()).toBeNull();
   expect(text('.cue')).toBe('');

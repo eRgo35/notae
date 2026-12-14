@@ -3060,10 +3060,13 @@ fn notes_paths_come_from_the_sidecar() {
             width_mm: None,
             path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
         };
-        let expected = (chant || modern).then(|| ViewerNotes {
-            chant: chant.then(|| file("chant")).into_iter().collect(),
-            modern: modern.then(|| file("modern")).into_iter().collect(),
-        });
+        // Version 1 is the chant and version 2 the modern; with one drawing, version 1 only.
+        let by_version: Vec<Vec<LineFile>> = [chant.then_some("chant"), modern.then_some("modern")]
+            .into_iter()
+            .flatten()
+            .map(|kind| vec![file(kind)])
+            .collect();
+        let expected = (chant || modern).then_some(ViewerNotes { by_version });
         assert_eq!(viewer.notes, expected);
     }
 }
@@ -3083,11 +3086,11 @@ fn notes_of_every_width_reach_the_viewer_narrowest_first() {
     let library = open_and_scan(&harness);
     open(&harness, &library.rows[0]);
     let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
-    let notes = viewer.notes.expect("notes");
-    assert_eq!(notes.chant, []);
+    let mut notes = viewer.notes.expect("notes").by_version;
+    assert_eq!(notes.len(), 1, "the only drawing is version 1's");
     let folder = format!(".notae/notation/{}", sha256_hex(b"Ave"));
     let modern: Vec<(Option<u32>, String)> = notes
-        .modern
+        .remove(0)
         .into_iter()
         .map(|f| (f.width_mm, f.path))
         .collect();

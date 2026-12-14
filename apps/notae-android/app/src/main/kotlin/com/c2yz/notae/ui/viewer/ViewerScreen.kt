@@ -61,6 +61,7 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LayoutPrefs
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
+import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageRange
@@ -110,7 +111,8 @@ import kotlinx.coroutines.withContext
  * [PdfPageSource]. A score with at least two valid versions ([scoreVersions]) shows only the pages of the stored
  * version, or All pages (picked in the View menu); page numbers on screen count within those pages, while drawings stay
  * on their PDF pages. A score with native notation can show that line by line instead, without drawings: the drawing
- * for the window's width ([pickLineFile]), in the app's colours. It opens so when the Native notation setting is on and
+ * of the version on screen ([ViewerNotes.byVersion]) for the window's width ([pickLineFile]), in the app's colours; a
+ * version without one shows its pages. It opens so when the Native notation setting is on and
  * the piece has no hand drawings (which say so in a cue); the View menu's switch turns it off or on for the piece on
  * screen, and Draw turns it off. A pinch that zooms past another width's drawing takes it. When the file cannot be
  * opened the PDF stays.
@@ -154,23 +156,23 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowWidthClass(),
         windowHeightClass(),
     )
-    // The line-by-line view: the chant's drawings for the first version and All pages, the modern's for every other
-    // version, or the only ones there are. Not offered before the PDF opened, so a PDF that cannot be opened says so.
-    // On by the setting unless the piece has hand drawings, which belong to the PDF; the View menu's switch and Draw
-    // decide for the piece on screen.
-    val hasLines = viewer.notes.let { it != null && (it.chant.isNotEmpty() || it.modern.isNotEmpty()) }
+    // The line-by-line view: the drawings of the version on screen, as the core gives them, the first version's for the
+    // whole score and All pages; a version without them shows its pages. Not offered before the PDF opened, so a PDF that
+    // cannot be opened says so. On by the setting unless the piece has hand drawings, which belong to the PDF; the View
+    // menu's switch and Draw decide for the piece on screen.
+    val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
     val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
     val nativeNotation = layout?.nativeNotation ?: false
     var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
     val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
-    val linesFiles = viewer.notes?.takeIf { source != null }?.let { if (range != null && version != null && version > 0) it.modern.ifEmpty { it.chant } else it.chant.ifEmpty { it.modern } }.orEmpty()
+    val linesFiles = viewer.notes?.takeIf { source != null }?.byVersion?.getOrNull(if (range != null) version ?: 0 else 0).orEmpty()
     // How far the lines are pinched across the drawings: a pinch past another width's drawing takes it.
     var linesZoom by rememberSaveable(piece) { mutableFloatStateOf(1f) }
     val windowDp = configuration.screenWidthDp.toFloat()
     val linesFile = pickLineFile(linesFiles, windowDp, linesZoom)
     val linesPath = linesFile?.path
-    // Also while the PDF or the file is still opening, as after a rotation: no drawing starts that the lines would cover.
-    val linesShown = linesOn && hasLines
+    // Also while the PDF is still opening, as after a rotation: no drawing starts that the lines would cover.
+    val linesShown = linesOn && if (source == null) hasLines else linesFiles.isNotEmpty()
     // Open only while the view is on; until it is, the PDF stays. Another drawing replaces it once open.
     var lines by remember(piece, linesOn) { mutableStateOf<PageSource?>(null) }
     // Not by the path, which is unknown until the PDF is open again after a rotation. [lineCount] is how many lines
@@ -226,7 +228,12 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     }
     val linesFailed = stringResource(R.string.viewer_lines_failed)
     LaunchedEffect(piece, linesPath, linesOn) {
-        if (!linesOn || linesPath == null) return@LaunchedEffect
+        if (!linesOn) return@LaunchedEffect
+        if (linesPath == null) {
+            // A version without drawings: its pages.
+            lines = null
+            return@LaunchedEffect
+        }
         holdOpen({ open(viewer.uri, linesPath) }, { opened ->
             if (lineCount > 0 && lineCount != opened.pageCount) line = sameFraction(line, lineCount, opened.pageCount)
             lineCount = opened.pageCount
@@ -423,10 +430,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                                 finishDrawing()
                             } else {
                                 // Drawings are on the PDF's pages.
-                                if (linesShown) {
-                                    linesChosen = false
-                                    showCue(drawOnPdf)
-                                }
+                                if (linesShown) showCue(drawOnPdf)
+                                if (linesOn) linesChosen = false
                                 showDrawings = true
                                 session = DrawSession(viewer.overlay, viewer.row.noteKey)
                             }

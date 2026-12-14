@@ -115,12 +115,14 @@ class LineByLineTest {
         compose.waitForIdle()
     }
 
+    /** As the core gives them: the chant's for version 1 and the modern's for version 2, or the only one for version 1. */
     private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
-        copy(notes = ViewerNotes(listOfNotNull(chant).map { LineFile(null, it) }, listOfNotNull(modern).map { LineFile(null, it) }))
+        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it)) }))
 
     private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf") }
 
-    private fun Viewer.withWidths() = copy(notes = ViewerNotes(widths("chant"), widths("modern")))
+    private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
+
 
     private fun inSet() = Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").withNotes()
 
@@ -160,7 +162,7 @@ class LineByLineTest {
         compose.onNodeWithText("Version").assertDoesNotExist()
         compose.onNodeWithText("Pages").performClick()
 
-        for (none in listOf(null, ViewerNotes(emptyList(), emptyList()))) {
+        for (none in listOf(null, ViewerNotes(emptyList()))) {
             shown = Fixture.viewer().copy(notes = none)
             compose.waitForIdle()
             menu()
@@ -172,7 +174,7 @@ class LineByLineTest {
     }
 
     @Test
-    fun theFirstVersionAndAllPagesShowTheChantAndTheOthersTheModern() {
+    fun theFirstVersionAndAllPagesShowTheChantAndTheSecondTheModern() {
         val split = Fixture.viewer().copy(modernFromPage = 3u)
         show(split.withNotes())
         toggle()
@@ -184,34 +186,66 @@ class LineByLineTest {
         assertEquals("All pages shows the chant", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
         assertEquals("only the file shown stays open", listOf(true, true, false), opened.map { it.second.closed })
 
-        // The only one there is, under the version's name.
+        // The only one there is stands for the first version alone; the second shows its pages.
         opened.clear()
         shown = split.withNotes(chant = null)
         layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
-        shown = split.withNotes(modern = null)
+        assertLines()
         layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         compose.onNodeWithText("Modern").assertIsDisplayed()
-        assertEquals(MODERN, opened.first().first)
-        assertEquals(CHANT, opened.last().first)
+        assertVersionPdf(4)
+        assertEquals(listOf(MODERN), opened.map { it.first })
     }
 
+    /** Page 1 of a version's [count] pages, not the lines. */
+    private fun assertVersionPdf(count: Int) {
+        compose.onNodeWithContentDescription("Line 2 of 40").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Page 1 of $count").assertIsDisplayed()
+    }
+
+    private fun versions(vararg names: String) = Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) })
+
     @Test
-    fun theLibrarysVersionsShowTheChantFirstAndTheModernAfter() {
-        val names = listOf("Cyfrowa", "Skan", "Trzecia")
-        show(Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes())
+    fun theLibrarysVersionsShowTheChantFirstTheModernSecondAndTheRestTheirPages() {
+        show(versions("Chorał", "Współczesny", "Skan").withNotes())
         toggle()
-        for (name in names.drop(1)) {
+        assertLines()
+        for (name in listOf("Współczesny", "Skan")) {
             layout = layout.copy(viewerVersion = VersionChoice.Named(name))
             compose.waitForIdle()
             compose.onNodeWithText(name).assertIsDisplayed()
         }
+        assertVersionPdf(6)
         layout = layout.copy(viewerVersion = VersionChoice.All)
         compose.waitForIdle()
         compose.onNodeWithText("All pages").assertIsDisplayed()
-        assertEquals("the modern file stays open from Skan to Trzecia", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
+        assertLines()
+        assertEquals(listOf(CHANT, MODERN, CHANT), opened.map { it.first })
+        assertTrue("only the file shown stays open", opened.dropLast(1).all { it.second.closed })
+    }
+
+    /** #132: the scan of a score drawn once shows its pages, also with Native notation on. */
+    @Test
+    fun aScanShowsItsPagesNotTheDrawingOfAnotherVersion() {
+        layout = layout.copy(nativeNotation = true, viewerVersion = VersionChoice.Named("Skan"))
+        show(inSet().copy(versions = listOf("Cyfrowa", "Skan").map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes(modern = null))
+        assertVersionPdf(6)
+        assertEquals(emptyList<String>(), opened.map { it.first })
+        menu()
+        switch.assertDoesNotExist()
+        compose.onNodeWithText("Pages").performClick()
+        // Drawing on the scan says nothing about the lines.
+        compose.onNodeWithContentDescription("Draw").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertDoesNotExist()
+        compose.onNodeWithText("Done").assertIsDisplayed()
+
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Cyfrowa"))
+        compose.waitForIdle()
+        assertEquals("not while drawing", emptyList<String>(), opened.map { it.first })
     }
 
     private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())

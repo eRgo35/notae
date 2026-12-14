@@ -126,23 +126,20 @@ test('the version shown: the first, every page, or the first of the name chosen'
   expect(shownVersion(labels, choose('Chorał'))).toBe(0);
 });
 
-test('line by line: the first version and All pages show the chant, the others the modern', () => {
+test('line by line: each version shows the drawing the core gives it, the first for All pages', () => {
   const c = [{ width_mm: 60, path: 'c-60.pdf' }];
   const m = [{ width_mm: 60, path: 'm-60.pdf' }];
-  const both = { chant: c, modern: m };
+  const both = { by_version: [c, m] };
   expect(linesFile(both, 3, 0)).toBe(c);
   expect(linesFile(both, 3, null)).toBe(c);
   expect(linesFile(both, 3, 1)).toBe(m);
-  expect(linesFile(both, 3, 2)).toBe(m);
-  // With one kind, every version shows it.
-  for (const shown of [0, 1, null]) {
-    expect(linesFile({ chant: [], modern: m }, 2, shown)).toBe(m);
-    expect(linesFile({ chant: c, modern: [] }, 2, shown)).toBe(c);
-  }
-  // Fewer than two versions: the chant, else the modern.
+  // A version past the drawings shows its pages.
+  expect(linesFile(both, 3, 2)).toBeNull();
+  expect(linesFile({ by_version: [m] }, 2, 1)).toBeNull();
+  // Fewer than two versions: the first drawing.
   expect(linesFile(both, 0, null)).toBe(c);
-  expect(linesFile({ chant: [], modern: m }, 0, null)).toBe(m);
-  expect(linesFile({ chant: [], modern: [] }, 2, 1)).toBeNull();
+  expect(linesFile({ by_version: [m] }, 0, null)).toBe(m);
+  expect(linesFile({ by_version: [] }, 0, null)).toBeNull();
 });
 
 test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {
