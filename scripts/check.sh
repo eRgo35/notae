@@ -116,8 +116,10 @@ notices() {
 
 # The WebKit e2e tests, in $webkit_image with the repository mounted at its own path and the host's
 # network: it serves the dist-e2e/ the Chromium and Firefox gate just built, and the ZIP server.
+# /tmp, where e2e/fixtures.ts keeps each test's WebKit profile, is a tmpfs: WebKit's OPFS flush is a
+# real fsync, which a disk busy with other work can stall for a second.
 webkit_e2e() {
-  podman run --rm --init --network=host --userns=keep-id --security-opt label=disable \
+  podman run --rm --init --network=host --userns=keep-id --security-opt label=disable --tmpfs /tmp \
     -e HOME=/tmp -e NOTAE_E2E_PREBUILT=1 -v "$PWD:$PWD" -w "$PWD/apps/notae-web" "$webkit_image" \
     node_modules/.bin/playwright test --project webkit
 }
