@@ -134,7 +134,7 @@ flowchart LR
     end
 ```
 
-Notae never syncs or uploads anything. The apps do not recognise text in scans:
+Notae uploads nothing unless you turn on sync (below). The apps do not recognise text in scans:
 that happens on the PC, with `notae ocr`
 ([ADR 0007](docs/adr/0007-notae-package.md)).
 
@@ -343,10 +343,10 @@ crates/
   notae-app-core/   The app logic (state, stores, browse, search, sets,
                     scans) behind a UniFFI API for the Kotlin app.
   notae-sync/       Sync code, keys and record encryption for end-to-end
-                    encrypted sync (prototype, not used by the apps yet).
+                    encrypted sync (used by the Android app).
 apps/
   notae-cli/        The `notae` PC tool: builds, checks and packs a library.
-  notae-sync-server/ The sync server prototype (local only, not deployed).
+  notae-sync-server/ The sync server (you run it; see `docs/sync-server.md`).
   notae-android/    The Android app (Gradle): Jetpack Compose UI and the
                     Storage Access Framework, PDF and speech platform code.
 docs/               Release procedure, engineering standards, debugging guide,
@@ -361,13 +361,14 @@ architecture are in the
 
 ## Privacy & security
 
-- **Network only for your library link.** Notae connects only to the HTTPS
+- **Network only for your library link and, if you turn it on, sync.** Notae connects only to the HTTPS
   link you type under **Import scores from a ZIP → From a link**, to download
   the ZIP and to check it for a newer one (on Wi-Fi or another unmetered
   network, at most hourly, or when you tap Check now), sending only
   `Notae/<version>` as its user agent. Without a link it makes no network
-  request.
+  request. Sync is described below.
   `aapt2 dump permissions notae-$V-arm64.apk` prints `INTERNET`,
+  `CAMERA` (only at **Scan QR code**, frames stay on the device),
   `ACCESS_NETWORK_STATE` (to tell Wi-Fi from mobile data) and AndroidX's
   app-private `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
   ([ADR 0005](docs/adr/0005-library-from-a-link.md)).
@@ -375,6 +376,16 @@ architecture are in the
   (`cargo tree -p notae-app-core --no-default-features --target aarch64-linux-android`)
   contains no HTTP client, TLS or async-network crates. There are no accounts and no
   telemetry.
+- **End-to-end encrypted sync (Android, optional).** In **Settings → Sync** you
+  type the address of a sync server, create a chain on one device (24 words and a
+  QR code) and join the others with them. Favorites, sets, notes, drawings, recent
+  scores and some settings are encrypted on the device and sent only to that server,
+  which cannot read them; you choose which kinds sync. There is no default server and
+  no account, and without a chain Notae makes no sync request. **Turn off sync**
+  keeps your data; **Delete data on the server** removes the chain. Anyone with the
+  code has full access. The web app has no sync yet.
+  See [ADR 0008](docs/adr/0008-end-to-end-encrypted-sync.md) and
+  [`docs/sync-server.md`](docs/sync-server.md).
 - **No broad storage access.** Notae reads only the folder you pick through
   Android's Storage Access Framework, and only reads from it, or the one ZIP
   file you import.
@@ -433,7 +444,7 @@ What comes next is in [`ROADMAP.md`](ROADMAP.md).
   ([ADR 0007](docs/adr/0007-notae-package.md)).
 - **Platforms:** Notae runs on Android phones and tablets, and the release is
   arm64 (minSdk 26). There is no desktop, iOS, Windows or macOS build.
-- **No cloud sync**, by design. Drawings are an overlay kept by Notae; they
+- **Sync is optional and only in the Android app.** It has no server of its own: you run one and type its address. The web app has no sync yet. Drawings are an overlay kept by Notae; they
   are never written into the PDF.
 - Preview thumbnails are 400 px wide, so the full-width preview can look soft
   on a large tablet.

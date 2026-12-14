@@ -1,17 +1,20 @@
 # The sync server prototype
 
 A local prototype of end-to-end encrypted sync, in the style of Brave Sync v2: no accounts, a chain
-joined with a 24-word sync code, and a server that stores only records it cannot read. Neither app
-uses it yet, and it is not deployed. The design is
-[`docs/superpowers/specs/2026-12-13-sync-server-prototype-design.md`](superpowers/specs/2026-12-13-sync-server-prototype-design.md);
-the decision is [ADR 0008](adr/0008-end-to-end-encrypted-sync.md) (Proposed).
+joined with a 24-word sync code, and a server that stores only records it cannot read. The Android app uses it from 0.18.0 (the web app will later). Notae has no default server: you run
+this one and type its address in the app. The design is
+[`docs/superpowers/specs/2026-12-13-sync-server-prototype-design.md`](superpowers/specs/2026-12-13-sync-server-prototype-design.md)
+and [`2026-12-14-sync-clients-design.md`](superpowers/specs/2026-12-14-sync-clients-design.md);
+the decision is [ADR 0008](adr/0008-end-to-end-encrypted-sync.md) (Accepted).
 
 - **`crates/notae-sync`**: the sync code (the BIP-39 English word list, vendored under its MIT
   license in `src/wordlist.rs`), the chain keys (HKDF-SHA256), record ids (HMAC-SHA256), sealing
   and opening records (XChaCha20-Poly1305 with the chain and record id as associated data), the
   plaintext envelope and the JSON wire types. No I/O; it builds for `wasm32-unknown-unknown`.
 - **`apps/notae-sync-server`**: a small HTTP/1.1 loop on `std::net` (one request per connection,
-  four workers) around `handle()`, storing records in one SQLite file.
+  four workers) around `handle()`, storing records in one SQLite file. A second table, `deleted_chains` (chain id, time), remembers
+  chains deleted with `DELETE`: every later request for one is `410 {"error":"deleted"}`, and a push
+  never recreates it. A device that gets `410` turns sync off and keeps its data.
 
 ## Run it
 
