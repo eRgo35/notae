@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-14
+
+Notae 0.20.0 is half the size and opens the schola's library link from a QR code. See
+[`docs/release-notes/v0.20.0.md`](docs/release-notes/v0.20.0.md).
+
 ### Added
 
 - Scanning a QR code with the schola's library link (`https://czyz.icu/nutki`), or tapping that link, opens Notae with the link filled in; the download starts when you tap **Download** (#78).
@@ -19,6 +24,10 @@ The hand-written release notes for each version live in
 
 - `notae build --notation` writes all lines of a LilyPond drawing into one file that shares its fonts, so the drawings take a fraction of the space. It no longer needs `pdfunite`. The next build draws every score again.
 - The Android release is built with R8, which drops unused code and shortens names: the APK is half the size (8 MB instead of 16 MB). The bundle carries the mapping, so Play's crash reports stay readable (#138).
+
+### Fixed
+
+- A second tap on **Create code** or **Join** while the first is still running no longer starts another sync code.
 
 ## [0.19.0] - 2026-12-14
 
@@ -887,7 +896,10 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/eRgo35/notae/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/eRgo35/notae/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/eRgo35/notae/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/eRgo35/notae/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/eRgo35/notae/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/eRgo35/notae/compare/v0.14.0...v0.15.0
