@@ -1464,6 +1464,19 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Turns opening scores in their native notation on or off, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_native_notation(&mut self, on: bool) -> std::io::Result<()> {
+        if self.ui_prefs.native_notation == on {
+            return Ok(());
+        }
+        self.ui_prefs.native_notation = on;
+        self.save_ui_prefs()
+    }
+
     /// Remembers that a stylus touched the viewer.
     ///
     /// # Errors

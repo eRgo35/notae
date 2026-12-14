@@ -101,6 +101,11 @@ pub enum Action {
         /// The version, or every page.
         choice: VersionChoice,
     },
+    /// The Settings switch "Native notation": scores with native notation open in it.
+    SetNativeNotation {
+        /// On or off.
+        on: bool,
+    },
     /// The viewer saw a stylus for the first time.
     StylusSeen,
     /// The viewer's Back button, or Escape on the viewer.

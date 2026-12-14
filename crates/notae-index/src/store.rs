@@ -503,6 +503,7 @@ impl IndexStore {
                         page_sets.modern_pages AS modern_pages,
                         notation.chant AS notation_chant,
                         notation.modern AS notation_modern,
+                        notation.widths AS notation_widths,
                         versions.versions AS versions
                  FROM notes
                  LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256
@@ -755,7 +756,8 @@ impl IndexStore {
         Ok(self
             .conn
             .query_row(
-                "SELECT chant AS notation_chant, modern AS notation_modern
+                "SELECT chant AS notation_chant, modern AS notation_modern,
+                        widths AS notation_widths
                  FROM notation WHERE sha256 = ?1",
                 [sha256.to_string()],
                 notation_from_row,
@@ -776,10 +778,21 @@ impl IndexStore {
     ) -> Result<(), IndexError> {
         match notation {
             Some(notation) => self.conn.execute(
-                "INSERT INTO notation (sha256, chant, modern) VALUES (?1, ?2, ?3)
+                "INSERT INTO notation (sha256, chant, modern, widths) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(sha256) DO UPDATE SET chant = excluded.chant,
-                                                   modern = excluded.modern",
-                params![sha256.to_string(), notation.chant, notation.modern],
+                                                   modern = excluded.modern,
+                                                   widths = excluded.widths",
+                params![
+                    sha256.to_string(),
+                    notation.chant,
+                    notation.modern,
+                    notation
+                        .widths
+                        .iter()
+                        .map(u32::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ],
             )?,
             None => self.conn.execute(
                 "DELETE FROM notation WHERE sha256 = ?1",
@@ -864,14 +877,23 @@ pub(crate) fn versions_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Vec<Ve
         .transpose()
 }
 
-/// The native notation in a row's `notation_chant` and `notation_modern` columns, both null when
-/// the record has none.
+/// The native notation in a row's `notation_chant`, `notation_modern` and `notation_widths`
+/// columns, the first two null when the record has none.
 pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notation>> {
+    let widths: Option<String> = row.get("notation_widths")?;
+    let widths = widths
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .filter(|width| !width.is_empty())
+        .map(|width| width.parse().map_err(|e| conversion("widths", e)))
+        .collect::<rusqlite::Result<Vec<u32>>>()?;
     let notation = Notation {
         chant: row.get("notation_chant")?,
         modern: row.get("notation_modern")?,
+        widths,
     };
-    Ok((notation != Notation::default()).then_some(notation))
+    Ok((notation.chant.is_some() || notation.modern.is_some()).then_some(notation))
 }
 
 /// `ranges` as [`parse_page_ranges`] reads them.

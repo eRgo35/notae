@@ -28,6 +28,7 @@
   "import_confirmation": null,
   "layout": {
     "library_view": "Grid",
+    "native_notation": false,
     "open_scores_in": "Notae",
     "sidebar_collapsed_landscape": false,
     "sidebar_collapsed_portrait": true,

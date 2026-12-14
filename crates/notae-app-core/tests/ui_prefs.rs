@@ -411,6 +411,19 @@ fn bad_viewer_values_fall_back_to_auto() {
 }
 
 #[test]
+fn native_notation_round_trips_and_is_off_by_default() {
+    let on = UiPrefs {
+        native_notation: true,
+        ..UiPrefs::default()
+    };
+    assert!(on.to_text().contains("native_notation=true\n"));
+    assert_eq!(UiPrefs::from_text(&on.to_text()), on);
+    for text in ["", "native_notation=maybe\n", "native_notation=false\n"] {
+        assert!(!UiPrefs::from_text(text).native_notation, "{text:?}");
+    }
+}
+
+#[test]
 fn viewer_version_round_trips_and_falls_back() {
     for choice in [
         VersionChoice::All,

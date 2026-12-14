@@ -24,8 +24,9 @@ use crate::store::IndexError;
 /// `notation_split` table (migration `0004_notation_split.sql`). Version 5 adds the `page_sets`
 /// and `library_layout` tables (migration `0005_page_sets.sql`). Version 6 adds the `notation`
 /// table (migration `0006_notation.sql`). Version 7 adds the `versions` table (migration
-/// `0007_versions.sql`).
-pub const SCHEMA_VERSION: u32 = 7;
+/// `0007_versions.sql`). Version 8 adds the `widths` column to `notation` (migration
+/// `0008_notation_widths.sql`).
+pub const SCHEMA_VERSION: u32 = 8;
 
 /// The bookkeeping table recording applied migrations.
 const CREATE_MIGRATIONS_TABLE: &str = "\
@@ -105,6 +106,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 7,
         name: "versions",
         sql: include_str!("../migrations/0007_versions.sql"),
+    },
+    Migration {
+        version: 8,
+        name: "notation widths",
+        sql: include_str!("../migrations/0008_notation_widths.sql"),
     },
 ];
 

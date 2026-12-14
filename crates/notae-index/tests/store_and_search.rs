@@ -1238,7 +1238,7 @@ fn the_schema_version_is_the_newest_migration() {
         "{versions:?}"
     );
     assert_eq!(versions.last().copied(), Some(SCHEMA_VERSION));
-    assert_eq!(SCHEMA_VERSION, 7, "the versions table is schema version 7");
+    assert_eq!(SCHEMA_VERSION, 8, "notation widths are schema version 8");
 }
 
 /// One SQL expression per `notes_fts` row, comparable across databases.
@@ -1416,10 +1416,10 @@ fn a_snippet_with_a_leading_ellipsis_keeps_the_original_spelling() {
 }
 
 #[test]
-fn fresh_and_migrated_databases_are_at_version_7() {
+fn fresh_and_migrated_databases_are_at_version_8() {
     let fresh = temp_db("v3-fresh");
     let store = IndexStore::open(&fresh).expect("open fresh");
-    assert_eq!(store.schema_version().expect("version"), 7);
+    assert_eq!(store.schema_version().expect("version"), 8);
     drop(store);
     let _ = std::fs::remove_file(&fresh);
 
@@ -1428,7 +1428,7 @@ fn fresh_and_migrated_databases_are_at_version_7() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sidecar-provenance.sqlite");
     std::fs::copy(source, &copy).expect("copy fixture");
     let store = IndexStore::open(&copy).expect("migrate fixture");
-    assert_eq!(store.schema_version().expect("version"), 7);
+    assert_eq!(store.schema_version().expect("version"), 8);
     drop(store);
     let _ = std::fs::remove_file(&copy);
 }
@@ -1640,6 +1640,7 @@ fn listed_and_found_notes_carry_their_split() {
     let notation = Notation {
         chant: Some("aa".to_owned()),
         modern: None,
+        widths: vec![60, 120],
     };
     store
         .set_notation(&digest(1), Some(&notation))
@@ -1742,10 +1743,12 @@ fn notation_is_stored_by_hash_and_cleared_when_gone() {
         Notation {
             chant: Some("aa".to_owned()),
             modern: Some("bb".to_owned()),
+            widths: Vec::new(),
         },
         Notation {
             chant: None,
             modern: Some("cc".to_owned()),
+            widths: vec![60, 120, 180, 270],
         },
     ] {
         store.set_notation(&hash, Some(&notation)).expect("set");
@@ -1797,7 +1800,7 @@ fn the_page_sets_migration_keeps_existing_rows() {
     drop(conn);
 
     let store = IndexStore::open(&file).expect("opening migrates");
-    assert_eq!(store.schema_version().expect("version"), 7);
+    assert_eq!(store.schema_version().expect("version"), 8);
     let listed = store.list_all_with_split().expect("list");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].0.title(), "Ave Maria");

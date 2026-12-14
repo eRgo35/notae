@@ -15,9 +15,9 @@ use fake_platform::{FakePlatform, entry, readable, sha256_hex};
 use notae_app_core::SetStore;
 use notae_app_core::api::{
     Action, CoreListener, Effect, ExportStatus, ImportConfirmation, ImportError, ImportStatus,
-    LibraryLayout, LibrarySection, NotaeCore, PageSpan, PositionOf, Screen, SearchScope, SetEntry,
-    SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle, UnmatchedPiece,
-    VersionName, ViewerNotes, ViewerVersion,
+    LibraryLayout, LibrarySection, LineFile, NotaeCore, PageSpan, PositionOf, Screen, SearchScope,
+    SetEntry, SetupError, SetupScreen, SharedSetReview, Snapshot, StatusMessage, Subtitle,
+    UnmatchedPiece, VersionName, ViewerNotes, ViewerVersion,
 };
 use notae_app_core::platform::{DocumentContent, PlatformError};
 use notae_app_core::score_notes::ScoreNotes;
@@ -3049,19 +3049,75 @@ fn notes_paths_come_from_the_sidecar() {
         entry.notation = Some(Notation {
             chant: digest(chant),
             modern: digest(modern),
+            widths: Vec::new(),
         });
         serve_sidecar(&platform, entry, None);
         let harness = start(dir.path(), platform);
         let library = open_and_scan(&harness);
         open(&harness, &library.rows[0]);
         let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
-        let path = |name| format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave"));
+        let file = |name| LineFile {
+            width_mm: None,
+            path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
+        };
         let expected = (chant || modern).then(|| ViewerNotes {
-            chant: chant.then(|| path("chant")),
-            modern: modern.then(|| path("modern")),
+            chant: chant.then(|| file("chant")).into_iter().collect(),
+            modern: modern.then(|| file("modern")).into_iter().collect(),
         });
         assert_eq!(viewer.notes, expected);
     }
+}
+
+#[test]
+fn notes_of_every_width_reach_the_viewer_narrowest_first() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.notation = Some(Notation {
+        chant: None,
+        modern: Some("ab".repeat(32)),
+        widths: vec![60, 120, 180, 270],
+    });
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    let notes = viewer.notes.expect("notes");
+    assert_eq!(notes.chant, []);
+    let folder = format!(".notae/notation/{}", sha256_hex(b"Ave"));
+    let modern: Vec<(Option<u32>, String)> = notes
+        .modern
+        .into_iter()
+        .map(|f| (f.width_mm, f.path))
+        .collect();
+    assert_eq!(
+        modern,
+        [60, 120, 180, 270].map(|w| (Some(w), format!("{folder}/modern-{w}.pdf")))
+    );
+}
+
+#[test]
+fn set_native_notation_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert!(
+        !harness.core.snapshot().layout.native_notation,
+        "off at first"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNativeNotation { on: true });
+    assert!(harness.core.snapshot().layout.native_notation);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        harness.core.snapshot().layout.native_notation,
+        "the choice survives a restart"
+    );
 }
 
 fn package_layout() -> LibraryLayout {

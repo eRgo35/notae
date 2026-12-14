@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use notae_domain::{Layout, Notation, PageRanges, SIDECAR_NOTATION, Version};
+use notae_domain::{Layout, Notation, NotationKind, PageRanges, SIDECAR_NOTATION, Version};
 
 use crate::backup::{ImportFile, plan_import};
 use crate::overlays::Overlay;
@@ -701,14 +701,25 @@ pub struct Viewer {
     pub notes: Option<ViewerNotes>,
 }
 
-/// Where a score's native notation is: PDFs with one line of music per page. Each is a library
-/// path the sidecar lists; whether the file is there, only opening it tells.
+/// Where a score's native notation is: PDFs with one line of music per page, each kind drawn at
+/// one or more line widths. Each is a library path the sidecar lists; whether the file is there,
+/// only opening it tells.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct ViewerNotes {
-    /// The chant notation.
-    pub chant: Option<String>,
-    /// The modern notation.
-    pub modern: Option<String>,
+    /// The chant notation, narrowest first; empty when there is none.
+    pub chant: Vec<LineFile>,
+    /// The modern notation, narrowest first; empty when there is none.
+    pub modern: Vec<LineFile>,
+}
+
+/// A drawing of a score's notation at one line width.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct LineFile {
+    /// The line width in millimetres; `None` for the one drawing of a library from before
+    /// widths, whose lines are about 140 mm wide.
+    pub width_mm: Option<u32>,
+    /// The library path of the PDF.
+    pub path: String,
 }
 
 /// A version of a score: its name and its pages, in order.
@@ -768,10 +779,19 @@ fn viewer_versions(
 
 /// The files of `notation` for the score whose SHA-256 is `note_key`.
 fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
-    let path = |name| format!("{SIDECAR_NOTATION}/{note_key}/{name}.pdf");
+    let files = |kind| {
+        notation
+            .files(kind)
+            .into_iter()
+            .map(|(width_mm, name)| LineFile {
+                width_mm,
+                path: format!("{SIDECAR_NOTATION}/{note_key}/{name}"),
+            })
+            .collect()
+    };
     ViewerNotes {
-        chant: notation.chant.as_ref().map(|_| path("chant")),
-        modern: notation.modern.as_ref().map(|_| path("modern")),
+        chant: files(NotationKind::Chant),
+        modern: files(NotationKind::Modern),
     }
 }
 
@@ -852,6 +872,8 @@ pub struct LayoutPrefs {
     pub viewer_scale: ViewerScale,
     /// The version the viewer shows; `None` until one is chosen, which shows a score's first.
     pub viewer_version: Option<VersionChoice>,
+    /// A score with native notation opens in it, line by line, rather than as its PDF.
+    pub native_notation: bool,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1158,6 +1180,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_pages: prefs.viewer_pages,
             viewer_scale: prefs.viewer_scale,
             viewer_version: prefs.viewer_version.clone(),
+            native_notation: prefs.native_notation,
         },
         library_layout: model.library_layout().map(Into::into),
         reordering: model.reordering(),

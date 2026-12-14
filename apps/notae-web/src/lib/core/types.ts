@@ -244,8 +244,13 @@ export type Viewer = {
   notes: ViewerNotes | null;
 };
 
-/** Library paths of the score's native notation, PDFs with one line of music per page. */
-export type ViewerNotes = { chant: string | null; modern: string | null };
+/**
+ * The score's native notation, PDFs with one line of music per page, each kind drawn at one or
+ * more line widths, narrowest first; a kind the score lacks is empty.
+ */
+export type ViewerNotes = { chant: LineFile[]; modern: LineFile[] };
+/** A drawing at one line width; `width_mm` is null for a library from before widths. */
+export type LineFile = { width_mm: number | null; path: string };
 /** A version of a score: its name and its pages, in order. */
 export type ViewerVersion = { name: VersionName; pages: PageSpan[] };
 /** A version's name: the library's, or the app's own word for an old page set. */
@@ -273,6 +278,7 @@ export type LayoutPrefs = {
   viewer_pages: ViewerPages;
   viewer_scale: ViewerScale;
   viewer_version: VersionChoice | null;
+  native_notation: boolean;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -361,6 +367,7 @@ export type Action =
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
+  | { type: 'SetNativeNotation'; on: boolean }
   | { type: 'StylusSeen' }
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }

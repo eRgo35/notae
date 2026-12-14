@@ -276,6 +276,8 @@ pub struct UiPrefs {
     pub viewer_scale: ViewerScale,
     /// The version the viewer shows; `None` until one is chosen, which shows a score's first.
     pub viewer_version: Option<VersionChoice>,
+    /// A score with native notation opens in it, line by line, rather than as its PDF.
+    pub native_notation: bool,
 }
 
 impl Default for UiPrefs {
@@ -293,6 +295,7 @@ impl Default for UiPrefs {
             viewer_pages: ViewerPages::Auto,
             viewer_scale: ViewerScale::Auto,
             viewer_version: None,
+            native_notation: false,
         }
     }
 }
@@ -361,6 +364,11 @@ impl UiPrefs {
                         prefs.viewer_scale = scale;
                     }
                 }
+                "native_notation" => {
+                    if let Some(on) = parse_bool(value) {
+                        prefs.native_notation = on;
+                    }
+                }
                 // Not trimmed: a name may end in a space.
                 "viewer_version" => prefs.viewer_version = VersionChoice::from_key(raw),
                 _ => {}
@@ -373,7 +381,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\n",
+            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\n",
             self.library_view.key(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
@@ -389,6 +397,7 @@ impl UiPrefs {
                 .as_ref()
                 .map(VersionChoice::key)
                 .unwrap_or_default(),
+            self.native_notation,
         )
     }
 
