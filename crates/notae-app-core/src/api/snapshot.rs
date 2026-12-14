@@ -15,6 +15,7 @@ use crate::overlays::Overlay;
 use crate::sets::SetFieldError;
 use crate::state::OperationState;
 use crate::storage::StorageError;
+use crate::sync::SyncInfo;
 use crate::text::{self, Failure, RowStatus};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse;
@@ -99,6 +100,8 @@ pub struct Snapshot {
     /// The app's language: `""` (follow the system), `en` or `pl`.
     #[uniffi(default = "")]
     pub language: String,
+    /// Where sync stands, for the Sync card.
+    pub sync: SyncInfo,
 }
 
 /// The screen on display. The details screen is [`Snapshot::selection`] over the library.
@@ -1011,6 +1014,7 @@ pub(super) struct Extras<'a> {
     pub(super) pending_import: Option<&'a ImportFile>,
     pub(super) import_status: Option<&'a ImportStatus>,
     pub(super) details_over_search: bool,
+    pub(super) sync: SyncInfo,
 }
 
 /// Builds the snapshot of `model`.
@@ -1247,6 +1251,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .pending_import
             .and_then(|file| import_confirmation(model, file)),
         language: model.ui_prefs().language.clone(),
+        sync: extras.sync.clone(),
     }
 }
 

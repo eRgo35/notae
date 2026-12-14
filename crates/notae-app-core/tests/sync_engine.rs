@@ -85,7 +85,7 @@ impl Device {
             favorites: &mut self.favorites,
             sets: &mut self.sets,
             notes: &mut self.notes,
-            overlays: &self.overlays,
+            overlays: Some(&self.overlays),
             recent: &mut self.recent,
             prefs: &mut self.prefs,
         }

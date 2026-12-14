@@ -28,7 +28,18 @@
 //! `recent.txt`, `ui-prefs.txt`, `favorites.json`, `score-notes.json`, `sets.json`, `index.sqlite`, `thumbnails/`,
 //! and `library-root.json`, the open folder, so a new core over the same directory reopens it.
 //! `pending-set.json` is a received shared set waiting for the confirmation, so it outlives the
-//! process.
+//! process. `sync-state.json` is what sync knows about its chain while it is on.
+//!
+//! # Sync
+//!
+//! The `sync_*` methods drive the sync engine (`crate::sync`) under the same lock; none calls
+//! the platform. The host keeps the seed ([`Effect::StoreSyncSecret`],
+//! [`Effect::ForgetSyncSecret`]) and hands it back with [`NotaeCore::sync_resume`] at start. A
+//! round: [`NotaeCore::sync_start_round`] (or `sync_create` / `sync_join`, which begin their
+//! first round), then loop [`NotaeCore::sync_next_request`] → send it (no redirects) →
+//! [`NotaeCore::sync_handle_response`] or [`NotaeCore::sync_transport_failed`], until
+//! `sync_next_request` is `None`. Pulled changes are saved before the round goes on, and each
+//! answer pushes a snapshot. [`Effect::SyncSoon`] asks for a round after a local change.
 
 mod action;
 mod effect;
@@ -44,6 +55,7 @@ use web_time::Instant;
 
 use notae_domain::{IndexStatus, Sha256Digest};
 use notae_index::IndexStore;
+use notae_sync::Kind;
 
 pub use action::Action;
 pub use effect::Effect;
@@ -61,6 +73,7 @@ use crate::backup::{BackupError, ImportFile};
 use crate::data_files::{DataFiles, FsDataFiles};
 use crate::operations::events::OperationEvent;
 use crate::operations::rescan::{OperationController, apply_host_text};
+use crate::overlays::Overlay;
 use crate::pdf_pages::PdfError;
 use crate::platform::{PlatformCatalog, PlatformLibrary};
 use crate::sets::SetFields;
@@ -68,12 +81,18 @@ use crate::state::{EventError, Transition, UiEvent};
 use crate::storage::{LibraryRoot, LibraryRootId, LibrarySource, SharedLibraryCatalog};
 use crate::storage::{StorageError, StorageState};
 use crate::store_file::StoreFile;
+use crate::sync::{
+    HttpRequest, HttpResponse, LocalRecord, QrMatrix, QrPayload, SyncEngine, SyncError, SyncInfo,
+    SyncKinds, SyncOutcome, SyncPhase, SyncTrigger, qr_decode,
+};
 use crate::text::Failure;
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse;
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::UiError;
-use crate::ui::{AutomaticScan, SetMove, StartupPresentation, StorageStateKindView, UiModel};
+use crate::ui::{
+    AutomaticScan, DeletionLog, SetMove, StartupPresentation, StorageStateKindView, UiModel,
+};
 use crate::ui_prefs::OpenScoresIn;
 
 /// How long the core thread waits for a worker event before it checks for other work.
@@ -153,7 +172,17 @@ impl NotaeCore {
     pub fn dispatch(&self, action: Action) {
         let (snapshot, effects) = {
             let mut state = self.shared.lock();
-            let effects = state.apply(action);
+            let drawn = match &action {
+                Action::SaveOverlay {
+                    set_id, item_id, ..
+                } => Some((set_id.clone(), item_id.clone())),
+                _ => None,
+            };
+            let before = state.synced_data(drawn.as_ref());
+            let mut effects = state.apply(action);
+            if before.is_some() && state.synced_data(drawn.as_ref()) != before {
+                effects.push(Effect::SyncSoon);
+            }
             (state.next_snapshot(), effects)
         };
         self.shared.listener.on_snapshot(snapshot);
@@ -269,8 +298,9 @@ impl NotaeCore {
     /// The PDF from [`Effect::OpenPdf`] opened (`None`), or why it did not. An opened score
     /// joins Recent; a failure is shown until the next successful open.
     pub fn pdf_opened(&self, error: Option<PdfOpenError>) {
-        let snapshot = {
+        let (snapshot, effects) = {
             let mut state = self.shared.lock();
+            let before = state.synced_data(None);
             let opened = state.opening_pdf.take();
             match error {
                 None => {
@@ -283,9 +313,129 @@ impl NotaeCore {
                 }
                 Some(error) => state.model.set_pdf_launch_error(Some(error.into())),
             }
-            state.next_snapshot()
+            let changed = before.is_some() && state.synced_data(None) != before;
+            (state.next_snapshot(), changed.then_some(Effect::SyncSoon))
         };
         self.shared.listener.on_snapshot(snapshot);
+        if let Some(effect) = effects {
+            self.shared.listener.on_effect(effect);
+        }
+    }
+
+    /// Starts a new sync chain on `server` and its first round, which pushes the settings and
+    /// ends with [`Effect::StoreSyncSecret`]. `None` when the round began; nothing is sent until
+    /// [`NotaeCore::sync_next_request`].
+    pub fn sync_create(&self, server: String) -> Option<SyncError> {
+        self.shared
+            .sync_step(Some(SyncError::Storage), |engine, _| {
+                (engine.create(&server).err(), Vec::new())
+            })
+    }
+
+    /// Joins the chain of the 24 `words` on `server` and begins its first round, which pulls and
+    /// ends with [`Effect::StoreSyncSecret`]. A code the server does not know ends it with
+    /// [`SyncError::NoChain`], sync off and nothing local changed. `None` when the round began.
+    pub fn sync_join(&self, server: String, words: String) -> Option<SyncError> {
+        self.shared
+            .sync_step(Some(SyncError::Storage), |engine, _| {
+                (engine.join(&server, &words).err(), Vec::new())
+            })
+    }
+
+    /// Turns sync on with the seed the host kept, at start. A seed or address that does not
+    /// read leaves sync off and asks for [`Effect::ForgetSyncSecret`].
+    pub fn sync_resume(&self, server: String, seed_hex: String) {
+        self.shared.sync_step((), |engine, _| {
+            let outcomes = match engine.resume(&server, &seed_hex) {
+                Ok(()) => Vec::new(),
+                Err(error) => {
+                    eprintln!("notae: the kept sync secret does not open: {error:?}");
+                    vec![SyncOutcome::ForgetSecret]
+                }
+            };
+            ((), outcomes)
+        });
+    }
+
+    /// Starts a round, with the core's clock. False when sync is off, a round runs, or a
+    /// [`SyncTrigger::Foreground`] round ran less than three minutes ago.
+    pub fn sync_start_round(&self, trigger: SyncTrigger) -> bool {
+        self.shared.sync_step(false, |engine, _| {
+            (
+                engine.start_round(trigger, crate::clock::unix_now_ms()),
+                Vec::new(),
+            )
+        })
+    }
+
+    /// The round's next request for the host to send, or `None` when no round runs (always
+    /// while sync is off) or the round is over.
+    pub fn sync_next_request(&self) -> Option<HttpRequest> {
+        let mut state = self.shared.lock();
+        let engine = state.sync.clone()?;
+        let mut engine = lock_engine(&engine);
+        engine.next_request(&state.model.sync_stores())
+    }
+
+    /// The server's answer to the last request. Changed stores are saved, and a snapshot and
+    /// any effects follow.
+    pub fn sync_handle_response(&self, response: HttpResponse) {
+        self.shared.sync_step((), |engine, model| {
+            let outcomes = engine.handle_response(
+                response,
+                &mut model.sync_stores(),
+                crate::clock::unix_now_ms(),
+            );
+            ((), outcomes)
+        });
+    }
+
+    /// The last request could not be sent or answered (`detail` is the host's message): the
+    /// round ends with [`SyncError::Offline`].
+    pub fn sync_transport_failed(&self, detail: String) {
+        self.shared.sync_step((), |engine, _| {
+            engine.transport_failed(detail);
+            ((), Vec::new())
+        });
+    }
+
+    /// The sync code's 24 words, while sync is on.
+    pub fn sync_words(&self) -> Option<String> {
+        let engine = self.shared.lock().sync.clone()?;
+        lock_engine(&engine).words()
+    }
+
+    /// The QR code with the server address and the sync code, while sync is on.
+    pub fn sync_qr(&self) -> Option<QrMatrix> {
+        let engine = self.shared.lock().sync.clone()?;
+        lock_engine(&engine).qr()
+    }
+
+    /// Finds a Notae sync code in an 8-bit grayscale camera frame (row-major, `width * height`
+    /// bytes); `None` when there is none.
+    pub fn sync_decode_qr(&self, gray: Vec<u8>, width: u32, height: u32) -> Option<QrPayload> {
+        qr_decode(&gray, width, height)
+    }
+
+    /// Chooses what syncs; a kind turned on is pulled again from the start on the next round.
+    pub fn sync_set_kinds(&self, kinds: SyncKinds) {
+        self.shared.sync_step((), |engine, _| {
+            engine.set_kinds(kinds);
+            ((), Vec::new())
+        });
+    }
+
+    /// Turns sync off on this device and asks for [`Effect::ForgetSyncSecret`]; the data stays,
+    /// here and on the server.
+    pub fn sync_leave(&self) {
+        self.shared.sync_step((), |engine, _| ((), engine.leave()));
+    }
+
+    /// Begins a round that deletes the chain on the server; it ends with sync off and
+    /// [`Effect::ForgetSyncSecret`]. False when sync is not on or a round runs.
+    pub fn sync_delete_chain(&self) -> bool {
+        self.shared
+            .sync_step(false, |engine, _| (engine.delete_chain(), Vec::new()))
     }
 }
 
@@ -442,6 +592,13 @@ impl NotaeCore {
         if let Some(files) = &files {
             model.set_data_files(Arc::clone(files));
         }
+        // Sync keeps `sync-state.json` next to the stores, so it needs the data folder.
+        let sync = files
+            .as_ref()
+            .map(|files| Arc::new(Mutex::new(SyncEngine::load(Arc::clone(files)))));
+        if let Some(engine) = &sync {
+            model.set_deletion_log(Arc::new(SyncDeletions(Arc::clone(engine))));
+        }
         let saved_root = root_file.as_ref().and_then(load_root);
         if saved_root.is_none() {
             model.finish_startup_without_library();
@@ -460,6 +617,7 @@ impl NotaeCore {
                 pending_set_file,
                 import_status: None,
                 result_over_search: false,
+                sync,
             }),
             platform,
             listener,
@@ -531,6 +689,33 @@ struct Shared {
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, CoreState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `step` on the sync engine with the model under the lock, saves what it changed,
+    /// then, after releasing the lock, sends the snapshot and the effects. Without an engine
+    /// (no data folder) returns `none` and sends nothing.
+    fn sync_step<T>(
+        &self,
+        none: T,
+        step: impl FnOnce(&mut SyncEngine, &mut UiModel) -> (T, Vec<SyncOutcome>),
+    ) -> T {
+        let (value, snapshot, effects) = {
+            let mut state = self.lock();
+            let Some(engine) = state.sync.clone() else {
+                return none;
+            };
+            let (value, effects) = {
+                let mut engine = lock_engine(&engine);
+                let (value, outcomes) = step(&mut engine, &mut state.model);
+                (value, state.sync_effects(&mut engine, outcomes))
+            };
+            (value, state.next_snapshot(), effects)
+        };
+        self.listener.on_snapshot(snapshot);
+        for effect in effects {
+            self.listener.on_effect(effect);
+        }
+        value
     }
 
     /// The core thread: does the core's work until the core is dropped.
@@ -749,6 +934,8 @@ struct CoreState {
     import_status: Option<ImportStatus>,
     /// The details show a chosen search result, over Search; see [`CoreState::result_open`].
     result_over_search: bool,
+    /// The sync engine; `None` without a data folder. Locked only under this state's lock.
+    sync: Option<Arc<Mutex<SyncEngine>>>,
 }
 
 impl CoreState {
@@ -762,8 +949,72 @@ impl CoreState {
                 pending_import: self.pending_import.as_ref(),
                 import_status: self.import_status.as_ref(),
                 details_over_search: self.result_open(),
+                sync: self.sync.as_ref().map_or_else(
+                    || SyncInfo {
+                        phase: SyncPhase::Off,
+                        server: None,
+                        kinds: SyncKinds::default(),
+                        running: false,
+                        last_success_ms: None,
+                        last_error: None,
+                    },
+                    |engine| lock_engine(engine).info(),
+                ),
             },
         )
+    }
+
+    /// While sync is on, the synced data a local change could touch: the records of the kinds
+    /// that sync, without drawings (whose files are not read here), and the drawings on set item
+    /// `drawn` (`(set id, item id)`). `None` while sync is not on.
+    fn synced_data(
+        &mut self,
+        drawn: Option<&(String, String)>,
+    ) -> Option<(Vec<LocalRecord>, Option<Overlay>)> {
+        let kinds = {
+            let engine = lock_engine(self.sync.as_ref()?);
+            let info = engine.info();
+            if info.phase != SyncPhase::On {
+                return None;
+            }
+            info.kinds
+        };
+        let allows = |kind| kinds.allows(kind);
+        let without_drawings = SyncKinds {
+            everything: false,
+            favorites: allows(Kind::Favorite),
+            sets: allows(Kind::Set),
+            score_notes: allows(Kind::ScoreNote),
+            drawings: false,
+            recent: allows(Kind::Recent),
+            settings: allows(Kind::Settings),
+        };
+        let records = self.model.sync_stores().local_records(&without_drawings);
+        let drawing = drawn
+            .filter(|_| allows(Kind::Drawing))
+            .and_then(|(set_id, item_id)| self.model.overlays()?.get(set_id, item_id));
+        Some((records, drawing))
+    }
+
+    /// Hands the host's part of sync outcomes on as effects; stores a step changed are saved
+    /// first, and the engine told whether they were.
+    fn sync_effects(&mut self, engine: &mut SyncEngine, outcomes: Vec<SyncOutcome>) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let mut queue = std::collections::VecDeque::from(outcomes);
+        while let Some(outcome) = queue.pop_front() {
+            match outcome {
+                SyncOutcome::Saved(changed) => {
+                    let ok = self.model.save_synced(changed);
+                    queue.extend(engine.stores_saved(ok));
+                }
+                SyncOutcome::StoreSecret { server, seed_hex } => {
+                    effects.push(Effect::StoreSyncSecret { server, seed_hex });
+                }
+                SyncOutcome::ForgetSecret => effects.push(Effect::ForgetSyncSecret),
+                SyncOutcome::ApplyLanguage { tag } => effects.push(Effect::ApplyLanguage { tag }),
+            }
+        }
+        effects
     }
 
     /// The details of a chosen search result are open over Search, which keeps its query and
@@ -1268,6 +1519,25 @@ fn empty_set_dialog() -> SetDialog {
         date: None,
         notes: None,
         error: None,
+    }
+}
+
+fn lock_engine(engine: &Mutex<SyncEngine>) -> MutexGuard<'_, SyncEngine> {
+    engine.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The user's deletions, logged by the sync engine as tombstones to push, only while sync is on
+/// (or a round runs), so `sync-state.json` does not grow while sync is off. Called under the
+/// core's lock, which every holder of the engine's lock also holds.
+struct SyncDeletions(Arc<Mutex<SyncEngine>>);
+
+impl DeletionLog for SyncDeletions {
+    fn deleted(&self, kind: Kind, natural_key: &str, now_ms: i64) {
+        let mut engine = lock_engine(&self.0);
+        let info = engine.info();
+        if info.phase == SyncPhase::On || info.running {
+            engine.record_deletion(kind, natural_key, now_ms);
+        }
     }
 }
 

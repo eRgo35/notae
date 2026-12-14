@@ -34,6 +34,7 @@ use crate::state::{
 };
 use crate::storage::{LibraryRoot, StorageError, StorageState};
 use crate::store_file::StoreFile;
+use crate::sync::{Changed, SyncStores};
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
@@ -267,6 +268,59 @@ impl UiModel {
 
     fn log_deleted(&self, kind: notae_sync::Kind, natural_key: &str) {
         self.deletion_log.deleted(kind, natural_key, unix_now_ms());
+    }
+
+    /// The stores, borrowed for one step of a sync round. Without a data folder there is no
+    /// drawing store, so drawings neither sync nor apply.
+    pub fn sync_stores(&mut self) -> SyncStores<'_> {
+        SyncStores {
+            favorites: &mut self.favorites,
+            sets: &mut self.sets,
+            notes: &mut self.score_notes,
+            overlays: self.overlays.as_ref(),
+            recent: &mut self.recent,
+            prefs: &mut self.ui_prefs,
+        }
+    }
+
+    /// Writes the stores a sync step `changed` (drawings were written as they were applied);
+    /// `false` when any write failed. An open set that was deleted goes back to the list of sets.
+    pub fn save_synced(&mut self, changed: Changed) -> bool {
+        fn saved(result: std::io::Result<()>, what: &str) -> bool {
+            result
+                .inspect_err(|error| eprintln!("notae: cannot save synced {what}: {error}"))
+                .is_ok()
+        }
+        let mut ok = true;
+        if changed.contains(Changed::FAVORITES)
+            && let Some(file) = &self.favorites_file
+        {
+            ok &= saved(self.favorites.save(file), "favorites");
+        }
+        if changed.contains(Changed::SETS)
+            && let Some(file) = &self.sets_file
+        {
+            ok &= saved(self.sets.save(file), "sets");
+        }
+        if changed.contains(Changed::NOTES)
+            && let Some(file) = &self.score_notes_file
+        {
+            ok &= saved(self.score_notes.save(file), "score notes");
+        }
+        if changed.contains(Changed::RECENT)
+            && let Some(file) = &self.recent_file
+        {
+            ok &= saved(self.recent.save(file), "recent scores");
+        }
+        if changed.contains(Changed::PREFS) {
+            ok &= saved(self.save_ui_prefs(), "settings");
+        }
+        if let LibrarySection::Set(id) = &self.section
+            && self.sets.get(id).is_none()
+        {
+            log_prefs_error(self.select_section(LibrarySection::Sets));
+        }
+        ok
     }
 
     /// Builds a `UiModel` around a fresh `AppController` and an

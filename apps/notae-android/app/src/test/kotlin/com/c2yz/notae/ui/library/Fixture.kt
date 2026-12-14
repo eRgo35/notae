@@ -29,6 +29,9 @@ import com.c2yz.notae.core.SetupScreen
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.Subtitle
+import com.c2yz.notae.core.SyncInfo
+import com.c2yz.notae.core.SyncKinds
+import com.c2yz.notae.core.SyncPhase
 
 /**
  * The parity fixture library (docs/compose-parity/README.md, "Fixture library"): 20 scores sorted by
@@ -279,5 +282,21 @@ object Fixture {
         pdfOpenError = null,
         importAvailable = true,
         importConfirmation = null,
+        sync = SyncInfo(
+            phase = SyncPhase.OFF,
+            server = null,
+            kinds = SyncKinds(
+                everything = true,
+                favorites = true,
+                sets = true,
+                scoreNotes = true,
+                drawings = true,
+                recent = true,
+                settings = true,
+            ),
+            running = false,
+            lastSuccessMs = null,
+            lastError = null,
+        ),
     )
 }

@@ -12,7 +12,7 @@ use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::sets::{ItemKind, Set, SetItem, SetStore};
 use notae_app_core::store_file::StoreFile;
 use notae_app_core::sync::{
-    Changed, LocalRecord, Seen, SyncKinds, SyncState, SyncStores, Tombstone, data_hash,
+    Applied, Changed, LocalRecord, Seen, SyncKinds, SyncState, SyncStores, Tombstone, data_hash,
 };
 use notae_app_core::ui::search::SearchRow;
 use notae_app_core::ui_prefs::{OpenScoresIn, UiPrefs, VersionChoice};
@@ -64,7 +64,7 @@ impl Device {
             favorites: &mut self.favorites,
             sets: &mut self.sets,
             notes: &mut self.notes,
-            overlays: &self.overlays,
+            overlays: Some(&self.overlays),
             recent: &mut self.recent,
             prefs: &mut self.prefs,
         }
@@ -740,4 +740,34 @@ fn pulled_favorite_with_a_bad_key_is_refused() {
     let applied = device.stores().apply(&pulled);
     assert_eq!(applied.changed, Changed::default());
     assert!(device.favorites.items().is_empty());
+}
+
+#[test]
+fn without_a_drawing_store_drawings_are_left_alone() {
+    let mut device = filled();
+    let mut stores = SyncStores {
+        favorites: &mut device.favorites,
+        sets: &mut device.sets,
+        notes: &mut device.notes,
+        overlays: None,
+        recent: &mut device.recent,
+        prefs: &mut device.prefs,
+    };
+
+    let records = stores.local_records(&SyncKinds::default());
+    assert!(records.iter().all(|record| record.kind != Kind::Drawing));
+    assert!(records.iter().any(|record| record.kind == Kind::Set));
+
+    let pulled = Envelope::new(
+        Kind::Drawing,
+        "s1/i1",
+        9_000,
+        serde_json::to_value(drawing(&key('a'), 9_000)).expect("json"),
+    );
+    assert_eq!(stores.apply(&pulled), Applied::default());
+    let applied = stores.apply(&Envelope::tombstone(Kind::Drawing, "s1/i1", 9_000));
+    assert_eq!(applied, Applied::default());
+    let applied = stores.apply(&Envelope::tombstone(Kind::Set, "s1", 9_000));
+    assert_eq!(applied.changed, Changed::SETS);
+    assert!(device.sets.get("s1").is_none());
 }

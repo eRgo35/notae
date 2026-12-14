@@ -36,7 +36,41 @@ export type Snapshot = {
   import_confirmation: ImportConfirmation | null;
   /** The app's language: '' follows the system, or 'en' or 'pl'. */
   language: string;
+  sync: SyncInfo;
 };
+
+export type SyncInfo = {
+  phase: SyncPhase;
+  server: string | null;
+  kinds: SyncKinds;
+  running: boolean;
+  last_success_ms: number | null;
+  last_error: SyncError | null;
+};
+
+export type SyncPhase = 'Off' | 'Creating' | 'Joining' | 'On' | 'Deleting';
+
+export type SyncKinds = {
+  everything: boolean;
+  favorites: boolean;
+  sets: boolean;
+  score_notes: boolean;
+  drawings: boolean;
+  recent: boolean;
+  settings: boolean;
+};
+
+export type SyncError =
+  | { type: 'BadAddress' }
+  | { type: 'BadCode'; detail: string }
+  | { type: 'NoChain' }
+  | { type: 'Deleted' }
+  | { type: 'Unauthorized' }
+  | { type: 'Offline'; detail: string }
+  | { type: 'Server'; status: number }
+  | { type: 'BadResponse' }
+  | { type: 'Storage' }
+  | { type: 'TooLarge'; records: number };
 
 export type Screen =
   | { type: 'Loading' }
@@ -438,7 +472,11 @@ export type Effect =
   | { type: 'OpenUrl'; url: string }
   | { type: 'WriteExport'; suggested_name: string; json: string }
   | { type: 'PickImportFile' }
-  | { type: 'ShareSet'; file_name: string; json: string; text: string };
+  | { type: 'ShareSet'; file_name: string; json: string; text: string }
+  | { type: 'SyncSoon' }
+  | { type: 'StoreSyncSecret'; server: string; seed_hex: string }
+  | { type: 'ForgetSyncSecret' }
+  | { type: 'ApplyLanguage'; tag: string };
 
 export type Backfill = {
   note_key: string;
@@ -483,6 +521,7 @@ export const SNAPSHOT_KEYS = [
   'import_available',
   'import_confirmation',
   'language',
+  'sync',
 ] as const satisfies readonly (keyof Snapshot)[];
 
 export const ROW_KEYS = [
