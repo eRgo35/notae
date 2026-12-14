@@ -277,7 +277,7 @@
     <string name="sync_everything">Synchronizuj wszystko</string>
     <string name="sync_kind_favorites">Ulubione</string>
     <string name="sync_kind_sets">Zestawy</string>
-    <string name="sync_kind_score_notes">Notatki do nut</string>
+    <string name="sync_kind_score_notes">Notatki do utworów</string>
     <string name="sync_kind_drawings">Rysunki</string>
     <string name="sync_kind_recent">Ostatnie</string>
     <string name="sync_kind_settings">Ustawienia</string>
@@ -294,7 +294,7 @@
     <string name="sync_error_unauthorized">Serwer nie przyjął tego kodu</string>
     <string name="sync_error_offline">Nie można połączyć się z serwerem</string>
     <string name="sync_error_server">Serwer zwrócił błąd (%d)</string>
-    <string name="sync_error_bad_response">Serwer odpowiedział w sposób, którego Notae nie rozumie</string>
+    <string name="sync_error_bad_response">Serwer wysłał odpowiedź, której Notae nie potrafi odczytać</string>
     <plurals name="sync_error_too_large">
         <item quantity="one">%d element jest za duży do synchronizacji</item>
         <item quantity="few">%d elementy są za duże do synchronizacji</item>
