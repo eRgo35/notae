@@ -456,15 +456,17 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
       }
       return { opaque: [...opaque], clear: clear > 0, text: getComputedStyle(document.body).color };
     });
-  await expect.poll(async () => (await colours()).clear).toBe(true);
-  let now = await colours();
-  expect(now.opaque).toEqual([now.text]);
-  expect(now.text).not.toBe('rgb(0, 0, 0)');
+  /** Drawn in the text colour only, clear around it: the text colour, once so. */
+  const inked = async () => {
+    const now = await colours();
+    return now.clear && now.opaque.length === 1 && now.opaque[0] === now.text ? now.text : null;
+  };
+  await expect.poll(inked).not.toBeNull();
+  const light = await inked();
+  expect(light).not.toBe('rgb(0, 0, 0)');
   // In dark mode the notes are light.
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(async () => (await colours()).opaque).not.toEqual([now.text]);
-  now = await colours();
-  expect(now.opaque).toEqual([now.text]);
+  await expect.poll(async () => [light, null].includes(await inked())).toBe(false);
 
   // The View menu's switch shows the PDF of this score.
   await page.getByRole('button', { name: 'Page layout and size' }).click();
