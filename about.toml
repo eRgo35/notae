@@ -11,6 +11,7 @@ accepted = [
     "Unicode-3.0",
     "Unlicense",
     "Zlib",
+    "ISC",
 ]
 # The Android library's target (the web command overrides it with --target). Build and dev
 # dependencies are left out; cargo-about cannot leave out proc-macro crates and what only they

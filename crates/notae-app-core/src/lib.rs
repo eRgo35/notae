@@ -31,6 +31,7 @@ pub mod sidecar;
 pub mod state;
 pub mod storage;
 pub mod store_file;
+pub mod sync;
 pub mod text;
 pub mod thumbnails;
 pub mod ui;
