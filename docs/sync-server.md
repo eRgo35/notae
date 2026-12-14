@@ -22,6 +22,23 @@ cargo run -p notae-sync-server -- --listen 127.0.0.1:8787 --db /tmp/notae-sync.s
 Both flags are optional (defaults `127.0.0.1:8787` and `sync.sqlite` in the current folder). It
 speaks plain HTTP: in a deployment TLS ends in front of it.
 
+## Container
+
+`apps/notae-sync-server/Containerfile` builds the server for amd64 and arm64 (the build context is the
+repository root; the second arch needs `qemu-user-static`). It runs as user 65532, keeps its database
+in the volume `/var/lib/notae-sync` and listens on 8787; bind the published port to loopback and let
+Traefik end TLS. The server does not handle `SIGTERM` as PID 1, so run it with an init process
+(`--init`, or `RunInit=true` in a quadlet); SQLite commits each request, so stopping it loses nothing.
+Build on the target host (`podman build` natively on arm64) when `qemu-user-static` is missing.
+
+```sh
+podman build --ignorefile apps/notae-sync-server/Containerfile.containerignore \
+  --platform linux/amd64,linux/arm64 --manifest notae-sync-server \
+  -f apps/notae-sync-server/Containerfile .
+podman run --rm --init -p 127.0.0.1:18787:8787 -v notae-sync:/var/lib/notae-sync notae-sync-server
+curl -s http://127.0.0.1:18787/v1/health   # {"ok":true}
+```
+
 ## Slow and oversized clients
 
 Each request must arrive whole, head and body, within 10 seconds; the socket's read timeout
