@@ -244,6 +244,9 @@
     <string name="settings_open_scores_in">Open scores in</string>
     <string name="settings_open_in_notae" translatable="false">Notae</string>
     <string name="settings_open_in_system">System default app</string>
+    <!-- The setting that opens scores line by line in the app's colours, when the library has them. -->
+    <string name="settings_native_notation">Native notation</string>
+    <string name="settings_native_notation_hint">Open scores line by line, in the app\'s colours, when the library has them</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <!-- Language names stay in their own language so anyone can find theirs. -->
@@ -388,6 +391,9 @@
     <!-- The line-by-line view of native notation (#115); "Notes" is the text notes' name. -->
     <string name="viewer_view_lines">Line by line</string>
     <string name="viewer_lines_failed">Line by line could not be opened</string>
+    <!-- Hand drawings are on the PDF's pages, so a score with them, or Draw, shows the PDF. -->
+    <string name="viewer_lines_has_drawings">This score has hand drawings, so it opens as the PDF</string>
+    <string name="viewer_lines_draw_on_pdf">Drawing is on the PDF, so it is shown</string>
     <string name="viewer_view_layout">Layout</string>
     <string name="viewer_view_pages">Pages</string>
     <string name="viewer_view_scroll">Scroll</string>

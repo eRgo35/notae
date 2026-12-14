@@ -246,6 +246,8 @@
     <string name="licenses_back">Wróć do ustawień</string>
     <string name="settings_open_scores_in">Otwieraj nuty w</string>
     <string name="settings_open_in_system">Domyślna aplikacja systemowa</string>
+    <string name="settings_native_notation">Nuty natywnie</string>
+    <string name="settings_native_notation_hint">Otwieraj nuty linijka po linijce, w kolorach aplikacji, gdy biblioteka je ma</string>
     <string name="settings_language">Język</string>
     <string name="settings_language_system">Język systemu</string>
     <string name="settings_sets">Zestawy i ulubione</string>
@@ -393,6 +395,8 @@
     <string name="viewer_version_all">Wszystkie strony</string>
     <string name="viewer_view_lines">Widok nut</string>
     <string name="viewer_lines_failed">Nie można otworzyć widoku nut</string>
+    <string name="viewer_lines_has_drawings">Ten utwór ma rysunki odręczne, więc otwiera się jako PDF</string>
+    <string name="viewer_lines_draw_on_pdf">Rysuje się na PDF, więc jest on teraz widoczny</string>
     <string name="viewer_view_layout">Układ</string>
     <string name="viewer_view_pages">Strony</string>
     <string name="viewer_view_scroll">Przewijanie</string>
