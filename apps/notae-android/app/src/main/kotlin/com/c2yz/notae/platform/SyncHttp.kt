@@ -24,6 +24,8 @@ fun syncExchange(request: HttpRequest, userAgent: String): HttpResponse {
         connection.requestMethod = request.method
         connection.setRequestProperty("Authorization", "Bearer ${request.bearer}")
         connection.setRequestProperty("User-Agent", userAgent)
+        // The cap counts the bytes as sent, so a small compressed answer cannot grow past it.
+        connection.setRequestProperty("Accept-Encoding", "identity")
         request.body?.let { body ->
             val bytes = body.encodeToByteArray()
             connection.doOutput = true
@@ -34,8 +36,12 @@ fun syncExchange(request: HttpRequest, userAgent: String): HttpResponse {
         val status = connection.responseCode
         // An error's body is in the error stream; an answer without a body has neither.
         val stream = if (status >= HttpURLConnection.HTTP_BAD_REQUEST) connection.errorStream else connection.inputStream
-        val limit = if (status >= HttpURLConnection.HTTP_BAD_REQUEST) MAX_ERROR_BYTES else MAX_RESPONSE_BYTES
-        val body = stream?.use { readAtMost(it, limit).decodeToString() }.orEmpty()
+        val limit = if (status >= HttpURLConnection.HTTP_BAD_REQUEST) MAX_ERROR_BYTES else responseLimit()
+        val body = try {
+            stream?.use { readAtMost(it, limit).decodeToString() }.orEmpty()
+        } catch (_: OutOfMemoryError) {
+            throw IOException("the sync server's answer does not fit in memory")
+        }
         return HttpResponse(status.toUShort(), body)
     } finally {
         connection.disconnect()
@@ -44,6 +50,9 @@ fun syncExchange(request: HttpRequest, userAgent: String): HttpResponse {
 
 /** The largest answer read from a sync server: a pull page of the server's 64 MiB chain, in hex, fits. */
 internal const val MAX_RESPONSE_BYTES = 160 * 1024 * 1024
+
+/** [MAX_RESPONSE_BYTES], but never more than an eighth of the heap, so the answer and its copies fit. */
+internal fun responseLimit(): Int = minOf(MAX_RESPONSE_BYTES.toLong(), Runtime.getRuntime().maxMemory() / 8).toInt()
 
 /** The largest error body read; the core only needs its short JSON reason. */
 internal const val MAX_ERROR_BYTES = 64 * 1024
