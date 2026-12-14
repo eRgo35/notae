@@ -765,6 +765,7 @@
           start={startLine(lines)}
           fill={linesFit.fill}
           across={linesFit.across}
+          white={layout.white_paper}
           onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
           onBeyond={beyond}
         />
@@ -875,6 +876,20 @@
         }}
       />
     </label>
+    {#if linesOn}
+      <label class="switch">
+        {t('viewer_view_white_paper')}
+        <input
+          type="checkbox"
+          role="switch"
+          checked={layout.white_paper}
+          onchange={(event) => {
+            menu?.close();
+            send({ type: 'SetWhitePaper', on: event.currentTarget.checked });
+          }}
+        />
+      </label>
+    {/if}
   {/if}
   {#if !linesOn || linesPath === null}
     <section aria-labelledby="view-layout">

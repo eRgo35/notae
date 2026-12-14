@@ -617,6 +617,40 @@ test('lines are drawn in the text colour, clear where the paper was', async () =
   expect(getComputedStyle(line).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 });
 
+const whiteSwitch = () =>
+  [...document.querySelectorAll<HTMLInputElement>('dialog [role=switch]')].find(
+    (each) => each.labels?.[0]?.textContent?.trim() === 'White background',
+  );
+
+test('White background is offered only line by line, and asks the core', async () => {
+  show();
+  await onPage(1);
+  expect(whiteSwitch()).toBeUndefined();
+  await toggle();
+  await onLines();
+  expect(whiteSwitch()?.checked).toBe(false);
+  whiteSwitch()!.click();
+  expect(actions.at(-1)).toEqual({ type: 'SetWhitePaper', on: true });
+  expect(document.querySelector('dialog[open]')).toBeNull();
+  await toggle();
+  await onPage(1);
+  expect(whiteSwitch()).toBeUndefined();
+});
+
+test('with White background the lines are black on white, beside them too, until it is off', async () => {
+  const props = show(viewerOf(), layoutOf({ white_paper: true }));
+  await toggle();
+  await onLines();
+  expect(whiteSwitch()?.checked).toBe(true);
+  // The fake draws black over the whole line.
+  await vi.waitFor(() => expect(firstPixel()).toEqual([0, 0, 0, 255]));
+  const background = (element: Element) => getComputedStyle(element).backgroundColor;
+  expect(background(scroller())).toBe('rgb(255, 255, 255)');
+  props.layout = layoutOf({ white_paper: false });
+  await vi.waitFor(() => expect(firstPixel()).toEqual([...textColour(), 255]));
+  expect(background(scroller())).toBe(background(document.body));
+});
+
 test('the drawing that fits the window opens, fills its width, and another as it changes', async () => {
   show(viewerOf({ notes: { by_version: [widths('chant')] } }));
   await toggle();
