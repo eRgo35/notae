@@ -284,6 +284,8 @@
     <string name="sync_turn_off">Wyłącz synchronizację</string>
     <string name="sync_turn_off_hint">Usuwa kod z tego urządzenia. Twoje dane zostają tutaj.</string>
     <string name="sync_delete_server">Usuń dane z serwera</string>
+    <string name="sync_scan_confirm_title">Dołączyć do synchronizacji na tym serwerze?</string>
+    <string name="sync_scan_confirm_body">%1$s\n\nUlubione, zestawy, notatki, rysunki, ostatnio otwarte i ustawienia będą synchronizowane z każdym urządzeniem, które używa tego kodu.</string>
     <string name="sync_delete_title">Usunąć zsynchronizowane dane?</string>
     <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
     <string name="sync_delete_confirm">Usuń</string>

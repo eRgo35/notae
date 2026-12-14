@@ -235,6 +235,20 @@ internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     }
 }
 
+/** Asks before joining the chain of a scanned code, naming its [server]: a code from someone else syncs with them. */
+@Composable
+fun SyncJoinScannedDialog(server: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val c = NotaeTheme.colors
+    val title = stringResource(R.string.sync_scan_confirm_title)
+    NotaeDialog(title, onDismiss = onCancel) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.sync_scan_confirm_body, server), color = c.muted, fontSize = 15.sp)
+        }
+        DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.sync_join), onConfirm)
+    }
+}
+
 /** The words for a sync [error], on the card's status line. */
 @Composable
 fun syncErrorText(error: SyncError): String = syncErrorText(LocalResources.current, error)

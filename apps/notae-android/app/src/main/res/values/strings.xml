@@ -286,6 +286,8 @@
     <string name="sync_turn_off">Turn off sync</string>
     <string name="sync_turn_off_hint">Forgets the code on this device. Your data stays here.</string>
     <string name="sync_delete_server">Delete data on the server</string>
+    <string name="sync_scan_confirm_title">Join sync on this server?</string>
+    <string name="sync_scan_confirm_body">%1$s\n\nYour favorites, sets, notes, drawings, recent scores and settings will sync with every device that uses this code.</string>
     <string name="sync_delete_title">Delete synced data?</string>
     <string name="sync_delete_body">This removes the data from the server for all your devices. Your data stays on each device. Sync turns off here.</string>
     <string name="sync_delete_confirm">Delete</string>

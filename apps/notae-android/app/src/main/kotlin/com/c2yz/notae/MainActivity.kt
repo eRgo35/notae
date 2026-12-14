@@ -15,12 +15,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.c2yz.notae.core.EffectHandler
 import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.NotaeViewModel
+import com.c2yz.notae.core.QrPayload
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.displayName
@@ -30,6 +32,7 @@ import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
 import com.c2yz.notae.ui.settings.QrScanScreen
 import com.c2yz.notae.ui.settings.SyncActions
+import com.c2yz.notae.ui.settings.SyncJoinScannedDialog
 import com.c2yz.notae.ui.settings.importStatusText
 import com.c2yz.notae.ui.settings.syncErrorText
 import com.c2yz.notae.ui.setup.ZipImports
@@ -70,6 +73,8 @@ class MainActivity : AppCompatActivity() {
                 stopUpdating = model::stopUpdating,
             )
             var scanning by rememberSaveable { mutableStateOf(false) }
+            // The scanned code waits in memory only (it is a secret) until the user confirms its server.
+            var scanned by remember { mutableStateOf<QrPayload?>(null) }
             val sync = SyncActions(
                 create = { server -> started(model.syncCreate(server)) },
                 join = { server, words -> started(model.syncJoin(server, words)) },
@@ -91,12 +96,18 @@ class MainActivity : AppCompatActivity() {
                     syncWords = model::syncWords,
                     syncQr = model::syncQr,
                 )
-                // Scanning joins at once: the code names its server, so there is nothing left to type.
+                // The scanned code names its server; joining waits until the user has seen and confirmed it.
+                scanned?.let { payload ->
+                    SyncJoinScannedDialog(payload.server, onCancel = { scanned = null }) {
+                        scanned = null
+                        started(model.syncJoin(payload.server, payload.words))
+                    }
+                }
                 if (scanning) {
                     QrScanScreen(
                         onPayload = { payload ->
                             scanning = false
-                            started(model.syncJoin(payload.server, payload.words))
+                            scanned = payload
                         },
                         onCancel = { scanning = false },
                         onDenied = {
