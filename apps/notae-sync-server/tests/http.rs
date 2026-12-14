@@ -1,7 +1,10 @@
 //! The HTTP layer against slow and oversized clients: a slow client holds a worker only until
 //! the request deadline, and bodies that cannot be accepted are refused before they are read.
 
-#![allow(clippy::disallowed_methods, reason = "host-only timing tests; the server never runs on wasm32")]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "host-only timing tests; the server never runs on wasm32"
+)]
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
