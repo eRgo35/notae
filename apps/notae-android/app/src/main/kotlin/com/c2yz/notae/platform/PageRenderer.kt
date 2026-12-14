@@ -11,8 +11,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import com.c2yz.notae.core.PageSpan
+import com.c2yz.notae.core.VersionChoice
+import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.Viewer
-import com.c2yz.notae.core.ViewerNotation
 import java.io.Closeable
 import java.io.FileNotFoundException
 import kotlin.math.max
@@ -54,39 +55,40 @@ class PageRange(val source: PageSource, private val indices: List<Int>) : PageSo
     override fun close() = source.close()
 }
 
-/** The most pages a page set may show, repeats counted: a package's ranges must not fill the memory. */
-private const val MAX_SET_PAGES = 10_000L
+/** The most pages a version may show, repeats counted: a package's ranges must not fill the memory. */
+private const val MAX_VERSION_PAGES = 10_000L
+
+/** A version of a score: its [name] and its [pages], 0-based indices into the PDF in the order shown. */
+class ScoreVersion(val name: VersionName, val pages: List<Int>)
 
 /**
- * The pages of [source] that [viewer]'s score shows in [notation]: those of its page sets, or with no sets the chant
- * before the page where the modern notation starts and the modern notation from it; All is every page. Null, so the
- * whole score is shown with no choice, when it has neither, a set goes past the end of the PDF or over
- * [MAX_SET_PAGES], or the split is not within pages 2 to the last.
+ * The versions of [viewer]'s score in its PDF of [pageCount] pages: the score's own, or with none the chant before the
+ * page where the modern notation starts and the modern notation from it. Empty, so the whole score is shown with no
+ * choice, when there are fewer than two, a version goes past the end of the PDF or over [MAX_VERSION_PAGES], or the
+ * split is not within pages 2 to the last.
  */
-fun notationPages(source: PageSource, viewer: Viewer, notation: ViewerNotation): PageRange? {
-    val all = List(source.pageCount) { it }
-    val chantSet = viewer.chantPages
-    val modernSet = viewer.modernPages
-    val (chant, modern) = if (chantSet != null && modernSet != null) {
-        // Before the spans are expanded: one may reach the largest UInt, and a set may repeat them without end.
-        val valid = listOf(chantSet, modernSet).all { set ->
-            set.all { it.to <= all.size.toUInt() } && set.sumOf { it.to.toLong() - it.from.toLong() + 1 } <= MAX_SET_PAGES
-        }
-        if (!valid) return null
-        pdfIndices(chantSet) to pdfIndices(modernSet)
-    } else {
-        val split = (viewer.modernFromPage?.toInt() ?: return null) - 1
-        if (split !in 1 until all.size) return null
-        all.take(split) to all.drop(split)
+fun scoreVersions(viewer: Viewer, pageCount: Int): List<ScoreVersion> {
+    val versions = viewer.versions
+    if (versions.isEmpty()) {
+        val split = (viewer.modernFromPage?.toInt() ?: return emptyList()) - 1
+        if (split !in 1 until pageCount) return emptyList()
+        return listOf(ScoreVersion(VersionName.Chant, List(split) { it }), ScoreVersion(VersionName.Modern, (split until pageCount).toList()))
     }
-    return PageRange(
-        source,
-        when (notation) {
-            ViewerNotation.CHANT -> chant
-            ViewerNotation.MODERN -> modern
-            ViewerNotation.ALL -> all
-        },
-    )
+    // Before the spans are expanded: one may reach the largest UInt, and a version may repeat them without end.
+    val valid = versions.size >= 2 && versions.all { version ->
+        version.pages.all { it.to <= pageCount.toUInt() } && version.pages.sumOf { it.to.toLong() - it.from.toLong() + 1 } <= MAX_VERSION_PAGES
+    }
+    return if (valid) versions.map { ScoreVersion(it.name, pdfIndices(it.pages)) } else emptyList()
+}
+
+/**
+ * Which of the versions named [labels] [choice] shows: the first of its name, the first version when nothing is chosen
+ * or the score has no version of that name, or null for every page.
+ */
+fun shownVersion(labels: List<String>, choice: VersionChoice?): Int? = when (choice) {
+    VersionChoice.All -> null
+    is VersionChoice.Named -> labels.indexOf(choice.name).coerceAtLeast(0)
+    null -> 0
 }
 
 /** The 0-based pages of [spans], in order. */

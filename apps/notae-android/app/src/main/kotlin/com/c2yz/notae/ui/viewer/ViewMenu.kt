@@ -63,12 +63,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
+import com.c2yz.notae.core.VersionChoice
+import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.ViewerLayout
-import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.ui.components.WidthClass
@@ -86,14 +88,14 @@ private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 private val MENU_EDGE_MARGIN = 48.dp
 
 /**
- * The viewer's View menu, anchored to its button in this box: Notation (a toggle of [notations]; only with [notation]
- * set, a score with more than one to show), Layout (Pages / Scroll), On screen
- * (1 / 2 pages) and Scale (fit page(s), width or height, or a percentage). [look] and [notation] mark the current
- * choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Notation pick dispatches
- * [onNotation]; any other pick dispatches [onPick] with the picked group changed and the other two as [stored]; either
- * closes the menu.
+ * The viewer's View menu, anchored to its button in this box: Version (a toggle of the score's [versions], by name,
+ * then All pages; only for a score with some), Layout (Pages / Scroll), On screen (1 / 2 pages) and Scale (fit
+ * page(s), width or height, or a percentage). [look] and [version] (an index into [versions], or null for All pages)
+ * mark the current choice; once pinched, [livePercent] heads the scale group and no scale is marked. A Version pick
+ * dispatches [onVersion]; any other pick dispatches [onPick] with the picked group changed and the other two as
+ * [stored]; either closes the menu.
  *
- * With [lines] set (a score with native notation) a "Line by line" switch follows the Notation group; it calls
+ * With [lines] set (a score with native notation) a "Line by line" switch follows the Version group; it calls
  * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
@@ -109,9 +111,9 @@ fun BoxScope.ViewMenu(
     onDismiss: () -> Unit,
     drawingsShown: Boolean?,
     onToggleDrawings: () -> Unit,
-    notation: ViewerNotation?,
-    notations: List<ViewerNotation>,
-    onNotation: (ViewerNotation) -> Unit,
+    versions: List<String>,
+    version: Int?,
+    onVersion: (VersionChoice) -> Unit,
     lines: Boolean?,
     onLines: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
@@ -164,10 +166,10 @@ fun BoxScope.ViewMenu(
                 }
             },
     ) {
-        if (notation != null) {
-            NotationToggle(notation, notations) { n ->
+        if (versions.isNotEmpty()) {
+            VersionToggle(versions, version) { picked ->
                 onDismiss()
-                onNotation(n)
+                onVersion(picked)
             }
         }
         if (lines != null) {
@@ -232,34 +234,33 @@ private fun GroupTitle(text: String, modifier: Modifier = Modifier.padding(start
     )
 }
 
-/** [notation]'s name in the View menu and the top bar. */
+/** A version's name in the View menu and the top bar: the app's word for an old page set, or the library's name. */
 @Composable
-internal fun notationName(notation: ViewerNotation): String = stringResource(
-    when (notation) {
-        ViewerNotation.CHANT -> R.string.viewer_view_notation_chant
-        ViewerNotation.MODERN -> R.string.viewer_view_notation_modern
-        ViewerNotation.ALL -> R.string.viewer_view_notation_all
-    },
-)
+internal fun versionLabel(name: VersionName): String = when (name) {
+    VersionName.Chant -> stringResource(R.string.viewer_version_chant)
+    VersionName.Modern -> stringResource(R.string.viewer_version_modern)
+    is VersionName.Named -> name.name
+}
 
 /**
- * The Notation group: its title over a segmented toggle of [notations] with [notation] filled. On a phone the
- * segments that do not fit on the first line go on the next.
+ * The Version group: its title over a segmented toggle of [versions] then All pages, with [version] (or All pages when
+ * null) filled. The segments that do not fit on a line go on the next; a name too long for one ends in an ellipsis.
  */
 @Composable
-private fun NotationToggle(notation: ViewerNotation, notations: List<ViewerNotation>, onPick: (ViewerNotation) -> Unit) {
-    GroupTitle(stringResource(R.string.viewer_view_notation))
+private fun VersionToggle(versions: List<String>, version: Int?, onPick: (VersionChoice) -> Unit) {
+    GroupTitle(stringResource(R.string.viewer_view_version))
     Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
         // The track sits 4 dp inside the segments' 48 dp touch targets: 40 dp tall on one line.
         Box(Modifier.matchParentSize().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(NotaeTheme.colors.field))
-        val width = if (windowWidthClass() == WidthClass.COMPACT) Modifier.widthIn(max = 300.dp) else Modifier
+        val width = Modifier.widthIn(max = if (windowWidthClass() == WidthClass.COMPACT) 300.dp else 480.dp)
         FlowRow(width.padding(horizontal = 2.dp).selectableGroup()) {
-            for (choice in notations) Segment(notationName(choice), notation == choice) { onPick(choice) }
+            versions.forEachIndexed { index, name -> Segment(name, version == index) { onPick(VersionChoice.Named(name)) } }
+            Segment(stringResource(R.string.viewer_version_all), version == null) { onPick(VersionChoice.All) }
         }
     }
 }
 
-/** One segment of the Notation toggle: a 36 dp pill in a 48 dp target, filled with the accent when [selected]. */
+/** One segment of the Version toggle: a 36 dp pill in a 48 dp target, filled with the accent when [selected]. */
 @Composable
 private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
     val c = NotaeTheme.colors
@@ -282,7 +283,7 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
             Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

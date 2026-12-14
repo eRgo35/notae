@@ -38,12 +38,15 @@ import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Overlay
 import com.c2yz.notae.core.PageOverlay
+import com.c2yz.notae.core.PageSpan
 import com.c2yz.notae.core.Stroke
 import com.c2yz.notae.core.Tool
+import com.c2yz.notae.core.VersionChoice
+import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.Viewer
-import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
+import com.c2yz.notae.core.ViewerVersion
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -142,8 +145,8 @@ class LineByLineTest {
         menu()
         switch.assertIsDisplayed().assertIsOff().assertHeightIsAtLeast(48.dp)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
-        // This score has no page sets: the switch stands alone.
-        compose.onNodeWithText("Notation").assertDoesNotExist()
+        // This score has no versions: the switch stands alone.
+        compose.onNodeWithText("Version").assertDoesNotExist()
         compose.onNodeWithText("Pages").performClick()
 
         for (none in listOf(null, ViewerNotes(null, null))) {
@@ -158,63 +161,83 @@ class LineByLineTest {
     }
 
     @Test
-    fun notesFollowTheNotationChoice() {
+    fun theFirstVersionAndAllPagesShowTheChantAndTheOthersTheModern() {
         val split = Fixture.viewer().copy(modernFromPage = 3u)
         show(split.withNotes())
         toggle()
         assertLines()
-        for (choice in listOf(ViewerNotation.MODERN, ViewerNotation.ALL)) {
-            layout = layout.copy(viewerNotation = choice)
+        for (choice in listOf(VersionChoice.Named("Modern"), VersionChoice.All)) {
+            layout = layout.copy(viewerVersion = choice)
             compose.waitForIdle()
         }
         assertEquals("All pages shows the chant", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
         assertEquals("only the file shown stays open", listOf(true, true, false), opened.map { it.second.closed })
 
-        // The only one there is.
+        // The only one there is, under the version's name.
         opened.clear()
         shown = split.withNotes(chant = null)
-        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
-        compose.waitForIdle()
-        compose.onNodeWithText("Modern").assertIsDisplayed()
-        shown = split.withNotes(modern = null)
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
+        shown = split.withNotes(modern = null)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Modern").assertIsDisplayed()
         assertEquals(MODERN, opened.first().first)
         assertEquals(CHANT, opened.last().first)
+    }
+
+    @Test
+    fun theLibrarysVersionsShowTheChantFirstAndTheModernAfter() {
+        val names = listOf("Cyfrowa", "Skan", "Trzecia")
+        show(Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }).withNotes())
+        toggle()
+        for (name in names.drop(1)) {
+            layout = layout.copy(viewerVersion = VersionChoice.Named(name))
+            compose.waitForIdle()
+            compose.onNodeWithText(name).assertIsDisplayed()
+        }
+        layout = layout.copy(viewerVersion = VersionChoice.All)
+        compose.waitForIdle()
+        compose.onNodeWithText("All pages").assertIsDisplayed()
+        assertEquals("the modern file stays open from Skan to Trzecia", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
     }
 
     private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
 
     @Test
-    fun bothFilesOfferChantAndModernWhileTheViewIsOn() {
-        // No page sets and no split: with the view off there is nothing to choose.
-        show(Fixture.viewer().withNotes())
+    fun theVersionGroupStaysInTheLineByLineView() {
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
+        toggle()
         menu()
-        compose.onNodeWithText("Notation").assertDoesNotExist()
-        switch.performClick()
-        compose.waitForIdle()
-        menu()
+        compose.onNodeWithText("Version").assertIsDisplayed()
         segment("Chant").assertIsSelected()
-        segment("All pages").assertDoesNotExist()
+        segment("All pages").assertIsNotSelected()
         segment("Modern").assertIsNotSelected().performClick()
-        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        assertEquals(listOf<Action>(Action.SetViewerVersion(VersionChoice.Named("Modern"))), actions)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertEquals(listOf(CHANT, MODERN), opened.map { it.first })
         menu()
         segment("Modern").assertIsSelected()
-        // All pages, picked elsewhere, shows the chant and says so.
-        layout = layout.copy(viewerNotation = ViewerNotation.ALL)
-        compose.waitForIdle()
-        segment("Chant").assertIsSelected()
-        switch.performClick()
+    }
 
-        shown = Fixture.viewer().withNotes(modern = null)
-        compose.waitForIdle()
+    @Test
+    fun withoutVersionsTheLinesAreTheChantsWithNoChoice() {
+        show(Fixture.viewer().withNotes())
         toggle()
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
+        compose.waitForIdle()
+        assertLines()
+        assertEquals(listOf(CHANT), opened.map { it.first })
+
+        shown = Fixture.viewer().withNotes(chant = null)
+        compose.waitForIdle()
+        assertLines()
+        assertEquals(MODERN, opened.last().first)
         menu()
-        compose.onNodeWithText("Notation").assertDoesNotExist()
+        switch.assertIsOn()
+        compose.onNodeWithText("Version").assertDoesNotExist()
     }
 
     private val failedCue get() = compose.onNodeWithText("Line by line could not be opened")
@@ -223,9 +246,9 @@ class LineByLineTest {
     fun aFailureOfAFileNoLongerWantedChangesNothing() {
         val missing = CompletableDeferred<Unit>()
         hold = { if (it == CHANT) missing.await() }
-        show(Fixture.viewer().withNotes())
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         missing.completeExceptionally(FileNotFoundException("not found"))
@@ -272,7 +295,7 @@ class LineByLineTest {
         toggle()
         compose.runOnIdle {
             gate.complete(Unit)
-            layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+            layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         }
         compose.waitForIdle()
         assertEquals(listOf(CHANT to true, MODERN to false), opened.map { it.first to it.second.closed })
@@ -368,7 +391,7 @@ class LineByLineTest {
         show(Fixture.viewer().withNotes())
         repeat(2) { press(Key.PageDown) }
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         toggle()
@@ -381,7 +404,7 @@ class LineByLineTest {
         show(Fixture.viewer().withNotes(), restoration)
         repeat(2) { press(Key.PageDown) }
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         assertLines()
         restoration.emulateSavedInstanceStateRestore()
@@ -396,7 +419,7 @@ class LineByLineTest {
         repeat(2) { press(Key.PageDown) }
         compose.onNodeWithContentDescription("Page 3 of 3").assertIsDisplayed()
         toggle()
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         toggle()
         compose.onNodeWithContentDescription("Page 1 of 3").assertIsDisplayed()
@@ -417,12 +440,19 @@ class LineByLineTest {
     }
 
     @Test
-    fun theBarNamesTheNotationWithoutAPageCount() {
-        show(Fixture.viewer().withNotes())
-        compose.onNodeWithText("1 / 6").assertIsDisplayed()
+    fun theBarNamesTheVersionWithoutAPageCount() {
+        show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
+        compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
         toggle()
         compose.onNodeWithText("Chant").assertIsDisplayed()
         compose.onNodeWithText(" / ", substring = true).assertDoesNotExist()
+
+        // Without versions there is nothing to name.
+        shown = Fixture.viewer(Fixture.rows[1]).withNotes()
+        compose.waitForIdle()
+        toggle()
+        assertLines()
+        compose.onNodeWithText("Chant").assertDoesNotExist()
     }
 
     @Test
@@ -515,16 +545,16 @@ class LineByLineTest {
     private fun capture(window: String) {
         show(Fixture.viewer().copy(modernFromPage = 3u).withNotes())
         toggle()
-        for (choice in listOf(ViewerNotation.CHANT, ViewerNotation.MODERN)) {
+        for (name in listOf("Chant", "Modern")) {
             for (scheme in listOf(false, true)) {
-                layout = layout.copy(viewerNotation = choice)
+                layout = layout.copy(viewerVersion = VersionChoice.Named(name))
                 dark = scheme
                 compose.waitForIdle()
-                captureScreenRoboImage("src/test/screenshots/viewer-lines-${choice.name.lowercase()}-$window${if (scheme) "-dark" else ""}.png")
+                captureScreenRoboImage("src/test/screenshots/viewer-lines-${name.lowercase()}-$window${if (scheme) "-dark" else ""}.png")
             }
         }
         dark = false
-        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         menu()
         captureScreenRoboImage("src/test/screenshots/viewer-view-menu-lines-$window.png")
@@ -537,7 +567,7 @@ class LineByLineTest {
     @Test
     fun lines_tablet_screenshots() = capture("tablet")
 
-    /** The switch under three notations, in the longest language at a large font. */
+    /** The switch under three version choices, in the longest language at a large font. */
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
     fun lines_menu_phone_polish_screenshot() {

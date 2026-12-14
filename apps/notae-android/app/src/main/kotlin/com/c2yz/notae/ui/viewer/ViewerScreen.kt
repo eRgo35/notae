@@ -59,13 +59,14 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LayoutPrefs
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
-import com.c2yz.notae.core.ViewerNotation
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.platform.PageRange
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.platform.PageSourceFactory
 import com.c2yz.notae.platform.PdfPageSource
-import com.c2yz.notae.platform.notationPages
+import com.c2yz.notae.platform.scoreVersions
+import com.c2yz.notae.platform.shownVersion
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.IconButton
@@ -103,16 +104,16 @@ import kotlinx.coroutines.withContext
  * the page hides or shows the bar, and the screen stays on while the viewer shows. In a set, turning past the last
  * page opens the next piece and turning before the first opens the previous one at its last page; a short cue names
  * the piece and its place, or says the set ends there. [openPages] opens the score's pages; by default with
- * [PdfPageSource]. A chant score with valid page sets or a valid split shows only the pages of the stored notation
- * (Chant, Modern or All pages, picked in the View menu); page numbers on screen count within those pages, while
- * drawings stay on their PDF pages. A score with native notation can show that line by line instead (the View menu's
- * switch, off for every score at first), without drawings; when its file cannot be opened the PDF stays.
+ * [PdfPageSource]. A score with at least two valid versions ([scoreVersions]) shows only the pages of the stored
+ * version, or All pages (picked in the View menu); page numbers on screen count within those pages, while drawings stay
+ * on their PDF pages. A score with native notation can show that line by line instead (the View menu's switch, off for
+ * every score at first), without drawings; when its file cannot be opened the PDF stays.
  */
 @Composable
 fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSourceFactory? = null, layout: LayoutPrefs? = null) {
     val stylusSeen = layout?.stylusSeen ?: false
     val stored = Triple(layout?.viewerLayout ?: ViewerLayout.AUTO, layout?.viewerPages ?: ViewerPages.AUTO, layout?.viewerScale ?: ViewerScale.Auto)
-    val notation = layout?.viewerNotation ?: ViewerNotation.CHANT
+    val choice = layout?.viewerVersion
     val c = NotaeTheme.colors
     val resolver = LocalContext.current.contentResolver
     val open = openPages ?: { treeUri, path -> PdfPageSource.open(resolver, treeUri, path) }
@@ -121,9 +122,14 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     LaunchedEffect(viewer.row.noteKey) {
         holdOpen({ open(viewer.uri, viewer.row.relativePath) }, { source = it }) { error = it.message ?: it.toString() }
     }
-    // The pages of a chant score in the stored notation, or null for the whole score. Only the source above is closed.
-    val parts = listOf(viewer.chantPages, viewer.modernPages, viewer.modernFromPage)
-    val range = remember(source, parts, notation) { source?.let { notationPages(it, viewer, notation) } }
+    // The score's versions and the one shown (null for All pages), then its pages, or null for the whole score with no
+    // choice. Only the source above is closed.
+    val versions = remember(source, viewer.versions, viewer.modernFromPage) { source?.let { scoreVersions(viewer, it.pageCount) }.orEmpty() }
+    val labels = versions.map { versionLabel(it.name) }
+    val version = shownVersion(labels, choice)
+    val range = remember(source, versions, version) {
+        source?.takeIf { versions.isNotEmpty() }?.let { pdf -> PageRange(pdf, version?.let { versions[it].pages } ?: List(pdf.pageCount) { it }) }
+    }
     val shown: PageSource? = range ?: source
     val pdfIndex = { index: Int -> range?.pdfIndex(index) ?: index }
     val view = LocalView.current
@@ -142,24 +148,23 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         windowWidthClass(),
         windowHeightClass(),
     )
-    // The line-by-line view: its file for the stored notation, the chant's for All pages, or the only one there is.
-    // Not offered before the PDF opened, so a PDF that cannot be opened says so.
+    // The line-by-line view: the chant's file for the first version and All pages, the modern's for every other
+    // version, or the only one there is. Not offered before the PDF opened, so a PDF that cannot be opened says so.
     var linesOn by rememberSaveable(piece) { mutableStateOf(false) }
-    val linesPath = viewer.notes?.takeIf { source != null }?.let { if (notation == ViewerNotation.MODERN) it.modern ?: it.chant else it.chant ?: it.modern }
+    val linesPath = viewer.notes?.takeIf { source != null }?.let { if (range != null && version != null && version > 0) it.modern ?: it.chant else it.chant ?: it.modern }
     // Also while the PDF or the file is still opening, as after a rotation: no drawing starts that the lines would cover.
     val linesShown = linesOn && (viewer.notes?.chant ?: viewer.notes?.modern) != null
-    // With both files the menu picks between them; All pages has no meaning there.
-    val linesChoice = linesShown && viewer.notes?.chant != null && viewer.notes?.modern != null
     // Open only while the view is on; until it is, the PDF stays.
     var lines by remember(piece, linesPath, linesOn) { mutableStateOf<PageSource?>(null) }
     // Not by the path, which is unknown until the PDF is open again after a rotation.
-    var line by rememberSaveable(piece, notation) { mutableIntStateOf(0) }
-    // The first page on screen, kept across a rotation that changes how pages pair. Another notation starts again only in
-    // a score with page sets or a split: without them it is the same whole PDF. Not by the range, which is unknown until
+    var line by rememberSaveable(piece, choice) { mutableIntStateOf(0) }
+    // The first page on screen, kept across a rotation that changes how pages pair. Another version starts again only in
+    // a score with versions or a split: without them it is the same whole PDF. Not by the range, which is unknown until
     // the PDF is open again after a rotation.
-    var page by rememberSaveable(piece, notation.takeIf { parts.any { it != null } }, parts) { mutableIntStateOf(0) }
+    val parts = viewer.versions to viewer.modernFromPage
+    var page by rememberSaveable(piece, choice.takeIf { viewer.versions.isNotEmpty() || viewer.modernFromPage != null }, parts) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
-    val zoom = remember(piece, notation) { PageZoom() }
+    val zoom = remember(piece, choice) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
     var notes by remember(piece) { mutableStateOf(false) }
     // Drawing on a set's piece: the session while drawing mode is on, saved when it ends, on Previous/Next and on leaving.
@@ -258,12 +263,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
     // Lines are not pages, so they are not counted.
     val pageCount = shown?.takeIf { lines == null }?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
-    // With page sets or a split the bar names the part on screen, before the page count.
-    val notationLabel = when {
-        lines != null -> notationName(if (linesPath == viewer.notes?.chant) ViewerNotation.CHANT else ViewerNotation.MODERN)
-        range != null -> notationName(notation)
-        else -> null
-    }
+    // With versions the bar names the one on screen, or All pages, before the page count.
+    val versionName = if (range == null) null else version?.let { labels[it] } ?: stringResource(R.string.viewer_version_all)
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val pieceButtons = @Composable {
         IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
@@ -310,15 +311,15 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                     )
                     val setName = viewer.setName
                     val setPlace = setName?.let { name -> place?.let { stringResource(R.string.viewer_set_place, name, it.position.toInt(), it.total.toInt()) } }
-                    // On a phone the notation and the page count end the line under the title, so the title keeps its
-                    // room; a long set name gives way to them, then the notation to the page count.
+                    // On a phone the version and the page count end the line under the title, so the title keeps its
+                    // room; a long set name gives way to them, then the version to the page count.
                     Row {
                         setPlace?.let {
                             Text(it, Modifier.weight(1f, fill = false), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (compact) {
                             Row {
-                                notationLabel?.let {
+                                versionName?.let {
                                     Text(
                                         if (setPlace != null) " · $it" else it,
                                         Modifier.weight(1f, fill = false),
@@ -329,7 +330,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                                     )
                                 }
                                 pageCount?.let {
-                                    Text(if (setPlace != null || notationLabel != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1)
+                                    Text(if (setPlace != null || versionName != null) " · $it" else it, color = c.muted, fontSize = 14.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -337,8 +338,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                 }
                 if (!compact) {
                     Row {
-                        notationLabel?.let { Text(it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
-                        pageCount?.let { Text(if (notationLabel != null) " · $it" else it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
+                        versionName?.let { Text(it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
+                        pageCount?.let { Text(if (versionName != null) " · $it" else it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
                     }
                 }
                 // The eye shows or hides a set piece's drawings; on a phone it is a row of the View menu instead.
@@ -353,13 +354,9 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         { viewMenu = false },
                         showDrawings.takeIf { compact && canHideDrawings },
                         { showDrawings = !showDrawings },
-                        when {
-                            linesChoice -> if (notation == ViewerNotation.MODERN) notation else ViewerNotation.CHANT
-                            range != null -> notation
-                            else -> null
-                        },
-                        if (linesChoice) listOf(ViewerNotation.CHANT, ViewerNotation.MODERN) else ViewerNotation.entries,
-                        { onAction(Action.SetViewerNotation(it)) },
+                        labels.takeIf { range != null }.orEmpty(),
+                        version,
+                        { onAction(Action.SetViewerVersion(it)) },
                         linesOn.takeIf { linesPath != null },
                         { on ->
                             finishDrawing()

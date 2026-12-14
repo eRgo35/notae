@@ -25,11 +25,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.VersionChoice
+import com.c2yz.notae.core.VersionName
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
-import com.c2yz.notae.core.ViewerNotation
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.c2yz.notae.core.ViewerPages
+import com.c2yz.notae.core.ViewerVersion
 import com.c2yz.notae.core.ViewerScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -474,10 +476,10 @@ class ViewerScreenTest {
     private val sixPages: PageSourceFactory = { _, _ -> FakePages(6) }
 
     @Test
-    fun notationGroupOnlyWithValidSplit() {
+    fun versionGroupOnlyWithValidSplit() {
         show(chant(3u), pages = sixPages)
         compose.onNodeWithContentDescription("Page layout and size").performClick()
-        compose.onNodeWithText("Notation").assertIsDisplayed()
+        compose.onNodeWithText("Version").assertIsDisplayed()
         segment("Chant").assertIsSelected()
         segment("Modern").assertIsNotSelected()
 
@@ -487,13 +489,13 @@ class ViewerScreenTest {
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Page layout and size").performClick()
             compose.onNodeWithText("Layout").assertIsDisplayed()
-            compose.onNodeWithText("Notation").assertDoesNotExist()
+            compose.onNodeWithText("Version").assertDoesNotExist()
         }
     }
 
     @Test
     fun modernShowsOnlyModernPages() {
-        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerVersion = VersionChoice.Named("Modern"))
         show(chant(), pages = sixPages)
 
         compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
@@ -501,20 +503,20 @@ class ViewerScreenTest {
     }
 
     @Test
-    fun pickingNotationDispatchesAction() {
+    fun pickingAVersionDispatchesAction() {
         show(chant(), pages = sixPages)
         compose.onNodeWithContentDescription("Page layout and size").performClick()
-        compose.onNodeWithText("Notation").assert(isHeading)
+        compose.onNodeWithText("Version").assert(isHeading)
         segment("Chant").assert(hasRole(Role.Tab)).assert(hasParent(isSelectableGroup))
         segment("Modern").assert(hasRole(Role.Tab)).performClick()
 
-        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.MODERN)), actions)
+        assertEquals(listOf<Action>(Action.SetViewerVersion(VersionChoice.Named("Modern"))), actions)
         segment("Modern").assertDoesNotExist()
     }
 
     @Test
     fun drawingsFollowPdfPageInModernPart() {
-        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerVersion = VersionChoice.Named("Modern"))
         val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
         val overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(2u, listOf(stroke), emptyList())))
         show(Fixture.viewer(Fixture.rows[0].copy(itemId = "item-1"), setId = "palm").copy(modernFromPage = 3u, overlay = overlay), pages = sixPages)
@@ -523,7 +525,7 @@ class ViewerScreenTest {
         compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("drawings-2").assertIsDisplayed()
 
-        layout = layout.copy(viewerNotation = ViewerNotation.CHANT)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Chant"))
         compose.waitForIdle()
         compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("drawings-2").assertDoesNotExist()
@@ -531,7 +533,7 @@ class ViewerScreenTest {
 
     @Test
     fun previousPieceOpensAtLastPageOfPart() {
-        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerVersion = VersionChoice.Named("Modern"))
         show(inSet().copy(hasPrevious = true, modernFromPage = 3u), pages = sixPages)
         compose.onRoot().performKeyInput { pressKey(Key.PageUp) }
         compose.waitForIdle()
@@ -543,13 +545,15 @@ class ViewerScreenTest {
     }
 
     /** [this] six-page score with pages 1-2 and 5 for the chant and 5, 3 and 5 again for the modern notation. */
-    private fun Viewer.withSets() = copy(
-        chantPages = listOf(PageSpan(1u, 2u), PageSpan(5u, 5u)),
-        modernPages = listOf(PageSpan(5u, 5u), PageSpan(3u, 3u), PageSpan(5u, 5u)),
+    private fun Viewer.withSets(chant: List<PageSpan> = listOf(PageSpan(1u, 2u), PageSpan(5u, 5u))) = copy(
+        versions = listOf(
+            ViewerVersion(VersionName.Chant, chant),
+            ViewerVersion(VersionName.Modern, listOf(PageSpan(5u, 5u), PageSpan(3u, 3u), PageSpan(5u, 5u))),
+        ),
     )
 
     @Test
-    fun pageSetsOfferThreeNotations() {
+    fun pageSetsOfferChantModernAndAllPages() {
         show(Fixture.viewer().withSets(), pages = sixPages)
         compose.onNodeWithText("1 / 3", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Page layout and size").performClick()
@@ -557,25 +561,25 @@ class ViewerScreenTest {
         segment("Modern").assertIsNotSelected()
         segment("All pages").assertIsNotSelected().performClick()
 
-        assertEquals(listOf<Action>(Action.SetViewerNotation(ViewerNotation.ALL)), actions)
-        layout = layout.copy(viewerNotation = ViewerNotation.ALL)
+        assertEquals(listOf<Action>(Action.SetViewerVersion(VersionChoice.All)), actions)
+        layout = layout.copy(viewerVersion = VersionChoice.All)
         compose.waitForIdle()
         compose.onNodeWithText("All pages").assertIsDisplayed()
         compose.onNodeWithText("1 / 6", substring = true).assertIsDisplayed()
     }
 
     @Test
-    fun anInvalidPageSetHidesTheNotation() {
+    fun anInvalidPageSetHidesTheVersions() {
         show(Fixture.viewer().withSets(), pages = sixPages)
         compose.onNodeWithText("Chant").assertIsDisplayed()
 
-        shown = Fixture.viewer().withSets().copy(chantPages = listOf(PageSpan(1u, UInt.MAX_VALUE)))
+        shown = Fixture.viewer().withSets(chant = listOf(PageSpan(1u, UInt.MAX_VALUE)))
         compose.waitForIdle()
         compose.onNodeWithText("1 / 6").assertIsDisplayed()
         compose.onNodeWithText("Chant").assertDoesNotExist()
         compose.onNodeWithContentDescription("Page layout and size").performClick()
         compose.onNodeWithText("Layout").assertIsDisplayed()
-        compose.onNodeWithText("Notation").assertDoesNotExist()
+        compose.onNodeWithText("Version").assertDoesNotExist()
     }
 
     /** The node tagged [tag] on shown page [page] of three; a neighbouring page may hold the same PDF page. */
@@ -583,7 +587,7 @@ class ViewerScreenTest {
 
     @Test
     fun drawingsFollowPdfPageInASet() {
-        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerNotation = ViewerNotation.MODERN)
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerVersion = VersionChoice.Named("Modern"))
         val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
         // PDF page 4 is in neither set.
         val overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(3u, listOf(stroke), emptyList()), PageOverlay(4u, listOf(stroke), emptyList())))
@@ -622,9 +626,9 @@ class ViewerScreenTest {
         compose.onNodeWithTag("page-4").assertIsDisplayed()
     }
 
-    /** Opens the View menu and checks that its Notation [labels] are whole, apart, in the window and 48 dp tall. */
-    private fun assertNotationFits(menu: String, labels: List<String>) {
-        layout = Fixture.layout.copy(viewerNotation = ViewerNotation.ALL)
+    /** Opens the View menu and checks that its Version [labels] are whole, apart, in the window and 48 dp tall. */
+    private fun assertVersionsFit(menu: String, labels: List<String>) {
+        layout = Fixture.layout.copy(viewerVersion = VersionChoice.All)
         show(Fixture.viewer().withSets(), pages = sixPages)
         compose.onNodeWithContentDescription(menu).performClick()
         compose.waitForIdle()
@@ -642,23 +646,23 @@ class ViewerScreenTest {
         for ((a, b) in segments.zipWithNext()) assertTrue("$a overlaps $b", b.left >= a.right || b.top >= a.bottom)
     }
 
-    private val polishLabels = listOf("Chorałowy", "Współczesny", "Wszystkie strony")
+    private val polishLabels = listOf("Chorał", "Współczesny", "Wszystkie strony")
 
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
-    fun theThreeNotationsFitAPhoneInPolish() {
-        assertNotationFits("Układ i\u00a0rozmiar stron", polishLabels)
+    fun theThreeVersionChoicesFitAPhoneInPolish() {
+        assertVersionsFit("Układ i\u00a0rozmiar stron", polishLabels)
         captureScreenRoboImage("src/test/screenshots/viewer-view-menu-notation-phone-pl.png")
     }
 
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
-    fun theThreeNotationsFitAPhoneInPolishWithLargeText() {
-        assertNotationFits("Układ i\u00a0rozmiar stron", polishLabels)
+    fun theThreeVersionChoicesFitAPhoneInPolishWithLargeText() {
+        assertVersionsFit("Układ i\u00a0rozmiar stron", polishLabels)
         captureScreenRoboImage("src/test/screenshots/viewer-view-menu-notation-phone-pl-fs13.png")
     }
 
-    /** A Notation segment of the View menu (the top bar's notation label is not selectable). */
+    /** A Version segment of the View menu (the top bar's version label is not selectable). */
     private fun segment(text: String) = compose.onNode(hasText(text) and isSelectable())
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
@@ -687,11 +691,11 @@ class ViewerScreenTest {
     fun on_a_phone_in_portrait_the_view_menu_opens_below_its_button() = assertMenuOpensBelowItsButton()
 
     @Test
-    fun the_top_bar_names_the_notation_only_with_a_valid_split() {
+    fun the_top_bar_names_the_version_only_with_a_valid_split() {
         show(chant(3u), pages = sixPages)
         compose.onNodeWithText("Chant").assertIsDisplayed()
 
-        layout = layout.copy(viewerNotation = ViewerNotation.MODERN)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Modern"))
         compose.waitForIdle()
         compose.onNodeWithText("Modern").assertIsDisplayed()
         compose.onNodeWithText("Chant").assertDoesNotExist()
@@ -706,13 +710,13 @@ class ViewerScreenTest {
 
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
-    fun on_a_phone_the_notation_sits_under_the_title_in_polish() {
-        layout = Fixture.layout.copy(viewerNotation = ViewerNotation.MODERN)
+    fun on_a_phone_the_version_sits_under_the_title_in_polish() {
+        layout = Fixture.layout.copy(viewerVersion = VersionChoice.Named("Współczesny"))
         show(fullBar().copy(modernFromPage = 3u), pages = sixPages)
 
         val title = compose.onNodeWithText(longTitle).fetchSemanticsNode().boundsInRoot
         val label = compose.onNodeWithText("Współczesny", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("the notation is under the title", label.top >= title.bottom)
+        assertTrue("the version is under the title", label.top >= title.bottom)
         val width = with(compose.density) { compose.onNodeWithText(longTitle).fetchSemanticsNode().size.width.toDp() }
         assertTrue("the title is $width wide", width >= 100.dp)
     }
@@ -720,7 +724,7 @@ class ViewerScreenTest {
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
     fun on_a_phone_the_page_count_is_whole_beside_all_pages_in_polish() {
-        layout = Fixture.layout.copy(viewerNotation = ViewerNotation.ALL)
+        layout = Fixture.layout.copy(viewerVersion = VersionChoice.All)
         show(fullBar().withSets(), pages = sixPages)
 
         compose.onNodeWithText("Wszystkie strony", substring = true).assertIsDisplayed()
@@ -730,6 +734,71 @@ class ViewerScreenTest {
         val needed = layouts.single().multiParagraph.maxIntrinsicWidth
         val width = count.fetchSemanticsNode().size.width
         assertTrue("the page count has $width of $needed px", width >= needed.toInt())
+    }
+
+    /** A six-page score with the library's versions Cyfrowa (pages 1-2) and Skan (pages 3-6). */
+    private fun scanned() = Fixture.viewer().copy(
+        modernFromPage = 2u,
+        versions = listOf(
+            ViewerVersion(VersionName.Named("Cyfrowa"), listOf(PageSpan(1u, 2u))),
+            ViewerVersion(VersionName.Named("Skan"), listOf(PageSpan(3u, 6u))),
+        ),
+    )
+
+    @Test
+    fun theLibrarysVersionsAreOfferedByName() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
+        show(scanned(), pages = sixPages)
+        compose.onNodeWithText("Cyfrowa").assertIsDisplayed()
+        compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        segment("Cyfrowa").assertIsSelected()
+        segment("All pages").assertIsNotSelected()
+        segment("Skan").assertIsNotSelected().performClick()
+
+        assertEquals(listOf<Action>(Action.SetViewerVersion(VersionChoice.Named("Skan"))), actions)
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Skan"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Skan").assertIsDisplayed()
+        compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRememberedNameTheScoreLacksOpensItsFirstVersion() {
+        layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE, viewerVersion = VersionChoice.Named("Modern"))
+        show(scanned(), pages = sixPages)
+        compose.onNodeWithText("Cyfrowa").assertIsDisplayed()
+        compose.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
+
+        // The name chosen in another score applies here.
+        layout = layout.copy(viewerVersion = VersionChoice.Named("Skan"))
+        compose.waitForIdle()
+        compose.onNodeWithText("1 / 4", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("page-2").assertIsDisplayed()
+    }
+
+    @Test
+    fun oneVersionIsNoChoice() {
+        show(scanned().copy(versions = scanned().versions.take(1)), pages = sixPages)
+        compose.onNodeWithText("Cyfrowa").assertDoesNotExist()
+        compose.onNodeWithText("1 / 6", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.onNodeWithText("Layout").assertIsDisplayed()
+        compose.onNodeWithText("Version").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun manyLongVersionNamesStayInTheMenuOnAPhone() {
+        val names = listOf("Wersja cyfrowa z akompaniamentem organowym na cztery głosy mieszane", "Skan", "Trzecia", "Czwarta", "Piąta")
+        show(Fixture.viewer().copy(versions = names.map { ViewerVersion(VersionName.Named(it), listOf(PageSpan(1u, 6u))) }), pages = sixPages)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        compose.waitForIdle()
+        val popup = compose.onNode(isPopup()).fetchSemanticsNode().boundsInRoot
+        for (name in names + "All pages") {
+            val bounds = segment(name).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$name at $bounds in $popup", bounds.left >= popup.left && bounds.right <= popup.right)
+        }
     }
 
     @Test
@@ -762,7 +831,7 @@ class ViewerScreenTest {
         compose.onNodeWithText("200\u00a0%").assertExists()
     }
 
-    private fun viewMenuWithNotation(dark: Boolean) {
+    private fun viewMenuWithVersions(dark: Boolean) {
         show(chant(), dark, pages = sixPages)
         compose.onNodeWithContentDescription("Page layout and size").performClick()
         compose.waitForIdle()
@@ -770,8 +839,8 @@ class ViewerScreenTest {
     }
 
     @Test
-    fun view_menu_with_notation_screenshot() = viewMenuWithNotation(dark = false)
+    fun view_menu_with_versions_screenshot() = viewMenuWithVersions(dark = false)
 
     @Test
-    fun view_menu_with_notation_dark_screenshot() = viewMenuWithNotation(dark = true)
+    fun view_menu_with_versions_dark_screenshot() = viewMenuWithVersions(dark = true)
 }
