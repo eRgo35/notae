@@ -9,6 +9,8 @@
 /apps/notae-android/**/.kotlin/
 /apps/notae-android/**/build/
 /apps/notae-android/local.properties
+# Left empty by the unit tests.
+/apps/notae-android/app/decoded.png
 # The wasm-bindgen output of apps/notae-web/scripts/build-wasm.sh.
 /apps/notae-web/src/wasm/pkg/
 # The web app: dependencies, build output, generated strings, the pdf.js assets copied at build time,
