@@ -120,6 +120,7 @@ cargo test -p notae-sync -p notae-sync-server
 
 - A write with `base > 0` for a record the server does not have is a conflict with `version: 0` and
   no `blob`: the device's copy wins and it writes again from `base: 0`.
+- The database stops growing at 4 GiB; a push past that fails with `500 {"error":"internal"}`.
 - A push that would pass a chain limit (64 MiB or 20 000 records) is rolled back whole and answered
   `413`; a blob over 1 MiB, more than 100 writes or a body over 8 MiB are refused before it starts.
 - A push that names one record id twice is `400`: one write per record.

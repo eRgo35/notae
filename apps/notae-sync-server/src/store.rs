@@ -104,6 +104,10 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+/// The most pages the database grows to: 4 GiB of SQLite's 4 KiB pages. Creating a chain is open to
+/// all, so this, not the disk, is what a flood of them fills; pushes then fail with a `500`.
+const MAX_PAGES: u32 = 1 << 20;
+
 impl Store {
     /// Opens (or creates) the database file, in WAL mode.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
@@ -119,6 +123,9 @@ impl Store {
 
     fn with(conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(SCHEMA)?;
+        conn.query_row(&format!("PRAGMA max_page_count = {MAX_PAGES}"), [], |_| {
+            Ok(())
+        })?;
         Ok(Self {
             conn,
             limits: Limits::default(),
@@ -287,4 +294,32 @@ impl Store {
 
 fn len_i64(blob: &[u8]) -> i64 {
     i64::try_from(blob.len()).unwrap_or(i64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_database_stops_growing_at_its_cap() {
+        let store = Store::in_memory().unwrap();
+        let cap: u32 = store
+            .conn
+            .query_row("PRAGMA max_page_count", [], |row| row.get(0))
+            .unwrap();
+        let page: u32 = store
+            .conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(u64::from(cap) * u64::from(page), 4 << 30);
+
+        store
+            .conn
+            .execute_batch("PRAGMA max_page_count = 20")
+            .unwrap();
+        let full = store
+            .conn
+            .execute_batch("CREATE TABLE t (b BLOB); INSERT INTO t VALUES (zeroblob(200000));");
+        assert!(full.is_err());
+    }
 }
