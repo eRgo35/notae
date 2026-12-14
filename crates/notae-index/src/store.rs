@@ -230,6 +230,43 @@ UPDATE notes SET
     indexed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 WHERE row_id = ?17";
 
+/// The savepoint a [`Batch`] holds. One name for every batch: a nested savepoint of the same
+/// name is the one `RELEASE` and `ROLLBACK TO` find first.
+const BATCH: &str = "notae_batch";
+
+/// Writes to an [`IndexStore`] that share one transaction, from [`IndexStore::batch`].
+#[derive(Debug)]
+#[must_use = "a batch dropped without commit keeps none of its writes"]
+pub struct Batch<'a> {
+    conn: &'a Connection,
+    open: bool,
+}
+
+impl Batch<'_> {
+    /// Ends the batch keeping its writes: commits them, or leaves them to the batch it joined.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot commit; the writes are then lost.
+    pub fn commit(mut self) -> Result<(), IndexError> {
+        // On failure the batch stays open, and dropping it rolls it back.
+        self.conn.execute_batch(&format!("RELEASE {BATCH}"))?;
+        self.open = false;
+        Ok(())
+    }
+}
+
+impl Drop for Batch<'_> {
+    fn drop(&mut self) {
+        if self.open {
+            // Fails only when SQLite already rolled the whole transaction back.
+            let _ = self
+                .conn
+                .execute_batch(&format!("ROLLBACK TO {BATCH}; RELEASE {BATCH}"));
+        }
+    }
+}
+
 /// One indexed-note database.
 #[derive(Debug)]
 pub struct IndexStore {
@@ -258,6 +295,24 @@ impl IndexStore {
     pub fn from_connection(conn: Connection) -> Result<Self, IndexError> {
         schema::migrate(&conn)?;
         Ok(Self { conn })
+    }
+
+    /// Starts a batch: the writes made until it ends share one transaction, and so one commit,
+    /// which is what makes a write durable and costs a sync of the file. Each write still
+    /// succeeds or fails on its own: a refused one leaves the others in the batch.
+    ///
+    /// [`Batch::commit`] commits them; a batch dropped without it keeps none of them. A batch
+    /// started inside another joins it: its writes are committed with the outer one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot start a transaction.
+    pub fn batch(&self) -> Result<Batch<'_>, IndexError> {
+        self.conn.execute_batch(&format!("SAVEPOINT {BATCH}"))?;
+        Ok(Batch {
+            conn: &self.conn,
+            open: true,
+        })
     }
 
     /// Returns the schema version recorded in the database.
@@ -354,9 +409,10 @@ impl IndexStore {
         note: &IndexedNote,
         ocr: Option<&OcrText>,
     ) -> Result<ReindexOutcome, IndexError> {
-        let transaction = self.conn.unchecked_transaction()?;
-        let outcome = write_note(&transaction, note, ocr)?;
-        transaction.commit()?;
+        let batch = self.batch()?;
+        let conn = &self.conn;
+        let outcome = write_note(conn, note, ocr)?;
+        batch.commit()?;
         Ok(outcome)
     }
 
@@ -367,11 +423,12 @@ impl IndexStore {
     ///
     /// Fails as [`IndexStore::reindex_note`] does, and then every record keeps what it had.
     pub fn reindex_notes(&self, notes: &[&IndexedNote]) -> Result<(), IndexError> {
-        let transaction = self.conn.unchecked_transaction()?;
+        let batch = self.batch()?;
+        let conn = &self.conn;
         for note in notes {
             // Every record released here is written or dropped below: `write_note` finds it by
             // the same two keys.
-            transaction.execute(
+            conn.execute(
                 "UPDATE notes SET note_id = NULL WHERE path = ?1 OR sha256 = ?2",
                 params![
                     note.path().to_string(),
@@ -380,9 +437,9 @@ impl IndexStore {
             )?;
         }
         for note in notes {
-            write_note(&transaction, note, None)?;
+            write_note(conn, note, None)?;
         }
-        transaction.commit()?;
+        batch.commit()?;
         Ok(())
     }
 
@@ -392,16 +449,16 @@ impl IndexStore {
     ///
     /// Returns [`IndexError::UnknownNote`] when no record has that hash.
     pub fn set_ocr(&self, hash: &Sha256Digest, ocr: &OcrText) -> Result<(), IndexError> {
-        let transaction = self.conn.unchecked_transaction()?;
-        let (row_id, note) =
-            read_note_with_row_id(&transaction, "sha256 = ?1", [hash.to_string()])?
-                .ok_or(IndexError::UnknownNote { hash: *hash })?;
-        transaction.execute(
+        let batch = self.batch()?;
+        let conn = &self.conn;
+        let (row_id, note) = read_note_with_row_id(conn, "sha256 = ?1", [hash.to_string()])?
+            .ok_or(IndexError::UnknownNote { hash: *hash })?;
+        conn.execute(
             "UPDATE notes SET ocr_text = ?1, ocr_language = ?2 WHERE row_id = ?3",
             params![ocr.text(), ocr.language(), row_id],
         )?;
-        write_fts_row(&transaction, row_id, &note, ocr.text())?;
-        transaction.commit()?;
+        write_fts_row(conn, row_id, &note, ocr.text())?;
+        batch.commit()?;
         Ok(())
     }
 
@@ -549,29 +606,30 @@ impl IndexStore {
         // The kept paths go through a temporary table: one bound parameter per
         // path would stop at SQLite's limit of 32766 variables.
         const KEPT: &str = "path NOT IN (SELECT path FROM temp.kept_paths)";
-        let transaction = self.conn.unchecked_transaction()?;
-        transaction.execute_batch(
+        let batch = self.batch()?;
+        let conn = &self.conn;
+        conn.execute_batch(
             "CREATE TEMP TABLE IF NOT EXISTS kept_paths (path TEXT PRIMARY KEY);
              DELETE FROM temp.kept_paths;",
         )?;
         {
             let mut insert =
-                transaction.prepare("INSERT OR IGNORE INTO temp.kept_paths (path) VALUES (?1)")?;
+                conn.prepare("INSERT OR IGNORE INTO temp.kept_paths (path) VALUES (?1)")?;
             for path in paths {
                 insert.execute([path.to_string()])?;
             }
         }
-        transaction.execute(
+        conn.execute(
             &format!(
                 "DELETE FROM notes_fts WHERE rowid IN
                      (SELECT row_id FROM notes WHERE {KEPT})"
             ),
             [],
         )?;
-        transaction.execute(&format!("DELETE FROM notes WHERE {KEPT}"), [])?;
-        transaction.execute(&format!("DELETE FROM sidecar_applied WHERE {KEPT}"), [])?;
-        transaction.execute("DELETE FROM temp.kept_paths", [])?;
-        transaction.commit()?;
+        conn.execute(&format!("DELETE FROM notes WHERE {KEPT}"), [])?;
+        conn.execute(&format!("DELETE FROM sidecar_applied WHERE {KEPT}"), [])?;
+        conn.execute("DELETE FROM temp.kept_paths", [])?;
+        batch.commit()?;
         Ok(())
     }
 
@@ -626,7 +684,8 @@ impl IndexStore {
             .map(|sha256| format!("\"{sha256}\""))
             .collect::<Vec<_>>();
         let kept = format!("[{}]", kept.join(","));
-        let transaction = self.conn.unchecked_transaction()?;
+        let batch = self.batch()?;
+        let conn = &self.conn;
         for delete in [
             "DELETE FROM notation_split WHERE sha256",
             "DELETE FROM page_sets WHERE sha256",
@@ -635,12 +694,12 @@ impl IndexStore {
             "DELETE FROM sidecar_applied
              WHERE (SELECT sha256 FROM notes WHERE notes.path = sidecar_applied.path)",
         ] {
-            transaction.execute(
+            conn.execute(
                 &format!("{delete} NOT IN (SELECT value FROM json_each(?1))"),
                 [&kept],
             )?;
         }
-        transaction.commit()?;
+        batch.commit()?;
         Ok(())
     }
 
