@@ -327,6 +327,8 @@ tries, `pnpm -C apps/notae-web zip-server` serves ZIPs on
 put it in the untracked `apps/notae-web/.env.local` as `VITE_NOTAE_KEY=...`.
 Never commit it, and never use the real key in tests.
 
+The web app syncs like the Android app. It has no voice search (Chrome would send the audio to Google), and it opens a folder as a library only in Chrome and Edge. A tagged release is deployed from this PC with `scripts/deploy-web.sh vX.Y.Z` (see `docs/android-release.md`).
+
 </details>
 
 `scripts/check.sh` runs the quality gates (format, Clippy, tests, docs,

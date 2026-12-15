@@ -15,6 +15,7 @@ The hand-written release notes for each version live in
 - Web app: the library sidebar collapses to an icon rail, remembered per orientation.
 - Web app: a set is reordered by dragging a row by its handle, as on Android; the arrows stay.
 - Web app: a library opens from a folder in Chrome and Edge, replacing the library like a ZIP.
+- Web app: `scripts/deploy-web.sh vX.Y.Z` builds a tagged release and deploys it from this PC.
 
 ## [0.20.0] - 2026-12-14
 
