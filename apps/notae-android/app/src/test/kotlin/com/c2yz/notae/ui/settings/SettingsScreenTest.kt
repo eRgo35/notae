@@ -63,6 +63,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -503,6 +504,20 @@ class SettingsScreenTest {
         compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
         compose.onNodeWithText("Turn off").performClick()
         assertEquals(listOf("turnOff"), calls)
+    }
+
+    @Test
+    fun the_turn_off_sync_question_survives_a_recreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { NotaeTheme { SettingsScreen(syncOn(), {}, ABOUT) } }
+        compose.scrollListTo("Sync").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off sync?").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Turn off sync?").assertExists()
     }
 
     @Test

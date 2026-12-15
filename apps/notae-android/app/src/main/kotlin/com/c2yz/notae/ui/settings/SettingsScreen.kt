@@ -138,7 +138,7 @@ fun SettingsScreen(
     val c = NotaeTheme.colors
     var zipDialog by remember { mutableStateOf(false) }
     var deleteSync by remember { mutableStateOf(false) }
-    var turnOffSync by remember { mutableStateOf(false) }
+    var turnOffSync by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var syncInfo by rememberSaveable { mutableStateOf(false) }
     // The source the Library page shows chosen: the library's own until the user picks another to set it up.
