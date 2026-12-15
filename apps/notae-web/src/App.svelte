@@ -30,6 +30,8 @@
   let snapshot = $state.raw<Snapshot | null>(null);
   /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
+  /** The running or last import came from a folder, so its failures speak of a folder. */
+  let fromFolder = $state(false);
   let importDialog = $state<HTMLDialogElement>();
   /** The link the library is kept up to date from, and how its last check went. */
   let link = $state<LinkStatus | null>(null);
@@ -190,13 +192,17 @@
   }
 
   function importZip(file: File): void {
+    fromFolder = false;
     client?.send({ type: 'importZip', file });
   }
 
   /** Sends [chosen]: a ZIP file or a folder. */
   function importPicked(picked: File | FileSystemDirectoryHandle): void {
     if (picked instanceof File) importZip(picked);
-    else client?.send({ type: 'importFolder', folder: picked });
+    else {
+      fromFolder = true;
+      client?.send({ type: 'importFolder', folder: picked });
+    }
   }
 
   /** A folder picked in the Library sheet; with a library open it replaces it only once the user says so. */
@@ -213,6 +219,7 @@
   /** The folder picker failed (not cancelled): shown as an import that could not be read. */
   function folderFailed(error: unknown): void {
     librarySheet = false;
+    fromFolder = true;
     importState = { kind: 'failed', reason: 'unreadable', detail: String(error) };
   }
 
@@ -301,11 +308,14 @@
           case 'not_zip':
             return t('zip_error_not_zip');
           case 'no_pdfs':
-            return t('zip_error_no_pdfs');
+            return t(fromFolder ? 'web_folder_error_no_pdfs' : 'zip_error_no_pdfs');
           case 'no_space':
             return t('zip_error_no_space');
           case 'unreadable':
-            return t('zip_error_unreadable', state.detail ?? '');
+            return t(
+              fromFolder ? 'web_folder_error_unreadable' : 'zip_error_unreadable',
+              state.detail ?? '',
+            );
         }
     }
   }
