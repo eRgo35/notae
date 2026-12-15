@@ -102,6 +102,9 @@ import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.detailsKeyAction
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
+import com.c2yz.notae.ui.sets.SETS_SORTS
+import com.c2yz.notae.ui.sets.SetsSortChip
+import com.c2yz.notae.ui.sets.setsSortName
 import com.c2yz.notae.ui.sets.IncludeDrawingsItem
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
@@ -170,7 +173,8 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     val picks = rememberSaveable(snapshot.sectionKey, saver = SelectionState.Saver) { SelectionState() }
     val pieces = remember(entries) { entries.mapNotNull { (it as? SetEntry.Piece)?.row?.takeUnless { row -> row.missing } } }
     val picked = pieces.filter { it.selectionId in picks.ids }
-    val selecting = phone && !reordering && picked.isNotEmpty()
+    // Not inside a set: there a long press drags the row to reorder it.
+    val selecting = phone && !reordering && !inSet && picked.isNotEmpty()
     var addingToSet by rememberSaveable { mutableStateOf(false) }
     val addToSetOpen = addingToSet && selecting
     val sheetOpen = menuRow != null || menuSet != null || menuNote != null || editNote != null || setNoteRow != null || addToSetOpen
@@ -263,7 +267,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onSetMore = { setMenuFor = it.id },
                 menu = scoreMenu,
                 picks = picks.ids.takeIf { selecting },
-                onPick = if (phone) ({ row: com.c2yz.notae.core.Row -> picks.toggle(row.selectionId) }) else null,
+                onPick = if (phone && !inSet) ({ row: com.c2yz.notae.core.Row -> picks.toggle(row.selectionId) }) else null,
             )
         }
         val selectionChrome = if (!selecting) null else {
@@ -511,6 +515,19 @@ private fun Header(
             )
         }
         if (snapshot.sectionKey == "sets") {
+            // The sets' order, while there are sets to order; in ⋮ when it does not fit, the chosen one ticked.
+            val sort = snapshot.layout.setsSort
+            if (snapshot.setCards.isNotEmpty()) {
+                add(
+                    HeaderItem("setsSort", priority = 4, pinned = false, {
+                        Box(Modifier.screenBar("setsSort")) { SetsSortChip(sort) { onAction(Action.SetSetsSort(it)) } }
+                    }) { choose ->
+                        SETS_SORTS.forEach { choice ->
+                            MenuItem(setsSortName(choice), painterResource(if (choice == sort) R.drawable.ic_check else R.drawable.ic_reorder), { choose(Action.SetSetsSort(choice)) })
+                        }
+                    },
+                )
+            }
             val label = stringResource(R.string.library_new_set)
             add(
                 HeaderItem("newSet", priority = 5, pinned = false, {
@@ -638,7 +655,8 @@ private fun ColumnScope.Content(
     val list = snapshot.layout.libraryView == LibraryView.LIST
     val sets = snapshot.sectionKey == "sets"
     // A phone's floating Add button covers the foot of an open set's items: they scroll up clear of it.
-    val fabRoom = windowChrome() == Chrome.BOTTOM_BAR && snapshot.sectionKey.startsWith(SET_PREFIX)
+    val phone = windowChrome() == Chrome.BOTTOM_BAR
+    val fabRoom = phone && snapshot.sectionKey.startsWith(SET_PREFIX)
     // All scores and a composer's come sorted by number or by title; Recent and Favorites come newest first, a set in its
     // own order. Only sorted by number across every section do the scores fall under the sections' headings.
     val filtered = filtersApply(snapshot.sectionKey)
@@ -651,7 +669,8 @@ private fun ColumnScope.Content(
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
         entries.isEmpty() -> ContentMode.EMPTY
-        reordering -> ContentMode.REORDER
+        // A phone shows a set as rows that a long press drags, whatever the layout; there is no reorder mode to enter.
+        reordering || (phone && snapshot.sectionKey.startsWith(SET_PREFIX)) -> ContentMode.REORDER
         list -> ContentMode.LIST
         else -> ContentMode.GRID
     }
@@ -664,7 +683,7 @@ private fun ColumnScope.Content(
         when (shown.mode) {
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
-            ContentMode.REORDER -> ReorderList(entries, onAction, area)
+            ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore)
             ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
             ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick)
         }
@@ -758,16 +777,11 @@ internal fun sectionTitle(title: SectionTitle): String = when (title) {
     is SectionTitle.Set -> title.name
 }
 
-/** "N scores", "N sets · recently edited first", or the open set's date and counts. */
+/** "N scores", "N sets" (the sort chip says their order), or the open set's date and counts. */
 @Composable
 internal fun subtitleText(subtitle: Subtitle): String = when (subtitle) {
     is Subtitle.Scores -> pluralStringResource(R.plurals.library_scores, subtitle.count.toCount(), subtitle.count.toLong())
-    // The order only says something once there are two sets to order.
-    is Subtitle.Sets -> pluralStringResource(
-        if (subtitle.count < 2u) R.plurals.library_sets else R.plurals.library_sets_subtitle,
-        subtitle.count.toCount(),
-        subtitle.count.toLong(),
-    )
+    is Subtitle.Sets -> pluralStringResource(R.plurals.library_sets, subtitle.count.toCount(), subtitle.count.toLong())
     is Subtitle.Set -> setSubtitle(subtitle)
 }
 

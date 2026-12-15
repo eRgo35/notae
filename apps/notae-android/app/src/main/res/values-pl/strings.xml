@@ -357,6 +357,14 @@
     <string name="set_back">Wróć do zestawów</string>
     <string name="set_add">Dodaj</string>
     <string name="set_reorder">Zmień kolejność</string>
+    <!-- The open set's ⋮ on a phone: its sorts put the set in that order once. -->
+    <string name="set_options">Opcje zestawu</string>
+    <string name="set_sort_number">Sortuj według numeru</string>
+    <string name="set_sort_title">Sortuj według tytułu</string>
+    <!-- The Sets screen's sort chip and its menu. -->
+    <string name="sets_sort_edited">Ostatnio edytowane</string>
+    <string name="sets_sort_name">Nazwa</string>
+    <string name="sets_sort_date">Data</string>
     <string name="set_reorder_hint">Przeciągnij wiersz lub użyj strzałek, aby zmienić kolejność</string>
     <string name="set_reorder_hint_phone">Przeciągnij wiersz, aby zmienić kolejność</string>
     <string name="set_move_up">Przesuń %1$s w górę</string>

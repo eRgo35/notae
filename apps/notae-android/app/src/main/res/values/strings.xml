@@ -353,6 +353,14 @@
     <string name="set_back">Back to sets</string>
     <string name="set_add">Add</string>
     <string name="set_reorder">Reorder</string>
+    <!-- The open set's ⋮ on a phone: its sorts put the set in that order once. -->
+    <string name="set_options">Set options</string>
+    <string name="set_sort_number">Sort by number</string>
+    <string name="set_sort_title">Sort by title</string>
+    <!-- The Sets screen's sort chip and its menu. -->
+    <string name="sets_sort_edited">Last edited</string>
+    <string name="sets_sort_name">Name</string>
+    <string name="sets_sort_date">Date</string>
     <string name="set_reorder_hint">Drag a row, or use the arrows, to change the order</string>
     <string name="set_reorder_hint_phone">Drag a row to change the order</string>
     <string name="set_move_up">Move %1$s up</string>

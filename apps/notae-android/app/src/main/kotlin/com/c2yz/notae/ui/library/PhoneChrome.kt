@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -100,7 +101,8 @@ import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.toCount
-import com.c2yz.notae.ui.sets.ShareSetButton
+import com.c2yz.notae.ui.sets.SetMenu
+import com.c2yz.notae.ui.sets.SetsSortChip
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
 import com.c2yz.notae.ui.sets.setHasDrawings
@@ -109,8 +111,12 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /** The bottom navigation bar's height, which the floating button keeps clear of. */
 private val BOTTOM_BAR = 72.dp
 
-/** The floating button's 52 dp and its 16 dp margin: the foot a list under it leaves free. */
-internal val FAB_CLEARANCE = 68.dp
+/** The floating button's size, and its margin from the edge and the bar: the library's own 12 dp. */
+private val FAB_SIZE = 56.dp
+private val FAB_MARGIN = 12.dp
+
+/** The floating button and its margin: the foot a list under it leaves free. */
+internal val FAB_CLEARANCE = FAB_SIZE + FAB_MARGIN
 
 private const val COMPOSER_PREFIX = "composer:"
 
@@ -122,7 +128,7 @@ internal const val FILTER_TAG = "filter"
 
 /**
  * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
- * the scores scroll, the toolbar (Back to sets inside a set, Search, Reorder and Share inside a set and ⋮ with Settings),
+ * the scores scroll, the toolbar (Back to sets inside a set, Search, and ⋮: Settings, or the set's own menu inside a set),
  * the filter row on All scores and a composer's scores, the banner and the scores; the sections in a bottom bar, or
  * Done at the bottom while reordering; New set or Add as a floating button.
  */
@@ -158,6 +164,10 @@ internal fun CompactLibrary(
                     if (selection == null && !inSet && filtersApply(snapshot.sectionKey)) {
                         Box(Modifier.screenBar("filters")) { FilterRow(snapshot, { onComposerSheet(true) }, { filterSheet = it }) }
                     }
+                    // Sets have their order under the title, as the library its filters; none to order, no chip.
+                    if (snapshot.sectionKey == "sets" && snapshot.setCards.isNotEmpty()) {
+                        Box(Modifier.screenBar("setsSort")) { SetsSortChip(snapshot.layout.setsSort) { onAction(Action.SetSetsSort(it)) } }
+                    }
                     OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                     PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
                     content()
@@ -184,18 +194,28 @@ internal fun CompactLibrary(
             fab,
             scaleIn(NotaeMotion.medium(), initialScale = 0.8f) + fadeIn(NotaeMotion.medium()),
             scaleOut(NotaeMotion.short(), targetScale = 0.8f) + fadeOut(NotaeMotion.short()),
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = BOTTOM_BAR + 16.dp).screenBar("fab"),
-        ) { (label, icon, action) ->
-            PillButton(
-                stringResource(label),
-                { onAction(action) },
-                Modifier.shadow(6.dp, RoundedCornerShape(26.dp)),
-                icon = painterResource(icon),
-                primary = true,
-            )
-        }
+            Modifier.align(Alignment.BottomEnd).padding(end = FAB_MARGIN, bottom = BOTTOM_BAR + FAB_MARGIN).screenBar("fab"),
+        ) { (label, icon, action) -> Fab(stringResource(label), painterResource(icon)) { onAction(action) } }
         ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
         FilterSheetOverlay(filterSheet, snapshot, onAction) { filterSheet = null }
+    }
+}
+
+/** One UI's floating button: a round 56 dp accent button with its icon, read as [label]. */
+@Composable
+private fun Fab(label: String, icon: Painter, onClick: () -> Unit) {
+    val c = NotaeTheme.colors
+    Box(
+        Modifier
+            .size(FAB_SIZE)
+            .shadow(6.dp, CircleShape)
+            .clip(CircleShape)
+            .background(c.accent)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp), tint = c.onAccent)
     }
 }
 
@@ -356,7 +376,7 @@ private const val TOOLBAR_TITLE_SP = 20f
 /**
  * One UI's large title over the phone's toolbar, as one title that moves and shrinks from the [large] space above the
  * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle fades out
- * as it goes. The toolbar: Back to sets inside a set; Search, Reorder and Share inside a set, and ⋮.
+ * as it goes. The toolbar: Back to sets inside a set; Search, and ⋮ (the set's own inside a set).
  */
 @Composable
 private fun TitleBar(
@@ -406,14 +426,15 @@ private fun TitleBar(
         if (selection != null) return@trailing Box {}
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
-            if (inSet && !reordering) {
-                IconButton(stringResource(R.string.set_reorder), painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = setCanReorder(snapshot))
-                Box(Modifier.screenBar("share")) {
+            // Inside a set its own ⋮: the sorts, Edit set and Share. The rows reorder by a long press, with no mode for it.
+            Box(Modifier.screenBar("more")) {
+                if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
-                    ShareSetButton(setId, setHasDrawings(snapshot, setId), onAction, enabled = setCanShare(snapshot))
+                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction)
+                } else {
+                    OverflowMenu(onAction)
                 }
             }
-            Box(Modifier.screenBar("more")) { OverflowMenu(onAction) }
         }
     }
     Layout(

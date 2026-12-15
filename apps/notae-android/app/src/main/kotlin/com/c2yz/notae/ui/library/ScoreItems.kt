@@ -385,13 +385,23 @@ private fun SectionHeading(name: String, modifier: Modifier) {
     )
 }
 
-/** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */
+/**
+ * Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel; the
+ * part of the first item scrolled away is read as the thumb is placed.
+ */
 @Composable
 internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> ScrollLabel?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
+    // A row's worth of items per row scrolled, so the thumb moves as smoothly as the grid.
+    val scrolled = {
+        val items = state.layoutInfo.visibleItemsInfo
+        items.firstOrNull()?.let { head ->
+            state.firstVisibleItemScrollOffset.toFloat() / head.size.height.coerceAtLeast(1) * items.count { it.row == head.row }
+        } ?: 0f
+    }
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label, scrolled)
 }
 
 @Composable
@@ -399,7 +409,10 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((fi
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
+    val scrolled = {
+        state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { head -> state.firstVisibleItemScrollOffset.toFloat() / head.size.coerceAtLeast(1) } ?: 0f
+    }
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label, scrolled)
 }
 
 /**

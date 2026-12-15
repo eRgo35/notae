@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -94,6 +95,10 @@ fun <T : Any> AnimatedPresence(
     content: @Composable (T) -> Unit,
 ) {
     val last = remember { Last<T>() }
+    // Remembered before anything is shown: an AnimatedVisibility first composed already visible would not animate, so
+    // the first opening would show at once. Only a value set when this first composes does.
+    val visibility = remember { MutableTransitionState(value != null) }
+    visibility.targetState = value != null
     if (value != null) {
         // Reopened while it was still going: start afresh (no leftover drag, and the focus requested again).
         if (last.closed) last.opened++
@@ -104,7 +109,7 @@ fun <T : Any> AnimatedPresence(
     }
     val shown = last.value ?: return
     val closing = value == null
-    AnimatedVisibility(visible = !closing, modifier = modifier, enter = enter, exit = exit) {
+    AnimatedVisibility(visibility, modifier = modifier, enter = enter, exit = exit) {
         CompositionLocalProvider(LocalOverlayScope provides if (overlay) this else null) {
             Box(if (closing) Modifier.closed() else Modifier) {
                 key(last.opened) { content(shown) }

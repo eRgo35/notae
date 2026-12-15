@@ -6,6 +6,17 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import com.c2yz.notae.ui.theme.NotaeMotion
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,9 +80,21 @@ private val ROW_HEIGHT = 80.dp
  * A set in reorder mode (favorites spec §5.4): the list layout whatever the grid/list choice, one 80 dp row per piece
  * or text note (tinted) with a drag handle, up, down and remove. Up and down are the dependable path for TalkBack and keyboards; the handle
  * drags a row by whole rows and sends one [Action.MoveSetItemTo] when it is dropped.
+ *
+ * A phone shows every set this way, on the plain background: a row has the handle, a small cover, the title and its
+ * number, and its ⋮ ([onMore], [onNoteMore]); a tap opens the score ([onOpen]) and a long press drags the row as the
+ * handle does. TalkBack moves a row with its actions instead of the arrows.
  */
 @Composable
-internal fun ReorderList(entries: List<SetEntry>, onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
+internal fun ReorderList(
+    entries: List<SetEntry>,
+    onAction: (Action) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (com.c2yz.notae.core.Row) -> Unit = {},
+    onMore: (com.c2yz.notae.core.Row) -> Unit = {},
+    onNoteMore: (SetEntry.Note) -> Unit = {},
+) {
+    val phone = windowWidthClass() == WidthClass.COMPACT
     val act by rememberUpdatedState(onAction)
     val current by rememberUpdatedState(entries)
     // The row under the finger and how far it has moved; only the drop reaches the core.
@@ -93,61 +116,102 @@ internal fun ReorderList(entries: List<SetEntry>, onAction: (Action) -> Unit, mo
     }
     // After a keyboard removal, the neighbour whose remove button takes the focus the removed row held.
     var focusRemoveOn by remember { mutableStateOf<String?>(null) }
-    NotaeCard(modifier.fillMaxSize()) {
+    val rowPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
+    val frame: @Composable (@Composable BoxScope.() -> Unit) -> Unit = if (phone) {
+        { content -> Box(modifier.fillMaxSize(), content = content) }
+    } else {
+        { content -> NotaeCard(modifier.fillMaxSize(), content = content) }
+    }
+    frame {
         val state = rememberLazyListState()
         // A lazy list keeps its first row by key, so a dropped first row would scroll the list after it; the drop keeps
         // the list where it is instead.
         if (settling != null && order != orderAtDrop) {
             state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
         }
-        LazyColumn(Modifier.testTag(REORDER_TAG).fillMaxSize().padding(8.dp), state = state) {
+        LazyColumn(
+            Modifier.testTag(REORDER_TAG).fillMaxSize().then(if (phone) Modifier else Modifier.padding(8.dp)),
+            state = state,
+            // A phone's floating Add button covers the foot of the list: the last rows scroll up clear of it.
+            contentPadding = PaddingValues(bottom = if (phone) FAB_CLEARANCE else 0.dp),
+        ) {
             itemsIndexed(entries, key = { _, entry -> entry.key() }) { index, entry ->
                 val key = entry.key()
                 val dragged = dragging == key
                 val held = settling == key && order == orderAtDrop
                 val moving = dragged || settling == key
-                // Keyed on the item only, so a snapshot arriving mid-drag (a banner, say) does not cancel the gesture.
-                val handle: Modifier.() -> Modifier = { pointerInput(key) {
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            settling = null
-                            dragging = key
-                            offset = 0f
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onDragEnd = {
-                            // The entries are all the set's items, so the list index is the core's place.
-                            val from = current.indexOfFirst { it.key() == key }
-                            val to = (from + (offset / ROW_HEIGHT.toPx()).roundToInt()).coerceIn(0, current.lastIndex)
-                            val itemId = entry.itemId()
-                            dragging = null
-                            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                            if (from >= 0 && to != from && itemId != null) {
-                                settling = key
-                                orderAtDrop = current.map { it.key() }
-                                act(Action.MoveSetItemTo(itemId, to.toUInt()))
-                                // Glide onto the whole row it lands on, so the new order arrives without a jump.
-                                val target = (to - from) * ROW_HEIGHT.toPx()
-                                scope.launch {
-                                    animate(offset, target, animationSpec = NotaeMotion.short()) { value, _ ->
-                                        if (settling == key) offset = value
-                                    }
-                                }
-                            } else {
-                                offset = 0f
+                // The drag, from the handle at once or from the row after a long press.
+                val start = {
+                    settling = null
+                    dragging = key
+                    offset = 0f
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                val move = { amount: Float ->
+                    val rows = (offset / rowPx).roundToInt()
+                    offset += amount
+                    if ((offset / rowPx).roundToInt() != rows) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                }
+                val end = {
+                    // The entries are all the set's items, so the list index is the core's place.
+                    val from = current.indexOfFirst { it.key() == key }
+                    val to = (from + (offset / rowPx).roundToInt()).coerceIn(0, current.lastIndex)
+                    val itemId = entry.itemId()
+                    dragging = null
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                    if (from >= 0 && to != from && itemId != null) {
+                        settling = key
+                        orderAtDrop = current.map { it.key() }
+                        act(Action.MoveSetItemTo(itemId, to.toUInt()))
+                        // Glide onto the whole row it lands on, so the new order arrives without a jump.
+                        val target = (to - from) * rowPx
+                        scope.launch {
+                            animate(offset, target, animationSpec = NotaeMotion.short()) { value, _ ->
+                                if (settling == key) offset = value
                             }
-                        },
-                        onDragCancel = {
-                            dragging = null
-                            offset = 0f
-                        },
-                    ) { change, amount ->
-                        change.consume()
-                        val rows = (offset / ROW_HEIGHT.toPx()).roundToInt()
-                        offset += amount
-                        if ((offset / ROW_HEIGHT.toPx()).roundToInt() != rows) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        }
+                    } else {
+                        offset = 0f
                     }
-                } }
+                }
+                val cancel = {
+                    dragging = null
+                    offset = 0f
+                }
+                // Keyed on the item only, so a snapshot arriving mid-drag (a banner, say) does not cancel the gesture.
+                val handle: Modifier.() -> Modifier = {
+                    pointerInput(key) {
+                        detectVerticalDragGestures(onDragStart = { start() }, onDragEnd = { end() }, onDragCancel = { cancel() }) { change, amount ->
+                            change.consume()
+                            move(amount)
+                        }
+                    }
+                }
+                val longPress: Modifier.() -> Modifier = {
+                    pointerInput(key) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                            start()
+                            val dropped = verticalDrag(held.id) { change ->
+                                move(change.positionChange().y)
+                                change.consume()
+                            }
+                            // The lift ends a drag, not a tap: the row's click must not open the score.
+                            currentEvent.changes.forEach { it.consume() }
+                            if (dropped) end() else cancel()
+                        }
+                    }
+                }
+                // The row under the finger, or held after its drop, places itself; the others glide to their places.
+                val placed = Modifier
+                    .animateItem(placementSpec = if (moving) null else NotaeMotion.medium())
+                    .zIndex(if (moving) 1f else 0f)
+                    .graphicsLayer { translationY = if (dragged || held) offset else 0f }
+                if (phone) {
+                    PhoneSetRow(entry, index == 0, index == entries.lastIndex, onAction, handle, longPress, onOpen, onMore, onNoteMore, dragged, placed)
+                    return@itemsIndexed
+                }
                 ReorderRow(
                     entry,
                     first = index == 0,
@@ -161,15 +225,16 @@ internal fun ReorderList(entries: List<SetEntry>, onAction: (Action) -> Unit, mo
                     onRemoveFocused = { focusRemoveOn = null },
                     handle = handle,
                     dragged = dragged,
-                    // The row under the finger, or held after its drop, places itself; the others glide to their places.
-                    modifier = Modifier
-                        .animateItem(placementSpec = if (moving) null else NotaeMotion.medium())
-                        .zIndex(if (moving) 1f else 0f)
-                        .graphicsLayer { translationY = if (dragged || held) offset else 0f },
+                    modifier = placed,
                 )
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
+        // On a phone the thumb sits in the screen's 12 dp margin beside the rows, not over their ⋮, and ends above the
+        // floating button.
+        ListScrollbar(
+            state,
+            Modifier.align(Alignment.TopEnd).then(if (phone) Modifier.offset(x = 12.dp).padding(bottom = FAB_CLEARANCE) else Modifier.padding(vertical = 8.dp)),
+        )
     }
 }
 
@@ -199,7 +264,6 @@ private fun ReorderRow(
     modifier: Modifier = Modifier,
 ) {
     val c = NotaeTheme.colors
-    val compact = windowWidthClass() == WidthClass.COMPACT
     val itemId = entry.itemId() ?: return
     val (title, position) = when (entry) {
         is SetEntry.Piece -> entry.row.title to entry.row.position
@@ -209,16 +273,6 @@ private fun ReorderRow(
     val down = remember { FocusRequester() }
     val moveUp = stringResource(R.string.set_move_up, title)
     val moveDown = stringResource(R.string.set_move_down, title)
-    // A phone has no room for the arrows beside the title: the row offers the moves to TalkBack as actions instead,
-    // and drag and Remove stay (R5).
-    val moves = if (compact) {
-        listOfNotNull(
-            CustomAccessibilityAction(moveUp) { true.also { onAction(Action.MoveSetItem(itemId, -1)) } }.takeIf { !first },
-            CustomAccessibilityAction(moveDown) { true.also { onAction(Action.MoveSetItem(itemId, 1)) } }.takeIf { !last },
-        )
-    } else {
-        emptyList()
-    }
     val remove = remember { FocusRequester() }
     var removeFocused by remember { mutableStateOf(false) }
     // The arrow that has the keyboard focus. A move that disables it (the row reached an end) hands the focus to the
@@ -256,7 +310,7 @@ private fun ReorderRow(
                 },
             )
             .padding(end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val drag = stringResource(R.string.set_drag, title)
@@ -267,9 +321,8 @@ private fun ReorderRow(
         when (entry) {
             is SetEntry.Piece -> {
                 val row = entry.row
-                // A phone drops the page, leaving the title room beside the three buttons.
-                if (!compact) PagePreview(row.thumbnail, Modifier.size(44.dp, 58.dp), radius = 6.dp)
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { customActions = moves }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                PagePreview(row.thumbnail, Modifier.size(44.dp, 58.dp), radius = 6.dp)
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     val label = (position?.let { "$it. " } ?: "") + title
                     Text(
                         title,
@@ -284,39 +337,126 @@ private fun ReorderRow(
                 }
             }
             is SetEntry.Note -> {
-                if (!compact) NoteTile(44.dp, 58.dp)
+                NoteTile(44.dp, 58.dp)
                 val label = noteLabel(entry)
-                NoteText(entry.text, Modifier.weight(1f).clearAndSetSemantics {
-                    contentDescription = label
-                    customActions = moves
-                })
+                NoteText(entry.text, Modifier.weight(1f).clearAndSetSemantics { contentDescription = label })
             }
         }
-        if (!compact) {
-            IconButton(
-                moveUp,
-                painterResource(R.drawable.ic_arrow_up),
-                { onAction(Action.MoveSetItem(itemId, -1)) },
-                Modifier.focusRequester(up).onFocusChanged {
-                    if (it.isFocused) arrow = Arrow.UP else if (arrow == Arrow.UP && !firstNow) arrow = null
-                },
-                enabled = !first,
-            )
-            IconButton(
-                moveDown,
-                painterResource(R.drawable.ic_arrow_down),
-                { onAction(Action.MoveSetItem(itemId, 1)) },
-                Modifier.focusRequester(down).onFocusChanged {
-                    if (it.isFocused) arrow = Arrow.DOWN else if (arrow == Arrow.DOWN && !lastNow) arrow = null
-                },
-                enabled = !last,
-            )
-        }
+        IconButton(
+            moveUp,
+            painterResource(R.drawable.ic_arrow_up),
+            { onAction(Action.MoveSetItem(itemId, -1)) },
+            Modifier.focusRequester(up).onFocusChanged {
+                if (it.isFocused) arrow = Arrow.UP else if (arrow == Arrow.UP && !firstNow) arrow = null
+            },
+            enabled = !first,
+        )
+        IconButton(
+            moveDown,
+            painterResource(R.drawable.ic_arrow_down),
+            { onAction(Action.MoveSetItem(itemId, 1)) },
+            Modifier.focusRequester(down).onFocusChanged {
+                if (it.isFocused) arrow = Arrow.DOWN else if (arrow == Arrow.DOWN && !lastNow) arrow = null
+            },
+            enabled = !last,
+        )
         IconButton(
             stringResource(R.string.picker_remove, title),
             painterResource(R.drawable.ic_delete),
             { onRemove(itemId, removeFocused) },
             Modifier.focusRequester(remove).onFocusChanged { removeFocused = it.isFocused },
         )
+    }
+}
+
+/**
+ * A set's row on a phone: the handle, a small cover (or a note's glyph), the title and its number (or the note's text),
+ * and the ⋮. A piece opens on a tap; a long press anywhere on the row drags it ([longPress]), and the handle drags it at
+ * once. TalkBack moves the row up and down with its actions.
+ */
+@Composable
+private fun PhoneSetRow(
+    entry: SetEntry,
+    first: Boolean,
+    last: Boolean,
+    onAction: (Action) -> Unit,
+    handle: Modifier.() -> Modifier,
+    longPress: Modifier.() -> Modifier,
+    onOpen: (com.c2yz.notae.core.Row) -> Unit,
+    onMore: (com.c2yz.notae.core.Row) -> Unit,
+    onNoteMore: (SetEntry.Note) -> Unit,
+    dragged: Boolean,
+    modifier: Modifier,
+) {
+    val c = NotaeTheme.colors
+    val itemId = entry.itemId() ?: return
+    val title = when (entry) {
+        is SetEntry.Piece -> entry.row.title
+        is SetEntry.Note -> noteName(entry.text)
+    }
+    val moveUp = stringResource(R.string.set_move_up, title)
+    val moveDown = stringResource(R.string.set_move_down, title)
+    val moves = listOfNotNull(
+        CustomAccessibilityAction(moveUp) { true.also { onAction(Action.MoveSetItem(itemId, -1)) } }.takeIf { !first },
+        CustomAccessibilityAction(moveDown) { true.also { onAction(Action.MoveSetItem(itemId, 1)) } }.takeIf { !last },
+    )
+    val opens = stringResource(R.string.score_opens)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(ROW_HEIGHT)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                when {
+                    dragged -> c.accentSoft
+                    entry is SetEntry.Note -> c.note
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (entry is SetEntry.Piece) {
+                    Modifier.clickable(enabled = !entry.row.missing, onClickLabel = opens, role = Role.Button) { onOpen(entry.row) }
+                        .semantics { customActions = moves }
+                } else {
+                    Modifier
+                },
+            )
+            .longPress(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val drag = stringResource(R.string.set_drag, title)
+        Box(Modifier.handle().size(48.dp).semantics { contentDescription = drag }, Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_grip_vertical), null, Modifier.size(24.dp), tint = c.muted)
+        }
+        when (entry) {
+            is SetEntry.Piece -> {
+                val row = entry.row
+                PagePreview(row.thumbnail, Modifier.size(36.dp, 48.dp), radius = 4.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    val label = (row.position?.let { "$it. " } ?: "") + title
+                    Text(
+                        title,
+                        Modifier.semantics { contentDescription = label },
+                        color = c.foreground,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    ScoreSubtitle(row, 14)
+                }
+                MoreActions(title, { onMore(row) })
+            }
+            is SetEntry.Note -> {
+                NoteTile(36.dp, 48.dp)
+                val label = noteLabel(entry)
+                NoteText(entry.text, Modifier.weight(1f).clearAndSetSemantics {
+                    contentDescription = label
+                    customActions = moves
+                })
+                MoreActions(title, { onNoteMore(entry) })
+            }
+        }
     }
 }

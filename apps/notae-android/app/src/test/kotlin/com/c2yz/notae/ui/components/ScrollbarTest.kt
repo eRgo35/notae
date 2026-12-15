@@ -5,6 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot as StateSnapshot
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -35,6 +42,7 @@ import com.c2yz.notae.ui.settings.LicensesScreen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +156,60 @@ class ScrollbarTest {
     fun theSettingsAndLicensesThumbsReachTheEnd() {
         assertReachesTheEnd("settings", hasScrollToIndexAction()) { SettingsScreen(Fixture.library(), {}, AboutInfo("1.0", "abc")) }
         assertReachesTheEnd("licenses", hasScrollToIndexAction()) { LicensesScreen({}) }
+    }
+
+    /** Whether the thumb is drawn: its line, 4 to 8 dp from the track's end, differs from the track's empty start. */
+    private fun thumbDrawn(): Boolean {
+        val pixels = thumb.captureToImage().toPixelMap()
+        val line = pixels.width - with(compose.density) { 6.dp.roundToPx() }
+        val y = pixels.height / 2
+        return pixels[line, y] != pixels[0, y]
+    }
+
+    @Test
+    fun scrollbar_hides_after_idle() {
+        var scrolling by mutableStateOf(true)
+        compose.setContent { NotaeTheme { Scrollbar(0, 10, 50, scrolling, { _, _ -> }) } }
+        compose.waitForIdle()
+        assertTrue("shown while scrolling", thumbDrawn())
+        compose.mainClock.autoAdvance = false
+        scrolling = false
+        StateSnapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(800)
+        assertTrue("still shown just after", thumbDrawn())
+        // About a second, then the fade.
+        compose.mainClock.advanceTimeBy(200 + Tokens.motionShortMillis.toLong() + 100)
+        assertFalse("hidden a second after", thumbDrawn())
+    }
+
+    @Test
+    fun the_thumb_follows_a_scroll_within_an_item() {
+        var scrolled by mutableStateOf(0f)
+        compose.setContent { NotaeTheme { Scrollbar(0, 2, 4, scrolling = true, { _, _ -> }, scrolled = { scrolled }) } }
+        val top = thumb.getBoundsInRoot().top
+        scrolled = 0.5f
+        compose.waitForIdle()
+        assertTrue("moved from $top", thumb.getBoundsInRoot().top > top)
+    }
+
+    /** The phone's set rows end at the 12 dp margin, and the thumb sits in it, beside the rows rather than over them. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun scrollbar_inside_content_padding() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        show("set") { LibraryScreen(set, {}) }
+        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 60.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+        val window = compose.onRoot().getBoundsInRoot()
+        val list = compose.onNodeWithTag(REORDER_TAG).getBoundsInRoot()
+        val track = thumb.getBoundsInRoot()
+        val more = compose.onAllNodes(hasContentDescription("More actions for", substring = true)).fetchSemanticsNodes().first()
+        val moreEnd = with(more.layoutInfo.density) { more.boundsInRoot.right.toDp() }
+        // The drawn thumb is the track's last 4 to 8 dp: in the margin, past the rows' end.
+        assertEquals(window.right.value, track.right.value, 0.5f)
+        assertTrue("rows end at $moreEnd, by the margin of ${window.right}", moreEnd.value <= window.right.value - 12f + 0.5f)
+        assertTrue("thumb $track below the list's top $list", track.top >= list.top - 0.5.dp)
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */

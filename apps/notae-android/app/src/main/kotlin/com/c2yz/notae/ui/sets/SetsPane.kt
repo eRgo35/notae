@@ -33,6 +33,8 @@ import com.c2yz.notae.core.Snapshot
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +54,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,6 +71,8 @@ import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Edited
 import com.c2yz.notae.core.SetCard
+import com.c2yz.notae.core.SetsSort
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
@@ -85,14 +90,21 @@ import com.c2yz.notae.ui.library.FAB_CLEARANCE
 import com.c2yz.notae.ui.library.ListScrollbar
 import com.c2yz.notae.ui.library.cellHeight
 import com.c2yz.notae.ui.library.MenuItem
+import com.c2yz.notae.ui.library.DropChip
 import com.c2yz.notae.ui.library.NARROW_GRID
 import com.c2yz.notae.ui.library.gridColumns
 import com.c2yz.notae.ui.theme.NotaeTheme
 
+/** The Sets screen's pane of set cards or rows. */
+internal const val SETS_TAG = "sets"
+
+/** The sets' orders, as the sort chip's menu lists them. */
+internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
+
 /** 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. */
 @Composable
 internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> Unit, onMore: (SetCard) -> Unit, modifier: Modifier = Modifier) {
-    NotaeCard(modifier.fillMaxSize()) {
+    NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
             val state = rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize().padding(8.dp), state = state) {
@@ -134,6 +146,44 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
         }
     }
 }
+
+/**
+ * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
+ * [onSort]. Under the title on a phone, among the header's actions on a wider window.
+ */
+@Composable
+internal fun SetsSortChip(sort: SetsSort, onSort: (SetsSort) -> Unit) {
+    val c = NotaeTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val name = setsSortName(sort)
+    Box {
+        DropChip(name, stringResource(R.string.sort_by_choice, name), selected = false) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
+            SETS_SORTS.forEach { choice ->
+                val chosen = choice == sort
+                DropdownMenuItem(
+                    text = { Text(setsSortName(choice), fontSize = 16.sp) },
+                    onClick = {
+                        open = false
+                        if (!chosen) onSort(choice)
+                    },
+                    trailingIcon = if (chosen) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) }) else null,
+                    colors = MenuDefaults.itemColors(textColor = c.foreground, trailingIconColor = c.accent),
+                    modifier = Modifier.heightIn(min = 52.dp).semantics { selected = chosen },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun setsSortName(sort: SetsSort): String = stringResource(
+    when (sort) {
+        SetsSort.EDITED -> R.string.sets_sort_edited
+        SetsSort.NAME -> R.string.sets_sort_name
+        SetsSort.DATE -> R.string.sets_sort_date
+    },
+)
 
 /** 0.3.0's `SetFolderCard`, now a [ScoreStack] on accent-soft with the count badge, then name, date and edit time. */
 @Composable
@@ -268,6 +318,39 @@ internal fun ShareSetButton(setId: String, hasDrawings: Boolean, onAction: (Acti
     Box {
         IconButton(stringResource(R.string.share_set), painterResource(R.drawable.ic_share), { open = true }, enabled = enabled)
         ShareSetMenu(setId, hasDrawings, open, { open = false }, onAction)
+    }
+}
+
+/**
+ * The open set's ⋮ on a phone: Sort by number and Sort by title, which put the set in that order once ([canSort] with
+ * two items), Edit set, and Share ([canShare]), which opens its [ShareSetMenu] in the menu's place.
+ */
+@Composable
+internal fun SetMenu(setId: String, hasDrawings: Boolean, canSort: Boolean, canShare: Boolean, onAction: (Action) -> Unit) {
+    val c = NotaeTheme.colors
+    var open by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val choose = { action: Action ->
+        open = false
+        onAction(action)
+    }
+    Box {
+        IconButton(stringResource(R.string.set_options), painterResource(R.drawable.ic_more_vertical), { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
+            MenuItem(stringResource(R.string.set_sort_number), painterResource(R.drawable.ic_reorder), { choose(Action.SortSet(setId, ScoreSort.NUMBER)) }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_sort_title), painterResource(R.drawable.ic_reorder), { choose(Action.SortSet(setId, ScoreSort.TITLE)) }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            MenuItem(
+                stringResource(R.string.share_set),
+                painterResource(R.drawable.ic_share),
+                {
+                    open = false
+                    sharing = true
+                },
+                enabled = canShare,
+            )
+        }
+        ShareSetMenu(setId, hasDrawings, sharing, { sharing = false }, onAction)
     }
 }
 

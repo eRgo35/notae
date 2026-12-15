@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -144,6 +145,30 @@ class OverlayTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals(top, compose.onNodeWithText("Hello").getBoundsInRoot().top)
+    }
+
+    @Test
+    fun score_sheet_slides_in_on_first_open() {
+        // Closed when the screen first composes, as the library's score sheet is.
+        open = null
+        compose.setContent {
+            NotaeTheme {
+                AnimatedOverlay(open) { text ->
+                    ActionSheet("Sheet", { open = null }) { Text(text, Modifier.fillMaxWidth().height(240.dp)) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        open = "Hello"
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        val first = compose.onNodeWithText("Hello").getBoundsInRoot().top
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val rest = compose.onNodeWithText("Hello").getBoundsInRoot().top
+        assertTrue("first frame at $first, at rest at $rest", first > rest)
     }
 
     private fun showSheet() {

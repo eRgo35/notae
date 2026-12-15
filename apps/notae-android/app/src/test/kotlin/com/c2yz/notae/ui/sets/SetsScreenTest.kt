@@ -25,6 +25,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onRoot
@@ -52,6 +53,7 @@ import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SetChoice
 import com.c2yz.notae.core.SetDialog
 import com.c2yz.notae.core.SetFieldError
+import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
@@ -323,10 +325,43 @@ class SetsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun new_set_fab_sits_above_the_bar_inside_margins() {
+        show(Fixture.sets())
+
+        val fab = compose.onNodeWithContentDescription("New set").getBoundsInRoot()
+        val window = compose.onRoot().getBoundsInRoot()
+        val bar = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).getBoundsInRoot()
+        val pane = compose.onNodeWithTag(SETS_TAG).getBoundsInRoot()
+        assertEquals(56f, (fab.right - fab.left).value, 0.5f)
+        assertEquals(56f, (fab.bottom - fab.top).value, 0.5f)
+        // 12 dp from the end edge and 12 dp above the bar, on the grid's own margin: within the cards' pane, never across its edge.
+        assertEquals(window.right.value - 12f, fab.right.value, 0.5f)
+        // The bar's row sits under its 1 dp divider.
+        assertEquals(bar.top.value - 1f - 12f, fab.bottom.value, 0.5f)
+        assertTrue("$fab in $pane", fab.right.value <= pane.right.value + 0.5f && fab.left.value >= pane.left.value)
+        compose.onNodeWithContentDescription("New set").performClick()
+        assertEquals(listOf<Action>(Action.NewSet), actions)
+    }
+
+    @Test
+    fun sets_sort_chip_dispatches_set_sets_sort() {
+        show(Fixture.sets())
+
+        compose.onNodeWithContentDescription("Sort by, Last edited").performClick()
+        compose.onNodeWithText("Name").performClick()
+
+        assertEquals(listOf<Action>(Action.SetSetsSort(SetsSort.NAME)), actions)
+        shown = Fixture.sets().let { it.copy(layout = it.layout.copy(setsSort = SetsSort.NAME)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sort by, Name").assertExists()
+    }
+
+    @Test
     fun sets_list_opens_and_creates_sets() {
         show(Fixture.sets())
 
-        compose.onNodeWithText("3 sets · recently edited first").assertIsDisplayed()
+        compose.onNodeWithText("3 sets").assertIsDisplayed()
         compose.onNodeWithText("No date").assertIsDisplayed()
         compose.onNodeWithText(formatIsoDate("2026-03-29", Locale.getDefault())).assertIsDisplayed()
         compose.onNodeWithContentDescription("Niedziela Palmowa").performClick()

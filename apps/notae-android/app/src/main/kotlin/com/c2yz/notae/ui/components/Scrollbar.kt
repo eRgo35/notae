@@ -58,6 +58,9 @@ import kotlin.math.roundToInt
 
 internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
 
+/** How long the thumb stays after the content stops scrolling, before it fades. */
+private const val HIDE_DELAY_MILLIS = 1_000L
+
 /** An offset in pixels into the last item that is taller than any; the list stops at its end. */
 private const val PAST_THE_END = 1_000_000
 
@@ -68,9 +71,11 @@ data class ScrollLabel(val section: String?, val number: String?) {
 
 /**
  * 0.3.0's `Scrollbar` for a lazy grid or list: a thin thumb on the right edge of a 48 dp track that shows while the
- * content scrolls or the thumb is dragged and fades 1.2 s later. Dragging it scrolls to the matching item
- * ([onScrollTo]). Positions are in items: [first] visible of [total], [visible] on screen. A [label] for the first
- * visible item shows in a bubble beside the thumb while it is dragged, and TalkBack reads it as the thumb's state.
+ * content scrolls or the thumb is dragged and fades about a second later. Dragging it scrolls to the matching item
+ * ([onScrollTo]). Positions are in items: [first] visible of [total], [visible] on screen, and how much of the first
+ * is [scrolled] away (0 to 1, read as the thumb is placed), so the thumb follows the scroll smoothly rather than item by
+ * item. A [label] for the first visible item shows in a bubble beside the thumb while it is dragged, and TalkBack reads
+ * it as the thumb's state.
  */
 @Composable
 fun Scrollbar(
@@ -81,6 +86,7 @@ fun Scrollbar(
     onScrollTo: suspend (item: Int, offset: Int) -> Unit,
     modifier: Modifier = Modifier,
     label: ((first: Int) -> ScrollLabel?)? = null,
+    scrolled: () -> Float = { 0f },
 ) {
     if (total <= visible || visible <= 0) return
     val c = NotaeTheme.colors
@@ -91,7 +97,7 @@ fun Scrollbar(
         if (scrolling || dragging) {
             active = true
         } else if (active) {
-            delay(1200)
+            delay(HIDE_DELAY_MILLIS)
             active = false
         }
     }
@@ -118,7 +124,7 @@ fun Scrollbar(
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(0, (travelPx * fraction).roundToInt()) }
+                .offset { IntOffset(0, (travelPx * ((first + scrolled()) / range).coerceIn(0f, 1f)).roundToInt()) }
                 .width(48.dp)
                 .height(thumb)
                 .semantics {

@@ -48,7 +48,6 @@ import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
-import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -135,20 +134,20 @@ class PhoneLayoutTest {
         assertEquals(before, card())
     }
 
-    /** In a set the scrollbar ends above the floating button, so neither its thumb nor the bubble goes under it. */
+    /** In a set the scrollbar ends above the floating button, so its thumb never goes under it. */
     @Test
-    fun the_scroll_bubble_clears_the_floating_button() {
-        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}") }
+    fun the_set_scrollbar_clears_the_floating_button() {
+        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}", itemId = "item-$it") }
         show(Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
-        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
+        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
         val thumb = compose.onNodeWithContentDescription("Scroll position")
         thumb.performTouchInput { down(center) }
         repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
         compose.waitForIdle()
 
-        val button = compose.onNodeWithText("Add").getBoundsInRoot().top
-        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG).getBoundsInRoot().bottom
-        assertTrue("the bubble ends at $bubble, the button starts at $button", bubble <= button)
+        val button = compose.onNodeWithContentDescription("Add").getBoundsInRoot().top
+        val end = thumb.getBoundsInRoot().bottom
+        assertTrue("the thumb ends at $end, the button starts at $button", end <= button)
     }
 
     @Test
@@ -256,18 +255,19 @@ class PhoneLayoutTest {
     @Test
     fun floating_button_makes_a_set_or_adds_to_one() {
         show(Fixture.sets())
-        compose.onNodeWithText("New set").performClick()
+        compose.onNodeWithContentDescription("New set").performClick()
 
         shown = Fixture.palmSunday()
         compose.waitForIdle()
-        compose.onNodeWithText("Add").performClick()
-        compose.onNodeWithContentDescription("Reorder").performClick()
-        compose.onNodeWithContentDescription("Share").performClick()
+        compose.onNodeWithContentDescription("Add").performClick()
+        // Share is in the set's ⋮, where Reorder was: a long press drags a row instead.
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Share").performClick()
         compose.onNodeWithText("Share set with notes").performClick()
         compose.onNodeWithContentDescription("Back to sets").performClick()
 
         assertEquals(
-            listOf(Action.NewSet, Action.OpenAddPicker, Action.ReorderStarted, Action.ShareSet("palm", true, false), Action.SelectSection("sets")),
+            listOf(Action.NewSet, Action.OpenAddPicker, Action.ShareSet("palm", true, false), Action.SelectSection("sets")),
             actions,
         )
     }
@@ -278,10 +278,12 @@ class PhoneLayoutTest {
     fun the_last_set_clears_the_floating_button() {
         show(Fixture.sets())
         compose.onNode(hasScrollAction()).performScrollToIndex(2)
+        // Under the sort chip the grid is shorter: the rest of the way to the end.
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
         val card = compose.onNodeWithContentDescription(Fixture.FRIDAY_NAME).getBoundsInRoot()
-        val button = compose.onNodeWithText("New set").getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("New set").getBoundsInRoot()
         assertTrue("the card ends at ${card.bottom}, the button starts at ${button.top}", card.bottom <= button.top)
     }
 
@@ -303,7 +305,7 @@ class PhoneLayoutTest {
         compose.waitForIdle()
 
         val last = compose.onAllNodes(hasContentDescription("Alleluja", substring = true)).onLast().getBoundsInRoot()
-        val button = compose.onNodeWithText("Add").getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("Add").getBoundsInRoot()
         assertTrue("$view: the item ends at ${last.bottom}, the button starts at ${button.top}", last.bottom <= button.top)
     }
 
@@ -311,13 +313,14 @@ class PhoneLayoutTest {
     fun empty_sets_and_an_empty_set_leave_the_action_to_the_floating_button() {
         show(Fixture.sets().copy(setCards = emptyList()))
         compose.onNodeWithText("No sets yet").assertIsDisplayed()
-        compose.onAllNodesWithText("New set").assertCountEquals(1)
+        compose.onAllNodesWithText("New set").assertCountEquals(0)
+        compose.onNodeWithContentDescription("New set").assertIsDisplayed()
 
         shown = Fixture.library().copy(sectionKey = "set:0123", rows = emptyList(), setEntries = emptyList())
         compose.waitForIdle()
         compose.onNodeWithText("This set is empty").assertIsDisplayed()
         compose.onNodeWithText("Add pieces").assertDoesNotExist()
-        compose.onNodeWithText("Add").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Add").assertIsDisplayed()
     }
 
     @Test
@@ -446,7 +449,8 @@ class PhoneLayoutTest {
         this.dark = dark
         shown = Fixture.palmSunday()
         compose.setContent { NotaeTheme(dark = this.dark) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
-        compose.onNodeWithContentDescription("Share").performClick()
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Share").performClick()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/phone-set-share-${if (dark) "dark" else "light"}.png")
     }
