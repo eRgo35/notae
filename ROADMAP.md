@@ -74,9 +74,13 @@ Phone UI redesign after the maintainer's video review (One UI)
 
 Tablet redesign after the maintainer's tablet video review
 
-0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+0 of 8 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
 
 - [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
+- [ ] [#159](https://github.com/eRgo35/notae/issues/159) Tablet: bring the phone redesign to the large screen
+- [ ] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
+- [ ] [#161](https://github.com/eRgo35/notae/issues/161) Viewer: research drawing and notes on scores with a finger or pen
+- [ ] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
 
 ## Later
 
