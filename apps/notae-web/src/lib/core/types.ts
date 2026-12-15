@@ -285,6 +285,7 @@ export type Viewer = {
   set_position: PositionOf | null;
   show_hint: boolean;
   overlay: Overlay | null;
+  overlay_set_only: boolean;
   content_changed: boolean;
   modern_from_page: number | null;
   versions: ViewerVersion[];
@@ -438,6 +439,8 @@ export type Action =
   | { type: 'ViewerNext' }
   | { type: 'ViewerHintSeen' }
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
+  | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
+  | { type: 'SetOverlaySetOnly'; set_id: string; item_id: string; set_only: boolean }
   | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
   | { type: 'SelectScore'; selection_id: string }
   | { type: 'ClearSelection' }

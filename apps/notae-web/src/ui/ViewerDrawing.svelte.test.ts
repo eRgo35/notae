@@ -38,6 +38,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   set_position: { position: 1, total: 2 },
   show_hint: false,
   overlay: null,
+  overlay_set_only: false,
   content_changed: false,
   modern_from_page: null,
   versions: [],

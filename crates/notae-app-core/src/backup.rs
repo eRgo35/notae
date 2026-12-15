@@ -10,15 +10,17 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::favorites::{Favorites, PieceRef};
-use crate::overlays::Overlay;
+use crate::overlays::{Overlay, ScoreOverlay};
 use crate::recent::is_content_key;
 use crate::score_notes::{ScoreNote, ScoreNotes};
 use crate::sets::{Set, SetStore};
 use crate::share::{SharedSet, parse_shared};
 use crate::ui::browse::civil_from_days;
 
-/// The export version: 3 adds drawings.
-pub(crate) const SCHEMA_VERSION: u64 = 3;
+/// The export version: 4 adds the marks on scores.
+pub(crate) const SCHEMA_VERSION: u64 = 4;
+/// The version with set items' drawings and no score marks; also every shared set with drawings.
+pub(crate) const DRAWINGS_SCHEMA_VERSION: u64 = 3;
 /// The first export version, which has no score notes.
 const FIRST_SCHEMA_VERSION: u64 = 1;
 /// The version with score notes and no drawings; also every shared set without drawings.
@@ -40,6 +42,7 @@ struct ExportOut<'a> {
     sets: &'a [Set],
     score_notes: &'a [ScoreNote],
     overlays: &'a [ItemOverlay],
+    score_overlays: &'a [ScoreOverlay],
 }
 
 #[derive(Deserialize)]
@@ -50,6 +53,8 @@ struct ExportIn {
     score_notes: Vec<ScoreNote>,
     #[serde(default)]
     overlays: Vec<ItemOverlay>,
+    #[serde(default)]
+    score_overlays: Vec<ScoreOverlay>,
 }
 
 /// The drawings on one set item, as an export file carries them.
@@ -74,6 +79,8 @@ pub struct Backup {
     pub score_notes: ScoreNotes,
     /// The exported drawings; empty before version 3.
     pub overlays: Vec<ItemOverlay>,
+    /// The exported marks on scores; empty before version 4.
+    pub score_overlays: Vec<ScoreOverlay>,
 }
 
 /// A parsed file for the import: a backup of everything, or one shared set.
@@ -109,13 +116,14 @@ pub struct ImportPlan {
 }
 
 /// The export file text:
-/// `{"schema_version":3,"app":"notae","favorites":[…],"sets":[…],"score_notes":[…],"overlays":[…]}`.
+/// `{"schema_version":4,"app":"notae","favorites":[…],"sets":[…],"score_notes":[…],"overlays":[…],"score_overlays":[…]}`.
 #[must_use]
 pub fn export_json(
     favorites: &Favorites,
     sets: &SetStore,
     score_notes: &ScoreNotes,
     overlays: &[ItemOverlay],
+    score_overlays: &[ScoreOverlay],
 ) -> String {
     let file = ExportOut {
         schema_version: SCHEMA_VERSION,
@@ -124,6 +132,7 @@ pub fn export_json(
         sets: sets.sets(),
         score_notes: score_notes.items(),
         overlays,
+        score_overlays,
     };
     serde_json::to_string(&file).unwrap_or_default()
 }
@@ -148,7 +157,9 @@ pub fn parse_import(text: &str) -> Result<ImportFile, BackupError> {
         return Err(BackupError::NotNotae);
     }
     match value.get("schema_version").and_then(Value::as_u64) {
-        Some(FIRST_SCHEMA_VERSION | NOTES_SCHEMA_VERSION | SCHEMA_VERSION) => {}
+        Some(
+            FIRST_SCHEMA_VERSION | NOTES_SCHEMA_VERSION | DRAWINGS_SCHEMA_VERSION | SCHEMA_VERSION,
+        ) => {}
         Some(_) => return Err(BackupError::UnsupportedVersion),
         None => return Err(BackupError::Invalid),
     }
@@ -182,6 +193,11 @@ pub fn parse_import(text: &str) -> Result<ImportFile, BackupError> {
         sets,
         score_notes,
         overlays: file.overlays,
+        score_overlays: file
+            .score_overlays
+            .into_iter()
+            .filter(|marks| is_content_key(&marks.key) && !marks.overlay.is_empty())
+            .collect(),
     }))
 }
 
@@ -210,7 +226,7 @@ pub fn apply_import(
     backup: Backup,
 ) {
     favorites.merge(&backup.favorites);
-    // Drawings are moved by the caller, which owns the overlay files.
+    // Drawings and score marks are moved by the caller, which owns the overlay files.
     score_notes.merge(backup.score_notes);
     for set in backup.sets {
         sets.put(set);

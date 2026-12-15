@@ -703,8 +703,11 @@ pub struct Viewer {
     pub set_position: Option<PositionOf>,
     /// Show "Scores now open in Notae. Change it in Settings."
     pub show_hint: bool,
-    /// The drawings on this set item.
+    /// The drawings shown: the set item's own ("In this set only"), else the score's, which
+    /// show wherever it opens.
     pub overlay: Option<Overlay>,
+    /// The drawings are the set item's own: the drawing toolbar's "In this set only" is on.
+    pub overlay_set_only: bool,
     /// The drawings were made on a different version of the PDF.
     pub content_changed: bool,
     /// The page where the score's modern notation starts, as the sidecar gave it; not checked
@@ -1145,7 +1148,9 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .zip(model.library_root_handle())
             .map(|(row, uri)| {
                 let place = model.viewer_place();
-                let overlay = model.viewer_overlay();
+                let (overlay, overlay_set_only) = model
+                    .viewer_overlay()
+                    .map_or((None, false), |(overlay, own)| (Some(overlay), own));
                 let modern_from_page = row.modern_from_page;
                 let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
                 let notes = row
@@ -1171,6 +1176,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                         .as_ref()
                         .is_some_and(|overlay| overlay.content_key != row.note_key),
                     overlay,
+                    overlay_set_only,
                     row,
                     modern_from_page,
                     versions,

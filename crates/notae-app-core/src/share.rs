@@ -8,8 +8,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::backup::{APP, BackupError, NOTES_SCHEMA_VERSION, SCHEMA_VERSION};
-use crate::overlays::Overlay;
+use crate::backup::{APP, BackupError, DRAWINGS_SCHEMA_VERSION, NOTES_SCHEMA_VERSION};
+use crate::overlays::{Overlay, OverlayStore};
 use crate::sets::{ItemKind, Set, SetItem, SetStore, new_id};
 use crate::ui::search::SearchRow;
 
@@ -238,7 +238,7 @@ pub fn share_json(
         .iter()
         .map(|(item_id, overlay)| json!({"item_id": item_id, "overlay": overlay}))
         .collect();
-    json!({"schema_version": SCHEMA_VERSION, "app": APP, "kind": "set", "set": value, "overlays": drawn})
+    json!({"schema_version": DRAWINGS_SCHEMA_VERSION, "app": APP, "kind": "set", "set": value, "overlays": drawn})
         .to_string()
 }
 
@@ -345,4 +345,25 @@ pub(crate) fn parse_shared(value: &Value) -> Result<SharedSet, BackupError> {
         pieces,
         overlays,
     })
+}
+
+/// The drawings each piece of `set` shows, as `(item id, overlay)` sorted by item id: the item's
+/// own ("In this set only"), else its score's. A shared set carries them as the item's own.
+#[must_use]
+pub fn shown_overlays(set: &Set, store: &OverlayStore) -> Vec<(String, Overlay)> {
+    let mut shown: Vec<(String, Overlay)> = set
+        .items
+        .iter()
+        .filter_map(|item| {
+            let ItemKind::Piece(piece) = &item.kind else {
+                return None;
+            };
+            store
+                .get(&set.id, &item.id)
+                .or_else(|| store.get_score(&piece.key))
+                .map(|overlay| (item.id.clone(), overlay))
+        })
+        .collect();
+    shown.sort_by(|a, b| a.0.cmp(&b.0));
+    shown
 }

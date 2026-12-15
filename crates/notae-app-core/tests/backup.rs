@@ -9,7 +9,7 @@ use notae_app_core::backup::{
 };
 use notae_app_core::data_files::FsDataFiles;
 use notae_app_core::favorites::{Favorites, PieceRef};
-use notae_app_core::overlays::{Overlay, PageOverlay, Stroke, Tool};
+use notae_app_core::overlays::{Overlay, PageOverlay, ScoreOverlay, Stroke, Tool};
 use notae_app_core::score_notes::ScoreNotes;
 use notae_app_core::sets::{SetFields, SetStore};
 use notae_app_core::store_file::StoreFile;
@@ -94,9 +94,9 @@ fn export_then_parse_round_trips() {
     sets.mark_opened(&first, &repeat);
     sets.create(fields("Zaduszki"), 200);
 
-    let text = export_json(&favorites, &sets, &ScoreNotes::default(), &[]);
+    let text = export_json(&favorites, &sets, &ScoreNotes::default(), &[], &[]);
     assert!(
-        text.starts_with(r#"{"schema_version":3,"app":"notae","favorites":["#),
+        text.starts_with(r#"{"schema_version":4,"app":"notae","favorites":["#),
         "{text}"
     );
     assert!(text.contains(r#""sets":["#), "{text}");
@@ -118,6 +118,7 @@ fn plan_counts_new_and_names_replaced() {
         &Favorites::default(),
         &theirs,
         &ScoreNotes::default(),
+        &[],
         &[],
     ))
     .expect("parses");
@@ -147,6 +148,7 @@ fn apply_merges_favorites_without_duplicates() {
         &favorites(&[piece('c', "c.pdf"), piece('a', "elsewhere.pdf")]),
         &theirs,
         &ScoreNotes::default(),
+        &[],
         &[],
     ))
     .expect("parses");
@@ -191,7 +193,7 @@ fn rejects_other_json_and_future_versions() {
             BackupError::NotNotae,
         ),
         (
-            r#"{"schema_version":4,"app":"notae","favorites":[],"sets":[]}"#,
+            r#"{"schema_version":5,"app":"notae","favorites":[],"sets":[]}"#,
             BackupError::UnsupportedVersion,
         ),
         (
@@ -215,6 +217,7 @@ fn rejects_other_json_and_future_versions() {
             sets: Vec::new(),
             score_notes: ScoreNotes::default(),
             overlays: Vec::new(),
+            score_overlays: Vec::new(),
         })
     );
 }
@@ -271,9 +274,9 @@ fn notes_and_set_with_notes() -> (ScoreNotes, SetStore, String) {
 #[test]
 fn export_round_trips_score_and_set_notes() {
     let (score_notes, sets, _) = notes_and_set_with_notes();
-    let text = export_json(&Favorites::default(), &sets, &score_notes, &[]);
+    let text = export_json(&Favorites::default(), &sets, &score_notes, &[], &[]);
     assert!(
-        text.starts_with(r#"{"schema_version":3,"app":"notae""#),
+        text.starts_with(r#"{"schema_version":4,"app":"notae""#),
         "{text}"
     );
     let backup = parse_backup(&text).expect("parses");
@@ -292,7 +295,7 @@ fn v1_export_still_imports() {
 #[test]
 fn import_on_clean_install_restores_both_kinds() {
     let (score_notes, sets, id) = notes_and_set_with_notes();
-    let text = export_json(&Favorites::default(), &sets, &score_notes, &[]);
+    let text = export_json(&Favorites::default(), &sets, &score_notes, &[], &[]);
     let mut model = UiModel::new();
     model.import_backup(parse_backup(&text).expect("parses"));
     assert_eq!(model.score_note(&key('a')), Some("Capo na 2"));
@@ -343,12 +346,12 @@ fn model_with_drawings(dir: &std::path::Path) -> (UiModel, String, Vec<String>) 
 }
 
 #[test]
-fn export_includes_overlays_as_schema_3() {
+fn export_includes_overlays_as_schema_4() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let (model, id, items) = model_with_drawings(dir.path());
     let (_, text) = model.export_sets(100);
     assert!(
-        text.starts_with(r#"{"schema_version":3,"app":"notae""#),
+        text.starts_with(r#"{"schema_version":4,"app":"notae""#),
         "{text}"
     );
     let backup = parse_backup(&text).expect("parses");
@@ -380,9 +383,15 @@ fn schema_2_backup_still_imports_and_keeps_local_drawings() {
     let set = model.sets().get(&id).expect("set").clone();
     let mut store = SetStore::default();
     store.put(set);
-    let v3 = export_json(&Favorites::default(), &store, &ScoreNotes::default(), &[]);
-    let v2 = v3.replacen(r#""schema_version":3"#, r#""schema_version":2"#, 1);
-    let v2 = v2.replace(r#","overlays":[]"#, "");
+    let v3 = export_json(
+        &Favorites::default(),
+        &store,
+        &ScoreNotes::default(),
+        &[],
+        &[],
+    );
+    let v2 = v3.replacen(r#""schema_version":4"#, r#""schema_version":2"#, 1);
+    let v2 = v2.replace(r#","overlays":[],"score_overlays":[]"#, "");
     assert!(!v2.contains("overlays"), "{v2}");
     model.import_backup(parse_backup(&v2).expect("v2 parses"));
     let overlays = model.overlays().expect("store");
@@ -415,6 +424,7 @@ fn imported_drawings_win_and_local_ones_fill_gaps() {
             item_id: "n1".to_owned(),
             overlay: drawing(&key('a'), 0.9),
         }],
+        &[],
     );
     model.import_backup(parse_backup(&text).expect("parses"));
     let overlays = model.overlays().expect("store");
@@ -460,6 +470,7 @@ fn a_new_set_takes_the_files_drawings() {
                 overlay: drawing(&key('c'), 0.5),
             },
         ],
+        &[],
     );
     let mut model = UiModel::new();
     model.set_data_files(Arc::new(
@@ -469,4 +480,113 @@ fn a_new_set_takes_the_files_drawings() {
     let overlays = model.overlays().expect("store");
     assert_eq!(overlays.get(&id, &item), Some(drawing(&key('c'), 0.5)));
     assert_eq!(overlays.get(&id, "not-in-the-set"), None);
+}
+
+/// A model keeping its data in `dir`, with marks on score a.
+fn model_with_score_marks(dir: &std::path::Path, modified: i64) -> UiModel {
+    let mut model = UiModel::new();
+    model.set_data_files(Arc::new(
+        FsDataFiles::new(dir.to_path_buf()).expect("data files"),
+    ));
+    let marks = Overlay {
+        modified,
+        ..drawing(&key('a'), 0.3)
+    };
+    model
+        .overlays()
+        .expect("store")
+        .put_score(&key('a'), "a.pdf", &marks)
+        .expect("saved");
+    model
+}
+
+#[test]
+fn backup_v4_round_trip_score_overlays() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let model = model_with_score_marks(dir.path(), 1_000);
+    let (_, text) = model.export_sets(100);
+    assert!(
+        text.starts_with(r#"{"schema_version":4,"app":"notae""#),
+        "{text}"
+    );
+    let backup = parse_backup(&text).expect("parses");
+    let expected = ScoreOverlay {
+        key: key('a'),
+        path: "a.pdf".to_owned(),
+        overlay: Overlay {
+            modified: 1_000,
+            ..drawing(&key('a'), 0.3)
+        },
+    };
+    assert_eq!(backup.score_overlays, vec![expected.clone()]);
+
+    let other = tempfile::tempdir().expect("temporary directory");
+    let mut fresh = UiModel::new();
+    fresh.set_data_files(Arc::new(
+        FsDataFiles::new(other.path().to_path_buf()).expect("data files"),
+    ));
+    fresh.import_backup(backup);
+    assert_eq!(
+        fresh.overlays().expect("store").all_scores(),
+        vec![expected]
+    );
+}
+
+#[test]
+fn backup_v3_imports_without_score_overlays() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let mut model = model_with_score_marks(dir.path(), 1_000);
+    let v3 = r#"{"schema_version":3,"app":"notae","favorites":[],"sets":[],"score_notes":[],"overlays":[]}"#;
+    let backup = parse_backup(v3).expect("v3 parses");
+    assert!(backup.score_overlays.is_empty());
+    model.import_backup(backup);
+    assert!(
+        model
+            .overlays()
+            .expect("store")
+            .get_score(&key('a'))
+            .is_some(),
+        "the local score marks stay"
+    );
+}
+
+#[test]
+fn import_keeps_newer_score_overlay() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let mut model = model_with_score_marks(dir.path(), 2_000);
+    let file = |modified: i64, x: f32| {
+        let marks = ScoreOverlay {
+            key: key('a'),
+            path: "a.pdf".to_owned(),
+            overlay: Overlay {
+                modified,
+                ..drawing(&key('a'), x)
+            },
+        };
+        let text = export_json(
+            &Favorites::default(),
+            &SetStore::default(),
+            &ScoreNotes::default(),
+            &[],
+            &[marks],
+        );
+        parse_backup(&text).expect("parses")
+    };
+    model.import_backup(file(1_000, 0.9));
+    let kept = model.overlays().expect("store").get_score(&key('a'));
+    assert_eq!(
+        kept.map(|marks| marks.modified),
+        Some(2_000),
+        "local is newer"
+    );
+    model.import_backup(file(3_000, 0.9));
+    let kept = model.overlays().expect("store").get_score(&key('a'));
+    assert_eq!(
+        kept,
+        Some(Overlay {
+            modified: 3_000,
+            ..drawing(&key('a'), 0.9)
+        }),
+        "the file's are newer"
+    );
 }

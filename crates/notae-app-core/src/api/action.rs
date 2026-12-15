@@ -158,6 +158,24 @@ pub enum Action {
         /// Every drawing on the item; an empty overlay deletes them.
         overlay: Overlay,
     },
+    /// Drawing ended, or the viewer moved on or closed, with changed marks on a score (drawn
+    /// outside a set, or in a set without "In this set only").
+    SaveScoreOverlay {
+        /// The score's content key.
+        note_key: String,
+        /// Every mark on the score; an empty overlay deletes them.
+        overlay: Overlay,
+    },
+    /// The drawing toolbar's "In this set only" on a set item: on copies the score's marks to
+    /// the item; off deletes the item's own marks (the app confirms first).
+    SetOverlaySetOnly {
+        /// The set.
+        set_id: String,
+        /// The set item.
+        item_id: String,
+        /// Whether the item keeps marks of its own.
+        set_only: bool,
+    },
     /// "Hide sidebar" / "Show sidebar".
     SetSidebarCollapsed {
         /// Whether the window is in portrait.

@@ -126,6 +126,14 @@ pub enum Driver {
     Pump,
 }
 
+/// The drawings an action may change, to tell whether sync has something new.
+enum DrawnOn {
+    /// A set item's own: `(set id, item id)`.
+    Item(String, String),
+    /// A score's, by content key.
+    Score(String),
+}
+
 /// A score the host should complete after a scan on a platform that cannot read PDFs during one.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Backfill {
@@ -175,7 +183,11 @@ impl NotaeCore {
             let drawn = match &action {
                 Action::SaveOverlay {
                     set_id, item_id, ..
-                } => Some((set_id.clone(), item_id.clone())),
+                }
+                | Action::SetOverlaySetOnly {
+                    set_id, item_id, ..
+                } => Some(DrawnOn::Item(set_id.clone(), item_id.clone())),
+                Action::SaveScoreOverlay { note_key, .. } => Some(DrawnOn::Score(note_key.clone())),
                 _ => None,
             };
             let before = state.synced_data(drawn.as_ref());
@@ -975,11 +987,11 @@ impl CoreState {
     }
 
     /// While sync is on, the synced data a local change could touch: the records of the kinds
-    /// that sync, without drawings (whose files are not read here), and the drawings on set item
-    /// `drawn` (`(set id, item id)`). `None` while sync is not on.
+    /// that sync, without drawings (whose files are not read here), and the drawings `drawn`.
+    /// `None` while sync is not on.
     fn synced_data(
         &mut self,
-        drawn: Option<&(String, String)>,
+        drawn: Option<&DrawnOn>,
     ) -> Option<(Vec<LocalRecord>, Option<Overlay>)> {
         let kinds = {
             let engine = lock_engine(self.sync.as_ref()?);
@@ -1000,9 +1012,13 @@ impl CoreState {
             settings: allows(Kind::Settings),
         };
         let records = self.model.sync_stores().local_records(&without_drawings);
-        let drawing = drawn
-            .filter(|_| allows(Kind::Drawing))
-            .and_then(|(set_id, item_id)| self.model.overlays()?.get(set_id, item_id));
+        let drawing = drawn.filter(|_| allows(Kind::Drawing)).and_then(|drawn| {
+            let store = self.model.overlays()?;
+            match drawn {
+                DrawnOn::Item(set_id, item_id) => store.get(set_id, item_id),
+                DrawnOn::Score(key) => store.get_score(key),
+            }
+        });
         Some((records, drawing))
     }
 
@@ -1256,6 +1272,14 @@ impl CoreState {
                 item_id,
                 overlay,
             } => model.save_overlay(&set_id, &item_id, &overlay),
+            Action::SaveScoreOverlay { note_key, overlay } => {
+                model.save_score_overlay(&note_key, &overlay);
+            }
+            Action::SetOverlaySetOnly {
+                set_id,
+                item_id,
+                set_only,
+            } => model.set_overlay_set_only(&set_id, &item_id, set_only),
             Action::SetSidebarCollapsed {
                 portrait,
                 collapsed,
@@ -1329,7 +1353,7 @@ impl CoreState {
                         set,
                         rows,
                         with_notes,
-                        Some(model.set_overlays(&set_id))
+                        Some(model.shown_set_overlays(&set_id))
                             .filter(|drawn| with_drawings && !drawn.is_empty())
                             .as_deref(),
                     ),
