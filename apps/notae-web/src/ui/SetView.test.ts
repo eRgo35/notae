@@ -53,6 +53,11 @@ test('dragging a handle down two rows sends one MoveSetItemTo', () => {
   expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 2 }]);
 });
 
+test('the drag handle is out of the tab order', () => {
+  const grip = handle(render([]), 'A');
+  expect(grip.getAttribute('tabindex')).toBe('-1');
+});
+
 test('a drag dropped at its start sends nothing', () => {
   const sent: Action[] = [];
   const grip = handle(render(sent), 'B');

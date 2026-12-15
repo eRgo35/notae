@@ -9,19 +9,24 @@
   let { send }: { send: (action: Action) => void } = $props();
 
   let blocks = $state<string[]>([]);
+  let region = $state<HTMLElement | null>(null);
 
   onMount(async () => {
     try {
       const response = await fetch('/third-party-licenses.txt');
+      if (!response.ok) throw new Error(String(response.status));
       const text = await response.text();
       blocks = text.split(/\n{2,}/).filter((block) => block.trim() !== '');
     } catch {
       blocks = [];
     }
   });
+
+  // The keyboard goes to the screen when it opens.
+  $effect(() => region?.focus());
 </script>
 
-<main class="licenses">
+<main class="licenses" tabindex="-1" bind:this={region}>
   <header class="bar">
     <button
       type="button"
@@ -54,7 +59,8 @@
   }
   pre {
     margin: 0;
-    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     font-size: var(--text-s);
   }
 </style>

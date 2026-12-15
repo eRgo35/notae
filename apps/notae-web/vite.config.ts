@@ -7,7 +7,11 @@ import { defineConfig } from 'vitest/config';
 import { workspaceVersion } from './scripts/workspace-version.mjs';
 
 // The version the app shows in Settings: the one the Android app has, from the root Cargo.toml.
-const version = workspaceVersion(new TextDecoder().decode(readFileSync('../../Cargo.toml')));
+const version = workspaceVersion(
+  new TextDecoder().decode(
+    readFileSync(decodeURIComponent(new URL('../../Cargo.toml', import.meta.url).pathname)),
+  ),
+);
 
 /** Test builds (modes 'test' and 'e2e') may also reach the ZIP test server on loopback http. */
 function testConnectSrc(mode: string): Plugin {

@@ -12,7 +12,6 @@ async function render(sent: Action[]): Promise<HTMLElement> {
   shown = mount(Licenses, { target, props: { send: (action: Action) => sent.push(action) } });
   flushSync();
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  await new Promise((resolve) => setTimeout(resolve, 50)); // the body is read after the fetch
   await tick();
   return target;
 }
@@ -31,6 +30,7 @@ test('one block per paragraph, fetched once', async () => {
   fetchMock.mockResolvedValue(new Response('A\n\nB\n\n\nC'));
   vi.stubGlobal('fetch', fetchMock);
   const target = await render([]);
+  await vi.waitFor(() => expect(target.querySelectorAll('pre')).toHaveLength(3));
   expect([...target.querySelectorAll('pre')].map((pre) => pre.textContent)).toEqual([
     'A',
     'B',
@@ -46,6 +46,7 @@ test('back closes the screen', async () => {
   vi.stubGlobal('fetch', fetchMock);
   const sent: Action[] = [];
   const target = await render(sent);
+  await vi.waitFor(() => expect(target.querySelectorAll('pre')).toHaveLength(1));
   target.querySelector<HTMLButtonElement>(`button[aria-label="${t('licenses_back')}"]`)!.click();
   expect(sent).toEqual([{ type: 'CloseLicenses' }]);
 });
@@ -56,4 +57,21 @@ test('a failed fetch leaves the blocks empty', async () => {
   const target = await render([]);
   expect(target.querySelectorAll('pre')).toHaveLength(0);
   expect(target.querySelector('h1')).not.toBeNull();
+});
+
+test('a non-ok response leaves the blocks empty', async () => {
+  fetchMock.mockResolvedValue(new Response('<html>not found</html>', { status: 404 }));
+  vi.stubGlobal('fetch', fetchMock);
+  const target = await render([]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
+  expect(target.querySelectorAll('pre')).toHaveLength(0);
+  expect(target.querySelector('h1')).not.toBeNull();
+});
+
+test('the screen takes the keyboard focus when it opens', async () => {
+  fetchMock.mockResolvedValue(new Response('A'));
+  vi.stubGlobal('fetch', fetchMock);
+  const target = await render([]);
+  await vi.waitFor(() => expect(document.activeElement).toBe(target.querySelector('main')));
 });

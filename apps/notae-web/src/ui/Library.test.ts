@@ -229,6 +229,7 @@ test('a wide landscape window hides the sidebar with its toggle', async () => {
     `button[aria-label="${t('library_hide_sidebar')}"]`,
   );
   expect(toggle).not.toBeNull();
+  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
   expect(target.querySelector('.library.rail')).toBeNull();
   toggle?.click();
   expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: false, collapsed: true }]);
@@ -242,7 +243,10 @@ test('a collapsed sidebar is a rail with the show toggle', async () => {
   const nav = target.querySelector('nav.sections');
   const first = nav?.querySelector('button');
   expect(first?.getAttribute('aria-label')).toBe(titleText(snapshot.sections[0]!.title));
+  expect(first?.getAttribute('title')).toBe(titleText(snapshot.sections[0]!.title));
   expect(first?.querySelector('svg')).not.toBeNull();
+  const show = target.querySelector(`button[aria-label="${t('library_show_sidebar')}"]`);
+  expect(show?.getAttribute('aria-expanded')).toBe('false');
   target
     .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
     ?.click();

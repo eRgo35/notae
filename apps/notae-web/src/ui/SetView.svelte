@@ -103,6 +103,7 @@
           <button
             type="button"
             class="icon handle"
+            tabindex="-1"
             aria-label={t('set_drag', label(entry))}
             onpointerdown={(event) => dragStart(event, item_id, i)}
             onpointermove={dragMove}

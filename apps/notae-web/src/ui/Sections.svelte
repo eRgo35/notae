@@ -52,6 +52,7 @@
         type="button"
         aria-current={picked(section.key, snapshot.section_key) ? 'page' : undefined}
         aria-label={rail ? titleText(section.title) : undefined}
+        title={rail ? titleText(section.title) : undefined}
         onclick={() => send({ type: 'SelectSection', key: section.key })}
       >
         <Icon name={icon(section.key)} />

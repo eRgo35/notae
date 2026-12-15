@@ -148,6 +148,7 @@
         <button
           type="button"
           class="icon toggle"
+          aria-expanded={!collapsed}
           aria-label={collapsed ? t('library_show_sidebar') : t('library_hide_sidebar')}
           onclick={() =>
             send({
