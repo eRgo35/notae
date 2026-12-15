@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 14 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 17 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
@@ -64,6 +64,10 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#149](https://github.com/eRgo35/notae/issues/149) Scrollbars: inset correctly and do not jump
 - [ ] [#150](https://github.com/eRgo35/notae/issues/150) Settings: redesign the screen with a logical structure
 - [ ] [#151](https://github.com/eRgo35/notae/issues/151) Settings: the library source is one choice of folder, link or ZIP
+- [ ] [#152](https://github.com/eRgo35/notae/issues/152) Settings: Open scores in as a three-way switch, with the viewer defaults
+- [ ] [#153](https://github.com/eRgo35/notae/issues/153) Set view: a nicer background behind the covers
+- [ ] [#154](https://github.com/eRgo35/notae/issues/154) Set: reorder by long press and drag; sort in the menu
+- [ ] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
 
 ## Later
 
