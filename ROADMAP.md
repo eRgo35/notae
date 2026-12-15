@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 18 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 26 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
@@ -69,23 +69,23 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#154](https://github.com/eRgo35/notae/issues/154) Set: reorder by long press and drag; sort in the menu
 - [ ] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
 - [ ] [#156](https://github.com/eRgo35/notae/issues/156) Welcome screen: choose the library source and join sync
+- [ ] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
+- [ ] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
+- [ ] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
+- [ ] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
+- [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
 
 ## Next: 0.23.0
 
 Tablet redesign after the maintainer's tablet video review
 
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
 
 - [ ] [#157](https://github.com/eRgo35/notae/issues/157) Web: adopt the v0.22.0 phone redesign
 - [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
 - [ ] [#159](https://github.com/eRgo35/notae/issues/159) Tablet: bring the phone redesign to the large screen
 - [ ] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
 - [ ] [#161](https://github.com/eRgo35/notae/issues/161) Viewer: research drawing and notes on scores with a finger or pen
-- [ ] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
-- [ ] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
-- [ ] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
-- [ ] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
-- [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
 
 ## Later
 
