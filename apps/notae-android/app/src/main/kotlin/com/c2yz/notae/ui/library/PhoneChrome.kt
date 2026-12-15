@@ -134,6 +134,7 @@ internal fun CompactLibrary(
     reordering: Boolean,
     composerSheet: Boolean,
     onComposerSheet: (Boolean) -> Unit,
+    selection: SelectionChrome?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -148,12 +149,13 @@ internal fun CompactLibrary(
         var filterSheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction)
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection)
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
                     verticalArrangement = collapsingGaps(12.dp),
                 ) {
-                    if (!inSet && filtersApply(snapshot.sectionKey)) {
+                    // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
+                    if (selection == null && !inSet && filtersApply(snapshot.sectionKey)) {
                         Box(Modifier.screenBar("filters")) { FilterRow(snapshot, { onComposerSheet(true) }, { filterSheet = it }) }
                     }
                     OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
@@ -162,11 +164,17 @@ internal fun CompactLibrary(
                     Spacer(Modifier.height(4.dp))
                 }
             }
-            Box(Modifier.screenBar(if (reordering) "doneBar" else "bottomNav")) {
-                if (reordering) DoneBar(onAction) else BottomNav(snapshot, onAction)
+            // While selecting, the selection's actions take the bottom bar's place.
+            Box(Modifier.screenBar(if (selection != null) "selectionBar" else if (reordering) "doneBar" else "bottomNav")) {
+                when {
+                    selection != null -> selection.actions()
+                    reordering -> DoneBar(onAction)
+                    else -> BottomNav(snapshot, onAction)
+                }
             }
         }
         val fab = when {
+            selection != null -> null
             snapshot.sectionKey == "sets" -> Triple(R.string.library_new_set, R.drawable.ic_add, Action.NewSet)
             inSet && !reordering -> Triple(R.string.set_add, R.drawable.ic_add, Action.OpenAddPicker)
             else -> null
@@ -351,11 +359,20 @@ private const val TOOLBAR_TITLE_SP = 20f
  * as it goes. The toolbar: Back to sets inside a set; Search, Reorder and Share inside a set, and ⋮.
  */
 @Composable
-private fun TitleBar(snapshot: Snapshot, onAction: (Action) -> Unit, inSet: Boolean, reordering: Boolean, large: Dp, fraction: Float) {
+private fun TitleBar(
+    snapshot: Snapshot,
+    onAction: (Action) -> Unit,
+    inSet: Boolean,
+    reordering: Boolean,
+    large: Dp,
+    fraction: Float,
+    selection: SelectionChrome?,
+) {
     val c = NotaeTheme.colors
     val title: @Composable () -> Unit = {
         Text(
-            sectionTitle(snapshot.title),
+            // While selecting, "N selected" takes the title's place.
+            selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
             Modifier.screenFade().semantics { heading() },
             color = c.foreground,
             fontSize = LARGE_TITLE_SP.sp,
@@ -366,7 +383,9 @@ private fun TitleBar(snapshot: Snapshot, onAction: (Action) -> Unit, inSet: Bool
             lineHeight = 40.sp,
         )
     }
-    val caption: @Composable () -> Unit = {
+    val caption: @Composable () -> Unit = caption@{
+        // An empty slot while selecting, so the layout still finds one.
+        if (selection != null) return@caption Box {}
         Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (reordering) stringResource(R.string.set_reorder_hint_phone) else libraryCaption(snapshot), color = c.muted, fontSize = 15.sp)
             val notes = snapshot.setNotes
@@ -376,11 +395,15 @@ private fun TitleBar(snapshot: Snapshot, onAction: (Action) -> Unit, inSet: Bool
         }
     }
     val leading: @Composable () -> Unit = {
-        if (inSet) {
+        if (selection != null) {
+            SelectAll(selection.allSelected, selection.onAll)
+        } else if (inSet) {
             IconButton(stringResource(R.string.set_back), painterResource(R.drawable.ic_arrow_back), { onAction(Action.SelectSection("sets")) }, Modifier.screenBar("setBack"))
         }
     }
-    val trailing: @Composable () -> Unit = {
+    val trailing: @Composable () -> Unit = trailing@{
+        // An empty slot while selecting, so the layout still finds one.
+        if (selection != null) return@trailing Box {}
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
             if (inSet && !reordering) {

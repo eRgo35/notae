@@ -163,24 +163,34 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     // The composer sheet stays open when the window turns (the bottom bar's chip and the slim layout's filter open it).
     var composerSheet by rememberSaveable { mutableStateOf(false) }
     val setNoteRow = setNoteFor?.let { id -> snapshot.rows.firstOrNull { it.itemId == id } }
-    val sheetOpen = menuRow != null || menuSet != null || menuNote != null || editNote != null || setNoteRow != null
+    val reordering = inSet && snapshot.reordering
+    // One UI's selection mode on a phone: a long press picks a score, and taps then pick or put back. Each section keeps
+    // its own picks (another section starts with none); the mode lasts while a picked score is on screen.
+    val phone = windowChrome() == Chrome.BOTTOM_BAR
+    val picks = rememberSaveable(snapshot.sectionKey, saver = SelectionState.Saver) { SelectionState() }
+    val pieces = remember(entries) { entries.mapNotNull { (it as? SetEntry.Piece)?.row?.takeUnless { row -> row.missing } } }
+    val picked = pieces.filter { it.selectionId in picks.ids }
+    val selecting = phone && !reordering && picked.isNotEmpty()
+    var addingToSet by rememberSaveable { mutableStateOf(false) }
+    val addToSetOpen = addingToSet && selecting
+    val sheetOpen = menuRow != null || menuSet != null || menuNote != null || editNote != null || setNoteRow != null || addToSetOpen
     val closeSheets = {
         menuFor = null
         setMenuFor = null
         noteMenuFor = null
         noteEditFor = null
         setNoteFor = null
+        addingToSet = false
     }
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
-    // A core dialog drawn over the sheet (a set file arriving, say) takes Back first.
-    val sheetTakesBack = sheetOpen && !overlayOpen(snapshot)
+    // A core dialog drawn over the sheet (a set file arriving, say) takes Back first. Then a sheet, then the selection.
+    val takesBack = (sheetOpen || selecting) && !overlayOpen(snapshot)
     NavigationBackHandler(
         state = backState,
-        isBackEnabled = sheetTakesBack,
-        onBackCompleted = closeSheets,
+        isBackEnabled = takesBack,
+        onBackCompleted = { if (sheetOpen) closeSheets() else picks.clear() },
     )
-    ClaimBack(sheetTakesBack)
-    val reordering = inSet && snapshot.reordering
+    ClaimBack(takesBack)
     // The keys work as soon as the library shows, as 0.3.0 focuses its shortcuts, and again once a sheet,
     // dialog or picker closes. While one is open, 0.3.0 ignored them (Escape closes a ⋮ sheet).
     val overlay = overlayOpen(snapshot)
@@ -206,6 +216,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 when {
                     sheetOpen -> escape.also { if (it) closeSheets() }
                     overlay -> false
+                    escape && selecting -> true.also { picks.clear() }
                     selection != null -> detailsKeyAction(event, selection)?.also(onAction) != null
                     event.isCtrlK() -> true.also { onAction(Action.OpenSearch) }
                     // Escape leaves reorder mode first, as Back does.
@@ -251,13 +262,44 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onNoteMore = { noteMenuFor = it.itemId },
                 onSetMore = { setMenuFor = it.id },
                 menu = scoreMenu,
+                picks = picks.ids.takeIf { selecting },
+                onPick = if (phone) ({ row: com.c2yz.notae.core.Row -> picks.toggle(row.selectionId) }) else null,
             )
+        }
+        val selectionChrome = if (!selecting) null else {
+            val allFavorite = picked.all { it.favorite }
+            val everything = picked.size == pieces.size
+            SelectionChrome(
+                count = picked.size,
+                allSelected = everything,
+                onAll = { if (everything) picks.clear() else picks.selectAll(pieces.map { it.selectionId }) },
+            ) {
+                SelectionActions(
+                    allFavorite = allFavorite,
+                    canAddToSet = snapshot.setCards.isNotEmpty(),
+                    single = picked.size == 1,
+                    // Favorite makes every picked score a favorite; when all are already, it takes them out instead.
+                    onFavorite = {
+                        picked.filter { allFavorite || !it.favorite }.map { it.noteKey }.distinct().forEach { onAction(Action.ToggleFavorite(it)) }
+                        picks.clear()
+                    },
+                    onAddToSet = { addingToSet = true },
+                    onShare = {
+                        onAction(Action.ShareScores(picked.map { it.noteKey }.distinct()))
+                        picks.clear()
+                    },
+                    onDetails = {
+                        picked.firstOrNull()?.let { onAction(Action.SelectScore(it.selectionId)) }
+                        picks.clear()
+                    },
+                )
+            }
         }
         // The window decides the chrome: a phone gets the bottom bar, a short window (a phone on its side) the slim
         // rail, a window between a phone and a tablet the rail, and a tablet the side panel (or the rail when it is
         // hidden or the library shares the window with the details).
         when (windowChrome()) {
-            Chrome.BOTTOM_BAR -> CompactLibrary(snapshot, onAction, inSet, reordering, composerSheet, { composerSheet = it }, content)
+            Chrome.BOTTOM_BAR -> CompactLibrary(snapshot, onAction, inSet, reordering, composerSheet, { composerSheet = it }, selectionChrome, content)
             Chrome.SLIM_RAIL -> SlimLibrary(
                 snapshot,
                 onAction,
@@ -386,6 +428,13 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                         onAction(Action.EditNote(note.itemId, it))
                     },
                 )
+            }
+            AnimatedOverlay(snapshot.setCards.takeIf { addToSetOpen }) { sets ->
+                AddScoresToSetSheet(sets, picked.size, onDismiss = { addingToSet = false }) { set ->
+                    onAction(Action.AddScoresToSet(set.id, picked.map { it.noteKey }.distinct()))
+                    addingToSet = false
+                    picks.clear()
+                }
             }
             AnimatedOverlay(menuSet) { set ->
                 SetActionsSheet(
@@ -576,9 +625,14 @@ private fun ColumnScope.Content(
     onNoteMore: (SetEntry.Note) -> Unit,
     onSetMore: (SetCard) -> Unit,
     menu: @Composable (com.c2yz.notae.core.Row) -> Unit,
+    picks: Set<String>?,
+    onPick: ((com.c2yz.notae.core.Row) -> Unit)?,
 ) {
     val area = Modifier.fillMaxSize()
-    val open = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
+    // While selecting ([picks]), a tap picks the score or puts it back instead of opening it.
+    val open = { row: com.c2yz.notae.core.Row ->
+        if (picks != null && onPick != null) onPick(row) else onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId))
+    }
     // The score shown in the details pane beside the library.
     val selected = snapshot.selection?.row?.selectionId
     val list = snapshot.layout.libraryView == LibraryView.LIST
@@ -611,8 +665,8 @@ private fun ColumnScope.Content(
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle)
+            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
+            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick)
         }
     }
 }

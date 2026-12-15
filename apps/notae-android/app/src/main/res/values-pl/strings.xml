@@ -499,4 +499,17 @@
     <string name="draw_add">Dodaj</string>
     <string name="draw_delete_text_question">Usunąć ten tekst?</string>
     <string name="draw_delete">Usuń</string>
+    <plurals name="selection_count">
+        <item quantity="one">Zaznaczono: %d</item>
+        <item quantity="few">Zaznaczono: %d</item>
+        <item quantity="many">Zaznaczono: %d</item>
+        <item quantity="other">Zaznaczono: %d</item>
+    </plurals>
+    <string name="selection_select">Zaznacz</string>
+    <string name="selection_all">Wszystkie</string>
+    <string name="selection_favorite">Ulubione</string>
+    <string name="selection_unfavorite">Usuń z ulubionych</string>
+    <string name="selection_add_to_set">Dodaj do zestawu</string>
+    <string name="selection_share">Udostępnij</string>
+    <string name="selection_details">Szczegóły</string>
 </resources>

@@ -495,4 +495,15 @@
     <string name="draw_add">Add</string>
     <string name="draw_delete_text_question">Delete this text?</string>
     <string name="draw_delete">Delete</string>
+    <plurals name="selection_count">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="selection_select">Select</string>
+    <string name="selection_all">All</string>
+    <string name="selection_favorite">Favorite</string>
+    <string name="selection_unfavorite">Unfavorite</string>
+    <string name="selection_add_to_set">Add to set</string>
+    <string name="selection_share">Share</string>
+    <string name="selection_details">Details</string>
 </resources>

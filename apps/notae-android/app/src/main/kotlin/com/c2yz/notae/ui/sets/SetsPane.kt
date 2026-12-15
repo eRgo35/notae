@@ -3,7 +3,7 @@ package com.c2yz.notae.ui.sets
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -150,7 +150,7 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
                 .clip(shape)
                 .background(if (pressed) c.field else Color.Transparent)
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-                .setClick(card, source, onOpen)
+                .setClick(card, source, onOpen, onMore)
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -189,7 +189,7 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
             .clip(shape)
             .background(if (pressed) c.field else Color.Transparent)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-            .setClick(card, source, onOpen)
+            .setClick(card, source, onOpen, onMore)
             .padding(start = if (compact) 12.dp else 16.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -208,12 +208,13 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
     }
 }
 
-/** The card or row's own target: named after the set, read with its date and count, and opening it. */
+/** The card or row's own target: named after the set, read with its date and count, opening it; a long press opens its actions ([onMore]). */
 @Composable
-private fun Modifier.setClick(card: SetCard, source: MutableInteractionSource, onOpen: () -> Unit): Modifier {
+private fun Modifier.setClick(card: SetCard, source: MutableInteractionSource, onOpen: () -> Unit, onMore: () -> Unit): Modifier {
     val opens = stringResource(R.string.set_opens)
+    val actions = stringResource(R.string.score_more_actions, card.name)
     return semantics { contentDescription = card.name }
-        .clickable(source, null, onClickLabel = opens, role = Role.Button, onClick = onOpen)
+        .combinedClickable(source, null, onClickLabel = opens, role = Role.Button, onLongClickLabel = actions, onLongClick = onMore, onClick = onOpen)
 }
 
 /** 0.3.0's `SetActions`: the set's ⋮, named after it, the way to Edit set and Delete set. */

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,10 +20,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -240,16 +242,6 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun score_menu_stays_a_bottom_sheet_on_a_phone() {
-        show(Fixture.library())
-
-        compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
-
-        compose.onNodeWithText("Open score").assertIsDisplayed()
-        compose.onNode(isPopup()).assertDoesNotExist()
-    }
-
-    @Test
     fun composer_sheet_filters_the_library() {
         show(Fixture.library())
 
@@ -310,7 +302,7 @@ class PhoneLayoutTest {
         compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
-        val last = compose.onAllNodesWithContentDescription("More actions for Alleluja").onLast().getBoundsInRoot()
+        val last = compose.onAllNodes(hasContentDescription("Alleluja", substring = true)).onLast().getBoundsInRoot()
         val button = compose.onNodeWithText("Add").getBoundsInRoot()
         assertTrue("$view: the item ends at ${last.bottom}, the button starts at ${button.top}", last.bottom <= button.top)
     }
@@ -383,6 +375,26 @@ class PhoneLayoutTest {
 
     private fun Snapshot.withView(view: LibraryView) = copy(layout = layout.copy(libraryView = view))
 
+    /** Selection mode (#142): Agnus Dei and Ave Maria (a favorite) picked by a long press and a tap. */
+    private fun selecting(view: LibraryView = LibraryView.GRID): Pair<Snapshot, () -> Unit> =
+        Fixture.library().withView(view).copy(setCards = Fixture.setCards) to {
+            compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+            compose.onNodeWithContentDescription("Ave Maria, Favorite").performClick()
+        }
+
+    @Test fun shot_selection_light() = selecting().let { (snapshot, pick) -> shot("selection", snapshot, dark = false, before = pick) }
+
+    @Test fun shot_selection_dark() = selecting().let { (snapshot, pick) -> shot("selection", snapshot, dark = true, before = pick) }
+
+    @Test fun shot_selection_list_light() = selecting(LibraryView.LIST).let { (snapshot, pick) -> shot("selection-list", snapshot, dark = false, before = pick) }
+
+    @Test
+    @Config(qualifiers = "pl-w384dp-h832dp-xhdpi")
+    fun shot_selection_pl_light() = shot("selection-pl", selecting().first, dark = false) {
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Ave Maria, ulubiony").performClick()
+    }
+
     @Test fun shot_library_grid_light() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = false)
 
     @Test fun shot_library_grid_dark() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = true)
@@ -448,8 +460,8 @@ class PhoneLayoutTest {
     private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
     private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u)))
 
-    /** Columns of the grid: the distinct places of the shown cards' ⋮ (cards out of view have empty bounds). */
-    private fun gridColumnCount(): Int = compose.onAllNodes(hasContentDescription("More actions for", substring = true))
+    /** Columns of the grid: the distinct places of the shown cards (cards out of view have empty bounds). */
+    private fun gridColumnCount(): Int = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)))
         .fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width > 0f }.map { it.left }.distinct().size
 
     /** A phone at a small screen zoom (#97): two readable columns with the banner above the grid, and without it. */

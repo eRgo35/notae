@@ -1,6 +1,7 @@
 package com.c2yz.notae.platform
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
@@ -80,3 +81,22 @@ private fun isContentUri(uri: Uri): Boolean {
     val text = uri.toString()
     return text.startsWith("content://") && !uri.authority.isNullOrEmpty() && text.none(Char::isWhitespace)
 }
+
+/**
+ * The share sheet's intent for library PDFs: `ACTION_SEND` of one [documents] or `ACTION_SEND_MULTIPLE` of several, as
+ * `application/pdf`, granting the receiver read access only. The documents also ride as the clip, which carries the
+ * grant through the chooser.
+ */
+fun pdfShareIntent(documents: List<Uri>): Intent {
+    val intent = if (documents.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, documents.first())
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(documents))
+    }
+    documents.firstOrNull()?.let { first ->
+        intent.clipData = ClipData.newRawUri(null, first).apply { documents.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    }
+    return intent.setType(PDF).setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
+
+private const val PDF = "application/pdf"

@@ -1,0 +1,224 @@
+package com.c2yz.notae.ui.library
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.unit.Density
+import com.c2yz.notae.ui.assertAllClickablesLabelled
+import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.LibraryView
+import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.ui.theme.NotaeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Selection mode on a phone (#142): a long press selects the score and shows the selection's top bar and action bar;
+ * taps then toggle, All selects every visible score, Back or leaving the section ends it, and the bar's actions go to
+ * the core for the selected scores. The phone's tiles have no ⋮; a long press on a set opens its actions sheet.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w384dp-h832dp-xhdpi")
+class SelectionTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val actions = mutableListOf<Action>()
+    private var snapshot by mutableStateOf(Fixture.library().copy(setCards = Fixture.setCards))
+
+    private fun show(start: Snapshot = snapshot) {
+        snapshot = start
+        compose.setContent { NotaeTheme { LibraryScreen(snapshot, { actions += it }) } }
+    }
+
+    private fun longPress(label: String) = compose.onNodeWithContentDescription(label).performTouchInput { longClick() }
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun long_press_enters_selection_and_shows_count() {
+        show()
+
+        longPress("Agnus Dei")
+
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Agnus Dei").assertIsSelected()
+        compose.onNodeWithContentDescription("Alleluja").assertIsNotSelected()
+        assertTrue("a long press opens nothing: $actions", actions.isEmpty())
+    }
+
+    @Test
+    fun tap_in_selection_toggles() {
+        show()
+        longPress("Agnus Dei")
+
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        // Deselecting the last one leaves the mode.
+        compose.onNodeWithContentDescription("Agnus Dei").performClick()
+
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+        assertTrue("taps while selecting open nothing: $actions", actions.isEmpty())
+    }
+
+    @Test
+    fun select_all_selects_visible_scores() {
+        show()
+        longPress("Agnus Dei")
+
+        compose.onNodeWithTag(SELECT_ALL_TAG).performClick()
+        compose.onNodeWithText("${Fixture.rows.size} selected").assertIsDisplayed()
+        // All again clears the selection, which ends the mode.
+        compose.onNodeWithTag(SELECT_ALL_TAG).performClick()
+
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun back_leaves_selection_first() {
+        show()
+        longPress("Agnus Dei")
+
+        back()
+
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Favorites").assertIsDisplayed()
+        assertTrue("Back stays in the screen: $actions", actions.isEmpty())
+    }
+
+    @Test
+    fun changing_section_clears_selection() {
+        show()
+        longPress("Agnus Dei")
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+
+        snapshot = snapshot.copy(sectionKey = "favorites", title = SectionTitle.Favorites)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+        snapshot = snapshot.copy(sectionKey = "all", title = SectionTitle.All)
+        compose.waitForIdle()
+
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun favorite_with_mixed_selection_favorites_the_rest() {
+        show()
+        longPress("Agnus Dei")
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").performClick()
+
+        compose.onNodeWithText("Favorite").performClick()
+
+        assertEquals(listOf<Action>(Action.ToggleFavorite("key-0")), actions)
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun favorite_with_only_favorites_removes_them() {
+        show()
+        longPress("Ave Maria, Favorite")
+
+        compose.onNodeWithText("Unfavorite").performClick()
+
+        assertEquals(listOf<Action>(Action.ToggleFavorite("key-2")), actions)
+    }
+
+    @Test
+    fun details_enabled_only_for_one() {
+        show()
+        longPress("Agnus Dei")
+        compose.onNodeWithText("Details").assertIsEnabled()
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+        compose.onNodeWithText("Details").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+
+        compose.onNodeWithText("Details").performClick()
+
+        assertEquals(listOf<Action>(Action.SelectScore("key-0")), actions)
+    }
+
+    @Test
+    fun add_to_set_dispatches_add_scores_to_set() {
+        show()
+        longPress("Agnus Dei")
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+
+        compose.onNodeWithText("Add to set").performClick()
+        compose.onNodeWithText("Niedziela Palmowa").performClick()
+
+        assertEquals(listOf<Action>(Action.AddScoresToSet("palm", listOf("key-0", "key-1"))), actions)
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun share_dispatches_share_scores() {
+        show()
+        longPress("Alleluja")
+        compose.onNodeWithContentDescription("Agnus Dei").performClick()
+
+        compose.onNodeWithText("Share").performClick()
+
+        // In the library's order, not the order they were picked in.
+        assertEquals(listOf<Action>(Action.ShareScores(listOf("key-0", "key-1"))), actions)
+    }
+
+    @Test
+    fun selection_controls_are_labelled_and_large_enough() {
+        show()
+        longPress("Agnus Dei")
+
+        compose.onNodeWithText("Favorites").assertDoesNotExist()
+        compose.assertAllClickablesLabelled()
+        compose.assertClickTargetsAtLeast48dp(Density(compose.activity))
+    }
+
+    @Test
+    fun phone_tiles_have_no_more_button() {
+        show()
+        compose.onAllNodesWithContentDescription("More actions for Agnus Dei").assertCountEquals(0)
+
+        snapshot = snapshot.copy(layout = snapshot.layout.copy(libraryView = LibraryView.LIST))
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Agnus Dei").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("More actions for Agnus Dei").assertCountEquals(0)
+    }
+
+    @Test
+    fun long_press_on_a_set_opens_its_actions() {
+        show(Fixture.sets())
+
+        longPress("Niedziela Palmowa")
+
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
+        assertTrue("the set does not open: $actions", actions.isEmpty())
+    }
+}

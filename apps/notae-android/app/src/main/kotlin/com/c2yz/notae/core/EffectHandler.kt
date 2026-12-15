@@ -1,6 +1,7 @@
 package com.c2yz.notae.core
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import com.c2yz.notae.platform.VoiceSearch
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.pdfOpenFailure
+import com.c2yz.notae.platform.pdfShareIntent
 import com.c2yz.notae.platform.setAppLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,8 +102,7 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             is Effect.OpenUrl -> openUrl(activity, effect.url)
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
-            // Nothing dispatches ShareScores yet; the phone's selection bar (Task 4) will send it and handle this.
-            is Effect.ShareScores -> Unit
+            is Effect.ShareScores -> shareScores(effect.uri, effect.relativePaths)
             Effect.SyncSoon -> model.syncSoon()
             // Handled by the view model as they arrive.
             is Effect.StoreSyncSecret, Effect.ForgetSyncSecret -> Unit
@@ -132,6 +133,24 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
                 throw error
             } catch (error: Exception) {
                 Log.w(TAG, "sharing the set failed", error)
+            }
+        }
+    }
+
+    /**
+     * Shares the library's PDFs at [relativePaths] below [treeUri] (the selection bar's Share): each found as Open finds
+     * one, a folder library's through its documents provider and a ZIP or link library's through Notae's own, off the
+     * main thread; then the chooser. A failure is only logged, as a set's share is.
+     */
+    private fun shareScores(treeUri: String, relativePaths: List<String>) {
+        activity.lifecycleScope.launch {
+            try {
+                val documents = withContext(Dispatchers.IO) { relativePaths.map { pdfOpener.find(treeUri, it) } }
+                if (documents.isNotEmpty()) activity.startActivity(Intent.createChooser(pdfShareIntent(documents), null))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "sharing the scores failed", error)
             }
         }
     }

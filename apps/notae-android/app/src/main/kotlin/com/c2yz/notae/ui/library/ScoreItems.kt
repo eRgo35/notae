@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -157,6 +158,8 @@ internal fun ScoreGrid(
     step: Int = 10,
     cropped: Boolean = false,
     byTitle: Boolean = false,
+    picked: Set<String>? = null,
+    onLongPress: ((ScoreRowData) -> Unit)? = null,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
@@ -200,7 +203,16 @@ internal fun ScoreGrid(
                                 when (entry) {
                                     is SetEntry.Piece -> {
                                         val row = entry.row
-                                        ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId, cropped = cropped) {
+                                        ScoreCard(
+                                            row,
+                                            { onOpen(row) },
+                                            { onMore(row) },
+                                            cardHeight,
+                                            selected = row.selectionId == selectedId,
+                                            cropped = cropped,
+                                            checked = picked?.let { row.selectionId in it },
+                                            onLongPress = onLongPress?.let { { it(row) } },
+                                        ) {
                                             menu(row)
                                         }
                                     }
@@ -244,6 +256,8 @@ internal fun ScoreList(
     sections: List<LibrarySection> = emptyList(),
     step: Int = 10,
     byTitle: Boolean = false,
+    picked: Set<String>? = null,
+    onLongPress: ((ScoreRowData) -> Unit)? = null,
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         val other = stringResource(R.string.section_other)
@@ -262,7 +276,14 @@ internal fun ScoreList(
                         when (entry) {
                             is SetEntry.Piece -> {
                                 val row = entry.row
-                                ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId) { menu(row) }
+                                ScoreRow(
+                                    row,
+                                    { onOpen(row) },
+                                    { onMore(row) },
+                                    selected = row.selectionId == selectedId,
+                                    checked = picked?.let { row.selectionId in it },
+                                    onLongPress = onLongPress?.let { { it(row) } },
+                                ) { menu(row) }
                             }
                             is SetEntry.Note -> NoteRow(entry, { onNoteMore(entry) })
                         }
@@ -394,10 +415,14 @@ internal fun ScoreCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     cropped: Boolean = false,
+    checked: Boolean? = null,
+    onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
+    // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
+    val more = windowWidthClass() != WidthClass.COMPACT
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -409,14 +434,14 @@ internal fun ScoreCard(
                 .clip(shape)
                 .background(itemBackground(highlighted, pressed))
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-                .scoreClick(row, source, onOpen, selected)
+                .scoreClick(row, source, onOpen, selected, checked, onLongPress)
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth(), cropped = cropped)
             // The title takes up to two lines with the subtitle right under it; an invisible two-line title and
             // subtitle hold the same height on every card, so the pages in a row stay level.
-            Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+            Box(Modifier.padding(start = 4.dp, end = if (more) 44.dp else 4.dp)) {
                 Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
                     Text("", fontSize = 14.sp)
@@ -431,11 +456,15 @@ internal fun ScoreCard(
             row.position?.let { PositionBadge(it) }
             if (row.justOpened) JustOpenedChip()
         }
-        if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(14.dp))
-        // The menu drops down at the ⋮ ([menu], a tablet's; a phone's sheet is the screen's).
-        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
-            MoreActions(row.title, onMore)
-            menu()
+        // While selecting, the check circle takes the top corner and the star moves under it.
+        checked?.let { CheckCircle(it, Modifier.align(Alignment.TopEnd).padding(14.dp)) }
+        if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = if (checked != null) 44.dp else 14.dp))
+        // The menu drops down at the ⋮ ([menu], a tablet's).
+        if (more) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
+                MoreActions(row.title, onMore)
+                menu()
+            }
         }
     }
 }
@@ -451,6 +480,8 @@ internal fun ScoreRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    checked: Boolean? = null,
+    onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
@@ -467,9 +498,9 @@ internal fun ScoreRow(
             .clip(shape)
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-            .scoreClick(row, source, onOpen, selected)
-            // Large text grows the row, never touching its edges.
-            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            .scoreClick(row, source, onOpen, selected, checked, onLongPress)
+            // Large text grows the row, never touching its edges; a phone's row ends at its star or check circle.
+            .padding(start = 14.dp, top = 8.dp, end = if (compact) 14.dp else 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -487,9 +518,13 @@ internal fun ScoreRow(
         }
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
-        Box {
-            MoreActions(row.title, onMore)
-            menu()
+        checked?.let { CheckCircle(it) }
+        // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
+        if (!compact) {
+            Box {
+                MoreActions(row.title, onMore)
+                menu()
+            }
         }
     }
 }
@@ -542,7 +577,14 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
  * clickable. The score shown beside the list is marked selected.
  */
 @Composable
-private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSource, onOpen: () -> Unit, selected: Boolean): Modifier {
+private fun Modifier.scoreClick(
+    row: ScoreRowData,
+    source: MutableInteractionSource,
+    onOpen: () -> Unit,
+    selected: Boolean,
+    checked: Boolean?,
+    onLongPress: (() -> Unit)?,
+): Modifier {
     val numbered = (row.position?.let { "$it. " } ?: "") + row.title
     // The star is only drawn, so the name says it.
     val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
@@ -550,9 +592,19 @@ private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSou
     val opens = stringResource(R.string.score_opens)
     return semantics {
         contentDescription = label
-        if (selected) this.selected = true
+        // While selecting, whether the score is picked; otherwise whether it shows beside the list.
+        if (checked != null) this.selected = checked else if (selected) this.selected = true
     }
-        .clickable(source, null, enabled = !row.missing, onClickLabel = opens, role = Role.Button, onClick = onOpen)
+        .combinedClickable(
+            source,
+            null,
+            enabled = !row.missing,
+            onClickLabel = if (checked == null) opens else null,
+            role = if (checked == null) Role.Button else Role.Checkbox,
+            onLongClickLabel = onLongPress?.let { stringResource(R.string.selection_select) },
+            onLongClick = onLongPress,
+            onClick = onOpen,
+        )
 }
 
 /**
