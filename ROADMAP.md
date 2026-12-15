@@ -51,7 +51,7 @@ Planned, with no version yet.
 0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
-- [ ] [#124](https://github.com/eRgo35/notae/issues/124) Web version: sets, favourites, notes, drawings and the three looks
+- [ ] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 
 <!-- roadmap:end -->
 
