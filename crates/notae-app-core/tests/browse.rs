@@ -365,6 +365,114 @@ fn a_changed_layout_reorders_the_rows_already_there() {
     assert_eq!(visible(&model), "abcde");
 }
 
+/// Sections 1-100 "Pieśni" and 101-200 "Psalmy".
+fn hymnal() -> Layout {
+    let section = |from, to, name: &str| Section {
+        from,
+        to,
+        name: name.to_owned(),
+    };
+    Layout {
+        name: None,
+        scrollbar_step: None,
+        sections: vec![section(1, 100, "Pieśni"), section(101, 200, "Psalmy")],
+    }
+}
+
+/// 201 is outside both sections; the last has no number.
+fn hymns() -> Vec<SearchRow> {
+    vec![
+        row('a', Some("5"), "Barka", Some("Bach"), false),
+        row('b', Some("150"), "Psalm 150", Some("Bach"), false),
+        row('c', Some("101"), "Psalm 1", Some("Gelineau"), false),
+        row('d', Some("100"), "Zdrowaś", Some("Bach"), false),
+        row('e', Some("201"), "Hymn", Some("Bach"), false),
+        row('f', None, "Amen", Some("Bach"), false),
+    ]
+}
+
+#[test]
+fn section_filter_keeps_only_that_range() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    assert_eq!(visible(&model), "adcbef");
+
+    model.select_library_section(Some(1)).expect("no file");
+    assert_eq!(model.library_section(), Some(1));
+    assert_eq!(visible(&model), "cb", "only 101-200");
+
+    model
+        .select_section(LibrarySection::Composer("Bach".to_owned()))
+        .expect("no file");
+    assert_eq!(visible(&model), "b", "the section and the composer combine");
+
+    model.select_library_section(None).expect("no file");
+    assert_eq!(model.library_section(), None);
+    assert_eq!(visible(&model), "adbef");
+    model.select_section(LibrarySection::All).expect("no file");
+    assert_eq!(visible(&model), "adcbef");
+}
+
+#[test]
+fn section_filter_leaves_other_sections_alone() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    model.select_library_section(Some(0)).expect("no file");
+    model
+        .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Title)
+        .expect("no file");
+    model.record_opened(&"e".repeat(64)).expect("no file");
+    model.record_opened(&"a".repeat(64)).expect("no file");
+    model
+        .select_section(LibrarySection::Recent)
+        .expect("no file");
+    assert_eq!(visible(&model), "ae", "Recent keeps its own order and rows");
+}
+
+#[test]
+fn section_filter_out_of_range_is_none() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    model.select_library_section(Some(9)).expect("no file");
+    assert_eq!(model.library_section(), None);
+    assert_eq!(visible(&model), "adcbef");
+
+    // Without a layout no section is chosen either.
+    model.select_library_section(Some(0)).expect("no file");
+    take(&mut model, OperationEvent::LibraryLayout(None));
+    assert_eq!(model.library_section(), None);
+    assert_eq!(visible(&model), "adcbef", "by number, nothing filtered");
+}
+
+#[test]
+fn title_sort_is_case_insensitive_and_keeps_unnumbered() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(vec![
+        row('a', Some("3"), "żal", None, false),
+        row('b', Some("150"), "Anima", None, false),
+        row('c', None, "łza", None, false),
+        row('d', Some("1"), "ala", None, false),
+    ]);
+    model
+        .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Title)
+        .expect("no file");
+    let titles: Vec<String> = model
+        .visible_rows()
+        .into_iter()
+        .map(|row| row.title)
+        .collect();
+    assert_eq!(titles, ["ala", "Anima", "łza", "żal"]);
+
+    model
+        .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Number)
+        .expect("no file");
+    assert_eq!(visible(&model), "dabc");
+}
+
 #[test]
 fn a_search_keeps_its_own_order() {
     let mut model = UiModel::new();

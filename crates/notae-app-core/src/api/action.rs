@@ -8,7 +8,7 @@
 use crate::api::snapshot::SearchScope;
 use crate::overlays::Overlay;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
 
 /// One user action.
@@ -76,10 +76,21 @@ pub enum Action {
     },
     /// The metadata editor's Cancel or close.
     CancelMetadata,
-    /// The grid/list switch.
+    /// The layout button or Settings' Layout.
     SetLibraryView {
         /// The chosen layout.
         view: LibraryView,
+    },
+    /// The sort chip of All and a composer's scores.
+    SetScoreSort {
+        /// By number or by title.
+        sort: ScoreSort,
+    },
+    /// The section chip of All and a composer's scores.
+    SelectLibrarySection {
+        /// Index into [`LibraryLayout::sections`](super::LibraryLayout::sections); `None` shows
+        /// every score.
+        index: Option<u32>,
     },
     /// Settings' "Open scores in".
     SetOpenScoresIn {

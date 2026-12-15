@@ -4,13 +4,14 @@
 
 use std::collections::BTreeMap;
 
-use notae_domain::Layout;
+use notae_domain::{Layout, Section};
 
 use crate::favorites::PieceRef;
 use crate::sets::{ItemKind, Set, SetItem, SetStore};
 use crate::share::file_stem;
 use crate::text::{Edited, PositionOf, RowStatus, SectionTitle, SetSubtitle};
 use crate::ui::search::SearchRow;
+use crate::ui_prefs::ScoreSort;
 
 /// One entry of the library side panel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -266,6 +267,34 @@ pub fn section_rows(
                 .collect()
         }
     }
+}
+
+/// Narrows `rows` of All or a composer to the numbers of `range` (a section of the library's
+/// layout), then orders them by `sort`. By number they keep their order, which is the
+/// sections' ([`section_rows`]); by title they are compared in Unicode lower case and stably,
+/// whatever their section. Other sections' rows are returned as they are.
+#[must_use]
+pub fn narrow_rows(
+    mut rows: Vec<SearchRow>,
+    section: &LibrarySection,
+    range: Option<&Section>,
+    sort: ScoreSort,
+) -> Vec<SearchRow> {
+    if !matches!(section, LibrarySection::All | LibrarySection::Composer(_)) {
+        return rows;
+    }
+    if let Some(range) = range {
+        rows.retain(|row| {
+            row.id
+                .as_deref()
+                .and_then(|id| id.parse::<u32>().ok())
+                .is_some_and(|number| (range.from..=range.to).contains(&number))
+        });
+    }
+    if sort == ScoreSort::Title {
+        rows.sort_by_cached_key(|row| row.title.to_lowercase());
+    }
+    rows
 }
 
 /// One item of a set, numbered from 1 across pieces and notes.

@@ -24,6 +24,8 @@ export type Snapshot = {
   settings: SettingsInfo;
   layout: LayoutPrefs;
   library_layout: LibraryLayout | null;
+  /** Index into `library_layout.sections` that All and a composer's scores are narrowed to. */
+  library_section: number | null;
   reordering: boolean;
   set_dialog: SetDialog | null;
   remove_item: RemoveItemConfirmation | null;
@@ -315,6 +317,7 @@ export type TextBox = { x: number; y: number; text: string; size: number };
 
 export type LayoutPrefs = {
   library_view: LibraryView;
+  score_sort: ScoreSort;
   sidebar_collapsed_portrait: boolean;
   sidebar_collapsed_landscape: boolean;
   open_scores_in: OpenScoresIn;
@@ -330,7 +333,9 @@ export type LayoutPrefs = {
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
 export type LibrarySection = { from: number; to: number; name: string };
 
-export type LibraryView = 'Grid' | 'List';
+/** `Relaxed` (whole pages) is drawn as the grid on the web for now. */
+export type LibraryView = 'Grid' | 'List' | 'Relaxed';
+export type ScoreSort = 'Number' | 'Title';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
@@ -410,6 +415,8 @@ export type Action =
     }
   | { type: 'CancelMetadata' }
   | { type: 'SetLibraryView'; view: LibraryView }
+  | { type: 'SetScoreSort'; sort: ScoreSort }
+  | { type: 'SelectLibrarySection'; index: number | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
@@ -518,6 +525,7 @@ export const SNAPSHOT_KEYS = [
   'settings',
   'layout',
   'library_layout',
+  'library_section',
   'reordering',
   'set_dialog',
   'remove_item',

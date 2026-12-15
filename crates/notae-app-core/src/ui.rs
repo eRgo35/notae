@@ -38,13 +38,14 @@ use crate::sync::{Changed, SyncStores};
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
-    LibrarySection, Neighbours, SectionContext, SetEntry, neighbours, row_id, section_rows,
-    set_entries, sort_by_sections,
+    LibrarySection, Neighbours, SectionContext, SetEntry, narrow_rows, neighbours, row_id,
+    section_rows, set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, UiPrefs, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, UiPrefs, VersionChoice, ViewerLayout, ViewerPages,
+    ViewerScale,
 };
 
 /// Where the model reports deletions the user makes, so sync can send them on as tombstones.
@@ -1517,6 +1518,60 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Chooses how All and a composer's scores are ordered and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_score_sort(&mut self, sort: ScoreSort) -> std::io::Result<()> {
+        if self.ui_prefs.score_sort == sort {
+            return Ok(());
+        }
+        self.ui_prefs.score_sort = sort;
+        self.save_ui_prefs()
+    }
+
+    /// Narrows All and a composer's scores to the library layout's section at `index`, or shows
+    /// them all with `None`, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn select_library_section(&mut self, index: Option<u32>) -> std::io::Result<()> {
+        if self.ui_prefs.library_section == index {
+            return Ok(());
+        }
+        self.ui_prefs.library_section = index;
+        self.save_ui_prefs()
+    }
+
+    /// The chosen library section's index, when the open library's layout has it.
+    #[must_use]
+    pub fn library_section(&self) -> Option<u32> {
+        self.chosen_library_section().map(|(index, _)| index)
+    }
+
+    fn chosen_library_section(&self) -> Option<(u32, &notae_domain::Section)> {
+        let index = self.ui_prefs.library_section?;
+        let section = self
+            .library_layout
+            .as_ref()?
+            .sections
+            .get(usize::try_from(index).ok()?)?;
+        Some((index, section))
+    }
+
+    /// The current section's rows as shown: narrowed to the chosen library section and in the
+    /// chosen order ([`narrow_rows`]).
+    fn shown_rows(&self) -> Vec<SearchRow> {
+        narrow_rows(
+            section_rows(&self.search_rows, &self.section, &self.section_context()),
+            &self.section,
+            self.chosen_library_section().map(|(_, section)| section),
+            self.ui_prefs.score_sort,
+        )
+    }
+
     /// Chooses where "Open" shows a score and persists a change.
     ///
     /// # Errors
@@ -1751,7 +1806,7 @@ impl UiModel {
         if matches!(self.state().screen(), crate::state::Screen::Search) {
             self.search_rows.clone()
         } else {
-            section_rows(&self.search_rows, &self.section, &self.section_context())
+            self.shown_rows()
         }
     }
 
@@ -1812,10 +1867,7 @@ impl UiModel {
     #[must_use]
     pub fn preview_neighbours(&self) -> Option<Neighbours> {
         let id = self.selected.as_deref()?;
-        neighbours(
-            &section_rows(&self.search_rows, &self.section, &self.section_context()),
-            id,
-        )
+        neighbours(&self.shown_rows(), id)
     }
 
     /// The metadata currently shown by the editor, if one is open.

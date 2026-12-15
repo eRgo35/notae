@@ -22,7 +22,7 @@ use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
 };
 
 /// Everything Kotlin needs to draw the app.
@@ -75,6 +75,9 @@ pub struct Snapshot {
     pub layout: LayoutPrefs,
     /// The open library's sections and scrollbar step, when its package gives a layout.
     pub library_layout: Option<LibraryLayout>,
+    /// Index into [`LibraryLayout::sections`] of the section All and a composer's scores are
+    /// narrowed to; `None` when every score shows, also when the layout lacks the chosen one.
+    pub library_section: Option<u32>,
     /// Reorder mode is on in the open set: Kotlin shows its items as a list with move
     /// controls, whatever [`LayoutPrefs::library_view`] says.
     pub reordering: bool,
@@ -863,8 +866,10 @@ pub struct LibrarySection {
 /// The saved layout choices.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct LayoutPrefs {
-    /// Grid or list, for every section.
+    /// Grid, list or relaxed grid, for every section.
     pub library_view: LibraryView,
+    /// How All and a composer's scores are ordered.
+    pub score_sort: ScoreSort,
     /// The sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// The sidebar is collapsed in landscape.
@@ -1184,6 +1189,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         },
         layout: LayoutPrefs {
             library_view: prefs.library_view,
+            score_sort: prefs.score_sort,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,
             sidebar_collapsed_landscape: prefs.sidebar_collapsed_landscape,
             open_scores_in: prefs.open_scores_in,
@@ -1196,6 +1202,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             white_paper: prefs.white_paper,
         },
         library_layout: model.library_layout().map(Into::into),
+        library_section: model.library_section(),
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),
         remove_item: model

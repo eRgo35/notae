@@ -135,7 +135,7 @@
     {/each}
   </ol>
 {:else}
-  <ul class:grid={view === 'Grid'}>
+  <ul class:grid={view !== 'List'}>
     {#each entries as entry, i (key(entry, i))}
       <li>
         {#if entry.type === 'Piece'}

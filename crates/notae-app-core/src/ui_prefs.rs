@@ -16,11 +16,13 @@ use crate::store_file::StoreFile;
     Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]
 pub enum LibraryView {
-    /// Thumbnail cards.
+    /// Thumbnail cards showing the top of each first page: the Normal layout.
     #[default]
     Grid,
-    /// Dense rows.
+    /// Dense rows with small covers: the Compact layout.
     List,
+    /// Thumbnail cards showing whole first pages.
+    Relaxed,
 }
 
 impl LibraryView {
@@ -28,6 +30,7 @@ impl LibraryView {
         match self {
             Self::Grid => "grid",
             Self::List => "list",
+            Self::Relaxed => "relaxed",
         }
     }
 
@@ -35,6 +38,36 @@ impl LibraryView {
         match key {
             "grid" => Some(Self::Grid),
             "list" => Some(Self::List),
+            "relaxed" => Some(Self::Relaxed),
+            _ => None,
+        }
+    }
+}
+
+/// How All and a composer's scores are ordered.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+pub enum ScoreSort {
+    /// By the library's sections, then by number.
+    #[default]
+    Number,
+    /// By title, ignoring case and the sections.
+    Title,
+}
+
+impl ScoreSort {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Title => "title",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "number" => Some(Self::Number),
+            "title" => Some(Self::Title),
             _ => None,
         }
     }
@@ -248,8 +281,14 @@ impl ViewerScale {
 /// silently changes landscape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiPrefs {
-    /// Grid or list.
+    /// Grid, list or relaxed grid.
     pub library_view: LibraryView,
+    /// How All and a composer's scores are ordered.
+    pub score_sort: ScoreSort,
+    /// Index into the library layout's sections that All and a composer's scores are narrowed
+    /// to; `None` shows every score. Kept as chosen: a layout that lacks the index shows every
+    /// score ([`crate::ui::UiModel::library_section`]).
+    pub library_section: Option<u32>,
     /// Whether the sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// Whether the sidebar is collapsed in landscape.
@@ -292,6 +331,8 @@ impl Default for UiPrefs {
     fn default() -> Self {
         Self {
             library_view: LibraryView::Grid,
+            score_sort: ScoreSort::Number,
+            library_section: None,
             sidebar_collapsed_portrait: true,
             sidebar_collapsed_landscape: false,
             section: "all".to_owned(),
@@ -333,6 +374,12 @@ impl UiPrefs {
                         prefs.library_view = view;
                     }
                 }
+                "score_sort" => {
+                    if let Some(sort) = ScoreSort::from_key(value) {
+                        prefs.score_sort = sort;
+                    }
+                }
+                "library_section" => prefs.library_section = value.parse::<u32>().ok(),
                 "sidebar_collapsed_portrait" => {
                     if let Some(collapsed) = parse_bool(value) {
                         prefs.sidebar_collapsed_portrait = collapsed;
@@ -407,8 +454,12 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
+            self.score_sort.key(),
+            self.library_section
+                .map(|index| index.to_string())
+                .unwrap_or_default(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
             self.section,

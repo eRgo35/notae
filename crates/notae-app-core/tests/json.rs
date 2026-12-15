@@ -8,7 +8,7 @@ use std::sync::Arc;
 use fake_platform::FakePlatform;
 use notae_app_core::api::{Action, CoreListener, Driver, Effect, NotaeCore, SearchScope, Snapshot};
 use notae_app_core::data_files::FsDataFiles;
-use notae_app_core::ui_prefs::{ViewerLayout, ViewerPages, ViewerScale};
+use notae_app_core::ui_prefs::{ScoreSort, ViewerLayout, ViewerPages, ViewerScale};
 use serde_json::json;
 
 struct Silent;
@@ -46,6 +46,14 @@ fn a_snapshot_serializes_with_tagged_enums() {
     );
     assert_eq!(value["rows"], json!([]));
     assert_eq!(value["layout"]["library_view"], json!("Grid"));
+    assert_eq!(value["layout"]["score_sort"], json!("Number"));
+    assert_eq!(value["library_section"], json!(null));
+
+    core.dispatch(action(r#"{"type":"SetScoreSort","sort":"Title"}"#));
+    core.dispatch(action(r#"{"type":"SetLibraryView","view":"Relaxed"}"#));
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+    assert_eq!(value["layout"]["score_sort"], json!("Title"));
+    assert_eq!(value["layout"]["library_view"], json!("Relaxed"));
 }
 
 #[test]
@@ -57,6 +65,20 @@ fn actions_parse_from_json() {
         }
     );
     assert_eq!(action(r#"{"type":"Rescan"}"#), Action::Rescan);
+    assert_eq!(
+        action(r#"{"type":"SetScoreSort","sort":"Title"}"#),
+        Action::SetScoreSort {
+            sort: ScoreSort::Title
+        }
+    );
+    assert_eq!(
+        action(r#"{"type":"SelectLibrarySection","index":1}"#),
+        Action::SelectLibrarySection { index: Some(1) }
+    );
+    assert_eq!(
+        action(r#"{"type":"SelectLibrarySection","index":null}"#),
+        Action::SelectLibrarySection { index: None }
+    );
     assert_eq!(
         action(r#"{"type":"SearchScopeChanged","scope":"Titles"}"#),
         Action::SearchScopeChanged {

@@ -28,7 +28,7 @@
   type="button"
   class="row"
   data-selection-id={row.selection_id}
-  class:card={view === 'Grid'}
+  class:card={view !== 'List'}
   class:missing={row.missing}
   aria-current={selected ? 'true' : undefined}
   onclick={onSelect}

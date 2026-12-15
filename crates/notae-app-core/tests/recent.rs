@@ -55,6 +55,18 @@ fn trim_keeps_at_most_the_limit() {
 }
 
 #[test]
+fn opening_25_scores_keeps_the_newest_20() {
+    let mut recent = RecentScores::default();
+    for index in 0..25 {
+        recent.record_at(&format!("{index:064x}"), "", 1);
+    }
+    recent.trim(RECENT_LIMIT);
+    assert_eq!(recent.keys().len(), 20);
+    assert_eq!(recent.keys()[0], format!("{:064x}", 24));
+    assert_eq!(recent.keys()[19], format!("{:064x}", 5));
+}
+
+#[test]
 fn from_text_keeps_only_valid_unique_keys() {
     let text = format!(
         "{}\nnot-a-key\n\n{}\n{}\nABC\n",

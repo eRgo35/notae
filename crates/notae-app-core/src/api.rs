@@ -1213,6 +1213,10 @@ impl CoreState {
             }
             Action::CancelMetadata => model.close_metadata_editor(),
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
+            Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
+            Action::SelectLibrarySection { index } => {
+                log_prefs(model.select_library_section(index));
+            }
             Action::SetOpenScoresIn { choice } => log_prefs(model.set_open_scores_in(choice)),
             Action::SetViewerLook {
                 layout,

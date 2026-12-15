@@ -658,7 +658,7 @@ fn settings_record_carries_language_and_open_scores_in() {
 }
 
 #[test]
-fn recent_merges_to_thirty_newest() {
+fn recent_merges_to_twenty_newest() {
     let mut store = server();
     let (a, b) = (Device::new(40), Device::new(40));
     pair(&a, &b, &mut store);
@@ -671,18 +671,18 @@ fn recent_merges_to_thirty_newest() {
         device.act(Action::CloseViewer);
         tick();
     };
-    for n in 0..20 {
+    for n in 0..15 {
         open(&a, n);
     }
-    for n in 20..40 {
+    for n in 15..30 {
         open(&b, n);
     }
     sync(&a, &mut store);
     sync(&b, &mut store);
     sync(&a, &mut store);
 
-    assert_eq!(a.section_count("recent"), 30);
-    assert_eq!(b.section_count("recent"), 30);
+    assert_eq!(a.section_count("recent"), 20);
+    assert_eq!(b.section_count("recent"), 20);
     let recent = |device: &Device| {
         device.act(Action::SelectSection {
             key: "recent".to_owned(),
@@ -696,7 +696,7 @@ fn recent_merges_to_thirty_newest() {
         titles.sort();
         titles
     };
-    let newest: Vec<String> = (10..40).map(title).collect();
+    let newest: Vec<String> = (10..30).map(title).collect();
     assert_eq!(recent(&a), newest);
     assert_eq!(recent(&b), newest);
 }

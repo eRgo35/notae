@@ -428,10 +428,10 @@ fn pulled_set_keeps_local_last_opened_item() {
 }
 
 #[test]
-fn recent_merges_to_thirty_newest_and_reports_trimmed() {
+fn recent_merges_to_twenty_newest_and_reports_trimmed() {
     let mut device = Device::new();
-    // 30 local scores opened at 10, 20, …, 300.
-    let local: Vec<String> = (0..30).map(|i| format!("{:064x}", i + 1)).collect();
+    // 20 local scores opened at 10, 20, …, 200.
+    let local: Vec<String> = (0..20).map(|i| format!("{:064x}", i + 1)).collect();
     for (i, key) in local.iter().enumerate() {
         device.recent.record_at(key, "", (i as i64 + 1) * 10);
     }
@@ -446,7 +446,7 @@ fn recent_merges_to_thirty_newest_and_reports_trimmed() {
     assert!(applied.changed.contains(Changed::RECENT));
     assert_eq!(applied.trimmed, [local[0].clone()], "the oldest drops out");
     let entries = device.recent.entries();
-    assert_eq!(entries.len(), 30);
+    assert_eq!(entries.len(), 20);
     let opened: Vec<i64> = entries.iter().map(|entry| entry.opened).collect();
     let mut sorted = opened.clone();
     sorted.sort_by(|a, b| b.cmp(a));
@@ -457,7 +457,7 @@ fn recent_merges_to_thirty_newest_and_reports_trimmed() {
         .expect("the pulled score");
     assert_eq!((new.path.as_str(), new.opened), ("new.pdf", 155));
 
-    // A score older than all thirty is not kept, and is reported.
+    // A score older than all twenty is not kept, and is reported.
     let old_key = format!("{:064x}", 2000);
     let pulled = Envelope::new(
         Kind::Recent,
@@ -472,13 +472,13 @@ fn recent_merges_to_thirty_newest_and_reports_trimmed() {
     // A score opened here more recently keeps its local time.
     let pulled = Envelope::new(
         Kind::Recent,
-        &local[29],
+        &local[19],
         5,
-        json!({"key": local[29], "path": "", "opened": 5}),
+        json!({"key": local[19], "path": "", "opened": 5}),
     );
     let applied = device.stores().apply(&pulled);
     assert_eq!(applied.changed, Changed::default());
-    assert_eq!(device.recent.keys()[0], local[29]);
+    assert_eq!(device.recent.keys()[0], local[19]);
 }
 
 #[test]

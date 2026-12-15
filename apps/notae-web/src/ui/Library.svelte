@@ -280,7 +280,7 @@
       <div class="groups" bind:this={rows}>
         {#each groups as group (group.section?.from)}
           {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
-          <ul class:grid={view === 'Grid'}>
+          <ul class:grid={view !== 'List'}>
             {#each group.rows as row (row.selection_id)}
               <li>
                 <RowItem
