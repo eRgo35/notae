@@ -45,6 +45,14 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
+## Next: 0.22.0
+
+Phone UI redesign after the maintainer's video review (One UI)
+
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+
+- [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
+
 ## Later
 
 Planned, with no version yet.
