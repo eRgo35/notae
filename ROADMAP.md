@@ -49,12 +49,17 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
 - [ ] [#141](https://github.com/eRgo35/notae/issues/141) Collapsing title: the large title should move into the toolbar, not crossfade
 - [ ] [#142](https://github.com/eRgo35/notae/issues/142) Long press opens an item's actions everywhere
+- [ ] [#143](https://github.com/eRgo35/notae/issues/143) Bottom sheets: always slide in, and drag up and down by the handle
+- [ ] [#144](https://github.com/eRgo35/notae/issues/144) Sets: the New set button and the card margins do not line up
+- [ ] [#145](https://github.com/eRgo35/notae/issues/145) Sets: sort and search within the sets
+- [ ] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
+- [ ] [#147](https://github.com/eRgo35/notae/issues/147) Score tiles: optional cropped thumbnails
 
 ## Later
 
