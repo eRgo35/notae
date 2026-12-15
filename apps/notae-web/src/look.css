@@ -27,6 +27,16 @@
   /* A score's page: white in either theme, as pdf.js draws it. */
   --paper: #ffffff;
   --page-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  /* Motion, as Android's NotaeMotion and src/lib/motion.ts: short for state changes, medium for things that move
+     (a sheet, a pane, the rail), long for a whole screen; a screen fades out, then in with a slide. */
+  --motion-short: 120ms;
+  --motion-medium: 220ms;
+  --motion-long: 300ms;
+  --motion-fade-out: 90ms;
+  --motion-fade-in: 220ms;
+  --motion-shift: 24px;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -310,4 +320,66 @@ label.labelled > span {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A screen change (src/lib/motion.ts screenChange), the shared axis of the W4 motion spec: the old screen fades out
+   and slides away, then the new one fades in from the side it travels from. Back travels the other way. */
+:root {
+  --screen-shift: var(--motion-shift);
+}
+:root[data-screen-change='back'] {
+  --screen-shift: calc(-1 * var(--motion-shift));
+}
+:root[data-screen-change]::view-transition-group(root) {
+  /* The page keeps its size: nothing but the two screens moves. */
+  animation: none;
+}
+:root[data-screen-change]::view-transition-old(root) {
+  animation: screen-out var(--motion-fade-out) linear both;
+}
+:root[data-screen-change]::view-transition-new(root) {
+  animation: screen-in var(--motion-fade-in) var(--ease-emphasized) var(--motion-fade-out) both;
+}
+@keyframes screen-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--screen-shift)));
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--screen-shift));
+  }
+}
+@keyframes screen-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes screen-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Without view transitions only the new screen is there to move: it fades in. A slide would move the fixed bars
+   with it, since a transformed #app holds them. */
+@supports not (view-transition-name: none) {
+  :root[data-screen-change] #app {
+    animation: screen-fade-in var(--motion-fade-in) var(--ease-emphasized) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Less motion: the screens cross-fade, nothing slides. */
+  :root[data-screen-change]::view-transition-old(root) {
+    animation: screen-fade-out var(--motion-short) linear both;
+  }
+  :root[data-screen-change]::view-transition-new(root) {
+    animation: screen-fade-in var(--motion-short) linear both;
+  }
+  @supports not (view-transition-name: none) {
+    :root[data-screen-change] #app {
+      animation-duration: var(--motion-short);
+    }
+  }
 }

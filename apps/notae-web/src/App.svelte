@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
   import type { Action, Backfill, Effect, Snapshot, SyncError } from './lib/core/types';
@@ -8,6 +8,7 @@
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
   import { download, exportFile, shareSet } from './lib/share';
+  import { screenChange } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
@@ -97,6 +98,7 @@
     backfill = null;
     client?.stop();
     client = null;
+    arriving = null;
     snapshot = null;
     library = null;
     importState = null;
@@ -117,14 +119,7 @@
   function onMessage(m: FromWorker): void {
     switch (m.type) {
       case 'snapshot':
-        fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
-        snapshot = m.snapshot;
-        if (library === null && m.snapshot.screen.type === 'Library') warmPdfjs();
-        library = keptLibrary(library, m.snapshot);
-        chooseLanguage(m.snapshot.language);
-        if (m.snapshot.sync.phase !== 'Off' || m.snapshot.screen.type !== 'Settings')
-          syncRefused = null;
-        keepThumbnails(thumbnailNames([m.snapshot, library]));
+        receive(m.snapshot);
         break;
       case 'effect':
         void runEffect(m.effect);
@@ -156,6 +151,59 @@
         stop({ message: t('web_failed', m.message), action: 'reload' });
         break;
     }
+  }
+
+  /** How deep each screen that moves on a screen change is: going deeper is forward, coming up is back. */
+  const depth: Record<string, number> = {
+    Library: 0,
+    Search: 1,
+    Settings: 1,
+    Licenses: 2,
+    Viewer: 3,
+  };
+  const screenOf = (s: Snapshot) => (s.viewer !== null ? 'Viewer' : s.screen.type);
+
+  /** Which way the page travels from [from] to [to]: null when it stays or either is not a screen that moves. */
+  function travel(from: Snapshot | null, to: Snapshot): 'forward' | 'back' | null {
+    if (from === null) return null;
+    const [a, b] = [depth[screenOf(from)], depth[screenOf(to)]];
+    if (a === undefined || b === undefined || screenOf(from) === screenOf(to)) return null;
+    return b < a ? 'back' : 'forward';
+  }
+
+  /** The snapshot a screen change will show once the old screen is captured; later ones replace it. */
+  let arriving: Snapshot | null = null;
+
+  /** Shows [next], with a screen change when it goes to another screen. */
+  function receive(next: Snapshot): void {
+    if (arriving !== null) {
+      arriving = next;
+      return;
+    }
+    const direction = travel(snapshot, next);
+    if (direction === null) {
+      show(next);
+      return;
+    }
+    arriving = next;
+    void screenChange(() => {
+      const shown = arriving;
+      arriving = null;
+      if (shown === null) return;
+      show(shown);
+      // The transition captures the new screen once this returns: Svelte puts it in the page now.
+      flushSync();
+    }, direction);
+  }
+
+  function show(next: Snapshot): void {
+    fromSearch = snapshot?.screen.type === 'Search' && next.screen.type === 'Library';
+    snapshot = next;
+    if (library === null && next.screen.type === 'Library') warmPdfjs();
+    library = keptLibrary(library, next);
+    chooseLanguage(next.language);
+    if (next.sync.phase !== 'Off' || next.screen.type !== 'Settings') syncRefused = null;
+    keepThumbnails(thumbnailNames([next, library]));
   }
 
   /** Shows Notae in the language of the setting [tag]: '' follows the browser. */
