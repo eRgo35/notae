@@ -1206,9 +1206,15 @@ impl UiModel {
     }
 
     /// Reorders the set's items once by `by` and saves the set. By number: numbered pieces
-    /// ascending, then unnumbered ones by title; by title: ignoring case. Pieces no longer in
-    /// the library and text notes follow, in the order they had. An unknown set does nothing.
+    /// ascending, then unnumbered ones by title; by title: ignoring case, in Polish alphabet
+    /// order. Pieces no longer in the library and text notes follow, in the order they had. An
+    /// unknown set, or rows that are a search's hits, do nothing.
     pub fn sort_set(&mut self, set_id: &str, by: ScoreSort) {
+        // A search's hits lack the other pieces' numbers and titles, which would scramble the
+        // set; Search covers the set, so this is only the moment before the library's rows return.
+        if self.rows_filtered {
+            return;
+        }
         let rows = &self.search_rows;
         let key = |item: &SetItem| {
             let row = match &item.kind {
@@ -1223,7 +1229,11 @@ impl UiModel {
                 };
                 (
                     false,
-                    Some((number.is_none(), number, row.title.to_lowercase())),
+                    Some((
+                        number.is_none(),
+                        number,
+                        crate::ui::browse::title_key(&row.title),
+                    )),
                 )
             })
         };

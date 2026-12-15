@@ -762,7 +762,6 @@ pub enum VersionName {
     },
 }
 
-/// The versions the viewer offers of a score: its own, or else its old page sets.
 /// How many versions [`viewer_versions`] makes, without building them for every row.
 fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageSets>) -> u32 {
     match (versions, sets) {
@@ -772,6 +771,7 @@ fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageS
     }
 }
 
+/// The versions the viewer offers of a score: its own, or else its old page sets.
 fn viewer_versions(
     versions: Option<&[Version]>,
     sets: Option<&notae_domain::PageSets>,
