@@ -580,3 +580,17 @@ fn settings_actions_stamp_settings_modified() {
         "the library layout is not synced"
     );
 }
+
+#[test]
+fn tour_shown_round_trips_and_defaults_to_false() {
+    let prefs = UiPrefs {
+        tour_shown: true,
+        ..UiPrefs::default()
+    };
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+    assert!(UiPrefs::from_text(&prefs.to_text()).tour_shown);
+    assert!(
+        !UiPrefs::from_text("section=all\n").tour_shown,
+        "a prefs file without the key is due the tour"
+    );
+}

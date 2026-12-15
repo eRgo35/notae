@@ -49,6 +49,7 @@ fn a_snapshot_serializes_with_tagged_enums() {
     assert_eq!(value["layout"]["score_sort"], json!("Number"));
     assert_eq!(value["layout"]["sets_sort"], json!("Edited"));
     assert_eq!(value["library_section"], json!(null));
+    assert_eq!(value["show_tour"], json!(false));
 
     core.dispatch(action(r#"{"type":"SetScoreSort","sort":"Title"}"#));
     core.dispatch(action(r#"{"type":"SetLibraryView","view":"Relaxed"}"#));
@@ -70,6 +71,8 @@ fn actions_parse_from_json() {
         }
     );
     assert_eq!(action(r#"{"type":"Rescan"}"#), Action::Rescan);
+    assert_eq!(action(r#"{"type":"TourFinished"}"#), Action::TourFinished);
+    assert_eq!(action(r#"{"type":"ShowTour"}"#), Action::ShowTour);
     assert_eq!(
         action(r#"{"type":"SetScoreSort","sort":"Title"}"#),
         Action::SetScoreSort {

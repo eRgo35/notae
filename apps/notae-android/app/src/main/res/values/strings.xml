@@ -556,4 +556,14 @@
     <string name="sync_add_device">Add device</string>
     <string name="sync_add_device_hint">Scan this code with Notae on your other device.</string>
     <string name="sync_delete_short">Delete on server</string>
+    <string name="tour_library_title">Your library</string>
+    <string name="tour_library_body">Your scores, grouped by section and composer. Search finds a piece by title, number or composer.</string>
+    <string name="tour_select_title">Press and hold to select</string>
+    <string name="tour_select_body">Press and hold a score to select it, then tap more. Add the selection to a set, share it or favorite it.</string>
+    <string name="tour_sets_title">Sets</string>
+    <string name="tour_sets_body">A set is a programme for a service or a concert. Add scores, notes and a date, and put them in order.</string>
+    <string name="tour_reading_title">Reading</string>
+    <string name="tour_reading_body">Tap the edge of a page to turn it. Use Line by line to read notation one line at a time.</string>
+    <string name="tour_skip">Skip</string>
+    <string name="settings_show_tour">Show the tour</string>
 </resources>

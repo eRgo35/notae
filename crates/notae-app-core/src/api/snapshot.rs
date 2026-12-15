@@ -106,6 +106,9 @@ pub struct Snapshot {
     pub language: String,
     /// Where sync stands, for the Sync card.
     pub sync: SyncInfo,
+    /// The first-run tour is due: a library is open and the tour was not shown.
+    #[uniffi(default = false)]
+    pub show_tour: bool,
 }
 
 /// The screen on display. The details screen is [`Snapshot::selection`] over the library.
@@ -1283,6 +1286,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .and_then(|file| import_confirmation(model, file)),
         language: model.ui_prefs().language.clone(),
         sync: extras.sync.clone(),
+        show_tour: !prefs.tour_shown
+            && !matches!(screen(model), Screen::Loading | Screen::Setup { .. }),
     }
 }
 

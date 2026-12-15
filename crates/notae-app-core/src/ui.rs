@@ -1760,6 +1760,19 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Records that the first-run tour was finished or skipped (`shown`), or asks for it again.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_tour_shown(&mut self, shown: bool) -> std::io::Result<()> {
+        if self.ui_prefs.tour_shown == shown {
+            return Ok(());
+        }
+        self.ui_prefs.tour_shown = shown;
+        self.save_ui_prefs()
+    }
+
     /// Collapses or expands the sidebar for one orientation and persists a change.
     ///
     /// # Errors

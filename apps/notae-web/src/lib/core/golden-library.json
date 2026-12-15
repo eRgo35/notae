@@ -160,6 +160,7 @@
     "library_name": "Samples",
     "no_text_count": 2
   },
+  "show_tour": true,
   "subtitle": {
     "count": 2,
     "type": "Scores"

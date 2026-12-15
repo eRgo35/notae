@@ -137,6 +137,10 @@ pub enum Action {
     },
     /// The viewer saw a stylus for the first time.
     StylusSeen,
+    /// The first-run tour was finished or skipped; it does not show again.
+    TourFinished,
+    /// Settings › About › "Show the tour".
+    ShowTour,
     /// The viewer's Back button, or Escape on the viewer.
     CloseViewer,
     /// The viewer's "Previous piece" in a set.

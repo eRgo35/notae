@@ -561,4 +561,14 @@
     <string name="sync_add_device">Dodaj urządzenie</string>
     <string name="sync_add_device_hint">Zeskanuj ten kod w Notae na drugim urządzeniu.</string>
     <string name="sync_delete_short">Usuń z serwera</string>
+    <string name="tour_library_title">Twoja biblioteka</string>
+    <string name="tour_library_body">Twoje nuty, pogrupowane według działów i kompozytorów. Wyszukiwarka znajdzie utwór po tytule, numerze lub kompozytorze.</string>
+    <string name="tour_select_title">Przytrzymaj, aby zaznaczyć</string>
+    <string name="tour_select_body">Przytrzymaj nuty, aby je zaznaczyć, i dotykaj kolejnych. Zaznaczone dodasz do zestawu, udostępnisz lub oznaczysz jako ulubione.</string>
+    <string name="tour_sets_title">Zestawy</string>
+    <string name="tour_sets_body">Zestaw to program nabożeństwa lub koncertu. Dodaj nuty, notatki i datę, a potem ułóż je w kolejności.</string>
+    <string name="tour_reading_title">Czytanie</string>
+    <string name="tour_reading_body">Dotknij brzegu strony, aby ją przewrócić. Widok „Linia po linii” pokazuje zapis nutowy po jednej linii.</string>
+    <string name="tour_skip">Pomiń</string>
+    <string name="settings_show_tour">Pokaż przewodnik</string>
 </resources>

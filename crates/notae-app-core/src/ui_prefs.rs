@@ -342,6 +342,9 @@ pub struct UiPrefs {
     /// A stylus has touched the viewer, so from now on a finger moves the page and only the
     /// pen draws.
     pub stylus_seen: bool,
+    /// The first-run tour was finished or skipped. Device-local; absent in a file from before
+    /// the tour, so an update shows it once.
+    pub tour_shown: bool,
     /// The viewer's layout.
     pub viewer_layout: ViewerLayout,
     /// Pages side by side in the viewer.
@@ -376,6 +379,7 @@ impl Default for UiPrefs {
             open_scores_in: OpenScoresIn::Notae,
             viewer_hint_shown: false,
             stylus_seen: false,
+            tour_shown: false,
             viewer_layout: ViewerLayout::Auto,
             viewer_pages: ViewerPages::Auto,
             viewer_scale: ViewerScale::Auto,
@@ -448,6 +452,11 @@ impl UiPrefs {
                         prefs.stylus_seen = seen;
                     }
                 }
+                "tour_shown" => {
+                    if let Some(shown) = parse_bool(value) {
+                        prefs.tour_shown = shown;
+                    }
+                }
                 "viewer_layout" => {
                     if let Some(layout) = ViewerLayout::from_key(value) {
                         prefs.viewer_layout = layout;
@@ -495,7 +504,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
             self.score_sort.key(),
             self.sets_sort.key(),
@@ -509,6 +518,7 @@ impl UiPrefs {
             self.open_scores_in.key(),
             self.viewer_hint_shown,
             self.stylus_seen,
+            self.tour_shown,
             self.viewer_layout.key(),
             self.viewer_pages.key(),
             self.viewer_scale.key(),

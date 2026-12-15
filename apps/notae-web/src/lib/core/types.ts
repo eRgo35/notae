@@ -39,6 +39,8 @@ export type Snapshot = {
   /** The app's language: '' follows the system, or 'en' or 'pl'. */
   language: string;
   sync: SyncInfo;
+  /** The first-run tour is due: a library is open and the tour was not shown. */
+  show_tour: boolean;
 };
 
 export type SyncInfo = {
@@ -429,6 +431,8 @@ export type Action =
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }
+  | { type: 'TourFinished' }
+  | { type: 'ShowTour' }
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }
   | { type: 'ViewerNext' }
@@ -546,6 +550,7 @@ export const SNAPSHOT_KEYS = [
   'import_confirmation',
   'language',
   'sync',
+  'show_tour',
 ] as const satisfies readonly (keyof Snapshot)[];
 
 export const ROW_KEYS = [

@@ -1243,6 +1243,8 @@ impl CoreState {
             Action::SetWhitePaper { on } => log_prefs(model.set_white_paper(on)),
             Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
+            Action::TourFinished => log_prefs(model.set_tour_shown(true)),
+            Action::ShowTour => log_prefs(model.set_tour_shown(false)),
             Action::CloseViewer => {
                 model.close_viewer();
             }

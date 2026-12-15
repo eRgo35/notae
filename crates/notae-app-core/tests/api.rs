@@ -212,6 +212,46 @@ fn set_language_shows_in_the_snapshot_and_survives_a_restart() {
 }
 
 #[test]
+fn tour_shows_once_after_library_opens() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    assert!(!harness.core.snapshot().show_tour, "no library, no tour");
+
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    harness.listener.wait_for("the library", is_library);
+    assert!(harness.core.snapshot().show_tour);
+
+    harness.core.dispatch(Action::TourFinished);
+    assert!(!harness.core.snapshot().show_tour);
+    drop(harness);
+
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        !harness.core.snapshot().show_tour,
+        "finished stays finished"
+    );
+}
+
+#[test]
+fn show_tour_brings_it_back() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    harness.listener.wait_for("the library", is_library);
+    harness.core.dispatch(Action::TourFinished);
+    assert!(!harness.core.snapshot().show_tour);
+
+    harness.core.dispatch(Action::ShowTour);
+
+    assert!(harness.core.snapshot().show_tour);
+}
+
+#[test]
 fn picking_root_and_rescan_produces_library_rows() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
