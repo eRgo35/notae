@@ -135,9 +135,9 @@ export async function folderSources(folder: FileSystemDirectoryHandle): Promise<
     for await (const [name, child] of handle.entries()) {
       const path = `${prefix}${name}`;
       if (child.kind === 'directory') {
-        // Skipped directories (hidden, __MACOSX, ...) hold nothing keep() accepts; the .notae one is the exception.
+        // Hidden directories (the root's .notae aside) and a root __MACOSX hold nothing keep() accepts: not walked.
         if (name.startsWith('.') && name !== '.notae') continue;
-        if (name === '__MACOSX') continue;
+        if (prefix === '' && name === '__MACOSX') continue;
         await walk(child as FileSystemDirectoryHandle, `${path}/`);
       } else if (keep(path)) {
         const file = await (child as FileSystemFileHandle).getFile();

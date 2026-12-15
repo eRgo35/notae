@@ -18,6 +18,7 @@
     onRescan,
     onChoose,
     onFolder,
+    onFolderFailed,
     onDownload,
   }: {
     open: boolean;
@@ -30,6 +31,7 @@
     onRescan: () => void;
     onChoose: () => void;
     onFolder: (folder: FileSystemDirectoryHandle) => void;
+    onFolderFailed: (error: unknown) => void;
     onDownload: (url: string, keepUpdated: boolean) => void;
   } = $props();
 
@@ -40,16 +42,6 @@
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   });
-
-  /** Asks for a folder (Chrome, Edge); a cancelled picker is no error. */
-  async function chooseFolder(): Promise<void> {
-    try {
-      onFolder(await window.showDirectoryPicker({ mode: 'read' }));
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-      console.warn('notae: cannot open the folder', error);
-    }
-  }
 
   function statusText(status: LinkStatus): string {
     switch (status.result) {
@@ -97,10 +89,7 @@
       </div>
     </section>
   {/if}
-  <ZipImportSheet {onChoose} {onDownload} />
-  {#if 'showDirectoryPicker' in window}
-    <button type="button" class="primary" onclick={chooseFolder}>{t('setup_choose_folder')}</button>
-  {/if}
+  <ZipImportSheet {onChoose} {onFolder} {onFolderFailed} {onDownload} />
   <div class="actions">
     <button type="button" class="text" disabled={!rescanEnabled} onclick={onRescan}>
       {t('library_scan')}

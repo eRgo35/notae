@@ -210,6 +210,12 @@
     replaceDialog.showModal();
   }
 
+  /** The folder picker failed (not cancelled): shown as an import that could not be read. */
+  function folderFailed(error: unknown): void {
+    librarySheet = false;
+    importState = { kind: 'failed', reason: 'unreadable', detail: String(error) };
+  }
+
   /** Opens the file chooser; with a library open, the chosen ZIP replaces it only once the user says so. */
   function chooseZip(): void {
     librarySheet = false;
@@ -418,7 +424,13 @@
 {:else if snapshot === null || snapshot.screen.type === 'Loading'}
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
-  <Setup setup={snapshot.screen.setup} onChoose={chooseZip} onDownload={downloadLink} />
+  <Setup
+    setup={snapshot.screen.setup}
+    onChoose={chooseZip}
+    onFolder={folderChosen}
+    onFolderFailed={folderFailed}
+    onDownload={downloadLink}
+  />
 {:else if snapshot.viewer !== null}
   <Viewer
     viewer={snapshot.viewer}
@@ -454,6 +466,7 @@
     onRescan={() => dispatch({ type: 'Rescan' })}
     onChoose={chooseZip}
     onFolder={folderChosen}
+    onFolderFailed={folderFailed}
     onDownload={downloadLink}
   />
 {/if}

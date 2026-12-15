@@ -6,8 +6,25 @@
 
   let {
     onChoose,
+    onFolder,
+    onFolderFailed,
     onDownload,
-  }: { onChoose: () => void; onDownload: (url: string, keepUpdated: boolean) => void } = $props();
+  }: {
+    onChoose: () => void;
+    onFolder: (folder: FileSystemDirectoryHandle) => void;
+    onFolderFailed: (error: unknown) => void;
+    onDownload: (url: string, keepUpdated: boolean) => void;
+  } = $props();
+
+  /** Asks for a folder (Chrome, Edge); a cancelled picker is no error, any other failure is reported. */
+  async function chooseFolder(): Promise<void> {
+    try {
+      onFolder(await window.showDirectoryPicker({ mode: 'read' }));
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      onFolderFailed(error);
+    }
+  }
 
   let link = $state('');
   let keepUpdated = $state(true);
@@ -47,6 +64,9 @@
     </button>
   </form>
   <button type="button" class="primary" onclick={onChoose}>{t('zip_choose')}</button>
+  {#if 'showDirectoryPicker' in window}
+    <button type="button" class="text" onclick={chooseFolder}>{t('setup_choose_folder')}</button>
+  {/if}
 </section>
 
 <style>

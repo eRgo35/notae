@@ -181,8 +181,8 @@ function importFailed(error: ZipError): void {
 }
 
 /**
- * Unpacks the library with [unpack] into a new generation, commits it by set_library and only then removes the old generation. A failure
- * keeps everything as it was. Returns the sidecar's bytes, null without one.
+ * Unpacks the library with [unpack] (a ZIP or a folder) into a new generation, commits it by set_library and only then
+ * removes the old generation. A failure keeps everything as it was. Returns the sidecar's bytes, null without one.
  */
 async function commitLibrary(
   core: WebCore,
@@ -203,8 +203,8 @@ async function commitLibrary(
 }
 
 /**
- * Makes the library [unpack] unpacks (a ZIP or a folder) the library named [name], posting the import's end, what the package lacks or the failure; false
- * when it failed. [files] are the names its file goes by.
+ * Makes the library that [unpack] produces the library named [name], posting the import's end, what the package lacks
+ * or the failure; false when it failed. [files] are the names it came from (none for a folder).
  */
 async function replaceLibrary(
   core: WebCore,

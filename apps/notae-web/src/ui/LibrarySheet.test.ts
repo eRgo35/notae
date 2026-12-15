@@ -5,7 +5,10 @@ import LibrarySheet from './LibrarySheet.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
 
-function render(onFolder: (folder: FileSystemDirectoryHandle) => void = () => {}): HTMLElement {
+function render(
+  onFolder: (folder: FileSystemDirectoryHandle) => void = () => {},
+  onFolderFailed: (error: unknown) => void = () => {},
+): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(LibrarySheet, {
@@ -21,6 +24,7 @@ function render(onFolder: (folder: FileSystemDirectoryHandle) => void = () => {}
       onRescan: () => {},
       onChoose: () => {},
       onFolder,
+      onFolderFailed,
       onDownload: () => {},
     },
   });
@@ -76,4 +80,17 @@ test('a cancelled picker sends nothing and shows no error', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(sent).toEqual([]);
   expect(target.querySelector('.error')).toBeNull();
+});
+
+test('a picker failure other than a cancel is reported', async () => {
+  const failure = new DOMException('', 'SecurityError');
+  vi.stubGlobal('showDirectoryPicker', vi.fn().mockRejectedValue(failure));
+  const failed: unknown[] = [];
+  folderButton(
+    render(
+      () => {},
+      (e) => failed.push(e),
+    ),
+  )!.click();
+  await vi.waitFor(() => expect(failed).toEqual([failure]));
 });

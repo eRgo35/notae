@@ -369,9 +369,10 @@ test('a folder gives its PDFs by relative paths, nothing hidden or from macOS', 
     '.Trash-1000': { 'x.pdf': 'x' },
     __MACOSX: { 'y.pdf': 'y' },
     'notes.txt': 'n',
+    sub2: { __MACOSX: { 'z.pdf': 'z' } },
   });
   const sources = await folderSources(folder);
-  expect(sources.map((s) => s.path).sort()).toEqual(['a.pdf', 'sub/b.pdf']);
+  expect(sources.map((s) => s.path).sort()).toEqual(['a.pdf', 'sub/b.pdf', 'sub2/__MACOSX/z.pdf']);
 });
 
 test('a folder unpacks into a new generation with sizes, CRC-32 and SHA-256', async () => {
