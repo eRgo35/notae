@@ -22,4 +22,8 @@
     <string name="web_storage_keep">Zachowaj dane</string>
     <string name="web_folder_error_no_pdfs">W tym folderze nie ma plików PDF.</string>
     <string name="web_folder_error_unreadable">Nie udało się odczytać folderu: %1$s</string>
+    <string name="web_draw_set_only">Tylko w tym zestawie</string>
+    <string name="web_draw_set_only_off_question">Użyć tu rysunków z utworu?</string>
+    <string name="web_draw_set_only_off_text">Własne rysunki tego zestawu zostaną usunięte.</string>
+    <string name="web_draw_set_only_off_confirm">Użyj rysunków z utworu</string>
 </resources>

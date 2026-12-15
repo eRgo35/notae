@@ -88,6 +88,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
 
   // Gone, then back from the file.
   await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('main.viewer')).toBeHidden();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'More actions for Lent' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete set' }).click();
@@ -175,7 +176,12 @@ async function saved(page: Page): Promise<void> {
 
 /** Draws one line on the first page. */
 async function drawLine(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Draw' }).click();
+  await page.getByRole('button', { name: 'Draw', exact: true }).click();
+  await stroke(page);
+}
+
+/** In drawing mode, one line on the first page. */
+async function stroke(page: Page): Promise<void> {
   const layer = page.locator('svg.layer').first();
   const box = (await layer.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
@@ -208,6 +214,56 @@ test('a drawing is kept when the page reloads in drawing mode', async ({ page })
   await page.getByRole('button', { name: /Gaudete/ }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+});
+
+/** Back from the viewer to the set, then Gaudete from All scores. */
+async function openFromLibrary(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('main.viewer')).toBeHidden();
+  await section(page, 'All').click();
+  await expect(page.getByRole('heading', { name: 'All scores' })).toBeVisible();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await expect(page.getByRole('region', { name: 'Score details' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open score' }).click();
+}
+
+test('a mark made in a set is on the score; In this set only keeps the set its own', async ({
+  page,
+}) => {
+  await openInSet(page);
+  await drawLine(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await saved(page);
+
+  // Opened from the library, the score shows it, and more can be drawn on it there.
+  await openFromLibrary(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(1);
+  await expect(page.getByRole('switch', { name: 'In this set only' })).toHaveCount(0);
+  await drawLine(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(2);
+  await expect(page.getByRole('switch', { name: 'In this set only' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await saved(page);
+
+  // In the set, In this set only takes a copy; a line drawn then stays in the set.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('main.viewer')).toBeHidden();
+  await section(page, 'Sets').click();
+  await page
+    .getByRole('button', { name: /Easter/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.locator('svg.layer polyline')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Draw', exact: true }).click();
+  await page.getByRole('switch', { name: 'In this set only' }).check();
+  await stroke(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await saved(page);
+  await openFromLibrary(page);
+  await expect(page.locator('svg.layer polyline')).toHaveCount(2);
 });
 
 test('a set is reordered by dragging a row by its handle, and the order is kept', async ({
