@@ -135,6 +135,19 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun about_show_tour_dispatches() {
+        show(settings())
+
+        val tour = compose.scrollListTo("Show the tour")
+        val about = compose.onNodeWithText("About Notae", useUnmergedTree = true).getBoundsInRoot().top
+        val general = compose.onNodeWithText("General", useUnmergedTree = true).getBoundsInRoot().top
+        assertTrue(tour.getBoundsInRoot().top in general..about)
+        open("Show the tour")
+
+        assertEquals(listOf<Action>(Action.ShowTour), actions)
+    }
+
+    @Test
     fun the_title_and_group_labels_are_headings() {
         show(settings())
 

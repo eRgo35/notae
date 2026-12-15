@@ -283,6 +283,8 @@ private fun LazyListScope.mainItems(
             RowDivider()
             SetsRow(snapshot.settings, onAction)
             RowDivider()
+            PageRow(stringResource(R.string.settings_show_tour), null) { onAction(Action.ShowTour) }
+            RowDivider()
             PageRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version_value, about.version)) { open(SettingsPage.ABOUT) }
         }
     }

@@ -159,6 +159,33 @@ class WelcomeScreenTest {
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
     }
 
+    @Test
+    fun tablet_welcome_two_columns() {
+        show(SetupScreen.Unconfigured, importAvailable = true)
+
+        // The source cards on the start, "Already use Notae?" beside them, both under the title.
+        val sources = compose.onNodeWithText("Where are your scores?").getBoundsInRoot()
+        val already = compose.onNodeWithText("Already use Notae?").getBoundsInRoot()
+        val zipCard = compose.onNodeWithText("ZIP file").getBoundsInRoot()
+        val title = compose.onNodeWithText("Welcome to Notae").getBoundsInRoot()
+        assertEquals(sources.top, already.top)
+        assertTrue(zipCard.right <= already.left)
+        assertTrue(title.bottom <= sources.top)
+        compose.onNodeWithText("Restore a backup").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun phone_welcome_unchanged() {
+        show(SetupScreen.Unconfigured, importAvailable = true)
+
+        // One column: "Already use Notae?" under the source cards.
+        val sources = compose.onNodeWithText("Where are your scores?").getBoundsInRoot()
+        val already = compose.onNodeWithText("Already use Notae?").getBoundsInRoot()
+        assertEquals(sources.left, already.left)
+        assertTrue(compose.onNodeWithText("ZIP file").getBoundsInRoot().bottom <= already.top)
+    }
+
     private fun shot(state: String, setup: SetupScreen, landscape: Boolean, dark: Boolean) {
         RuntimeEnvironment.setQualifiers(if (landscape) "+w1280dp-h800dp-xhdpi" else "+w800dp-h1280dp-xhdpi")
         show(setup, dark)

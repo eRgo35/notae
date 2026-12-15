@@ -6,6 +6,7 @@ import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.BackClaims
 import com.c2yz.notae.ui.components.LocalBackClaims
 import com.c2yz.notae.ui.components.AnimatedOverlay
+import com.c2yz.notae.ui.components.AnimatedPresence
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -79,6 +80,7 @@ import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.settings.SyncActions
+import com.c2yz.notae.ui.setup.Tour
 import com.c2yz.notae.ui.setup.WelcomeScreen
 import com.c2yz.notae.ui.setup.ZipImportStatus
 import com.c2yz.notae.ui.setup.ZipImports
@@ -164,6 +166,12 @@ fun NotaeNavDisplay(
             SetOverlays(snapshot, onAction)
             AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
         }
+        // The first-run tour (#164), over the library only: Settings' "Show the tour" leaves it for the way back there.
+        AnimatedPresence(
+            Unit.takeIf { snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null },
+            fadeIn(NotaeMotion.medium()),
+            fadeOut(NotaeMotion.short()),
+        ) { Tour(onFinish = { onAction(Action.TourFinished) }) }
         // A ZIP import's question, progress or failure, over every screen and every other overlay.
         ZipImportStatus(zip)
     }
