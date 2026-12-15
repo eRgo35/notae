@@ -95,6 +95,21 @@
     <string name="more_options">More options</string>
     <string name="all_composers">All composers</string>
     <string name="choose_composer">Choose composer, %1$s</string>
+    <!-- The phone library's filter row: the library's sections (a package's number ranges), the sort and the layout. -->
+    <string name="all_sections">All sections</string>
+    <string name="library_sections">Sections</string>
+    <string name="choose_section">Choose section, %1$s</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_by_choice">Sort by, %1$s</string>
+    <string name="sort_number">Number</string>
+    <string name="sort_title">Title</string>
+    <string name="library_layout">Layout</string>
+    <string name="library_layout_choice">Layout, %1$s</string>
+    <string name="layout_compact">Compact</string>
+    <string name="layout_normal">Normal</string>
+    <string name="layout_relaxed">Relaxed</string>
+    <string name="library_empty_section">No scores in this section</string>
+    <string name="show_all_sections">Show all sections</string>
     <string name="library_empty_all">A little space for your scores</string>
     <string name="library_empty_all_detail">Scan your library folder to add the PDFs it contains.</string>
     <string name="library_scanning">Looking for your scores</string>

@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -57,6 +59,7 @@ import com.c2yz.notae.core.LibraryLayout
 import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.ScanSummary
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
@@ -433,6 +436,62 @@ class LibraryScreenTest {
             compose.waitForIdle()
             heading("Adwent").assertIsDisplayed()
         }
+    }
+
+    private val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun choosing_a_section_dispatches_select_library_section() {
+        show(sectioned)
+
+        compose.onNodeWithContentDescription("Choose section, All sections").performClick()
+        compose.onNode(hasText("All sections") and radio).assertIsSelected()
+        compose.onNode(hasText("Boże Narodzenie") and radio).performClick()
+        shown = sectioned.copy(librarySection = 1u)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").performClick()
+        compose.onNode(hasText("All sections") and radio).performClick()
+
+        assertEquals(listOf(Action.SelectLibrarySection(1u), Action.SelectLibrarySection(null)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun sort_title_dispatches_set_score_sort() {
+        show(sectioned)
+
+        compose.onNodeWithContentDescription("Sort by, Number").performClick()
+        compose.onNode(hasText("Number") and radio).assertIsSelected()
+        compose.onNode(hasText("Title") and radio).performClick()
+
+        assertEquals(listOf<Action>(Action.SetScoreSort(ScoreSort.TITLE)), actions)
+    }
+
+    /** Sorted by title, or narrowed to one section, the rows no longer follow the sections: no headings over them. */
+    @Test
+    fun noHeadingsWithTitleSortOrAChosenSection() {
+        show(sectioned)
+        assertEquals(1, headingCount("Adwent"))
+        val byTitle = sectioned.copy(layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE))
+        for (snapshot in listOf(byTitle, sectioned.copy(librarySection = 0u))) {
+            for (view in listOf(LibraryView.GRID, LibraryView.LIST)) {
+                shown = snapshot.withView(view)
+                compose.waitForIdle()
+                assertEquals(0, headingCount("Adwent") + headingCount("Boże Narodzenie") + headingCount("Other"))
+            }
+        }
+    }
+
+    /** A section chosen and nothing left: say so, and offer every section again. */
+    @Test
+    fun anEmptiedSectionOffersAllSections() {
+        show(sectioned.copy(librarySection = 0u, sectionKey = "composer:bach", rows = emptyList()))
+
+        compose.onNodeWithText("No scores in this section").assertIsDisplayed()
+        compose.onNodeWithText("Show all sections").performClick()
+
+        assertEquals(listOf<Action>(Action.SelectLibrarySection(null)), actions)
     }
 
     /** Sixty scores of five sections; the list then has 65 items. */

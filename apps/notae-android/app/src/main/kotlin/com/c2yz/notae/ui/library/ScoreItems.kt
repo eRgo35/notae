@@ -92,6 +92,9 @@ internal const val LIST_TAG = "library-list"
 internal const val REORDER_TAG = "set-reorder-list"
 internal const val FAVORITE_BADGE_TAG = "favorite-badge"
 
+/** A card or row's page. */
+internal const val PAGE_TAG = "page"
+
 /** The headings' lazy content type: they are reused among themselves, not for scores. */
 private const val HEADING = "heading"
 
@@ -107,7 +110,7 @@ private val MIN_SHORT_CELL = 140.dp
 /** A phone's card width: a grid with room for three cards at least this wide shows three, not two huge ones. */
 private val THREE_COLUMN_CELL = 140.dp
 
-/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]. */
+/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]; the Normal layout's half that. */
 private const val SCORE_CARD_ASPECT = 1.3f
 
 /** 0.3.0's room under the page for a one-line title and the subtitle. */
@@ -136,7 +139,9 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
  * 0.3.0's `ScoreGrid` in its card: 20 dp inset, columns of at least 176 dp with 16 dp gaps, 20 dp between rows, and
  * cards 1.3 times as tall as wide plus 83 dp for the text, or as tall as a short window shows whole. Inside a set its text notes are tinted cards in their place.
  * Keyed by the selection id, or a note's item id. [entries] sorted by number can be split into [sections], each under a
- * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to.
+ * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to, or [byTitle] its label is
+ * the title's first letter. A [cropped] grid (the phone's Normal layout) shows the top half of each page; otherwise the
+ * whole page (Relaxed).
  */
 @Composable
 internal fun ScoreGrid(
@@ -150,6 +155,8 @@ internal fun ScoreGrid(
     fabRoom: Boolean = false,
     sections: List<LibrarySection> = emptyList(),
     step: Int = 10,
+    cropped: Boolean = false,
+    byTitle: Boolean = false,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
@@ -165,7 +172,8 @@ internal fun ScoreGrid(
             // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
             val visible = if (phone) Dp.Infinity else maxHeight - inset
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
-            val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
+            val aspect = if (cropped) SCORE_CARD_ASPECT / 2 else SCORE_CARD_ASPECT
+            val cardHeight = remember(visible, aspect) { Modifier.cellHeight(aspect, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
             StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
@@ -192,7 +200,7 @@ internal fun ScoreGrid(
                                 when (entry) {
                                     is SetEntry.Piece -> {
                                         val row = entry.row
-                                        ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId) {
+                                        ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId, cropped = cropped) {
                                             menu(row)
                                         }
                                     }
@@ -204,7 +212,7 @@ internal fun ScoreGrid(
                 }
             }
             // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step) }
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step, byTitle) }
         }
     }
 }
@@ -235,6 +243,7 @@ internal fun ScoreList(
     fabRoom: Boolean = false,
     sections: List<LibrarySection> = emptyList(),
     step: Int = 10,
+    byTitle: Boolean = false,
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         val other = stringResource(R.string.section_other)
@@ -261,7 +270,7 @@ internal fun ScoreList(
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { bubbleLabel(groups, it, step) }
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { bubbleLabel(groups, it, step, byTitle) }
     }
 }
 
@@ -309,9 +318,15 @@ internal fun scoreGroups(entries: List<SetEntry>, sections: List<LibrarySection>
 /**
  * The scrollbar's label with the item at [index] at the top, where each group's heading is an item too and stands for its
  * first score: the section, and the score's number rounded down to [step] but never below the section's first. A score
- * without a number, under Other, names only its group. Without headings it is [scrollLabel].
+ * without a number, under Other, names only its group. Without headings it is [scrollLabel], or [byTitle] (scores sorted
+ * by title) the first letter of the title at the top.
  */
-internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int): ScrollLabel? {
+internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int, byTitle: Boolean = false): ScrollLabel? {
+    if (byTitle) {
+        val entries = groups.flatMap { it.entries }
+        val title = (entries.getOrNull(index.coerceAtMost(entries.lastIndex)) as? SetEntry.Piece)?.row?.title
+        return title?.trim()?.firstOrNull()?.uppercase()?.let { ScrollLabel(null, it) }
+    }
     if (groups.first().heading == null) return scrollLabel(groups.first().entries, index, step)?.let { ScrollLabel(null, it) }
     val headings = groups.runningFold(0) { at, group -> at + 1 + group.entries.size }
     val shown = groups.indices.last { headings[it] <= index }
@@ -378,6 +393,7 @@ internal fun ScoreCard(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    cropped: Boolean = false,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
@@ -397,7 +413,7 @@ internal fun ScoreCard(
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
+            PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth(), cropped = cropped)
             // The title takes up to two lines with the subtitle right under it; an invisible two-line title and
             // subtitle hold the same height on every card, so the pages in a row stay level.
             Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
@@ -447,7 +463,7 @@ internal fun ScoreRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 80.dp)
+            .heightIn(min = if (compact) 64.dp else 80.dp)
             .clip(shape)
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
@@ -458,7 +474,8 @@ internal fun ScoreRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         row.position?.let { PositionBadge(it) }
-        PagePreview(row.thumbnail, Modifier.size(44.dp, 58.dp), radius = 6.dp)
+        // A phone's Compact layout keeps the cover small, so more rows show.
+        PagePreview(row.thumbnail, if (compact) Modifier.size(36.dp, 46.dp) else Modifier.size(44.dp, 58.dp), radius = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             ScoreTitle(row, highlighted)
             ScoreSubtitle(row, 14, selected = highlighted)
@@ -562,14 +579,17 @@ internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean
     )
 }
 
-/** 0.3.0's `PagePreview`: the thumbnail on paper with a 1 dp edge, or a document glyph until the scan draws it. */
+/**
+ * 0.3.0's `PagePreview`: the thumbnail on paper with a 1 dp edge, or a document glyph until the scan draws it. [cropped]
+ * fills the width and shows the top of the page; otherwise the whole page fits.
+ */
 @Composable
-internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radius: Dp = 14.dp) {
+internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radius: Dp = 14.dp, cropped: Boolean = false) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(radius)
     val image by rememberThumbnail(thumbnail)
     BoxWithConstraints(
-        modifier.clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape),
+        modifier.testTag(PAGE_TAG).clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape),
         contentAlignment = Alignment.Center,
     ) {
         val glyph = minOf(40.dp, maxWidth / 2)
@@ -578,7 +598,11 @@ internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radi
             // The paper fades in with the page, instead of cutting in before it.
             Box(Modifier.fillMaxSize().background(if (bitmap != null) c.paper else c.pageBlank), contentAlignment = Alignment.Center) {
                 if (bitmap != null) {
-                    Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (cropped) {
+                        Image(bitmap, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.FillWidth)
+                    } else {
+                        Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
                 } else {
                     Icon(painterResource(R.drawable.ic_document), null, Modifier.size(glyph), tint = c.muted)
                 }

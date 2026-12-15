@@ -82,6 +82,7 @@ import com.c2yz.notae.nav.screenContent
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PdfOpenError
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.SetCard
 import com.c2yz.notae.core.SetEntry
@@ -524,7 +525,7 @@ private fun Header(
             // the reorder hint wins over the notes.
             if (reordering || !(slim && notes != null)) {
                 Text(
-                    if (reordering) stringResource(R.string.set_reorder_hint) else subtitleText(snapshot.subtitle),
+                    if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
                     color = c.muted,
                     fontSize = 15.sp,
                     maxLines = 1,
@@ -584,10 +585,14 @@ private fun ColumnScope.Content(
     val sets = snapshot.sectionKey == "sets"
     // A phone's floating Add button covers the foot of an open set's items: they scroll up clear of it.
     val fabRoom = windowChrome() == Chrome.BOTTOM_BAR && snapshot.sectionKey.startsWith(SET_PREFIX)
-    // All scores and a composer's come sorted by number; Recent and Favorites come newest first, a set in its own order.
-    val byNumber = snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith("composer:")
-    val sections = snapshot.libraryLayout?.sections?.takeIf { byNumber }.orEmpty()
+    // All scores and a composer's come sorted by number or by title; Recent and Favorites come newest first, a set in its
+    // own order. Only sorted by number across every section do the scores fall under the sections' headings.
+    val filtered = filtersApply(snapshot.sectionKey)
+    val byTitle = filtered && snapshot.layout.scoreSort == ScoreSort.TITLE
+    val sections = snapshot.libraryLayout?.sections?.takeIf { filtered && !byTitle && snapshot.librarySection == null }.orEmpty()
     val step = snapshot.libraryLayout?.scrollbarStep?.toInt() ?: 10
+    // A phone's Normal layout shows the top half of each page; Relaxed, and a tablet's grid, the whole page.
+    val cropped = snapshot.layout.libraryView == LibraryView.GRID && windowChrome() == Chrome.BOTTOM_BAR
     val mode = when {
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
@@ -606,8 +611,8 @@ private fun ColumnScope.Content(
             ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
             ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
             ContentMode.REORDER -> ReorderList(entries, onAction, area)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step)
+            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle)
+            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle)
         }
     }
 }
@@ -620,14 +625,17 @@ private data class Shown(val mode: ContentMode, val scanning: Boolean)
 /**
  * The section's empty card: glyph, title and detail, and the one action that fills the section: Scan library on All
  * scores, New set on Sets, Add pieces in a set. While a scan runs ([scanning]), All scores says so instead of asking for
- * one. A phone already offers New set and Add as its floating button, so its card does not repeat them.
+ * one. A phone already offers New set and Add as its floating button, so its card does not repeat them. A chosen library
+ * section that leaves nothing says so and offers every section again.
  */
 @Composable
 private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action) -> Unit, modifier: Modifier) {
     val c = NotaeTheme.colors
     val key = snapshot.sectionKey
+    val sectionEmpty = !scanning && snapshot.librarySection != null && filtersApply(key)
     val (title, detail) = when {
         scanning -> R.string.library_scanning to R.string.library_scanning_detail
+        sectionEmpty -> R.string.library_empty_section to null
         key == "all" -> R.string.library_empty_all to R.string.library_empty_all_detail
         key == "recent" -> R.string.library_empty_recent to R.string.library_empty_recent_detail
         key == "favorites" -> R.string.library_empty_favorites to R.string.library_empty_favorites_detail
@@ -636,8 +644,9 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
         else -> R.string.library_empty_composer to R.string.library_empty_composer_detail
     }
     val fab = windowChrome() == Chrome.BOTTOM_BAR
-    val button: Triple<Int, Int, Action>? = when {
+    val button: Triple<Int, Int?, Action>? = when {
         scanning -> null
+        sectionEmpty -> Triple(R.string.show_all_sections, null, Action.SelectLibrarySection(null))
         fab && (key == "sets" || key.startsWith(SET_PREFIX)) -> null
         key == "all" -> Triple(R.string.library_scan, R.drawable.ic_scan, Action.Rescan)
         key == "sets" -> Triple(R.string.library_new_set, R.drawable.ic_add, Action.NewSet)
@@ -652,13 +661,13 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
         ) {
             Icon(painterResource(emptyStateIcon(key, scanning)), null, Modifier.size(56.dp), tint = c.muted)
             Text(stringResource(title), color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            Text(stringResource(detail), color = c.muted, fontSize = 15.sp, textAlign = TextAlign.Center)
+            detail?.let { Text(stringResource(it), color = c.muted, fontSize = 15.sp, textAlign = TextAlign.Center) }
             button?.let { (label, icon, action) ->
                 PillButton(
                     stringResource(label),
                     { onAction(action) },
                     Modifier.padding(top = 8.dp),
-                    icon = painterResource(icon),
+                    icon = icon?.let { painterResource(it) },
                     primary = true,
                     enabled = action != Action.Rescan || snapshot.rescanEnabled,
                 )
@@ -666,6 +675,9 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
         }
     }
 }
+
+/** The library filters (section, sort) apply to All scores and a composer's scores. */
+internal fun filtersApply(key: String): Boolean = key == "all" || key.startsWith("composer:")
 
 /** The empty card's glyph: the scan's while one runs, else the section's own, as beside it in the side panel. */
 internal fun emptyStateIcon(key: String, scanning: Boolean): Int = if (scanning) R.drawable.ic_scan else sectionIcon(key)
@@ -703,6 +715,14 @@ internal fun subtitleText(subtitle: Subtitle): String = when (subtitle) {
         subtitle.count.toLong(),
     )
     is Subtitle.Set -> setSubtitle(subtitle)
+}
+
+/** The subtitle, with the chosen library section after the count ("223 scores · Pieśni"), so the filter always shows. */
+@Composable
+internal fun libraryCaption(snapshot: Snapshot): String {
+    val section = snapshot.librarySection?.takeIf { filtersApply(snapshot.sectionKey) }
+        ?.let { snapshot.libraryLayout?.sections?.getOrNull(it.toInt())?.name }
+    return listOfNotNull(subtitleText(snapshot.subtitle), section).joinToString(" · ")
 }
 
 /** The PDF launch error under the banner, opening and closing in place as the banner does. */

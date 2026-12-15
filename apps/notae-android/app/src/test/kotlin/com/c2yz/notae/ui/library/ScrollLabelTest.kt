@@ -2,6 +2,7 @@ package com.c2yz.notae.ui.library
 
 import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.ui.components.ScrollLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -96,5 +97,17 @@ class ScrollLabelTest {
     fun bubbleUsesTheLibraryStep() {
         assertEquals("Boże Narodzenie · 325", label(1, "329", step = 25))
         assertEquals("without headings, the number alone", "25", label(0, "49", step = 25))
+    }
+
+    /** Sorted by title, the bubble shows the title's first letter, not a number or a section the rows no longer follow. */
+    @Test
+    fun title_sort_shows_the_first_letter() {
+        val entries = listOf("agnus Dei", "Benedictus", "Ćwiczenie").mapIndexed { index, title ->
+            SetEntry.Piece(Fixture.row(index, title).copy(number = "${101 + index}"))
+        }
+        val groups = scoreGroups(entries, emptyList(), "Other")
+
+        assertEquals(ScrollLabel(null, "A"), bubbleLabel(groups, 0, 10, byTitle = true))
+        assertEquals(ScrollLabel(null, "Ć"), bubbleLabel(groups, 2, 10, byTitle = true))
     }
 }

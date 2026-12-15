@@ -60,7 +60,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
@@ -83,11 +82,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.c2yz.notae.R
 import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
-import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.ActionSheet
@@ -117,9 +121,9 @@ internal const val SLIM_RAIL_TAG = "slimRail"
 internal const val FILTER_TAG = "filter"
 
 /**
- * The library on a phone, in One UI's shape: a large title over the top of a tall screen that folds into the toolbar as
- * the scores scroll, the toolbar (Back to sets inside a set, Search, Reorder inside a set and ⋮ with Scan library, the
- * grid or list choice and Settings), the composer filter, the banner and the scores; the sections in a bottom bar, or
+ * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
+ * the scores scroll, the toolbar (Back to sets inside a set, Search, Reorder and Share inside a set and ⋮ with Settings),
+ * the filter row on All scores and a composer's scores, the banner and the scores; the sections in a bottom bar, or
  * Done at the bottom while reordering; New set or Add as a floating button.
  */
 @Composable
@@ -141,27 +145,16 @@ internal fun CompactLibrary(
         var folded by remember(range) { mutableFloatStateOf(0f) }
         val collapse = remember(range) { TitleCollapse(range, { folded }, { folded = it }) }
         val fraction = if (range == 0f) 1f else folded / range
+        var filterSheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                Column {
-                    if (titleSpace > 0.dp) {
-                        LargeTitle(
-                            snapshot,
-                            inSet,
-                            reordering,
-                            Modifier
-                                .height(titleSpace - with(density) { folded.toDp() })
-                                .alpha((1f - fraction * 1.6f).coerceIn(0f, 1f)),
-                        )
-                    }
-                    Toolbar(snapshot, onAction, inSet, reordering, showTitle = fraction > 0.6f)
-                }
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction)
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
                     verticalArrangement = collapsingGaps(12.dp),
                 ) {
-                    if (showsComposers(snapshot, inSet)) {
-                        Box(Modifier.screenBar("composers")) { ComposerChip(composerName(snapshot), { onComposerSheet(true) }) }
+                    if (!inSet && filtersApply(snapshot.sectionKey)) {
+                        Box(Modifier.screenBar("filters")) { FilterRow(snapshot, { onComposerSheet(true) }, { filterSheet = it }) }
                     }
                     OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                     PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
@@ -194,6 +187,7 @@ internal fun CompactLibrary(
             )
         }
         ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
+        FilterSheetOverlay(filterSheet, snapshot, onAction) { filterSheet = null }
     }
 }
 
@@ -344,71 +338,104 @@ private class TitleCollapse(
     }
 }
 
-/** One UI's large title: the section's name and its subtitle at the bottom left of the space above the toolbar. */
+/** The toolbar's height, under the large-title space. */
+private val TOOLBAR = 64.dp
+
+/** The large title's size; it shrinks to [TOOLBAR_TITLE] in the toolbar. */
+private const val LARGE_TITLE_SP = 34f
+private const val TOOLBAR_TITLE_SP = 20f
+
+/**
+ * One UI's large title over the phone's toolbar, as one title that moves and shrinks from the [large] space above the
+ * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle fades out
+ * as it goes. The toolbar: Back to sets inside a set; Search, Reorder and Share inside a set, and ⋮.
+ */
 @Composable
-private fun LargeTitle(snapshot: Snapshot, inSet: Boolean, reordering: Boolean, modifier: Modifier) {
+private fun TitleBar(snapshot: Snapshot, onAction: (Action) -> Unit, inSet: Boolean, reordering: Boolean, large: Dp, fraction: Float) {
     val c = NotaeTheme.colors
-    Box(modifier.fillMaxWidth().clipToBounds().padding(start = 24.dp, end = 24.dp, bottom = 12.dp).screenFade(), Alignment.BottomStart) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                sectionTitle(snapshot.title),
-                Modifier.semantics { heading() },
-                color = c.foreground,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 40.sp,
-            )
-            Text(if (reordering) stringResource(R.string.set_reorder_hint_phone) else subtitleText(snapshot.subtitle), color = c.muted, fontSize = 15.sp)
+    val title: @Composable () -> Unit = {
+        Text(
+            sectionTitle(snapshot.title),
+            Modifier.screenFade().semantics { heading() },
+            color = c.foreground,
+            fontSize = LARGE_TITLE_SP.sp,
+            fontWeight = FontWeight.SemiBold,
+            // Two lines while there is room; one, ellipsized, once it rests in the toolbar.
+            maxLines = if (fraction >= 1f) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 40.sp,
+        )
+    }
+    val caption: @Composable () -> Unit = {
+        Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (reordering) stringResource(R.string.set_reorder_hint_phone) else libraryCaption(snapshot), color = c.muted, fontSize = 15.sp)
             val notes = snapshot.setNotes
             if (inSet && !notes.isNullOrEmpty()) {
                 Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
-}
-
-/** The phone's toolbar; the section's name shows in it once the large title has folded away. */
-@Composable
-private fun Toolbar(snapshot: Snapshot, onAction: (Action) -> Unit, inSet: Boolean, reordering: Boolean, showTitle: Boolean) {
-    val c = NotaeTheme.colors
-    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val leading: @Composable () -> Unit = {
         if (inSet) {
             IconButton(stringResource(R.string.set_back), painterResource(R.drawable.ic_arrow_back), { onAction(Action.SelectSection("sets")) }, Modifier.screenBar("setBack"))
         }
-        Box(Modifier.weight(1f).padding(start = if (inSet) 4.dp else 16.dp).screenFade()) {
-            // Qualified: the toolbar Row's scope would otherwise pick its own overload.
-            androidx.compose.animation.AnimatedVisibility(showTitle, enter = fadeIn(NotaeMotion.short()), exit = fadeOut(NotaeMotion.short())) {
-                Text(
-                    sectionTitle(snapshot.title),
-                    Modifier.semantics { heading() },
-                    color = c.foreground,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    }
+    val trailing: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
+            if (inSet && !reordering) {
+                IconButton(stringResource(R.string.set_reorder), painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = setCanReorder(snapshot))
+                Box(Modifier.screenBar("share")) {
+                    val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
+                    ShareSetButton(setId, setHasDrawings(snapshot, setId), onAction, enabled = setCanShare(snapshot))
+                }
+            }
+            Box(Modifier.screenBar("more")) { OverflowMenu(onAction) }
+        }
+    }
+    Layout(
+        listOf(title, caption, leading, trailing),
+        Modifier.fillMaxWidth().height(large + TOOLBAR).clipToBounds(),
+    ) { (titles, captions, leadings, trailings), constraints ->
+        val width = constraints.maxWidth
+        val bar = TOOLBAR.roundToPx()
+        val top = constraints.maxHeight - bar
+        val edge = 8.dp.roundToPx()
+        val loose = Constraints(maxWidth = width)
+        val back = leadings.firstOrNull()?.measure(loose)
+        val actions = trailings.first().measure(loose)
+        val shrunk = TOOLBAR_TITLE_SP / LARGE_TITLE_SP
+        val scale = 1f - (1f - shrunk) * fraction
+        // Large: 24 dp in, over the subtitle. In the toolbar: after Back (4 dp on) or 24 dp in, clear of the actions.
+        val largeX = 24.dp.roundToPx()
+        val barX = edge + (back?.let { it.width + 4.dp.roundToPx() } ?: 16.dp.roundToPx())
+        val largeWidth = (width - 2 * largeX).coerceAtLeast(0)
+        val barWidth = minOf(largeWidth, ((width - barX - actions.width - edge - edge) / shrunk).toInt().coerceAtLeast(0))
+        val titleWidth = (largeWidth + (barWidth - largeWidth) * fraction).toInt()
+        val text = titles.first().measure(Constraints(maxWidth = titleWidth))
+        val under = captions.first().measure(Constraints(maxWidth = largeWidth))
+        val captionY = top - 12.dp.roundToPx() - under.height
+        val largeY = captionY - 4.dp.roundToPx() - text.height
+        val barY = top + (bar - text.height * shrunk) / 2f
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        layout(width, constraints.maxHeight) {
+            back?.placeRelative(edge, top + (bar - back.height) / 2)
+            actions.placeRelative(width - edge - actions.width, top + (bar - actions.height) / 2)
+            under.placeRelativeWithLayer(largeX, captionY) { alpha = (1f - fraction * 1.6f).coerceIn(0f, 1f) }
+            text.placeRelativeWithLayer((largeX + (barX - largeX) * fraction).toInt(), (largeY + (barY - largeY) * fraction).toInt()) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
             }
         }
-        IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
-        if (inSet && !reordering) {
-            IconButton(stringResource(R.string.set_reorder), painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = setCanReorder(snapshot))
-            Box(Modifier.screenBar("share")) {
-                val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
-                ShareSetButton(setId, setHasDrawings(snapshot, setId), onAction, enabled = setCanShare(snapshot))
-            }
-        }
-        Box(Modifier.screenBar("more")) { OverflowMenu(snapshot, onAction, reordering) }
     }
 }
 
-/** ⋮: Scan library, the grid or list choice (not while reordering, which always shows the list) and Settings. */
+/** ⋮: Settings. Scan library lives in Settings › Library, and the layout behind the filter row's button. */
 @Composable
-private fun OverflowMenu(snapshot: Snapshot, onAction: (Action) -> Unit, reordering: Boolean) {
+private fun OverflowMenu(onAction: (Action) -> Unit) {
     val c = NotaeTheme.colors
     var open by remember { mutableStateOf(false) }
-    val list = snapshot.layout.libraryView == LibraryView.LIST
     val choose = { action: Action ->
         open = false
         onAction(action)
@@ -421,14 +448,6 @@ private fun OverflowMenu(snapshot: Snapshot, onAction: (Action) -> Unit, reorder
             shape = RoundedCornerShape(20.dp),
             containerColor = c.card,
         ) {
-            MenuItem(stringResource(R.string.library_scan), painterResource(R.drawable.ic_scan), { choose(Action.Rescan) }, enabled = snapshot.rescanEnabled)
-            if (!reordering) {
-                MenuItem(
-                    stringResource(if (list) R.string.library_grid_view else R.string.library_list_view),
-                    painterResource(if (list) R.drawable.ic_layout_grid else R.drawable.ic_layout_list),
-                    { choose(Action.SetLibraryView(if (list) LibraryView.GRID else LibraryView.LIST)) },
-                )
-            }
             MenuItem(stringResource(R.string.screen_settings), painterResource(R.drawable.ic_settings), { choose(Action.OpenSettings) })
         }
     }
@@ -453,23 +472,30 @@ internal fun MenuItem(label: String, icon: Painter, onClick: () -> Unit, enabled
     )
 }
 
+/** The composer filter: a [DropChip] with the composer shown (or All composers), opening [ComposerSheet]. */
+@Composable
+internal fun ComposerChip(name: String, onClick: () -> Unit) =
+    DropChip(name, stringResource(R.string.choose_composer, name), selected = false, onClick = onClick)
+
 /**
- * The composer filter: a pill with the composer shown (or All composers) and a chevron, opening [ComposerSheet]; the
- * field fill while pressed, as [com.c2yz.notae.ui.components.Chip].
+ * A filter chip: a pill with the [label] shown and a chevron, read as [description], opening its sheet; the field fill
+ * while pressed, as [com.c2yz.notae.ui.components.Chip]. A [selected] chip (a filter that narrows the scores) is
+ * accent-soft.
  */
 @Composable
-internal fun ComposerChip(name: String, onClick: () -> Unit) {
+internal fun DropChip(label: String, description: String, selected: Boolean, onClick: () -> Unit) {
     val c = NotaeTheme.colors
-    val label = stringResource(R.string.choose_composer, name)
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val pressed by source.collectIsPressedAsState()
-    val fill by animateColorAsState(if (pressed) c.field else c.card, NotaeMotion.short(), label = "composer chip fill")
+    val rest = if (selected) c.accentSoft else c.card
+    val fill by animateColorAsState(if (pressed) c.field else rest, NotaeMotion.short(), label = "chip fill")
+    val ink = if (selected) c.onAccentSoft else c.foreground
     Box(
         Modifier
             .height(48.dp)
-            .semantics { contentDescription = label }
+            .semantics { contentDescription = description }
             .clickable(source, null, role = Role.Button, onClick = onClick)
             .padding(vertical = 4.dp),
         contentAlignment = Alignment.CenterStart,
@@ -484,8 +510,8 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(name, Modifier.clearAndSetSemantics { }, color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp), tint = c.muted)
+            Text(label, Modifier.clearAndSetSemantics { }, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp), tint = if (selected) c.onAccentSoft else c.muted)
         }
     }
 }
@@ -511,7 +537,7 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
 
 /** A 56 dp radio row: the name, its count and the check when it is the one shown. */
 @Composable
-private fun RadioRow(label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
+internal fun RadioRow(label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
     val c = NotaeTheme.colors
     Row(
         Modifier

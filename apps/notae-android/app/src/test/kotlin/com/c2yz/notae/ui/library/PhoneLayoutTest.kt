@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
@@ -38,6 +39,7 @@ import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ScanSummary
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
@@ -116,7 +118,7 @@ class PhoneLayoutTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun a_card_keeps_its_full_height_while_the_title_folds() {
-        show(Fixture.library())
+        show(Fixture.library().withView(LibraryView.RELAXED))
         val card = { compose.onNodeWithContentDescription("Agnus Dei").fetchSemanticsNode().size }
         val grid = compose.onNodeWithTag(GRID_TAG)
         val start = grid.getBoundsInRoot().top
@@ -155,21 +157,86 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun overflow_menu_holds_scan_view_and_settings() {
+    fun menu_has_no_scan_or_view_items() {
         show(Fixture.library().withView(LibraryView.GRID))
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
 
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Scan library").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Switch to list view").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Scan library").assertDoesNotExist()
+        compose.onNodeWithText("Switch to list view").assertDoesNotExist()
+        compose.onNodeWithText("Switch to grid view").assertDoesNotExist()
         compose.onNodeWithText("Settings").performClick()
 
-        assertEquals(
-            listOf(Action.Rescan, Action.SetLibraryView(LibraryView.LIST), Action.OpenSettings),
-            actions,
-        )
+        assertEquals(listOf<Action>(Action.OpenSettings), actions)
+    }
+
+    /** One title node: in the large-title space at the top, in the toolbar row once the list has scrolled. */
+    @Test
+    fun title_moves_into_toolbar() {
+        show(Fixture.library())
+        val title = { compose.onAllNodesWithText("All scores").also { it.assertCountEquals(1) }.onLast().getBoundsInRoot() }
+        val search = { compose.onNodeWithContentDescription("Search").getBoundsInRoot() }
+        assertTrue("above the toolbar at the top: ${title()}, ${search()}", title().bottom <= search().top)
+
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        // Halfway, slowly: whatever it rests at, there is still one title.
+        grid.performTouchInput { swipe(center, center - Offset(0f, 90.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+        title()
+        grid.performTouchInput { swipe(center, center - Offset(0f, 320.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+
+        val folded = title()
+        val bar = search()
+        val middle = (folded.top + folded.bottom) / 2
+        assertTrue("in the toolbar row: $folded, $bar", middle > bar.top && middle < bar.bottom)
+        assertTrue("before the toolbar's buttons", folded.right <= bar.left)
+    }
+
+    @Test
+    fun filter_row_shows_section_composer_sort_layout() {
+        show(Fixture.sectioned())
+        compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Layout, Normal").assertIsDisplayed()
+
+        shown = Fixture.sectioned().copy(librarySection = 1u, layout = Fixture.layout.copy(scoreSort = ScoreSort.TITLE, libraryView = LibraryView.LIST))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed()
+        // Past the long section's chip, the row scrolls to it.
+        compose.onNodeWithContentDescription("Sort by, Title").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Layout, Compact").assertIsDisplayed()
+
+        shown = Fixture.library()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose section", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun layout_button_chooses_compact_normal_or_relaxed() {
+        show(Fixture.library())
+
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNode(hasText("Normal") and radio).assertIsSelected()
+        compose.onNode(hasText("Relaxed") and radio).performClick()
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNode(hasText("Compact") and radio).performClick()
+
+        assertEquals(listOf(Action.SetLibraryView(LibraryView.RELAXED), Action.SetLibraryView(LibraryView.LIST)), actions)
+    }
+
+    /** A set has its own order: no filters there, nor on Recent and Favorites. */
+    @Test
+    fun filters_only_on_all_scores_and_a_composer() {
+        show(Fixture.library().copy(sectionKey = "composer:bach"))
+        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
+        for (snapshot in listOf(Fixture.palmSunday(), Fixture.library().copy(sectionKey = "recent"))) {
+            shown = snapshot
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
+        }
     }
 
     @Test
@@ -320,6 +387,8 @@ class PhoneLayoutTest {
 
     @Test fun shot_library_grid_dark() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = true)
 
+    @Test fun shot_library_relaxed_light() = shot("library-relaxed", Fixture.library().withView(LibraryView.RELAXED), dark = false)
+
     @Test fun shot_library_list_light() = shot("library-list", Fixture.library().withView(LibraryView.LIST), dark = false)
 
     /** The narrowest phone in Polish with large text and a section name longer than its line and the bubble. */
@@ -334,6 +403,18 @@ class PhoneLayoutTest {
         val thumb = compose.onNodeWithContentDescription("Pozycja przewijania")
         thumb.performTouchInput { down(center) }
         repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 5.dp.toPx())) } }
+    }
+
+    /** Polish, large text, a long section and a composer chosen: the chips scroll in one row instead of wrapping. */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun shot_filters_polish_large_text_light() = shot(
+        "filters-pl-fs13",
+        longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u).withView(LibraryView.GRID),
+        dark = false,
+    ) {
+        val row = compose.onNodeWithTag(FILTER_ROW_TAG).getBoundsInRoot()
+        assertTrue("one row of chips: $row", row.bottom - row.top <= 56.dp)
     }
 
     private val longSections = Fixture.sectioned("Okres Adwentu i Niepokalane Poczęcie", "Okres Narodzenia Pańskiego i Objawienie").withView(LibraryView.LIST)
