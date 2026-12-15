@@ -120,6 +120,34 @@ class RecreationTest {
         scenario.close()
     }
 
+    /** Only a selection the process starts with is closed: one chosen afterwards, here from search, keeps its sheet. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun a_phone_keeps_a_search_result_chosen_after_a_cold_start() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val model = scenario.viewModel()
+        model.libraryRootPicked("Scores", tree)
+        model.await("the library") { it.screen == Screen.Library }
+        while (model.back()) Unit
+        model.dispatch(Action.Rescan)
+        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val row = library.rows.first()
+
+        model.dispatch(Action.OpenSearch)
+        model.dispatch(Action.SearchResultChosen(row.noteKey))
+        model.awaitActions()
+        model.await("the chosen result") { it.selection != null }
+        // Time for the activity to answer the snapshot, as it would a restored one.
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idle()
+            model.awaitActions()
+        }
+
+        assertEquals(row.selectionId, model.snapshot.value.selection?.row?.selectionId)
+        while (model.back()) Unit
+        scenario.close()
+    }
+
     @Test
     fun back_on_the_bare_library_keeps_the_activity() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
