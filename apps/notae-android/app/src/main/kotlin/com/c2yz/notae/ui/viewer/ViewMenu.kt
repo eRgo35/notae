@@ -80,7 +80,7 @@ import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The percentages the View menu offers. */
-private val PERCENTS = listOf(50, 75, 100, 125, 150, 200)
+internal val VIEWER_PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 
 /**
  * Material's gap between a menu and the window's top and bottom edges. A menu taller than the room below its anchor,
@@ -210,7 +210,7 @@ fun BoxScope.ViewMenu(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    for (percent in PERCENTS) {
+                    for (percent in VIEWER_PERCENTS) {
                         val value = ViewerScale.Percent(percent.toUShort())
                         PercentPill(stringResource(R.string.viewer_view_percent, percent), shownScale == value) { pick(layout, pages, value) }
                     }

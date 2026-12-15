@@ -156,7 +156,7 @@ class ScreenMotionTest {
     private val palmCard = hasContentDescription("More actions for Niedziela Palmowa")
     private val detailsBack = hasContentDescription("Back to library")
     private val settingsTitle = hasText("Settings")
-    private val libraryFolder = hasText("Library folder")
+    private val libraryFolder = hasText("Opening scores")
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")

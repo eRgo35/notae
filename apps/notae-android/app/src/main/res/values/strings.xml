@@ -515,4 +515,45 @@
     <string name="selection_add_to_set">Add to set</string>
     <string name="selection_share">Share</string>
     <string name="selection_details">Details</string>
+    <!-- Settings in cards and pages (0.22.0). -->
+    <string name="settings_library">Library</string>
+    <string name="settings_source_folder">Folder</string>
+    <string name="settings_source_link">Link</string>
+    <string name="settings_source_zip" translatable="false">ZIP</string>
+    <string name="settings_pair" translatable="false">%1$s · %2$s</string>
+    <string name="sync_on">On</string>
+    <string name="sync_off">Off</string>
+    <string name="settings_opening_scores">Opening scores</string>
+    <string name="settings_open_line_by_line">Line by line</string>
+    <string name="settings_open_other_app">Other app</string>
+    <string name="settings_white_page">White page</string>
+    <string name="settings_white_page_hint">Line-by-line music black on white</string>
+    <string name="settings_default_scale">Default scale</string>
+    <string name="settings_scale_auto">Automatic</string>
+    <string name="settings_library_view">Library view</string>
+    <string name="settings_layout_hint">Compact: a list. Normal: a grid of the top half of each page. Relaxed: the whole page.</string>
+    <string name="settings_general">General</string>
+    <string name="settings_sets_hint">Back up to a file</string>
+    <string name="settings_export_short">Export</string>
+    <string name="settings_import_short">Import</string>
+    <string name="settings_version_value">Version %1$s</string>
+    <string name="settings_library_source">Where the scores come from</string>
+    <string name="settings_source_folder_title">Folder on this device</string>
+    <string name="settings_source_folder_hint">Notae reads a folder and rescans it on its own</string>
+    <string name="settings_source_link_title">Link</string>
+    <string name="settings_source_link_hint">A ZIP at an address, kept up to date</string>
+    <string name="settings_source_zip_title">ZIP file</string>
+    <string name="settings_source_zip_hint">Unpack a ZIP once; no updates</string>
+    <string name="settings_status">Status</string>
+    <string name="settings_library_status">Library status</string>
+    <string name="settings_nothing_to_fix">nothing to fix</string>
+    <plurals name="settings_to_fix">
+        <item quantity="one">%d to fix</item>
+        <item quantity="other">%d to fix</item>
+    </plurals>
+    <string name="settings_sync_about">About sync</string>
+    <string name="settings_what_syncs">What syncs</string>
+    <string name="sync_add_device">Add device</string>
+    <string name="sync_add_device_hint">Scan this code with Notae on your other device.</string>
+    <string name="sync_delete_short">Delete on server</string>
 </resources>

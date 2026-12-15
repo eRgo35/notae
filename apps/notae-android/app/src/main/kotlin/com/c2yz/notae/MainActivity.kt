@@ -66,6 +66,8 @@ class MainActivity : AppCompatActivity() {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
+            // Asked again whenever another library opens; the core knows its handle.
+            val zipLibrary = remember(snapshot.screen, snapshot.settings.libraryName) { model.zipLibraryOpen() }
             val zip = ZipImports(
                 zipImport,
                 effects::pickZip,
@@ -76,6 +78,7 @@ class MainActivity : AppCompatActivity() {
                 link = link,
                 check = { model.checkLink(manual = true) },
                 stopUpdating = model::stopUpdating,
+                zipLibrary = zipLibrary,
             )
             var scanning by rememberSaveable { mutableStateOf(false) }
             // The scanned code waits in memory only (it is a secret) until the user confirms its server.

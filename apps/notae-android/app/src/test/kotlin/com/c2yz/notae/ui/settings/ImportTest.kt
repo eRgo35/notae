@@ -123,7 +123,7 @@ class ImportTest {
     fun import_sets_asks_for_a_file_and_shows_the_outcome() {
         show(settings)
 
-        compose.scrollListTo("Import sets").performClick()
+        compose.scrollListTo("Import").performClick()
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
 
         shown = settings.withImport(ImportStatus.Imported)

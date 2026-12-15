@@ -468,6 +468,9 @@ class NotaeViewModel internal constructor(
     /** The sync code as a QR matrix while sync is on, for the card. */
     fun syncQr(): QrMatrix? = core.syncQr()
 
+    /** Whether the open library was unpacked from a ZIP or a link into Notae's storage, not read from a folder. */
+    fun zipLibraryOpen(): Boolean = core.libraryHandle() == zipLibraryHandle(getApplication<Application>().filesDir)
+
     /** Finds a Notae sync QR code in a grey camera frame; called on the camera's thread. */
     fun syncDecodeQr(gray: ByteArray, width: Int, height: Int): QrPayload? =
         core.syncDecodeQr(gray, width.toUInt(), height.toUInt())

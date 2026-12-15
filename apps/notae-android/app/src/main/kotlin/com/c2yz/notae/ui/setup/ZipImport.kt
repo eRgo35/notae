@@ -49,7 +49,8 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /**
  * The ZIP import as the screens see it: its [state], owned by the view model, and what they can ask for. A link is
  * downloaded by Notae ([download]); one that does not lead to a ZIP can still be opened in the browser ([openLink]).
- * [link] is the link the library is kept up to date from, with [check] and [stopUpdating] for Settings.
+ * [link] is the link the library is kept up to date from, with [check] and [stopUpdating] for Settings; [zipLibrary]
+ * says the open library was unpacked from a ZIP (or a link) into Notae's storage rather than read from a folder.
  */
 class ZipImports(
     val state: ZipImport?,
@@ -61,6 +62,7 @@ class ZipImports(
     val link: LinkStatus? = null,
     val check: () -> Unit = {},
     val stopUpdating: () -> Unit = {},
+    val zipLibrary: Boolean = false,
 ) {
     companion object {
         /** No ZIP import: screenshots and screens shown on their own. */

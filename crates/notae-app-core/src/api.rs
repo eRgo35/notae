@@ -399,6 +399,12 @@ impl NotaeCore {
         });
     }
 
+    /// The handle of the open library, as [`NotaeCore::library_root_picked`] got it; `None`
+    /// while none is open. Settings tells a ZIP or link library from a folder by it.
+    pub fn library_handle(&self) -> Option<String> {
+        self.shared.lock().model.library_root_handle()
+    }
+
     /// The sync code's 24 words, while sync is on.
     pub fn sync_words(&self) -> Option<String> {
         let engine = self.shared.lock().sync.clone()?;
