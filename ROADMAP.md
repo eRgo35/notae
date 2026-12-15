@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 17 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 18 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
@@ -59,7 +59,7 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#144](https://github.com/eRgo35/notae/issues/144) Sets: the New set button and the card margins do not line up
 - [ ] [#145](https://github.com/eRgo35/notae/issues/145) Sets: sort and search within the sets
 - [ ] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
-- [ ] [#147](https://github.com/eRgo35/notae/issues/147) Score tiles: optional cropped thumbnails
+- [ ] [#147](https://github.com/eRgo35/notae/issues/147) Library layout setting: compact (list), normal, relaxed
 - [ ] [#148](https://github.com/eRgo35/notae/issues/148) Library menu: drop Scan library and make the list/grid switch easy to reach
 - [ ] [#149](https://github.com/eRgo35/notae/issues/149) Scrollbars: inset correctly and do not jump
 - [ ] [#150](https://github.com/eRgo35/notae/issues/150) Settings: redesign the screen with a logical structure
@@ -68,6 +68,7 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#153](https://github.com/eRgo35/notae/issues/153) Set view: a nicer background behind the covers
 - [ ] [#154](https://github.com/eRgo35/notae/issues/154) Set: reorder by long press and drag; sort in the menu
 - [ ] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
+- [ ] [#156](https://github.com/eRgo35/notae/issues/156) Welcome screen: choose the library source and join sync
 
 ## Later
 
