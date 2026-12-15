@@ -8,6 +8,7 @@
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
   import ComposerChip from './ComposerChip.svelte';
@@ -77,6 +78,14 @@
   const selection = $derived(snapshot.selection);
   const selectedId = $derived(selection?.row.selection_id ?? null);
 
+  const sidebar = $derived(wide && (selection === null || roomy));
+  const collapsed = $derived(
+    orientation.portrait
+      ? snapshot.layout.sidebar_collapsed_portrait
+      : snapshot.layout.sidebar_collapsed_landscape,
+  );
+  const rail = $derived(sidebar && collapsed);
+
   type Group = { section: LibrarySection | null; heading: string | null; rows: Row[] };
 
   /**
@@ -132,14 +141,25 @@
   });
 </script>
 
-<div
-  class="library"
-  class:sidebar={wide && (selection === null || roomy)}
-  class:split={wide && selection !== null}
->
+<div class="library" class:sidebar class:rail class:split={wide && selection !== null}>
   {#if !wide || selection === null || roomy}
     <div class="sections" inert={!wide && selection !== null}>
-      <Sections {snapshot} {send} />
+      {#if wide}
+        <button
+          type="button"
+          class="icon toggle"
+          aria-label={collapsed ? t('library_show_sidebar') : t('library_hide_sidebar')}
+          onclick={() =>
+            send({
+              type: 'SetSidebarCollapsed',
+              portrait: orientation.portrait,
+              collapsed: !collapsed,
+            })}
+        >
+          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} />
+        </button>
+      {/if}
+      <Sections {snapshot} {send} {rail} />
     </div>
   {/if}
   <main class="list" inert={!wide && selection !== null}>
@@ -311,6 +331,15 @@
   }
   .library.sidebar.split {
     grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--wide-details);
+  }
+  .library.rail {
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+  }
+  .library.rail.split {
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--wide-details);
+  }
+  .toggle {
+    margin-bottom: var(--space-xs);
   }
   .library.sidebar .sections {
     position: sticky;

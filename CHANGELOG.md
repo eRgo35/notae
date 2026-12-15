@@ -12,6 +12,7 @@ The hand-written release notes for each version live in
 ### Added
 
 - Web app: the open-source licenses open in the app from Settings, and Settings shows the version.
+- Web app: the library sidebar collapses to an icon rail, remembered per orientation.
 
 ## [0.20.0] - 2026-12-14
 

@@ -1,8 +1,10 @@
 import { mount, unmount } from 'svelte';
+import { page } from 'vitest/browser';
 import { afterEach, expect, test } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, Snapshot } from '../lib/core/types';
-import { setLanguage } from '../lib/i18n';
+import { titleText } from '../lib/format';
+import { setLanguage, t } from '../lib/i18n';
 import Library from './Library.svelte';
 
 const snapshot = golden as Snapshot;
@@ -204,4 +206,58 @@ test('reorder mode moves an entry', () => {
     true,
   );
   expect(sent).toEqual([{ type: 'MoveSetItem', item_id: 'i1', delta: 1 }]);
+});
+
+/** A wide window (the side panel shows), with the sidebar collapsed or not per orientation. */
+function withSidebar(portrait: boolean, landscape: boolean): Snapshot {
+  return {
+    ...snapshot,
+    selection: null,
+    layout: {
+      ...snapshot.layout,
+      sidebar_collapsed_portrait: portrait,
+      sidebar_collapsed_landscape: landscape,
+    },
+  };
+}
+
+test('a wide landscape window hides the sidebar with its toggle', async () => {
+  await page.viewport(1400, 900);
+  const sent: Action[] = [];
+  const target = render(sent, withSidebar(true, false));
+  const toggle = target.querySelector<HTMLButtonElement>(
+    `button[aria-label="${t('library_hide_sidebar')}"]`,
+  );
+  expect(toggle).not.toBeNull();
+  expect(target.querySelector('.library.rail')).toBeNull();
+  toggle?.click();
+  expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: false, collapsed: true }]);
+});
+
+test('a collapsed sidebar is a rail with the show toggle', async () => {
+  await page.viewport(1400, 900);
+  const sent: Action[] = [];
+  const target = render(sent, withSidebar(false, true));
+  expect(target.querySelector('.library.rail')).not.toBeNull();
+  const nav = target.querySelector('nav.sections');
+  const first = nav?.querySelector('button');
+  expect(first?.getAttribute('aria-label')).toBe(titleText(snapshot.sections[0]!.title));
+  expect(first?.querySelector('svg')).not.toBeNull();
+  target
+    .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
+    ?.click();
+  expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: false, collapsed: false }]);
+});
+
+test('a portrait wide window follows the portrait setting', async () => {
+  await page.viewport(1400, 900);
+  const sent: Action[] = [];
+  const target = render(sent, withSidebar(true, false));
+  expect(target.querySelector('.library.rail')).toBeNull();
+  await page.viewport(1000, 1400);
+  await expect.poll(() => target.querySelector('.library.rail')).not.toBeNull();
+  target
+    .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
+    ?.click();
+  expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: true, collapsed: false }]);
 });

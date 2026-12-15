@@ -7,7 +7,16 @@
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
 
-  let { snapshot, send }: { snapshot: Snapshot; send: (action: Action) => void } = $props();
+  let {
+    snapshot,
+    send,
+    rail = false,
+  }: {
+    snapshot: Snapshot;
+    send: (action: Action) => void;
+    /** The collapsed side panel: icons alone, each named for a screen reader. */
+    rail?: boolean;
+  } = $props();
 
   /** PhoneChrome.kt `navSelected`. */
   function picked(key: string, current: string): boolean {
@@ -36,12 +45,13 @@
     section.key === 'all' ? t('nav_all') : titleText(section.title);
 </script>
 
-<nav class="sections" aria-label={t('web_sections')}>
+<nav class="sections" class:rail aria-label={t('web_sections')}>
   <div class="list">
     {#each snapshot.sections as section (section.key)}
       <button
         type="button"
         aria-current={picked(section.key, snapshot.section_key) ? 'page' : undefined}
+        aria-label={rail ? titleText(section.title) : undefined}
         onclick={() => send({ type: 'SelectSection', key: section.key })}
       >
         <Icon name={icon(section.key)} />
@@ -92,6 +102,14 @@
   .count {
     color: var(--text-muted);
     font-size: var(--text-s);
+  }
+  .rail button {
+    justify-content: center;
+    padding: 0;
+  }
+  .rail .long,
+  .rail .count {
+    display: none;
   }
   /* A narrow window: a bar along the bottom, each section an icon over its short name. */
   @media (max-width: 959.98px) {
