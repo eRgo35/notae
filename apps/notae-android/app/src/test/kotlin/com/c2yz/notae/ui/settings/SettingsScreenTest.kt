@@ -657,7 +657,7 @@ class SettingsScreenTest {
             val owner = LocalOnBackPressedDispatcherOwner.current
             dispatcher = owner?.onBackPressedDispatcher
             // The shell's Back, which leaves Settings; registered first, so Settings' own handler goes before it.
-            remember { dispatcher?.addCallback(object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { left++ } }) }
+            remember { object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { left++ } }.also { dispatcher?.addCallback(it) } }
             NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT) } }
         }
         compose.waitForIdle()
