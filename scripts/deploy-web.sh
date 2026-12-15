@@ -54,7 +54,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> checking out $tag"
-git worktree add --detach "$tmp/src" "$tag" >/dev/null 2>&1
+git worktree add --detach "$tmp/src" "$tag" >/dev/null
 cp "$env_file" "$tmp/src/apps/notae-web/.env.local"
 web="$tmp/src/apps/notae-web"
 
@@ -63,6 +63,8 @@ pnpm -C "$web" install --frozen-lockfile
 echo "==> building the wasm core (a fresh checkout compiles the Rust core, which takes a while)"
 pnpm -C "$web" wasm
 echo "==> testing"
+pnpm -C "$web" lint
+pnpm -C "$web" typecheck
 pnpm -C "$web" test
 echo "==> building"
 pnpm -C "$web" build
@@ -76,5 +78,5 @@ if grep -rqF VITE_NOTAE_KEY "$web/dist"; then
     exit 1
 fi
 
-echo "==> deploying ${dry[*]:-} $tag"
+echo "==> deploying ${dry[*]:+${dry[*]} }$tag"
 "$DEPLOY" "${dry[@]}" "$web/dist"

@@ -90,7 +90,9 @@ scripts/deploy-web.sh --dry-run vX.Y.Z   # optional: builds and lists what it wo
 scripts/deploy-web.sh vX.Y.Z
 ```
 
-The script refuses unless the tag exists and `release.yml` succeeded for it. It builds the tag in a temporary worktree (wasm core, tests, production build, with `apps/notae-web/.env.local` copied in; the key is never printed and must not appear in `dist/`) and runs `~/work/c2yz.com/notae-app/deploy.sh` on the result. That asks for sudo on bastion, so it needs the maintainer at the keyboard; in Claude Code run it as `! scripts/deploy-web.sh vX.Y.Z`. Afterwards open app.notae.c2yz.com, check that Settings shows the version, and record the deploy in the c2yz-infra changelog.
+Prerequisites: `pnpm`, `gh`, `wasm-bindgen` at the locked version, the VPN, and sudo on bastion (the dry run needs the last two as well: `deploy.sh` rsyncs the stage and runs `apply.sh` over `ssh -t sudo`). The Rust wasm build is cold each time, because it happens in a fresh worktree.
+
+The script refuses unless the tag exists and `release.yml` succeeded for it. It builds the tag in a temporary worktree (wasm core, lint, typecheck, tests, production build, with `apps/notae-web/.env.local` copied in; the key is never printed). Vite inlines the key's value into `dist/` (the app sends it as `X-Notae-Key`) and the script only checks that the variable name `VITE_NOTAE_KEY` is absent, which is why the build is made only on this PC and never attached to a release. The script then runs `~/work/c2yz.com/notae-app/deploy.sh` on the result. That asks for sudo on bastion, so it needs the maintainer at the keyboard; in Claude Code run it as `! scripts/deploy-web.sh vX.Y.Z`. Afterwards open app.notae.c2yz.com, check that Settings shows the version, and record the deploy in the c2yz-infra changelog.
 
 ### Local builds
 
