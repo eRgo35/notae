@@ -39,21 +39,21 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
-import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.ScoreSort
-import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
-import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
+import com.c2yz.notae.core.SectionTitle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,15 +76,13 @@ class PhoneLayoutTest {
     private var shown by mutableStateOf<Snapshot?>(null)
     private var dark by mutableStateOf(false)
 
-    private fun show(snapshot: Snapshot, details: Boolean = false) {
+    private fun show(snapshot: Snapshot) {
         shown = snapshot
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme(dark = dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         compose.assertAllClickablesLabelled()
@@ -171,6 +169,38 @@ class PhoneLayoutTest {
         assertEquals(listOf<Action>(Action.OpenSettings), actions)
     }
 
+    /** Mid-fold the subtitle stays under the title as it moves, so text never draws over text. */
+    @Test
+    fun the_subtitle_never_crosses_the_title_while_it_folds() {
+        show(Fixture.library())
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        grid.performTouchInput { down(center) }
+        repeat(12) {
+            grid.performTouchInput { moveBy(Offset(0f, -15.dp.toPx())) }
+            compose.waitForIdle()
+            val title = compose.onNodeWithText("All scores").getBoundsInRoot()
+            val caption = compose.onNodeWithText("20 scores", substring = true, useUnmergedTree = true).getBoundsInRoot()
+            assertTrue("step $it: the subtitle $caption is under the title $title", caption.top >= title.bottom - 1.dp)
+        }
+        grid.performTouchInput { up() }
+    }
+
+    /** A two-line name keeps its two lines into the toolbar instead of snapping to one at the end. */
+    @Test
+    fun a_two_line_title_keeps_its_lines_while_it_folds() {
+        val name = "Uroczystość Zesłania Ducha Świętego wieczór"
+        show(Fixture.palmSunday().copy(title = SectionTitle.Set(name)).withView(LibraryView.LIST))
+        fun lines(): Int {
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(name).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            return layout.first().lineCount
+        }
+        assertEquals(2, lines())
+        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 400.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+        assertEquals(2, lines())
+    }
+
     /** One title node: in the large-title space at the top, in the toolbar row once the list has scrolled. */
     @Test
     fun title_moves_into_toolbar() {
@@ -200,14 +230,15 @@ class PhoneLayoutTest {
         compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
         compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
         compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Layout, Normal").assertIsDisplayed()
+        // The layout button scrolls with the chips, after them.
+        compose.onNodeWithContentDescription("Layout, Normal").performScrollTo().assertIsDisplayed()
 
         shown = Fixture.sectioned().copy(librarySection = 1u, layout = Fixture.layout.copy(scoreSort = ScoreSort.TITLE, libraryView = LibraryView.LIST))
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed()
         // Past the long section's chip, the row scrolls to it.
         compose.onNodeWithContentDescription("Sort by, Title").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Layout, Compact").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Layout, Compact").performScrollTo().assertIsDisplayed()
 
         shown = Fixture.library()
         compose.waitForIdle()
@@ -335,40 +366,14 @@ class PhoneLayoutTest {
         assertEquals(listOf<Action>(Action.ReorderFinished), actions)
     }
 
-    @Test
-    fun details_step_and_open_from_the_bottom_bar() {
-        show(details(), details = true)
-
-        compose.onNodeWithText("Open score").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Next score").performClick()
-        compose.onNodeWithContentDescription("Previous score").performClick()
-        compose.onNodeWithText("Edit details").performClick()
-        compose.onNodeWithText("Add to set…").performClick()
-
-        val row = details().selection!!.row
-        assertTrue(actions[0] is Action.OpenPdf)
-        assertEquals(
-            listOf(Action.SelectScore("key-3"), Action.SelectScore("key-1"), Action.EditMetadata(row.noteKey), Action.AddToSet(row.noteKey)),
-            actions.drop(1),
-        )
-    }
-
-    private fun details(): Snapshot {
-        val library = Fixture.library()
-        val row = library.rows[2]
-        return library.copy(selection = Selection(row, previous = "key-1", next = "key-3", position = PositionOf(3u, 20u)))
-    }
-
     // Screenshots (app/src/test/screenshots) of the phone layouts.
 
-    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, details: Boolean = false, before: () -> Unit = {}) {
+    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, before: () -> Unit = {}) {
         this.dark = dark
         shown = snapshot
         compose.setContent {
             NotaeTheme(dark = this.dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         before()
@@ -432,6 +437,18 @@ class PhoneLayoutTest {
         assertTrue("one row of chips: $row", row.bottom - row.top <= 56.dp)
     }
 
+    /** The layout button scrolls with the chips instead of sitting over the last one, and a long section is capped. */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun the_chip_row_scrolls_whole_and_caps_a_long_section() {
+        show(longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u))
+
+        val inRow = hasAnyAncestor(hasScrollAction() and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG)))
+        compose.onNode(hasContentDescription("Układ", substring = true) and inRow).assertExists()
+        val chip = compose.onNodeWithContentDescription("Wybierz dział", substring = true).getBoundsInRoot()
+        assertTrue("the section chip is capped: ${chip.right - chip.left}", chip.right - chip.left <= 240.dp)
+    }
+
     private val longSections = Fixture.sectioned("Okres Adwentu i Niepokalane Poczęcie", "Okres Narodzenia Pańskiego i Objawienie").withView(LibraryView.LIST)
 
     @Test fun shot_sets_light() = shot("sets", Fixture.sets(), dark = false)
@@ -454,10 +471,6 @@ class PhoneLayoutTest {
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/phone-set-share-${if (dark) "dark" else "light"}.png")
     }
-
-    @Test fun shot_details_light() = shot("details", details(), dark = false, details = true)
-
-    @Test fun shot_details_dark() = shot("details", details(), dark = true, details = true)
 
     // The banner on the narrowest phone, where its buttons go under the text.
 

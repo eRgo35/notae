@@ -69,6 +69,7 @@ import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -200,17 +201,34 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_TAG).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Switch to list view").performClick()
-        assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.LIST)), actions)
+        // The header's layout button offers all three layouts, as Settings does, the current one ticked.
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNodeWithText("Relaxed").performClick()
+        assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.RELAXED)), actions)
 
         shown = Fixture.library().withView(LibraryView.LIST)
         compose.waitForIdle()
 
         compose.onNodeWithTag(LIST_TAG).assertIsDisplayed()
         compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Switch to grid view").performClick()
+        compose.onNodeWithContentDescription("Layout, Compact").performClick()
+        compose.onNodeWithText("Normal").performClick()
         assertEquals(LibraryView.GRID, (actions.last() as Action.SetLibraryView).view)
         compose.assertAllClickablesLabelled()
+    }
+
+    @Test
+    fun normal_crops_the_pages_on_a_tablet_too() {
+        fun firstCardHeight(view: LibraryView): Float {
+            shown = Fixture.library().withView(view)
+            compose.waitForIdle()
+            val card = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)))[0].getBoundsInRoot()
+            return (card.bottom - card.top).value
+        }
+        show(Fixture.library().withView(LibraryView.RELAXED))
+        val relaxed = firstCardHeight(LibraryView.RELAXED)
+        val normal = firstCardHeight(LibraryView.GRID)
+        assertTrue("Normal $normal is shorter than Relaxed $relaxed", normal < relaxed * 0.8f)
     }
 
     @Test
@@ -468,6 +486,23 @@ class LibraryScreenTest {
         assertEquals(listOf<Action>(Action.SetScoreSort(ScoreSort.TITLE)), actions)
     }
 
+    /** A wider window has no filter row yet: a chosen section or the title sort shows in the header, ✕ clearing it. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-xhdpi")
+    fun a_wide_header_shows_a_chosen_section_and_title_sort_with_a_clear() {
+        show(sectioned)
+        compose.onNodeWithContentDescription("Clear Boże Narodzenie").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Clear By title").assertDoesNotExist()
+
+        shown = sectioned.copy(librarySection = 1u, layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Clear By title").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Clear Boże Narodzenie").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Clear By title").performClick()
+
+        assertEquals(listOf(Action.SelectLibrarySection(null), Action.SetScoreSort(ScoreSort.NUMBER)), actions)
+    }
+
     /** Sorted by title, or narrowed to one section, the rows no longer follow the sections: no headings over them. */
     @Test
     fun noHeadingsWithTitleSortOrAChosenSection() {
@@ -628,7 +663,7 @@ class LibraryScreenTest {
         compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
         // The composers stay behind the filter, not beside the sections.
-        compose.onNodeWithText("Bach").assertDoesNotExist()
+        compose.onNode(hasText("Bach") and hasAnyAncestor(hasTestTag(RAIL_TAG))).assertDoesNotExist()
         compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
 

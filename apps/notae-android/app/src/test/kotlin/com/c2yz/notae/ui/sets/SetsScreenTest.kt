@@ -26,6 +26,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onRoot
@@ -69,6 +70,7 @@ import com.c2yz.notae.ui.library.near
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -95,6 +97,22 @@ class SetsScreenTest {
 
     @After
     fun restoreZone() = TimeZone.setDefault(zone)
+
+    @Test
+    // The device's font at 1.3 is wider than the test's, so this checks at 2.0.
+    @Config(qualifiers = "pl-w914dp-h411dp-xhdpi", fontScale = 2f)
+    fun the_sets_list_shows_its_edit_time_whole() {
+        val sets = Fixture.sets()
+        show(sets.copy(setCards = Fixture.stackCards(listOf(null, null, null)), layout = sets.layout.copy(libraryView = LibraryView.LIST)))
+
+        for (label in listOf("Edytowano wczoraj", "Edytowano 3 dni temu")) {
+            val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onAllNodesWithText(label, useUnmergedTree = true)[0].fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            val text = layout.first()
+            assertTrue("$label is cut off", text.multiParagraph.intrinsics.maxIntrinsicWidth <= text.size.width)
+        }
+    }
 
     /** The library screen with the set overlays over it, as the shell draws them. */
     private fun show(snapshot: Snapshot, onAction: (Action) -> Unit = { actions += it }) {

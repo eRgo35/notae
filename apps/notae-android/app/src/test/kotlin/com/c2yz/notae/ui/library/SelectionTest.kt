@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.unit.Density
 import com.c2yz.notae.ui.assertAllClickablesLabelled
@@ -176,6 +178,43 @@ class SelectionTest {
 
         assertEquals(listOf<Action>(Action.AddScoresToSet("palm", listOf("key-0", "key-1"))), actions)
         compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun add_to_set_ends_with_the_selection_and_keeps_its_count_while_closing() {
+        show()
+        longPress("Agnus Dei")
+        compose.onNodeWithText("Add to set").performClick()
+        compose.onNodeWithText("Niedziela Palmowa").assertIsDisplayed()
+
+        // The picked score leaves the library (a sync), so the selection ends under the sheet.
+        snapshot = snapshot.copy(rows = snapshot.rows.filter { it.title != "Agnus Dei" })
+        compose.waitForIdle()
+        compose.onNodeWithText("Niedziela Palmowa").assertDoesNotExist()
+
+        // The next selection starts without the sheet.
+        longPress("Alleluja")
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Niedziela Palmowa").assertDoesNotExist()
+
+        // Picking a set ends the selection; the closing sheet still says how many it added.
+        compose.onNodeWithText("Add to set").performClick()
+        compose.onNodeWithText("Niedziela Palmowa").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Niedziela Palmowa").performClick()
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithText("Add to set…", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("0 selected", useUnmergedTree = true).assertCountEquals(0)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun the_selection_count_is_announced() {
+        show()
+        longPress("Agnus Dei")
+
+        val title = compose.onNodeWithText("1 selected").fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, title.config[SemanticsProperties.LiveRegion])
     }
 
     @Test

@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -176,6 +177,10 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     // Not inside a set: there a long press drags the row to reorder it.
     val selecting = phone && !reordering && !inSet && picked.isNotEmpty()
     var addingToSet by rememberSaveable { mutableStateOf(false) }
+    // How many scores the sheet adds, taken when it opens, so it does not drop to 0 while closing.
+    var addingCount by rememberSaveable { mutableIntStateOf(0) }
+    // A selection that ends another way (its scores gone after a sync) takes the sheet with it.
+    LaunchedEffect(selecting) { if (!selecting) addingToSet = false }
     val addToSetOpen = addingToSet && selecting
     val sheetOpen = menuRow != null || menuSet != null || menuNote != null || editNote != null || setNoteRow != null || addToSetOpen
     val closeSheets = {
@@ -287,7 +292,10 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                         picked.filter { allFavorite || !it.favorite }.map { it.noteKey }.distinct().forEach { onAction(Action.ToggleFavorite(it)) }
                         picks.clear()
                     },
-                    onAddToSet = { addingToSet = true },
+                    onAddToSet = {
+                        addingCount = picked.size
+                        addingToSet = true
+                    },
                     onShare = {
                         onAction(Action.ShareScores(picked.map { it.noteKey }.distinct()))
                         picks.clear()
@@ -434,7 +442,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 )
             }
             AnimatedOverlay(snapshot.setCards.takeIf { addToSetOpen }) { sets ->
-                AddScoresToSetSheet(sets, picked.size, onDismiss = { addingToSet = false }) { set ->
+                AddScoresToSetSheet(sets, addingCount, onDismiss = { addingToSet = false }) { set ->
                     onAction(Action.AddScoresToSet(set.id, picked.map { it.noteKey }.distinct()))
                     addingToSet = false
                     picks.clear()
@@ -454,6 +462,15 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     }
 }
 
+/** A filter the header shows as an accent chip named [label], whose ✕ ([clear]) drops it; in ⋮ as "Clear …". */
+@Composable
+private fun filterItem(key: String, label: String, clear: Action, onAction: (Action) -> Unit): HeaderItem {
+    val description = stringResource(R.string.filter_clear, label)
+    return HeaderItem(key, priority = 6, pinned = false, {
+        Box(Modifier.screenBar(key)) { DropChip(label, description, selected = true, icon = R.drawable.ic_close, maxLabelWidth = CHIP_LABEL_MAX) { onAction(clear) } }
+    }) { choose -> MenuItem(description, painterResource(R.drawable.ic_close), { choose(clear) }) }
+}
+
 @Composable
 private fun Header(
     snapshot: Snapshot,
@@ -465,14 +482,11 @@ private fun Header(
     reordering: Boolean,
 ) {
     val c = NotaeTheme.colors
-    val list = snapshot.layout.libraryView == LibraryView.LIST
     val slim = windowChrome() == Chrome.SLIM_RAIL
     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
     val hasDrawings = setHasDrawings(snapshot, setId)
     var includeDrawings by remember(setId) { mutableStateOf(false) }
-    val viewLabel = stringResource(if (list) R.string.library_grid_view else R.string.library_list_view)
-    val viewIcon = if (list) R.drawable.ic_layout_grid else R.drawable.ic_layout_list
-    val viewAction = Action.SetLibraryView(if (list) LibraryView.GRID else LibraryView.LIST)
+    val view = snapshot.layout.libraryView
     val reorderLabel = stringResource(R.string.set_reorder)
     // An empty set has nothing to order or share; one item has no order to change.
     val canReorder = setCanReorder(snapshot)
@@ -506,12 +520,26 @@ private fun Header(
                 IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
             }),
         )
+        // Until the wider windows get the phone's filter row, a chosen section and the title sort show here, ✕ clearing them.
+        if (!reordering && filtersApply(snapshot.sectionKey)) {
+            val section = snapshot.librarySection?.let { snapshot.libraryLayout?.sections?.getOrNull(it.toInt()) }
+            if (section != null) {
+                add(filterItem("sectionFilter", section.name, Action.SelectLibrarySection(null), onAction))
+            }
+            if (snapshot.layout.scoreSort == ScoreSort.TITLE) {
+                add(filterItem("titleSort", stringResource(R.string.sort_by_title), Action.SetScoreSort(ScoreSort.NUMBER), onAction))
+            }
+        }
         // Reorder mode always shows the list; the saved choice comes back with Done.
         if (!reordering) {
             add(
                 HeaderItem("view", priority = 2, pinned = false, {
-                    IconButton(viewLabel, painterResource(viewIcon), { onAction(viewAction) }, Modifier.screenBar("view"))
-                }) { choose -> MenuItem(viewLabel, painterResource(viewIcon), { choose(viewAction) }) },
+                    LayoutButton(view, Modifier.screenBar("view")) { onAction(Action.SetLibraryView(it)) }
+                }) { choose ->
+                    LAYOUTS.forEach { choice ->
+                        MenuItem(layoutName(choice), painterResource(if (choice == view) R.drawable.ic_check else layoutIcon(choice)), { choose(Action.SetLibraryView(choice)) })
+                    }
+                },
             )
         }
         if (snapshot.sectionKey == "sets") {
@@ -663,8 +691,8 @@ private fun ColumnScope.Content(
     val byTitle = filtered && snapshot.layout.scoreSort == ScoreSort.TITLE
     val sections = snapshot.libraryLayout?.sections?.takeIf { filtered && !byTitle && snapshot.librarySection == null }.orEmpty()
     val step = snapshot.libraryLayout?.scrollbarStep?.toInt() ?: 10
-    // A phone's Normal layout shows the top half of each page; Relaxed, and a tablet's grid, the whole page.
-    val cropped = snapshot.layout.libraryView == LibraryView.GRID && windowChrome() == Chrome.BOTTOM_BAR
+    // Normal shows the top half of each page, on every width, as Settings says; Relaxed the whole page.
+    val cropped = snapshot.layout.libraryView == LibraryView.GRID
     val mode = when {
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS

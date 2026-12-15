@@ -62,6 +62,7 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.core.SyncPhase
 import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.details.DetailsSheetOverlay
@@ -344,7 +345,15 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
         val it = shownFor(key, shown)
         val setup = (it.snapshot.screen as? Screen.Setup)?.setup
         if (setup != null) {
-            WelcomeScreen(setup, it.snapshot.importAvailable, it.onAction, importStatus = it.snapshot.settings.importStatus, zip = it.zip)
+            WelcomeScreen(
+                setup,
+                it.snapshot.importAvailable,
+                it.onAction,
+                importStatus = it.snapshot.settings.importStatus,
+                zip = it.zip,
+                syncOn = it.snapshot.sync.phase != SyncPhase.OFF,
+                joinSync = it.syncActions.scan,
+            )
         }
     }
     // The set view is the library screen inside the set (0.3.0 drew it in the same chrome).

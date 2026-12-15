@@ -17,6 +17,22 @@
     <string name="setup_reconnect_folder">Reconnect folder</string>
     <string name="setup_pick_hint">Pick a folder on device storage or an SD card.</string>
     <string name="setup_import">Import from a previous Notae</string>
+    <string name="setup_tagline">Your sheet music, in good order.</string>
+    <string name="setup_sources">Where are your scores?</string>
+    <string name="setup_source_folder_hint">Pick a folder of PDFs; Notae rescans it on its own</string>
+    <string name="setup_source_zip_hint">Unpack a ZIP once</string>
+    <string name="setup_already">Already use Notae?</string>
+    <string name="setup_join_sync">Join sync</string>
+    <string name="setup_join_sync_hint">Scan the code from your other device: sets, favorites, notes and settings come along</string>
+    <string name="setup_restore">Restore a backup</string>
+    <string name="setup_restore_hint">From an .ntz file exported by Notae</string>
+    <string name="setup_link_title">Library from a link</string>
+    <string name="setup_link_body">Paste the address of a ZIP, or open Notae from a library QR code.</string>
+    <string name="setup_link_back">Back to welcome</string>
+    <string name="setup_link_keep_hint">Check the link for new scores</string>
+    <string name="setup_sync_offer">Also sync with my other devices?</string>
+    <string name="setup_sync_offer_body">Sets, favorites, notes and settings follow you. You can turn it on later in Settings.</string>
+    <string name="setup_not_now">Not now</string>
     <string name="zip_import">Import scores from a ZIP</string>
     <string name="zip_choose">Choose ZIP file</string>
     <string name="zip_from_link">From a link</string>
@@ -103,6 +119,8 @@
     <string name="sort_by_choice">Sort by, %1$s</string>
     <string name="sort_number">Number</string>
     <string name="sort_title">Title</string>
+    <string name="filter_clear">Clear %1$s</string>
+    <string name="sort_by_title">By title</string>
     <string name="library_layout">Layout</string>
     <string name="library_layout_choice">Layout, %1$s</string>
     <string name="layout_compact">Compact</string>
@@ -307,6 +325,10 @@
     <string name="sync_delete_title">Delete synced data?</string>
     <string name="sync_delete_body">This removes the data from the server for all your devices. Your data stays on each device. Sync turns off here.</string>
     <string name="sync_delete_confirm">Delete</string>
+    <string name="sync_turn_off_title">Turn off sync?</string>
+    <string name="sync_turn_off_body">This device forgets its 24-word code. Your data stays here. To sync again, you need the code from another device.</string>
+    <string name="sync_turn_off_confirm">Turn off</string>
+    <string name="sync_set_up">Set up sync</string>
     <string name="sync_error_address">Enter an address that starts with https://</string>
     <string name="sync_error_code">The code was not accepted. Check that it has all 24 words in the right order.</string>
     <string name="sync_error_no_chain">No sync data for this code on this server</string>
@@ -322,6 +344,8 @@
     </plurals>
     <string name="sync_scan_title">Scan QR code</string>
     <string name="sync_scan_back">Back to settings</string>
+    <string name="settings_page_back">Back</string>
+    <string name="sync_scan_back_welcome">Back to welcome</string>
     <string name="sync_scan_hint">Point the camera at the QR code on your other device</string>
     <string name="sync_camera_denied">No camera access. Type the code words instead.</string>
     <string name="sync_qr_not_notae">This is not a Notae sync code</string>
@@ -358,6 +382,10 @@
     <string name="set_options">Set options</string>
     <string name="set_sort_number">Sort by number</string>
     <string name="set_sort_title">Sort by title</string>
+    <string name="set_sort_confirm_title">Replace this set\'s order?</string>
+    <string name="set_sort_confirm_body">The order you arranged by hand is replaced. This cannot be undone.</string>
+    <string name="set_sort_confirm">Sort</string>
+    <string name="share_scores_failed">Couldn\'t share the scores</string>
     <!-- The Sets screen's sort chip and its menu. -->
     <string name="sets_sort_edited">Last edited</string>
     <string name="sets_sort_name">Name</string>

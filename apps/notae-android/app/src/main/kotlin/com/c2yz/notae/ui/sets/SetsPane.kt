@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -255,7 +256,8 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
             if (compact) Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!compact) {
-            Text(edited(card.edited), Modifier.width(160.dp), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // At least 160 dp so the times line up, and as wide as the words need, so they are never cut; the name gives way.
+            Text(edited(card.edited), Modifier.widthIn(min = 160.dp), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         }
         SetActions(card.name, onMore)
     }
@@ -325,11 +327,19 @@ internal fun ShareSetButton(setId: String, hasDrawings: Boolean, onAction: (Acti
 }
 
 /**
- * The open set's ⋮ on a phone: Sort by number and Sort by title, which put the set in that order once ([canSort] with
- * two items), Edit set, and Share ([canShare]), which opens its [ShareSetMenu] in the menu's place.
+ * The open set's ⋮ on a phone: Sort by number and Sort by title, which ask [onSort] to put the set in that order once
+ * ([canSort] with two items; the caller asks first), Edit set, and Share ([canShare]), which opens its [ShareSetMenu] in
+ * the menu's place.
  */
 @Composable
-internal fun SetMenu(setId: String, hasDrawings: Boolean, canSort: Boolean, canShare: Boolean, onAction: (Action) -> Unit) {
+internal fun SetMenu(
+    setId: String,
+    hasDrawings: Boolean,
+    canSort: Boolean,
+    canShare: Boolean,
+    onAction: (Action) -> Unit,
+    onSort: (ScoreSort) -> Unit,
+) {
     val c = NotaeTheme.colors
     var open by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -340,8 +350,14 @@ internal fun SetMenu(setId: String, hasDrawings: Boolean, canSort: Boolean, canS
     Box {
         IconButton(stringResource(R.string.set_options), painterResource(R.drawable.ic_more_vertical), { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
-            MenuItem(stringResource(R.string.set_sort_number), painterResource(R.drawable.ic_reorder), { choose(Action.SortSet(setId, ScoreSort.NUMBER)) }, enabled = canSort)
-            MenuItem(stringResource(R.string.set_sort_title), painterResource(R.drawable.ic_reorder), { choose(Action.SortSet(setId, ScoreSort.TITLE)) }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_sort_number), painterResource(R.drawable.ic_reorder), {
+                open = false
+                onSort(ScoreSort.NUMBER)
+            }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_sort_title), painterResource(R.drawable.ic_reorder), {
+                open = false
+                onSort(ScoreSort.TITLE)
+            }, enabled = canSort)
             MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
             MenuItem(
                 stringResource(R.string.share_set),

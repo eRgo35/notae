@@ -1069,6 +1069,94 @@ fn sort_set_by_title() {
 }
 
 #[test]
+fn sort_set_waits_while_rows_are_search_hits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut model, set) = mixed_set(&dir.path().join("sets.json"));
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: "credo".to_owned(),
+            rows: vec![numbered_row('a', Some("12"), "Credo")],
+        })
+        .unwrap();
+    model.sort_set(&set, ScoreSort::Title);
+    assert_eq!(
+        order(model.sets(), &set),
+        "ea#cbd",
+        "a search's hits lack the other pieces, so the order stays"
+    );
+}
+
+#[test]
+fn polish_titles_sort_after_their_base_letter() {
+    let titles = [
+        "Żal",
+        "Zdrowaś",
+        "Śpiew",
+        "Serce",
+        "Ósmy",
+        "Ojcze",
+        "Łaska",
+        "Lux",
+        "ćma",
+        "Cisza",
+        "Ave",
+        "źródło",
+    ];
+    let mut sorted = titles.to_vec();
+    sorted.sort_by_cached_key(|title| notae_app_core::ui::browse::title_key(title));
+    assert_eq!(
+        sorted,
+        [
+            "Ave",
+            "Cisza",
+            "ćma",
+            "Lux",
+            "Łaska",
+            "Ojcze",
+            "Ósmy",
+            "Serce",
+            "Śpiew",
+            "Zdrowaś",
+            "źródło",
+            "Żal"
+        ]
+    );
+
+    let mut store = SetStore::default();
+    for (at, name) in titles.iter().enumerate() {
+        store.create(fields(name), at as u64);
+    }
+    assert_eq!(
+        names(&store.sets_by(SetsSort::Name)),
+        sorted,
+        "sets by name"
+    );
+}
+
+#[test]
+fn sort_set_by_title_follows_the_polish_alphabet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut model = UiModel::new();
+    model.set_sets_path(dir.path().join("sets.json"));
+    let rows = vec![
+        numbered_row('a', None, "Żal"),
+        numbered_row('b', None, "Zdrowaś"),
+        numbered_row('c', None, "Łaska"),
+        numbered_row('d', None, "Lux"),
+    ];
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows,
+        })
+        .unwrap();
+    let set = model.create_set(fields("Mass")).unwrap();
+    model.add_scores_to_set(&set, &[key('a'), key('b'), key('c'), key('d')]);
+    model.sort_set(&set, ScoreSort::Title);
+    assert_eq!(order(model.sets(), &set), "dcba");
+}
+
+#[test]
 fn add_scores_to_set_skips_members() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sets.json");

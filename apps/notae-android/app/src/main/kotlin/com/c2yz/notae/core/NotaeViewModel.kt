@@ -124,8 +124,17 @@ class NotaeViewModel internal constructor(
     private val actions = Executors.newSingleThreadExecutor { Thread(it, "notae-actions") }
 
     fun dispatch(action: Action) {
+        if (action is Action.SelectScore) pickedHere = true
         if (!actions.isShutdown) actions.execute { core.dispatch(action) }
     }
+
+    /**
+     * Whether a score was picked since this process started. A selection the core restores from before (process death,
+     * a force stop) was not: a phone, which shows the selection as the details sheet, does not reopen it.
+     */
+    @Volatile
+    var pickedHere = false
+        private set
 
     /**
      * Closes the innermost thing open; false when nothing is, and the app should go to the background. It waits for the

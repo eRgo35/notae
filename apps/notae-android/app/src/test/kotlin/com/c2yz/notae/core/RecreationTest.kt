@@ -90,6 +90,37 @@ class RecreationTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() {
+        var scenario = ActivityScenario.launch(MainActivity::class.java)
+        val model = scenario.viewModel()
+        model.libraryRootPicked("Scores", tree)
+        model.await("the library") { it.screen == Screen.Library }
+        while (model.back()) Unit
+        model.dispatch(Action.Rescan)
+        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val piece = library.rows.first().selectionId
+        model.dispatch(Action.SelectScore(piece))
+        model.awaitActions()
+        assertEquals(piece, model.snapshot.value.selection?.row?.selectionId)
+
+        // A configuration change keeps the open sheet.
+        scenario.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(piece, scenario.viewModel().snapshot.value.selection?.row?.selectionId)
+
+        // Process death: the saved selection comes back with the rows, and the phone closes it.
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        val restarted = scenario.viewModel()
+        val restored = restarted.await("the restored rows without the sheet") {
+            it.screen == Screen.Library && it.rows.isNotEmpty() && it.selection == null
+        }
+        assertEquals(null, restored.selection)
+        scenario.close()
+    }
+
+    @Test
     fun back_on_the_bare_library_keeps_the_activity() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         val model = scenario.viewModel()

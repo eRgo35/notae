@@ -12,17 +12,22 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
+import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.EffectHandler
 import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.NotaeViewModel
 import com.c2yz.notae.core.QrPayload
+import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.displayName
@@ -31,6 +36,8 @@ import com.c2yz.notae.platform.isZip
 import com.c2yz.notae.platform.libraryLink
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.settings.QrScanScreen
 import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.settings.SyncJoinScannedDialog
@@ -66,8 +73,16 @@ class MainActivity : AppCompatActivity() {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
-            // Asked again whenever another library opens; the core knows its handle.
-            val zipLibrary = remember(snapshot.screen, snapshot.settings.libraryName) { model.zipLibraryOpen() }
+            // Asked again whenever another library opens; the core knows its handle. Off the main thread, as the core's
+            // lock may be held by a scan.
+            // A phone shows the selection as the details sheet; one restored from before the process died stays closed.
+            val phone = windowWidthClass() == WidthClass.COMPACT
+            val restoredSelection = snapshot.selection != null && !model.pickedHere
+            // Keyed by the banner too: while a result shows, Clear selection closes it first, so it is sent again after.
+            LaunchedEffect(restoredSelection, phone, snapshot.banner) { if (restoredSelection && phone) model.dispatch(Action.ClearSelection) }
+            val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
+                value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }
+            }
             val zip = ZipImports(
                 zipImport,
                 effects::pickZip,
@@ -124,6 +139,7 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(this, R.string.sync_camera_denied, Toast.LENGTH_LONG).show()
                         },
                         decode = model::syncDecodeQr,
+                        backLabel = stringResource(if (snapshot.screen is Screen.Setup) R.string.sync_scan_back_welcome else R.string.sync_scan_back),
                     )
                 }
             }

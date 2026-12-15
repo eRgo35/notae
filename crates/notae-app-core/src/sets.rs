@@ -15,6 +15,7 @@ use thiserror::Error;
 use crate::favorites::PieceRef;
 use crate::recent::is_content_key;
 use crate::store_file::StoreFile;
+use crate::ui::browse::title_key;
 use crate::ui_prefs::SetsSort;
 
 const SCHEMA_VERSION: u32 = 2;
@@ -303,12 +304,12 @@ impl SetStore {
                     .cmp(&a.modified)
                     .then_with(|| a.name.cmp(&b.name))
             }),
-            SetsSort::Name => sets.sort_by_cached_key(|set| set.name.to_lowercase()),
+            SetsSort::Name => sets.sort_by_cached_key(|set| title_key(&set.name)),
             SetsSort::Date => sets.sort_by_cached_key(|set| {
                 (
                     set.date.is_none(),
                     std::cmp::Reverse(set.date.clone()),
-                    set.name.to_lowercase(),
+                    title_key(&set.name),
                 )
             }),
         }
