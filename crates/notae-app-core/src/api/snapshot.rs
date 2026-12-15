@@ -22,7 +22,8 @@ use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, ScoreSort, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
+    ViewerScale,
 };
 
 /// Everything Kotlin needs to draw the app.
@@ -870,6 +871,8 @@ pub struct LayoutPrefs {
     pub library_view: LibraryView,
     /// How All and a composer's scores are ordered.
     pub score_sort: ScoreSort,
+    /// How the Sets section orders its cards ([`Snapshot::set_cards`]).
+    pub sets_sort: SetsSort,
     /// The sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// The sidebar is collapsed in landscape.
@@ -1034,7 +1037,11 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         browse::LibrarySection::Set(id) if !on_search => model.sets().get(id),
         _ => None,
     };
-    let set_cards = browse::set_cards(model.sets(), crate::clock::unix_now());
+    let set_cards = browse::set_cards(
+        model.sets(),
+        model.ui_prefs().sets_sort,
+        crate::clock::unix_now(),
+    );
     let library_keys = model.library_keys();
     let subtitle = if let Some(set) = open_set {
         let subtitle = browse::set_subtitle(set);
@@ -1190,6 +1197,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         layout: LayoutPrefs {
             library_view: prefs.library_view,
             score_sort: prefs.score_sort,
+            sets_sort: prefs.sets_sort,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,
             sidebar_collapsed_landscape: prefs.sidebar_collapsed_landscape,
             open_scores_in: prefs.open_scores_in,

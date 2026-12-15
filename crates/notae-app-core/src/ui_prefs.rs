@@ -44,6 +44,39 @@ impl LibraryView {
     }
 }
 
+/// How the Sets section orders its set cards.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+pub enum SetsSort {
+    /// Most recently edited first.
+    #[default]
+    Edited,
+    /// By name, ignoring case.
+    Name,
+    /// By the set's date, newest first; sets without a date last.
+    Date,
+}
+
+impl SetsSort {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Edited => "edited",
+            Self::Name => "name",
+            Self::Date => "date",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "edited" => Some(Self::Edited),
+            "name" => Some(Self::Name),
+            "date" => Some(Self::Date),
+            _ => None,
+        }
+    }
+}
+
 /// How All and a composer's scores are ordered.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
@@ -285,6 +318,8 @@ pub struct UiPrefs {
     pub library_view: LibraryView,
     /// How All and a composer's scores are ordered.
     pub score_sort: ScoreSort,
+    /// How the Sets section orders its set cards.
+    pub sets_sort: SetsSort,
     /// Index into the library layout's sections that All and a composer's scores are narrowed
     /// to; `None` shows every score. Kept as chosen: a layout that lacks the index shows every
     /// score ([`crate::ui::UiModel::library_section`]).
@@ -332,6 +367,7 @@ impl Default for UiPrefs {
         Self {
             library_view: LibraryView::Grid,
             score_sort: ScoreSort::Number,
+            sets_sort: SetsSort::Edited,
             library_section: None,
             sidebar_collapsed_portrait: true,
             sidebar_collapsed_landscape: false,
@@ -377,6 +413,11 @@ impl UiPrefs {
                 "score_sort" => {
                     if let Some(sort) = ScoreSort::from_key(value) {
                         prefs.score_sort = sort;
+                    }
+                }
+                "sets_sort" => {
+                    if let Some(sort) = SetsSort::from_key(value) {
+                        prefs.sets_sort = sort;
                     }
                 }
                 "library_section" => prefs.library_section = value.parse::<u32>().ok(),
@@ -454,9 +495,10 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
             self.score_sort.key(),
+            self.sets_sort.key(),
             self.library_section
                 .map(|index| index.to_string())
                 .unwrap_or_default(),

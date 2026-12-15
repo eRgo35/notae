@@ -11,7 +11,7 @@ use crate::sets::{ItemKind, Set, SetItem, SetStore};
 use crate::share::file_stem;
 use crate::text::{Edited, PositionOf, RowStatus, SectionTitle, SetSubtitle};
 use crate::ui::search::SearchRow;
-use crate::ui_prefs::ScoreSort;
+use crate::ui_prefs::{ScoreSort, SetsSort};
 
 /// One entry of the library side panel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -482,10 +482,10 @@ pub struct SetCard {
 /// How many pieces a set card previews.
 const CARD_PREVIEWS: usize = 3;
 
-/// The folder cards of the Sets section, most recently edited first. `now` is Unix seconds.
+/// The folder cards of the Sets section, in the order `sort` gives. `now` is Unix seconds.
 #[must_use]
-pub fn set_cards(sets: &SetStore, now: u64) -> Vec<SetCard> {
-    sets.sets_by_modified()
+pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
+    sets.sets_by(sort)
         .into_iter()
         .map(|set| SetCard {
             id: set.id.clone(),

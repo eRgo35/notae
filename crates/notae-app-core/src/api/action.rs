@@ -8,7 +8,8 @@
 use crate::api::snapshot::SearchScope;
 use crate::overlays::Overlay;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, ScoreSort, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
+    ViewerScale,
 };
 
 /// One user action.
@@ -85,6 +86,11 @@ pub enum Action {
     SetScoreSort {
         /// By number or by title.
         sort: ScoreSort,
+    },
+    /// The sort chip of Sets.
+    SetSetsSort {
+        /// Recently edited, by name or by date.
+        sort: SetsSort,
     },
     /// The section chip of All and a composer's scores.
     SelectLibrarySection {
@@ -259,6 +265,26 @@ pub enum Action {
     AddToSetNewSet,
     /// Closes the checklist.
     CloseAddToSet,
+    /// The selection bar's Add to set: appends each score the set does not hold yet, in order.
+    AddScoresToSet {
+        /// The set's id.
+        set_id: String,
+        /// The scores' content keys.
+        note_keys: Vec<String>,
+    },
+    /// The set menu's Sort: reorders the set's items once, by number or by title.
+    SortSet {
+        /// The set's id.
+        set_id: String,
+        /// By number or by title.
+        by: ScoreSort,
+    },
+    /// The selection bar's Share: sends the scores' PDFs through the share sheet
+    /// ([`Effect::ShareScores`](super::Effect::ShareScores)).
+    ShareScores {
+        /// The scores' content keys.
+        note_keys: Vec<String>,
+    },
     /// "Remove from set", in the open set.
     RemoveSetItem {
         /// The set item's id.

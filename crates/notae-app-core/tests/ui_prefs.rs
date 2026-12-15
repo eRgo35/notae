@@ -6,8 +6,8 @@ use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
 use notae_app_core::ui_prefs::{
-    LibraryView, OpenScoresIn, ScoreSort, UiPrefs, VersionChoice, ViewerLayout, ViewerPages,
-    ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, UiPrefs, VersionChoice, ViewerLayout,
+    ViewerPages, ViewerScale,
 };
 
 #[test]
@@ -86,6 +86,31 @@ fn score_sort_library_section_and_relaxed_view_round_trip() {
     let unknown = UiPrefs::from_text("score_sort=composer\nlibrary_section=first\n");
     assert_eq!(unknown.score_sort, ScoreSort::Number);
     assert_eq!(unknown.library_section, None);
+}
+
+#[test]
+fn sets_sort_round_trips() {
+    let prefs = UiPrefs::from_text("sets_sort=name\n");
+    assert_eq!(prefs.sets_sort, SetsSort::Name);
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+    let dated = UiPrefs::from_text("sets_sort=date\n");
+    assert_eq!(dated.sets_sort, SetsSort::Date);
+    assert_eq!(UiPrefs::from_text(&dated.to_text()), dated);
+    assert_eq!(UiPrefs::default().sets_sort, SetsSort::Edited);
+    assert_eq!(
+        UiPrefs::from_text("sets_sort=size\n").sets_sort,
+        SetsSort::Edited
+    );
+
+    let dir = tempfile_dir("sets-sort");
+    let path = dir.join("ui-prefs.txt");
+    let mut model = UiModel::new();
+    model.set_ui_prefs_path(path.clone());
+    model.set_sets_sort(SetsSort::Date).expect("saved");
+    let mut restarted = UiModel::new();
+    restarted.set_ui_prefs_path(path);
+    assert_eq!(restarted.ui_prefs().sets_sort, SetsSort::Date);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]

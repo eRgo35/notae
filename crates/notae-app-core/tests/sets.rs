@@ -6,6 +6,7 @@ use notae_app_core::sets::{ItemKind, SetFieldError, SetFields, SetStore, new_id}
 use notae_app_core::store_file::StoreFile;
 use notae_app_core::ui::UiModel;
 use notae_app_core::ui::search::SearchRow;
+use notae_app_core::ui_prefs::{ScoreSort, SetsSort};
 
 fn fields(name: &str) -> SetFields {
     SetFields {
@@ -912,4 +913,208 @@ fn user_deletions_reach_the_log() {
             .expect("recorded");
     }
     assert_eq!(log.take(), [(Kind::Recent, format!("{:064x}", 0))]);
+}
+
+fn dated(name: &str, date: Option<&str>) -> SetFields {
+    SetFields {
+        name: name.to_owned(),
+        date: date.map(str::to_owned),
+        notes: None,
+    }
+}
+
+fn names(sets: &[&notae_app_core::sets::Set]) -> Vec<String> {
+    sets.iter().map(|set| set.name.clone()).collect()
+}
+
+#[test]
+fn sets_sort_by_name() {
+    let mut store = SetStore::default();
+    store.create(fields("beta"), 30);
+    store.create(fields("Alpha"), 10);
+    store.create(fields("Gamma"), 20);
+    assert_eq!(
+        names(&store.sets_by(SetsSort::Name)),
+        ["Alpha", "beta", "Gamma"],
+        "case does not matter"
+    );
+    assert_eq!(
+        names(&store.sets_by(SetsSort::Edited)),
+        ["beta", "Gamma", "Alpha"]
+    );
+    let cards = notae_app_core::ui::browse::set_cards(&store, SetsSort::Name, 40);
+    let card_names: Vec<&str> = cards.iter().map(|card| card.name.as_str()).collect();
+    assert_eq!(card_names, ["Alpha", "beta", "Gamma"], "the cards follow");
+}
+
+#[test]
+fn sets_sort_by_date_undated_last() {
+    let mut store = SetStore::default();
+    store.create(dated("Undated", None), 50);
+    store.create(dated("Advent", Some("2026-12-01")), 10);
+    store.create(dated("christmas", Some("2026-12-24")), 20);
+    store.create(dated("Carols", Some("2026-12-24")), 30);
+    store.create(dated("Another", None), 40);
+    assert_eq!(
+        names(&store.sets_by(SetsSort::Date)),
+        ["Carols", "christmas", "Advent", "Another", "Undated"],
+        "newest first, the same day by name, undated last by name"
+    );
+}
+
+fn numbered_row(c: char, number: Option<&str>, title: &str) -> SearchRow {
+    SearchRow {
+        id: number.map(str::to_owned),
+        title: title.to_owned(),
+        relative_path: format!("{title}.pdf"),
+        ..kyrie_row(c)
+    }
+}
+
+fn library() -> Vec<SearchRow> {
+    vec![
+        numbered_row('a', Some("12"), "Credo"),
+        numbered_row('b', Some("3"), "Sanctus"),
+        numbered_row('c', None, "beta"),
+        numbered_row('d', None, "Alpha"),
+        numbered_row('e', Some("1"), "Gone"),
+    ]
+}
+
+fn key(c: char) -> String {
+    c.to_string().repeat(64)
+}
+
+/// A model over [`library`] with a set holding, in order: e, a, a note, c, b, d. Then `e`
+/// leaves the library, so it is a missing piece.
+fn mixed_set(path: &std::path::Path) -> (UiModel, String) {
+    let mut model = UiModel::new();
+    model.set_sets_path(path.to_owned());
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: library(),
+        })
+        .unwrap();
+    let set = model.create_set(fields("Mass")).unwrap();
+    model.add_scores_to_set(&set, &[key('e'), key('a')]);
+    model.add_note_requested("Intro");
+    model.add_scores_to_set(&set, &[key('c'), key('b'), key('d')]);
+    let mut rows = library();
+    rows.pop();
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows,
+        })
+        .unwrap();
+    (model, set)
+}
+
+/// The set's items as piece keys' first letters, and `#` for a note.
+fn order(store: &SetStore, set: &str) -> String {
+    store
+        .get(set)
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| match &item.kind {
+            ItemKind::Piece(piece) => piece.key.chars().next().unwrap_or('?'),
+            ItemKind::Note { .. } => '#',
+        })
+        .collect()
+}
+
+#[test]
+fn sort_set_by_number_puts_unnumbered_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sets.json");
+    let (mut model, set) = mixed_set(&path);
+    assert_eq!(order(model.sets(), &set), "ea#cbd");
+
+    model.sort_set(&set, ScoreSort::Number);
+
+    assert_eq!(
+        order(model.sets(), &set),
+        "badce#",
+        "numbered ascending, unnumbered by title, the missing piece and the note as they were"
+    );
+    assert_eq!(
+        order(
+            &SetStore::load(&StoreFile::fs(&path).expect("store file")),
+            &set
+        ),
+        "badce#",
+        "saved"
+    );
+    model.sort_set("nope", ScoreSort::Number);
+}
+
+#[test]
+fn sort_set_by_title() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut model, set) = mixed_set(&dir.path().join("sets.json"));
+    model.sort_set(&set, ScoreSort::Title);
+    assert_eq!(
+        order(model.sets(), &set),
+        "dcabe#",
+        "Alpha, beta, Credo, Sanctus, ignoring case; the missing piece and the note last"
+    );
+}
+
+#[test]
+fn add_scores_to_set_skips_members() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sets.json");
+    let mut model = UiModel::new();
+    model.set_sets_path(path.clone());
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: library(),
+        })
+        .unwrap();
+    let set = model.create_set(fields("Mass")).unwrap();
+    model.add_scores_to_set(&set, &[key('a')]);
+    model.add_scores_to_set(
+        &set,
+        &[key('c'), key('a'), "z".repeat(64), key('b'), key('c')],
+    );
+    assert_eq!(order(model.sets(), &set), "acb");
+    assert_eq!(
+        order(
+            &SetStore::load(&StoreFile::fs(&path).expect("store file")),
+            &set
+        ),
+        "acb",
+        "saved"
+    );
+    model.add_scores_to_set("nope", &[key('d')]);
+}
+
+#[test]
+fn sort_items_stamps_modified_only_when_the_order_changes() {
+    let mut store = SetStore::default();
+    let set = store.create(fields("Mass"), 1);
+    store.add_piece(&set, piece('b'), 1).unwrap();
+    store.add_piece(&set, piece('a'), 1).unwrap();
+    let mut stale = store.get(&set).unwrap().clone();
+    stale.modified_ms = 0;
+    store.put(stale);
+    let by_key = |item: &notae_app_core::sets::SetItem| match &item.kind {
+        ItemKind::Piece(piece) => piece.key.clone(),
+        ItemKind::Note { text } => text.clone(),
+    };
+
+    assert!(store.sort_items(&set, 5, by_key));
+    assert_eq!(order(&store, &set), "ab");
+    assert_eq!(store.get(&set).unwrap().modified, 5);
+    assert!(
+        store.get(&set).unwrap().modified_ms > 0,
+        "a sort syncs like a move"
+    );
+
+    assert!(!store.sort_items(&set, 9, by_key), "already in order");
+    assert_eq!(store.get(&set).unwrap().modified, 5);
+    assert!(!store.sort_items("nope", 9, by_key));
 }

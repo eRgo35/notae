@@ -28,7 +28,7 @@ use crate::overlays::{Overlay, OverlayStore};
 use crate::pdf_intent::ViewerError;
 use crate::recent::RecentScores;
 use crate::score_notes::ScoreNotes;
-use crate::sets::{ItemKind, SetFieldError, SetFields, SetStore};
+use crate::sets::{ItemKind, SetFieldError, SetFields, SetItem, SetStore};
 use crate::state::{
     AppController, AppState, EventError, OperationState, RescanPhase, Transition, UiEvent,
 };
@@ -44,8 +44,8 @@ use crate::ui::browse::{
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, ScoreSort, UiPrefs, VersionChoice, ViewerLayout, ViewerPages,
-    ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, UiPrefs, VersionChoice, ViewerLayout,
+    ViewerPages, ViewerScale,
 };
 
 /// Where the model reports deletions the user makes, so sync can send them on as tombstones.
@@ -1051,7 +1051,7 @@ impl UiModel {
             return Vec::new();
         };
         let containing = self.sets.sets_containing(&open.key);
-        let cards = crate::ui::browse::set_cards(&self.sets, unix_now());
+        let cards = crate::ui::browse::set_cards(&self.sets, SetsSort::Edited, unix_now());
         open.order
             .iter()
             .filter_map(|id| cards.iter().find(|card| card.id == id.as_str()))
@@ -1203,6 +1203,62 @@ impl UiModel {
         if moved {
             self.save_sets();
         }
+    }
+
+    /// Reorders the set's items once by `by` and saves the set. By number: numbered pieces
+    /// ascending, then unnumbered ones by title; by title: ignoring case. Pieces no longer in
+    /// the library and text notes follow, in the order they had. An unknown set does nothing.
+    pub fn sort_set(&mut self, set_id: &str, by: ScoreSort) {
+        let rows = &self.search_rows;
+        let key = |item: &SetItem| {
+            let row = match &item.kind {
+                ItemKind::Piece(piece) => rows.iter().find(|row| row.note_key == piece.key),
+                ItemKind::Note { .. } => None,
+            };
+            // Items without a library row go last and tie, so they keep their order.
+            row.map_or((true, None), |row| {
+                let number = match by {
+                    ScoreSort::Number => row.id.as_deref().and_then(|id| id.parse::<u32>().ok()),
+                    ScoreSort::Title => None,
+                };
+                (
+                    false,
+                    Some((number.is_none(), number, row.title.to_lowercase())),
+                )
+            })
+        };
+        if self.sets.sort_items(set_id, unix_now(), key) {
+            self.save_sets();
+        }
+    }
+
+    /// Appends each library score of `keys` that the set does not hold yet, in the given order,
+    /// and saves the set. Keys not in the library and an unknown set are skipped.
+    pub fn add_scores_to_set(&mut self, set_id: &str, keys: &[String]) {
+        let now = unix_now();
+        let mut added = false;
+        for key in keys {
+            let held = self.sets.sets_containing(key).iter().any(|id| id == set_id);
+            if held {
+                continue;
+            }
+            if let Some(piece) = self.piece_ref(key) {
+                added |= self.sets.add_piece(set_id, piece, now).is_some();
+            }
+        }
+        if added {
+            self.save_sets();
+        }
+    }
+
+    /// The library paths of the scores of `keys`, in the given order; keys not in the library
+    /// are skipped.
+    #[must_use]
+    pub fn score_paths(&self, keys: &[String]) -> Vec<String> {
+        keys.iter()
+            .filter_map(|key| self.piece_ref(key))
+            .map(|piece| piece.path)
+            .collect()
     }
 
     /// Appends a text note to the open set and closes the add picker. Blank text does nothing.
@@ -1542,6 +1598,19 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.library_section = index;
+        self.save_ui_prefs()
+    }
+
+    /// Chooses how the Sets section orders its cards and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_sets_sort(&mut self, sort: SetsSort) -> std::io::Result<()> {
+        if self.ui_prefs.sets_sort == sort {
+            return Ok(());
+        }
+        self.ui_prefs.sets_sort = sort;
         self.save_ui_prefs()
     }
 

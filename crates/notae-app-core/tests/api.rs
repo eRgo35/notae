@@ -3341,3 +3341,90 @@ fn package_problems_alone_show_after_an_import_but_not_at_startup() {
         .wait_for("the import's banner", is_finished);
     assert_eq!(scanned_problems(&imported), Some(1));
 }
+
+#[test]
+fn share_scores_effect_lists_paths() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    let library = open_and_scan(&harness);
+    let key_of = |title: &str| {
+        library
+            .rows
+            .iter()
+            .find(|row| row.title == title)
+            .map(|row| row.note_key.clone())
+            .expect("the score")
+    };
+
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: vec![key_of("Barka"), "f".repeat(64), key_of("Ave Maria")],
+    });
+
+    assert_eq!(
+        harness.listener.effects().last(),
+        Some(&Effect::ShareScores {
+            uri: ROOT.to_owned(),
+            relative_paths: vec!["Barka.pdf".to_owned(), "Ave Maria.pdf".to_owned()],
+        }),
+        "in the given order, the unknown key skipped"
+    );
+}
+
+#[test]
+fn share_scores_unknown_only_gives_nothing() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    open_and_scan(&harness);
+    let before = harness.listener.effects().len();
+
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: vec!["f".repeat(64)],
+    });
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: Vec::new(),
+    });
+
+    assert_eq!(harness.listener.effects().len(), before);
+}
+
+#[test]
+fn a_new_library_forgets_the_section_filter() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    harness
+        .core
+        .dispatch(Action::SelectLibrarySection { index: Some(1) });
+    assert_eq!(harness.core.snapshot().library_section, Some(1));
+
+    // Restarted, the same library keeps it.
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    let restored = harness
+        .listener
+        .wait_for("the restored library", |snapshot| {
+            is_library(snapshot) && snapshot.library_layout.is_some()
+        });
+    assert_eq!(restored.library_section, Some(1));
+
+    // Another library, with the same layout, starts unfiltered.
+    harness
+        .core
+        .library_root_picked("Other".to_owned(), "content://tree/other".to_owned());
+    wait_for_calls(&harness.platform, "check_root", 3);
+    // The section shows only with a layout, so only a snapshot with one tells.
+    harness
+        .listener
+        .wait_for("the other library without the filter", |snapshot| {
+            is_library(snapshot)
+                && snapshot.library_layout.is_some()
+                && snapshot.library_section.is_none()
+        });
+}

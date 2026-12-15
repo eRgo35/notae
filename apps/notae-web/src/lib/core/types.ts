@@ -318,6 +318,7 @@ export type TextBox = { x: number; y: number; text: string; size: number };
 export type LayoutPrefs = {
   library_view: LibraryView;
   score_sort: ScoreSort;
+  sets_sort: SetsSort;
   sidebar_collapsed_portrait: boolean;
   sidebar_collapsed_landscape: boolean;
   open_scores_in: OpenScoresIn;
@@ -336,6 +337,7 @@ export type LibrarySection = { from: number; to: number; name: string };
 /** `Relaxed` (whole pages) is drawn as the grid on the web for now. */
 export type LibraryView = 'Grid' | 'List' | 'Relaxed';
 export type ScoreSort = 'Number' | 'Title';
+export type SetsSort = 'Edited' | 'Name' | 'Date';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
@@ -416,6 +418,7 @@ export type Action =
   | { type: 'CancelMetadata' }
   | { type: 'SetLibraryView'; view: LibraryView }
   | { type: 'SetScoreSort'; sort: ScoreSort }
+  | { type: 'SetSetsSort'; sort: SetsSort }
   | { type: 'SelectLibrarySection'; index: number | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
@@ -458,6 +461,9 @@ export type Action =
   | { type: 'ToggleSetMembership'; set_id: string; note_key: string }
   | { type: 'AddToSetNewSet' }
   | { type: 'CloseAddToSet' }
+  | { type: 'AddScoresToSet'; set_id: string; note_keys: string[] }
+  | { type: 'SortSet'; set_id: string; by: ScoreSort }
+  | { type: 'ShareScores'; note_keys: string[] }
   | { type: 'RemoveSetItem'; item_id: string }
   | { type: 'ConfirmRemoveSetItem' }
   | { type: 'CancelRemoveSetItem' }
@@ -488,6 +494,7 @@ export type Effect =
   | { type: 'WriteExport'; suggested_name: string; json: string }
   | { type: 'PickImportFile' }
   | { type: 'ShareSet'; file_name: string; json: string; text: string }
+  | { type: 'ShareScores'; uri: string; relative_paths: string[] }
   | { type: 'SyncSoon' }
   | { type: 'StoreSyncSecret'; server: string; seed_hex: string }
   | { type: 'ForgetSyncSecret' }

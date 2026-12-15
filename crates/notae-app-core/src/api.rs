@@ -836,6 +836,10 @@ impl Shared {
                     // Before the worker gets its first command, so copying the root out of
                     // the source never waits for it.
                     state.model.set_storage(StorageState::Ready(source));
+                    // A saved section index belongs to the library it was chosen in.
+                    if scan == AutomaticScan::Opened {
+                        log_prefs(state.model.select_library_section(None));
+                    }
                     let search = state.model.state().search().clone();
                     if let Err(error) = controller.set_search(search.query, search.scope) {
                         state.apply_event(OperationEvent::Failed {
@@ -1214,6 +1218,7 @@ impl CoreState {
             Action::CancelMetadata => model.close_metadata_editor(),
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
             Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
+            Action::SetSetsSort { sort } => log_prefs(model.set_sets_sort(sort)),
             Action::SelectLibrarySection { index } => {
                 log_prefs(model.select_library_section(index));
             }
@@ -1408,6 +1413,22 @@ impl CoreState {
                 self.set_dialog = Some(empty_set_dialog());
             }
             Action::CloseAddToSet => model.add_to_set_closed(),
+            Action::AddScoresToSet { set_id, note_keys } => {
+                model.add_scores_to_set(&set_id, &note_keys);
+            }
+            Action::SortSet { set_id, by } => model.sort_set(&set_id, by),
+            Action::ShareScores { note_keys } => {
+                let relative_paths = model.score_paths(&note_keys);
+                // Scores are known only while a library is open.
+                if let Some(uri) = model.library_root_handle()
+                    && !relative_paths.is_empty()
+                {
+                    return vec![Effect::ShareScores {
+                        uri,
+                        relative_paths,
+                    }];
+                }
+            }
             Action::RemoveSetItem { item_id } => model.remove_set_item_requested(&item_id),
             Action::ConfirmRemoveSetItem => model.confirm_remove_item(),
             Action::CancelRemoveSetItem => {

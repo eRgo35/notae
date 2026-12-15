@@ -100,6 +100,8 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             is Effect.OpenUrl -> openUrl(activity, effect.url)
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
+            // Nothing dispatches ShareScores yet; the phone's selection bar (Task 4) will send it and handle this.
+            is Effect.ShareScores -> Unit
             Effect.SyncSoon -> model.syncSoon()
             // Handled by the view model as they arrive.
             is Effect.StoreSyncSecret, Effect.ForgetSyncSecret -> Unit

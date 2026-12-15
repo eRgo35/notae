@@ -856,7 +856,13 @@ fn missing_piece_has_missing_status() {
 fn set_card_previews_skip_notes_and_stop_at_three() {
     let preview_keys = |items: &[Option<char>]| {
         let (store, _) = store_with(items);
-        set_cards(&store, NOV_1_2026)[0].preview_keys.clone()
+        set_cards(
+            &store,
+            notae_app_core::ui_prefs::SetsSort::Edited,
+            NOV_1_2026,
+        )[0]
+        .preview_keys
+        .clone()
     };
     let key = |letter: char| letter.to_string().repeat(64);
     assert_eq!(
