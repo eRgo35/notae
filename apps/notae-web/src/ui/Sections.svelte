@@ -40,7 +40,7 @@
     }
   }
 
-  /** The bottom bar's shorter name for All scores. */
+  /** The bottom bar's shorter name for All scores; it is also the button's name there, as the long name is hidden. */
   const shortName = (section: SectionEntry) =>
     section.key === 'all' ? t('nav_all') : titleText(section.title);
 </script>
@@ -57,7 +57,7 @@
       >
         <Icon name={icon(section.key)} />
         <span class="long">{titleText(section.title)}</span>
-        <span class="short" aria-hidden="true">{shortName(section)}</span>
+        <span class="short">{shortName(section)}</span>
         <span class="count">{section.count}</span>
       </button>
     {/each}

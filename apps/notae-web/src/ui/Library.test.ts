@@ -5,6 +5,7 @@ import golden from '../lib/core/golden-library.json';
 import type { Action, Snapshot } from '../lib/core/types';
 import { titleText } from '../lib/format';
 import { setLanguage, t } from '../lib/i18n';
+import { orientation } from '../lib/orientation.svelte';
 import Library from './Library.svelte';
 
 const snapshot = golden as Snapshot;
@@ -223,6 +224,8 @@ function withSidebar(portrait: boolean, landscape: boolean): Snapshot {
 
 test('a wide landscape window hides the sidebar with its toggle', async () => {
   await page.viewport(1400, 900);
+  // The window's resize event reaches the orientation store after the viewport changes.
+  await expect.poll(() => orientation.portrait).toBe(false);
   const sent: Action[] = [];
   const target = render(sent, withSidebar(true, false));
   const toggle = target.querySelector<HTMLButtonElement>(
@@ -237,6 +240,8 @@ test('a wide landscape window hides the sidebar with its toggle', async () => {
 
 test('a collapsed sidebar is a rail with the show toggle', async () => {
   await page.viewport(1400, 900);
+  // The window's resize event reaches the orientation store after the viewport changes.
+  await expect.poll(() => orientation.portrait).toBe(false);
   const sent: Action[] = [];
   const target = render(sent, withSidebar(false, true));
   expect(target.querySelector('.library.rail')).not.toBeNull();
@@ -255,6 +260,8 @@ test('a collapsed sidebar is a rail with the show toggle', async () => {
 
 test('a portrait wide window follows the portrait setting', async () => {
   await page.viewport(1400, 900);
+  // The window's resize event reaches the orientation store after the viewport changes.
+  await expect.poll(() => orientation.portrait).toBe(false);
   const sent: Action[] = [];
   const target = render(sent, withSidebar(true, false));
   expect(target.querySelector('.library.rail')).toBeNull();
@@ -264,4 +271,17 @@ test('a portrait wide window follows the portrait setting', async () => {
     .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
     ?.click();
   expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: true, collapsed: false }]);
+});
+
+test('a phone window names each section in the bottom bar', async () => {
+  await page.viewport(390, 844);
+  render([]);
+  const bar = page.getByRole('navigation', { name: t('web_sections') });
+  await expect.element(bar.getByRole('button', { name: t('nav_all') })).toBeInTheDocument();
+  for (const section of snapshot.sections.slice(1)) {
+    await expect
+      .element(bar.getByRole('button', { name: titleText(section.title) }))
+      .toBeInTheDocument();
+  }
+  await page.viewport(1400, 900);
 });

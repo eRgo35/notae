@@ -18,6 +18,10 @@ The hand-written release notes for each version live in
 - Web app: a library opens from a folder in Chrome and Edge, replacing the library like a ZIP.
 - Web app: `scripts/deploy-web.sh vX.Y.Z` builds a tagged release and deploys it from this PC.
 
+### Fixed
+
+- Web app: on a phone, the bottom bar's section buttons have names for screen readers (they were read as "button").
+
 ## [0.20.0] - 2026-12-14
 
 Notae 0.20.0 is half the size and opens the schola's library link from a QR code. See
