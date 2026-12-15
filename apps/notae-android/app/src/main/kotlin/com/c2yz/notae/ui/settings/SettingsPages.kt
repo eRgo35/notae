@@ -224,8 +224,8 @@ private fun SourceOption(title: Int, hint: Int, chosen: Boolean, onChoose: () ->
             RowText(stringResource(title), null, stringResource(hint), Modifier.weight(1f))
         }
         if (chosen) {
-            // At the card's inset, in line with the radio, so a link's two buttons fit side by side on a phone.
-            Column(Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = options)
+            // In line with the option's text (8 dp, the radio's 12 dp padding each side of its 24 dp, the 4 dp gap).
+            Column(Modifier.padding(start = 60.dp, end = ROW_INSET, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = options)
         }
     }
 }

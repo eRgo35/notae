@@ -129,7 +129,8 @@ class SettingsScreenTest {
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
         assertEquals("in order: $order\n$tops", tops.sorted(), tops)
         compose.onNodeWithText("20 scores", useUnmergedTree = true).assertExists()
-        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertIsOff()
+        // Off, the switch is a button to the Sync page.
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertDoesNotExist()
         compose.onNodeWithText("Version 0.5.0", useUnmergedTree = true).assertExists()
     }
 
@@ -330,7 +331,7 @@ class SettingsScreenTest {
         }
         // The back arrow and Escape do the same on a page.
         open("Library")
-        compose.onNodeWithContentDescription("Back to settings").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Opening scores").assertIsDisplayed()
         open("Library")
         compose.onRoot().performKeyInput { pressKey(Key.Escape) }
@@ -467,14 +468,71 @@ class SettingsScreenTest {
             NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, syncActions = sync) } }
         }
         compose.onNodeWithText("On · Last synced 5 minutes ago", useUnmergedTree = true).assertExists()
+        // Turning sync off asks first: Cancel keeps it.
         compose.onNode(hasContentDescription("Sync") and isToggleable()).assertIsOn().performClick()
+        compose.onNodeWithText("Turn off sync?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Turn off sync?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off").performClick()
         assertEquals(listOf("turnOff"), calls)
 
-        // Off, the switch leads to the page that creates or joins.
+        // Off, the row is a button to the page that creates or joins, and says so.
         shown = settings()
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertDoesNotExist()
+        val setUp = compose.onNodeWithContentDescription("Sync")
+        assertEquals("Set up sync", setUp.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        setUp.performClick()
         compose.onNodeWithText("Create code").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_sync_page_switch_asks_before_turning_sync_off() {
+        val calls = mutableListOf<String>()
+        val sync = SyncActions.None.copy(turnOff = { calls += "turnOff" })
+        shown = syncOn()
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, syncActions = sync) } } }
+        compose.scrollListTo("Sync").performClick()
+        compose.waitForIdle()
+
+        // Only the switch turns it off; the card's text does nothing.
+        compose.onNodeWithText("On").performClick()
+        compose.onNodeWithText("Turn off sync?").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off").performClick()
+        assertEquals(listOf("turnOff"), calls)
+    }
+
+    @Test
+    fun an_unfinished_source_choice_is_not_kept() {
+        show(settings())
+        open("Library")
+        compose.onNode(hasText("Link") and isSelectable()).performClick().assertIsSelected()
+        back()
+        open("Library")
+
+        compose.onNode(hasText("Folder on this device") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("Change").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_chosen_sources_options_start_at_its_text() {
+        show(settings())
+        open("Library")
+
+        val title = compose.onNodeWithText("Folder on this device", useUnmergedTree = true).getBoundsInRoot().left
+        val name = compose.onNodeWithText("NotaeRef", useUnmergedTree = true).getBoundsInRoot().left
+        assertEquals(title.value, name.value, 0.5f)
+    }
+
+    @Test
+    fun segmented_controls_name_their_group() {
+        show(settings())
+
+        compose.onNodeWithContentDescription("Opening scores").assertExists()
+        compose.onNodeWithContentDescription("Layout").assertExists()
     }
 
     // Large text and Polish.
@@ -513,6 +571,13 @@ class SettingsScreenTest {
                 assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ' || label[end - 1] == ' ')
             }
         }
+        // One label size across the page: Kompaktowy does not shrink its control alone.
+        val sizes = listOf("Notae", "Kompaktowy").map { label ->
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            layout.first().layoutInput.style.fontSize
+        }
+        assertEquals(sizes[0], sizes[1])
         compose.onRoot().captureRoboImage("src/test/screenshots/settings-fs13-phone-pl.png")
     }
 

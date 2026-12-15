@@ -323,6 +323,10 @@
     <string name="sync_delete_title">Delete synced data?</string>
     <string name="sync_delete_body">This removes the data from the server for all your devices. Your data stays on each device. Sync turns off here.</string>
     <string name="sync_delete_confirm">Delete</string>
+    <string name="sync_turn_off_title">Turn off sync?</string>
+    <string name="sync_turn_off_body">This device forgets its 24-word code. Your data stays here. To sync again, you need the code from another device.</string>
+    <string name="sync_turn_off_confirm">Turn off</string>
+    <string name="sync_set_up">Set up sync</string>
     <string name="sync_error_address">Enter an address that starts with https://</string>
     <string name="sync_error_code">The code was not accepted. Check that it has all 24 words in the right order.</string>
     <string name="sync_error_no_chain">No sync data for this code on this server</string>
@@ -338,6 +342,8 @@
     </plurals>
     <string name="sync_scan_title">Scan QR code</string>
     <string name="sync_scan_back">Back to settings</string>
+    <string name="settings_page_back">Back</string>
+    <string name="sync_scan_back_welcome">Back to welcome</string>
     <string name="sync_scan_hint">Point the camera at the QR code on your other device</string>
     <string name="sync_camera_denied">No camera access. Type the code words instead.</string>
     <string name="sync_qr_not_notae">This is not a Notae sync code</string>
@@ -374,6 +380,9 @@
     <string name="set_options">Set options</string>
     <string name="set_sort_number">Sort by number</string>
     <string name="set_sort_title">Sort by title</string>
+    <string name="set_sort_confirm_title">Replace this set\'s order?</string>
+    <string name="set_sort_confirm_body">The order you arranged by hand is replaced. This cannot be undone.</string>
+    <string name="set_sort_confirm">Sort</string>
     <!-- The Sets screen's sort chip and its menu. -->
     <string name="sets_sort_edited">Last edited</string>
     <string name="sets_sort_name">Name</string>

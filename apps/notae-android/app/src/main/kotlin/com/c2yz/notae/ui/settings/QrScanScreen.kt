@@ -80,7 +80,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Scanning the sync code another device shows, opened by the Sync card's Scan QR code: asks for the camera when it
  * opens, then shows the back camera with a hint. The first frame [decode] reads goes to [onPayload] (the card fills
  * the address and the words from it); no camera permission, or no camera that opens, calls [onDenied] (the card shows
- * `sync_camera_denied` and the words field). Back, Escape and the back arrow call [onCancel].
+ * `sync_camera_denied` and the words field). Back, Escape and the back arrow call [onCancel]; [backLabel] names the
+ * screen the arrow goes back to.
  */
 @Composable
 fun QrScanScreen(
@@ -89,7 +90,8 @@ fun QrScanScreen(
     onDenied: () -> Unit,
     decode: (ByteArray, Int, Int) -> QrPayload?,
     modifier: Modifier = Modifier,
-) = QrScan(onPayload, onCancel, onDenied, decode, modifier) { onFrame, onFailed -> CameraPreview(onFrame, onFailed) }
+    backLabel: String = stringResource(R.string.sync_scan_back),
+) = QrScan(onPayload, onCancel, onDenied, decode, modifier, backLabel) { onFrame, onFailed -> CameraPreview(onFrame, onFailed) }
 
 /** [QrScanScreen] with the [camera] it draws once the permission is granted, which tests stand in for. */
 @Composable
@@ -99,6 +101,7 @@ internal fun QrScan(
     onDenied: () -> Unit,
     decode: (ByteArray, Int, Int) -> QrPayload?,
     modifier: Modifier = Modifier,
+    backLabel: String = stringResource(R.string.sync_scan_back),
     camera: @Composable (onFrame: (ByteArray, Int, Int) -> Unit, onFailed: () -> Unit) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -154,7 +157,7 @@ internal fun QrScan(
         val narrow = maxWidth < 420.dp
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(stringResource(R.string.sync_scan_back), painterResource(R.drawable.ic_arrow_back), onCancel)
+                IconButton(backLabel, painterResource(R.drawable.ic_arrow_back), onCancel)
                 Text(
                     stringResource(R.string.sync_scan_title),
                     Modifier.semantics { heading() },

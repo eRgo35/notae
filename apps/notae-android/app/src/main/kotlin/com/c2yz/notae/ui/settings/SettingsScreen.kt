@@ -138,10 +138,13 @@ fun SettingsScreen(
     val c = NotaeTheme.colors
     var zipDialog by remember { mutableStateOf(false) }
     var deleteSync by remember { mutableStateOf(false) }
+    var turnOffSync by remember { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var syncInfo by rememberSaveable { mutableStateOf(false) }
     // The source the Library page shows chosen: the library's own until the user picks another to set it up.
     var source by rememberSaveable(zip.source()) { mutableStateOf(zip.source()) }
+    // A choice not set up by the time the user is back on the main page is dropped.
+    LaunchedEffect(page) { if (page == SettingsPage.MAIN) source = zip.source() }
     val keys = remember { FocusRequester() }
     // The import confirmation over Settings keeps the focus while open, and hands it back when it closes; a page that
     // opens takes it too, as the row that opened it is gone.
@@ -151,7 +154,7 @@ fun SettingsScreen(
     val takesBack = page != SettingsPage.MAIN && !overlay
     NavigationBackHandler(state = rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = takesBack, onBackCompleted = { goBack() })
     ClaimBack(takesBack)
-    val sync = syncActions.copy(deleteOnServer = { deleteSync = true })
+    val sync = syncActions.copy(deleteOnServer = { deleteSync = true }, turnOff = { turnOffSync = true })
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -160,6 +163,7 @@ fun SettingsScreen(
                 val escape = event.type == KeyEventType.KeyDown && event.key == Key.Escape
                 when {
                     deleteSync && escape -> deleteSync = false
+                    turnOffSync && escape -> turnOffSync = false
                     event.isCtrlK() -> onAction(Action.OpenSearch)
                     escape && page != SettingsPage.MAIN -> goBack()
                     escape -> onAction(Action.CloseSettings)
@@ -177,7 +181,7 @@ fun SettingsScreen(
             Row(Modifier.screenFade().padding(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val onPage = page != SettingsPage.MAIN
                 IconButton(
-                    stringResource(if (onPage) R.string.sync_scan_back else R.string.details_back),
+                    stringResource(if (onPage) R.string.settings_page_back else R.string.details_back),
                     painterResource(R.drawable.ic_arrow_back),
                     { if (onPage) goBack() else onAction(Action.CloseSettings) },
                 )
@@ -243,6 +247,12 @@ fun SettingsScreen(
                 syncActions.deleteOnServer()
             }
         }
+        if (turnOffSync) {
+            SyncTurnOffDialog({ turnOffSync = false }) {
+                turnOffSync = false
+                syncActions.turnOff()
+            }
+        }
     }
 }
 
@@ -263,9 +273,9 @@ private fun LazyListScope.mainItems(
         }
     }
     item { GroupLabel(stringResource(R.string.settings_opening_scores)) }
-    item { OpeningScoresCard(snapshot.layout, onAction) }
+    item { OpeningScoresCard(snapshot.layout, onAction, layoutLabels()) }
     item { GroupLabel(stringResource(R.string.settings_library_view)) }
-    item { LayoutCard(snapshot.layout.libraryView, onAction) }
+    item { LayoutCard(snapshot.layout.libraryView, onAction, openingLabels()) }
     item { GroupLabel(stringResource(R.string.settings_general)) }
     item {
         SettingsCard {
@@ -295,7 +305,8 @@ private fun LibraryRow(settings: SettingsInfo, zip: ZipImports, onClick: () -> U
 
 /**
  * Sync's state ("On · Last synced 5 minutes ago", or "Off") opening the Sync page, and its switch after a divider: on,
- * it turns sync off; off, it opens the page, where sync starts with a server and a code.
+ * it turns sync off (the caller asks first); off, it is a button to the page ("Set up sync"), where sync starts with a
+ * server and a code.
  */
 @Composable
 private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, onClick: () -> Unit) {
@@ -315,11 +326,12 @@ private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, onClick: () -> Unit) {
             RowText(label, value, null)
         }
         Box(Modifier.width(1.dp).height(32.dp).background(c.divider))
+        val setUp = stringResource(R.string.sync_set_up)
         Box(
             Modifier
                 .fillMaxHeight()
                 .semantics { contentDescription = label }
-                .toggleable(on, role = Role.Switch) { if (on) turnOff() else onClick() }
+                .then(if (on) Modifier.toggleable(true, role = Role.Switch) { turnOff() } else Modifier.clickable(onClickLabel = setUp, role = Role.Button, onClick = onClick))
                 .padding(start = 16.dp, end = ROW_INSET),
             contentAlignment = Alignment.Center,
         ) {
@@ -333,7 +345,7 @@ private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, onClick: () -> Unit) {
  * PDF app), White page, and the viewer's Default scale, which keeps the viewer's layout and pages.
  */
 @Composable
-private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit) {
+private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit, sizeWith: List<String>) {
     val selected = when {
         layout.openScoresIn == OpenScoresIn.SYSTEM_APP -> 2
         layout.nativeNotation -> 1
@@ -341,7 +353,7 @@ private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit) {
     }
     SettingsCard {
         SegmentedControl(
-            listOf(stringResource(R.string.settings_open_in_notae), stringResource(R.string.settings_open_line_by_line), stringResource(R.string.settings_open_other_app)),
+            openingLabels(),
             selected,
             { choice ->
                 if (choice == 2) {
@@ -352,6 +364,8 @@ private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit) {
                 }
             },
             Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            label = stringResource(R.string.settings_opening_scores),
+            sizeWith = sizeWith,
         )
         SwitchRow(stringResource(R.string.settings_white_page), layout.whitePaper, stringResource(R.string.settings_white_page_hint)) {
             onAction(Action.SetWhitePaper(it))
@@ -376,17 +390,29 @@ private fun scaleName(scale: ViewerScale): String = when (scale) {
     is ViewerScale.Percent -> stringResource(R.string.viewer_view_percent, scale.value.toInt())
 }
 
+/** The Opening scores control's labels; the page's two controls share one label size, so each sizes with the other's. */
+@Composable
+private fun openingLabels() =
+    listOf(stringResource(R.string.settings_open_in_notae), stringResource(R.string.settings_open_line_by_line), stringResource(R.string.settings_open_other_app))
+
+/** The Layout control's labels. */
+@Composable
+private fun layoutLabels() = listOf(stringResource(R.string.layout_compact), stringResource(R.string.layout_normal), stringResource(R.string.layout_relaxed))
+
 /** Library view: Layout as Compact / Normal / Relaxed, and what each shows. */
 @Composable
-private fun LayoutCard(view: LibraryView, onAction: (Action) -> Unit) {
+private fun LayoutCard(view: LibraryView, onAction: (Action) -> Unit, sizeWith: List<String>) {
     val views = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RELAXED)
     SettingsCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.viewer_view_layout), Modifier.padding(horizontal = 4.dp), color = NotaeTheme.colors.foreground, fontSize = 16.sp)
+            val title = stringResource(R.string.viewer_view_layout)
             SegmentedControl(
-                listOf(stringResource(R.string.layout_compact), stringResource(R.string.layout_normal), stringResource(R.string.layout_relaxed)),
+                layoutLabels(),
                 views.indexOf(view),
                 { onAction(Action.SetLibraryView(views[it])) },
+                label = title,
+                sizeWith = sizeWith,
             )
             Text(stringResource(R.string.settings_layout_hint), Modifier.padding(horizontal = 4.dp), color = NotaeTheme.colors.muted, fontSize = 14.sp)
         }
