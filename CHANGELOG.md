@@ -9,6 +9,11 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-15
+
+Notae 0.21.0 releases the Android app and the web app together; the web app now does what the
+Android app does. See [`docs/release-notes/v0.21.0.md`](docs/release-notes/v0.21.0.md).
+
 ### Added
 
 - Web app: the open-source licenses open in the app from Settings, and Settings shows the version.
@@ -909,7 +914,8 @@ text, including known limitations.
   deletes the app's private data; see
   [`docs/android-release.md`](docs/android-release.md).
 
-[Unreleased]: https://github.com/eRgo35/notae/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/eRgo35/notae/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/eRgo35/notae/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/eRgo35/notae/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/eRgo35/notae/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/eRgo35/notae/compare/v0.17.0...v0.18.0
