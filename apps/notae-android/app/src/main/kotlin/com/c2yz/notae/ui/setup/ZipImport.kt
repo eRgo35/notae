@@ -1,6 +1,24 @@
 package com.c2yz.notae.ui.setup
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.c2yz.notae.ui.components.IconButton
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.screenTitleSize
+import com.c2yz.notae.ui.components.windowWidthClass
+import com.c2yz.notae.ui.settings.ROW_INSET
+import com.c2yz.notae.ui.settings.SettingsCard
+import com.c2yz.notae.ui.settings.SwitchRow
+import com.c2yz.notae.ui.theme.NotaeMotion
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
@@ -133,6 +151,77 @@ fun ZipImportDialog(zip: ZipImports, opened: String = "", onClose: () -> Unit) {
                     onClose()
                     zip.choose()
                 },
+            )
+        }
+    }
+}
+
+/**
+ * The welcome's Link: a page with the address, Keep up to date (on at first) and Download at the bottom, enabled once
+ * the address reads. While [offerSync], a card asks to sync too: Join sync ([onJoinSync], the QR scan) or Not now,
+ * which puts it away. The page stays while the download runs, so a failed one comes back to the address.
+ */
+@Composable
+fun LibraryLinkPage(zip: ZipImports, offerSync: Boolean, onJoinSync: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val c = NotaeTheme.colors
+    var link by rememberSaveable { mutableStateOf("") }
+    var keepUpdated by rememberSaveable { mutableStateOf(true) }
+    var notNow by rememberSaveable { mutableStateOf(false) }
+    val address = linkAddress(link)
+    val download = { address?.let { zip.download(it, keepUpdated) } }
+    val margin = if (windowWidthClass() == WidthClass.COMPACT) 12.dp else 16.dp
+    BoxWithConstraints(modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        val narrow = maxWidth < 420.dp
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(top = 16.dp, start = margin, end = margin)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(stringResource(R.string.setup_link_back), painterResource(R.drawable.ic_arrow_back), onBack)
+                Text(
+                    stringResource(R.string.setup_link_title),
+                    Modifier.weight(1f).semantics { heading() },
+                    color = c.foreground,
+                    fontSize = screenTitleSize(narrow),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.setup_link_body), Modifier.padding(horizontal = ROW_INSET), color = c.muted, fontSize = 15.sp)
+                TextField(
+                    link,
+                    { link = it },
+                    stringResource(R.string.zip_link_hint),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { download() }),
+                )
+                SettingsCard {
+                    SwitchRow(stringResource(R.string.link_keep_updated), keepUpdated, stringResource(R.string.setup_link_keep_hint)) { keepUpdated = it }
+                }
+                AnimatedVisibility(offerSync && !notNow, enter = fadeIn(NotaeMotion.short()), exit = fadeOut(NotaeMotion.short()) + shrinkVertically(NotaeMotion.medium())) {
+                    SettingsCard {
+                        Column(Modifier.padding(horizontal = ROW_INSET, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(R.string.setup_sync_offer), color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.setup_sync_offer_body), color = c.muted, fontSize = 14.sp)
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            ) {
+                                PillButton(stringResource(R.string.setup_not_now), { notNow = true })
+                                PillButton(stringResource(R.string.setup_join_sync), onJoinSync, tonal = true)
+                            }
+                        }
+                    }
+                }
+            }
+            PillButton(
+                stringResource(R.string.link_download),
+                { download() },
+                Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                primary = true,
+                enabled = address != null,
             )
         }
     }

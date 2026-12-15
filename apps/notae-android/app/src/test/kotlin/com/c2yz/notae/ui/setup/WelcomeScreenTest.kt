@@ -4,6 +4,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -26,7 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The three setup states: the Action each button sends, the labels, 48 dp targets and screenshots (app/src/test/screenshots). */
+/** The three setup states: the source cards and what each sends, the link page, Join sync and Restore a backup, the labels, 48 dp targets and screenshots (app/src/test/screenshots). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
@@ -36,12 +37,15 @@ class WelcomeScreenTest {
 
     private val actions = mutableListOf<Action>()
 
-    private fun show(setup: SetupScreen, dark: Boolean = false, importAvailable: Boolean = false): Density {
+    private val calls = mutableListOf<String>()
+    private val zip = ZipImports(null, choose = { calls += "choose" }, openLink = {}, confirm = {}, dismiss = {})
+
+    private fun show(setup: SetupScreen, dark: Boolean = false, importAvailable: Boolean = false, syncOn: Boolean = false): Density {
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme(dark = dark) {
-                WelcomeScreen(setup, importAvailable, { actions += it })
+                WelcomeScreen(setup, importAvailable, { actions += it }, zip = zip, syncOn = syncOn, joinSync = { calls += "join sync" })
             }
         }
         compose.assertAllClickablesLabelled()
@@ -50,13 +54,72 @@ class WelcomeScreenTest {
     }
 
     @Test
-    fun unconfigured_pick_folder_emits_effect() {
+    fun unconfigured_asks_where_the_scores_are() {
         show(SetupScreen.Unconfigured)
 
         compose.onNodeWithText("Welcome to Notae").assertIsDisplayed()
-        compose.onNodeWithText("Choose score folder").performClick()
+        compose.onNodeWithText("Your sheet music, in good order.").assertIsDisplayed()
+        compose.onNodeWithText("Where are your scores?").assertIsDisplayed()
+        compose.onNodeWithText("Folder on this device").performClick()
 
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
+    }
+
+    @Test
+    fun the_link_card_opens_the_link_page_and_back_returns() {
+        show(SetupScreen.Unconfigured)
+
+        compose.onNodeWithText("Link").performClick()
+        compose.onNodeWithText("Library from a link").assertIsDisplayed()
+        compose.onNodeWithText("Folder on this device").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Back to welcome").performClick()
+        compose.onNodeWithText("Folder on this device").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_zip_card_opens_the_zip_chooser() {
+        show(SetupScreen.Unconfigured)
+
+        compose.onNodeWithText("ZIP file").performClick()
+
+        assertEquals(listOf("choose"), calls)
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    fun join_sync_starts_the_qr_scan() {
+        show(SetupScreen.Unconfigured)
+
+        compose.onNodeWithText("Already use Notae?").assertExists()
+        compose.onNodeWithText("Join sync").performClick()
+
+        assertEquals(listOf("join sync"), calls)
+    }
+
+    @Test
+    fun join_sync_is_hidden_when_sync_is_on() {
+        show(SetupScreen.Unconfigured, syncOn = true)
+
+        compose.onNodeWithText("Join sync").assertDoesNotExist()
+    }
+
+    @Test
+    fun restore_a_backup_shows_only_when_available() {
+        show(SetupScreen.Unconfigured, importAvailable = true)
+
+        compose.onNodeWithText("Restore a backup").performClick()
+
+        // The same import as Settings' "Import sets".
+        assertEquals(listOf<Action>(Action.ImportRequested), actions)
+    }
+
+    @Test
+    fun restore_a_backup_is_hidden_otherwise() {
+        show(SetupScreen.Unconfigured, importAvailable = false)
+
+        compose.onNodeWithText("Restore a backup").assertDoesNotExist()
+        compose.onNodeWithText("Join sync").assertExists()
     }
 
     @Test
@@ -69,52 +132,32 @@ class WelcomeScreenTest {
     }
 
     @Test
-    fun permission_lost_offers_pick_again() {
-        show(SetupScreen.PermissionLost("Scores"))
+    fun permission_lost_offers_reconnect_folder_first() {
+        show(SetupScreen.PermissionLost("Scores"), importAvailable = true)
 
         compose.onNodeWithText("Reconnect your library").assertIsDisplayed()
         compose.onNodeWithText("Notae no longer has access to “Scores”. Choose it again to reconnect your scores.").assertIsDisplayed()
+        // A recovering library has its folder to reconnect: no other source, which would replace it.
+        compose.onNodeWithText("Where are your scores?").assertDoesNotExist()
+        compose.onNodeWithText("ZIP file").assertDoesNotExist()
+        val reconnect = compose.onNodeWithText("Reconnect folder").getBoundsInRoot()
+        val restore = compose.onNodeWithText("Restore a backup").getBoundsInRoot()
+        assertTrue("Reconnect folder comes first", reconnect.bottom <= restore.top)
         compose.onNodeWithText("Reconnect folder").performClick()
 
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
     }
 
     @Test
-    fun error_shows_the_text_of_each_storage_error_above_the_button() {
+    fun error_shows_the_text_of_each_storage_error_above_the_sources() {
         show(SetupScreen.Error(SetupError.Other("cannot open local index: sqlite error: file is not a database")))
 
-        compose.onNodeWithText("storage error: cannot open local index: sqlite error: file is not a database").assertIsDisplayed()
-        compose.onNodeWithText("Choose score folder").performClick()
+        val error = compose.onNodeWithText("storage error: cannot open local index: sqlite error: file is not a database")
+        error.assertIsDisplayed()
+        assertTrue(error.getBoundsInRoot().bottom <= compose.onNodeWithText("Folder on this device").getBoundsInRoot().top)
+        compose.onNodeWithText("Folder on this device").performClick()
 
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
-    }
-
-    @Test
-    fun import_button_shows_only_when_available() {
-        show(SetupScreen.Unconfigured, importAvailable = true)
-
-        compose.onNodeWithText("Import from a previous Notae").performClick()
-
-        // The same import as Settings' "Import sets".
-        assertEquals(listOf<Action>(Action.ImportRequested), actions)
-    }
-
-    @Test
-    fun the_folder_hint_sits_under_choose_score_folder() {
-        show(SetupScreen.Unconfigured)
-
-        val choose = compose.onNodeWithText("Choose score folder").getBoundsInRoot()
-        val hint = compose.onNodeWithText("Pick a folder on device storage or an SD card.").getBoundsInRoot()
-        val zip = compose.onNodeWithText("Import scores from a ZIP").getBoundsInRoot()
-        assertTrue("the hint is under its button", hint.top >= choose.bottom)
-        assertTrue("the hint is above the ZIP button, not its caption", hint.bottom <= zip.top)
-    }
-
-    @Test
-    fun import_button_is_hidden_otherwise() {
-        show(SetupScreen.Unconfigured, importAvailable = false)
-
-        compose.onNodeWithText("Import from a previous Notae").assertDoesNotExist()
     }
 
     private fun shot(state: String, setup: SetupScreen, landscape: Boolean, dark: Boolean) {
@@ -163,4 +206,42 @@ class WelcomeScreenTest {
 
     @Test
     fun shot_error_portrait_dark() = shot("error", failed, landscape = false, dark = true)
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun shot_phone_light() {
+        show(unconfigured, importAvailable = true)
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup-phone-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun shot_phone_dark() {
+        show(unconfigured, dark = true, importAvailable = true)
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup-phone-dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w360dp-h1100dp-xhdpi", fontScale = 1.3f)
+    fun shot_phone_polish_large_text() {
+        show(unconfigured, importAvailable = true)
+        compose.onNodeWithText("Gdzie są Twoje nuty?").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup-phone-pl-fs13-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun shot_phone_link_page_light() {
+        show(unconfigured)
+        compose.onNodeWithText("Link").performClick()
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup-link-phone-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun shot_phone_link_page_dark() {
+        show(unconfigured, dark = true)
+        compose.onNodeWithText("Link").performClick()
+        compose.onRoot().captureRoboImage("src/test/screenshots/setup-link-phone-dark.png")
+    }
 }
