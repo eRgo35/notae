@@ -437,7 +437,7 @@ class ScreenMotionTest {
 
     @Test
     @Config(qualifiers = "w384dp-h832dp-xhdpi")
-    fun phone_bars_stay_while_sections_and_details_change() {
+    fun phone_bars_stay_while_sections_change() {
         show(Fixture.library())
         val barAtRest = bounds(favorites)
         val gridAtRest = bounds(grid).single()
@@ -448,25 +448,12 @@ class ScreenMotionTest {
         finish()
         assertStill(favorites, barAtRest, barMiddle)
         assertTrue("the grid leaves to the start: $gridAtRest -> $gridMiddle", gridMiddle.right < gridAtRest.right - 100f)
-
-        snapshot = Fixture.library()
-        finish()
-        halfway(selecting(ave))
-        val backMiddle = bounds(detailsBack)
-        val openMiddle = bounds(hasText("Open score"))
-        val bodyMiddle = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        compose.onRoot().captureRoboImage("src/test/screenshots/motion-details-phone-light.png")
-        finish()
-        // The details' own top and bottom bars appear in place; only the body slides in.
-        assertStill(detailsBack, bounds(detailsBack), backMiddle)
-        assertStill(hasText("Open score"), bounds(hasText("Open score")), openMiddle)
-        val bodyAtRest = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        assertTrue("the body comes in from the end: $bodyAtRest <- $bodyMiddle", bodyMiddle.left > bodyAtRest.left + 100f)
+        // A phone's details are a sheet over the library, not a screen (spec goal 11; DetailsSheetTest).
     }
 
     /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
     @Test
-    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_result_chosen_over_search_slides_in_forward() {
         val under = selecting(ave).copy(screen = Screen.Search)
         show(under)

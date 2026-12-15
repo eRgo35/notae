@@ -37,9 +37,10 @@ private const val SET_PREFIX = "set:"
 /**
  * The back stack the snapshot shows (design spec §4.4). It mirrors `NotaeCore.back`: what the core
  * closes first is last: the viewer above everything, a chosen search result's details above Search (issue #76),
- * search or settings above the details opened before them (ruling R45), which sit above the open set.
+ * search or settings above the details opened before them (ruling R45), which sit above the open set. On a phone
+ * ([detailsAsSheet]) the details are a sheet over the screen below instead (spec goal 11), and no route stands for them.
  */
-fun backStackFor(snapshot: Snapshot): List<NavKey> {
+fun backStackFor(snapshot: Snapshot, detailsAsSheet: Boolean = false): List<NavKey> {
     val section = when (snapshot.screen) {
         Screen.Loading -> return listOf(Route.Loading)
         is Screen.Setup -> return listOf(Route.Setup)
@@ -52,7 +53,7 @@ fun backStackFor(snapshot: Snapshot): List<NavKey> {
     } else {
         stack += Route.Library(section)
     }
-    val details = snapshot.selection?.let { Route.Details(it.row.selectionId) }
+    val details = snapshot.selection?.takeUnless { detailsAsSheet }?.let { Route.Details(it.row.selectionId) }
     if (!snapshot.detailsOverSearch) details?.let { stack += it }
     when (snapshot.screen) {
         Screen.Search -> stack += Route.Search

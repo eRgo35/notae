@@ -64,6 +64,10 @@ import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.details.DetailsScreen
+import com.c2yz.notae.ui.details.DetailsSheetOverlay
+import com.c2yz.notae.ui.details.sheetSelection
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.MetadataEditor
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.search.SearchScreen
@@ -101,7 +105,9 @@ fun NotaeNavDisplay(
     syncWords: () -> String? = { null },
     syncQr: () -> QrMatrix? = { null },
 ) {
-    val backStack = backStackFor(snapshot)
+    // Spec goal 11: a phone shows the details as a sheet over the screen below, not as a screen of their own.
+    val phone = windowWidthClass() == WidthClass.COMPACT
+    val backStack = backStackFor(snapshot, detailsAsSheet = phone)
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
     val claims = remember { BackClaims() }
     BoxWithConstraints(modifier.shellFrame()) {
@@ -151,6 +157,8 @@ fun NotaeNavDisplay(
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
+            // Under the dialogs it opens (Edit details, Add to set), with its own back handling.
+            DetailsSheetOverlay(sheetSelection(snapshot, phone), snapshot, onAction)
             AnimatedOverlay(snapshot.metadataEditor) { MetadataEditor(it, onAction) }
             SetOverlays(snapshot, onAction)
             AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }

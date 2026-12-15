@@ -198,6 +198,7 @@
     <string name="details_composer">Kompozytor</string>
     <string name="details_tags">Tagi</string>
     <string name="details_file">Plik</string>
+    <string name="details_versions">Wersje</string>
     <string name="origin_filename">Z nazwy pliku</string>
     <string name="origin_desktop">Z katalogu</string>
     <string name="origin_manual">Edytowano</string>

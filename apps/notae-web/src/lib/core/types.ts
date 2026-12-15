@@ -137,6 +137,7 @@ export type Row = {
   thumbnail: string | null;
   score_note: string | null;
   set_note: string | null;
+  versions: number;
 };
 
 export type RowStatus =
@@ -568,6 +569,7 @@ export const ROW_KEYS = [
   'thumbnail',
   'score_note',
   'set_note',
+  'versions',
 ] as const satisfies readonly (keyof Row)[];
 
 // Fails to compile when a key of the type is missing from its list.

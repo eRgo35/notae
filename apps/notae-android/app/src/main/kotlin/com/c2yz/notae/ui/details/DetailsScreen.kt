@@ -363,7 +363,7 @@ private fun Position(selection: Selection, modifier: Modifier) {
 }
 
 @Composable
-private fun FavoriteButton(row: ScoreRowData, onAction: (Action) -> Unit) {
+internal fun FavoriteButton(row: ScoreRowData, onAction: (Action) -> Unit) {
     // The star pops when it turns on; not when the screen opens on a favorite, nor when it turns off.
     val pop = remember { Animatable(1f) }
     var was by remember { mutableStateOf(row.favorite) }
@@ -614,7 +614,7 @@ internal fun NoteBlock(label: String, text: String?, add: String, onClick: () ->
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, note: String?, modifier: Modifier, stacked: Boolean) {
+internal fun InfoRow(label: String, value: String, note: String?, modifier: Modifier, stacked: Boolean) {
     val c = NotaeTheme.colors
     if (stacked) {
         // A phone puts the label above its value, so a long file path keeps the whole width.
@@ -639,7 +639,7 @@ private fun InfoRow(label: String, value: String, note: String?, modifier: Modif
 }
 
 @Composable
-private fun Divider(modifier: Modifier = Modifier) {
+internal fun Divider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(NotaeTheme.colors.divider))
 }
 
@@ -654,7 +654,7 @@ private fun originText(origin: Origin): String? = when (origin) {
 
 /** A row's status (texts.rs `row_status`) as a plain sentence; a ready score and text pending show none. */
 @Composable
-private fun statusText(status: RowStatus): String? = when (status) {
+internal fun statusText(status: RowStatus): String? = when (status) {
     RowStatus.READY -> null
     RowStatus.TEXT_PENDING -> null
     RowStatus.MISSING_FROM_LIBRARY -> stringResource(R.string.status_missing)

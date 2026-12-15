@@ -193,6 +193,7 @@
     <string name="details_composer">Composer</string>
     <string name="details_tags">Tags</string>
     <string name="details_file">File</string>
+    <string name="details_versions">Versions</string>
     <string name="origin_filename">From filename</string>
     <string name="origin_desktop">From the catalogue</string>
     <string name="origin_manual">Edited</string>

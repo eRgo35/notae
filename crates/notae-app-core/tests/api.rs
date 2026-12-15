@@ -3044,6 +3044,29 @@ fn sidecar_versions_reach_the_viewer_before_page_sets() {
 }
 
 #[test]
+fn a_row_counts_the_versions_the_viewer_offers() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.chant_pages = Some(vec![(1, 2)]);
+    entry.modern_pages = Some(vec![(3, 4)]);
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    // The old page sets count as Chant and Modern, as in the viewer.
+    assert_eq!(library.rows[0].versions, 2);
+    harness.core.dispatch(Action::SelectScore {
+        selection_id: library.rows[0].selection_id.clone(),
+    });
+    let selection = harness
+        .core
+        .snapshot()
+        .selection
+        .expect("the score is selected");
+    assert_eq!(selection.row.versions, 2);
+}
+
+#[test]
 fn a_bad_version_list_is_a_package_problem_and_no_versions() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);

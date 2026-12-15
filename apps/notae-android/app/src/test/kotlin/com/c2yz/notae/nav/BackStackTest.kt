@@ -70,6 +70,27 @@ class BackStackTest {
     }
 
     @Test
+    fun a_phone_draws_the_details_as_a_sheet_not_a_route() {
+        // Spec goal 11: on a phone the selection is a sheet over the screen below, so no route stands for it.
+        val base = Fixture.base
+        assertEquals(
+            listOf(Route.Library("all")),
+            backStackFor(base.copy(screen = Screen.Library, sectionKey = "all", selection = selection("score")), detailsAsSheet = true),
+        )
+        assertEquals(
+            listOf(Route.Library("all"), Route.Search),
+            backStackFor(base.copy(screen = Screen.Search, sectionKey = "all", selection = selection("score"), detailsOverSearch = true), detailsAsSheet = true),
+        )
+        assertEquals(
+            listOf(Route.Library("all"), Route.Viewer("score", null)),
+            backStackFor(
+                base.copy(screen = Screen.Library, sectionKey = "all", selection = selection("score"), viewer = Fixture.viewer(selection("score").row)),
+                detailsAsSheet = true,
+            ),
+        )
+    }
+
+    @Test
     fun viewer_sits_above_the_screen_it_opened_from() {
         val base = Fixture.base
         val details = selection("score")

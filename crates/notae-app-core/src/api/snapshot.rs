@@ -309,6 +309,10 @@ pub struct Row {
     pub score_note: Option<String>,
     /// The set note on this occurrence of the piece; `None` outside a set.
     pub set_note: Option<String>,
+    /// How many versions the viewer offers of the score (the sidecar's, or its old page sets
+    /// as Chant and Modern); 0 when it shows the PDF's pages as they are.
+    #[uniffi(default = 0)]
+    pub versions: u32,
 }
 
 /// Where a metadata value came from ([`notae_domain::MetadataOrigin`]).
@@ -759,6 +763,15 @@ pub enum VersionName {
 }
 
 /// The versions the viewer offers of a score: its own, or else its old page sets.
+/// How many versions [`viewer_versions`] makes, without building them for every row.
+fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageSets>) -> u32 {
+    match (versions, sets) {
+        (Some(versions), _) => count(versions.len()),
+        (None, Some(_)) => 2,
+        (None, None) => 0,
+    }
+}
+
 fn viewer_versions(
     versions: Option<&[Version]>,
     sets: Option<&notae_domain::PageSets>,
@@ -1385,7 +1398,9 @@ impl<'a> RowLookup<'a> {
     fn row(&self, row: SearchRow) -> Row {
         let model = self.model;
         let thumbnail = self.thumbnail_for(&row.note_key, row.missing);
+        let versions = version_count(row.versions.as_deref(), row.page_sets.as_ref());
         Row {
+            versions,
             score_note: self
                 .score_notes
                 .get(row.note_key.as_str())

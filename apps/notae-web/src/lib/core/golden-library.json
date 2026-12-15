@@ -73,7 +73,8 @@
       "text_pending": true,
       "thumbnail": null,
       "title": "Ave Maria",
-      "title_origin": "FilenameDerived"
+      "title_origin": "FilenameDerived",
+      "versions": 0
     },
     {
       "composer": null,
@@ -95,7 +96,8 @@
       "text_pending": true,
       "thumbnail": null,
       "title": "Kyrie",
-      "title_origin": "FilenameDerived"
+      "title_origin": "FilenameDerived",
+      "versions": 0
     }
   ],
   "screen": {
