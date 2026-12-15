@@ -38,6 +38,7 @@ export type ToWorker =
   | { type: 'dispatch'; action: Action }
   | { type: 'back'; id: number }
   | { type: 'importZip'; file: File }
+  | { type: 'importFolder'; folder: FileSystemDirectoryHandle }
   | { type: 'downloadLink'; url: string; keepUpdated: boolean }
   | { type: 'checkLink'; manual: boolean }
   | { type: 'stopLink' }

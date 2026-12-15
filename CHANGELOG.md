@@ -9,6 +9,19 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Web app: the open-source licenses open in the app from Settings, and Settings shows the version.
+- Web app: the library sidebar collapses to an icon rail, remembered per orientation.
+- Web app: the licenses screen takes focus and wraps long lines; the sidebar toggle and rail buttons are labelled for assistive technology; the set drag handle is out of the tab order.
+- Web app: a set is reordered by dragging a row by its handle, as on Android; the arrows stay.
+- Web app: a library opens from a folder in Chrome and Edge, replacing the library like a ZIP; its errors speak of the folder.
+- Web app: `scripts/deploy-web.sh vX.Y.Z` builds a tagged release and deploys it from this PC.
+
+### Fixed
+
+- Web app: on a phone, the bottom bar's section buttons have names for screen readers (they were read as "button").
+
 ## [0.20.0] - 2026-12-14
 
 Notae 0.20.0 is half the size and opens the schola's library link from a QR code. See

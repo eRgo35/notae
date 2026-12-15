@@ -13,6 +13,7 @@
   import CoreDialogs from './ui/CoreDialogs.svelte';
   import Library from './ui/Library.svelte';
   import LibrarySheet from './ui/LibrarySheet.svelte';
+  import Licenses from './ui/Licenses.svelte';
   import Loading from './ui/Loading.svelte';
   import Search from './ui/Search.svelte';
   import Settings from './ui/Settings.svelte';
@@ -29,6 +30,8 @@
   let snapshot = $state.raw<Snapshot | null>(null);
   /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
+  /** The running or last import came from a folder, so its failures speak of a folder. */
+  let fromFolder = $state(false);
   let importDialog = $state<HTMLDialogElement>();
   /** The link the library is kept up to date from, and how its last check went. */
   let link = $state<LinkStatus | null>(null);
@@ -42,7 +45,7 @@
   let importInput: HTMLInputElement;
   let replaceDialog: HTMLDialogElement;
   /** The file waiting for the user to confirm it replaces the library. */
-  let chosen = $state<File | null>(null);
+  let chosen = $state<File | FileSystemDirectoryHandle | null>(null);
   let client = $state.raw<CoreClient | null>(null);
   let guard: Guard | null = null;
   /** Stops the browser's Back from going to the core. */
@@ -189,7 +192,35 @@
   }
 
   function importZip(file: File): void {
+    fromFolder = false;
     client?.send({ type: 'importZip', file });
+  }
+
+  /** Sends [chosen]: a ZIP file or a folder. */
+  function importPicked(picked: File | FileSystemDirectoryHandle): void {
+    if (picked instanceof File) importZip(picked);
+    else {
+      fromFolder = true;
+      client?.send({ type: 'importFolder', folder: picked });
+    }
+  }
+
+  /** A folder picked in the Library sheet; with a library open it replaces it only once the user says so. */
+  function folderChosen(folder: FileSystemDirectoryHandle): void {
+    librarySheet = false;
+    if (libraryDir === null || snapshot?.screen.type === 'Setup') {
+      importPicked(folder);
+      return;
+    }
+    chosen = folder;
+    replaceDialog.showModal();
+  }
+
+  /** The folder picker failed (not cancelled): shown as an import that could not be read. */
+  function folderFailed(error: unknown): void {
+    librarySheet = false;
+    fromFolder = true;
+    importState = { kind: 'failed', reason: 'unreadable', detail: String(error) };
   }
 
   /** Opens the file chooser; with a library open, the chosen ZIP replaces it only once the user says so. */
@@ -212,9 +243,9 @@
   }
 
   function replace(): void {
-    const file = chosen;
+    const picked = chosen;
     replaceDialog.close();
-    if (file !== null) importZip(file);
+    if (picked !== null) importPicked(picked);
   }
 
   function downloadLink(url: string, keepUpdated: boolean): void {
@@ -277,11 +308,14 @@
           case 'not_zip':
             return t('zip_error_not_zip');
           case 'no_pdfs':
-            return t('zip_error_no_pdfs');
+            return t(fromFolder ? 'web_folder_error_no_pdfs' : 'zip_error_no_pdfs');
           case 'no_space':
             return t('zip_error_no_space');
           case 'unreadable':
-            return t('zip_error_unreadable', state.detail ?? '');
+            return t(
+              fromFolder ? 'web_folder_error_unreadable' : 'zip_error_unreadable',
+              state.detail ?? '',
+            );
         }
     }
   }
@@ -400,7 +434,13 @@
 {:else if snapshot === null || snapshot.screen.type === 'Loading'}
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
-  <Setup setup={snapshot.screen.setup} onChoose={chooseZip} onDownload={downloadLink} />
+  <Setup
+    setup={snapshot.screen.setup}
+    onChoose={chooseZip}
+    onFolder={folderChosen}
+    onFolderFailed={folderFailed}
+    onDownload={downloadLink}
+  />
 {:else if snapshot.viewer !== null}
   <Viewer
     viewer={snapshot.viewer}
@@ -413,7 +453,9 @@
   <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
   <Search {snapshot} send={dispatch} />
-{:else if client !== null && (snapshot.screen.type === 'Settings' || snapshot.screen.type === 'Licenses')}
+{:else if snapshot.screen.type === 'Licenses'}
+  <Licenses send={dispatch} />
+{:else if client !== null && snapshot.screen.type === 'Settings'}
   <Settings
     {snapshot}
     send={dispatch}
@@ -433,6 +475,8 @@
     onStop={() => client?.send({ type: 'stopLink' })}
     onRescan={() => dispatch({ type: 'Rescan' })}
     onChoose={chooseZip}
+    onFolder={folderChosen}
+    onFolderFailed={folderFailed}
     onDownload={downloadLink}
   />
 {/if}

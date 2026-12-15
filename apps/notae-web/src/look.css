@@ -22,6 +22,7 @@
   --text-s: 0.875rem;
   --wide-details: 26rem;
   --sidebar: 15rem;
+  --rail: 4.5rem;
   --scrim: rgb(0 0 0 / 0.4);
   /* A score's page: white in either theme, as pdf.js draws it. */
   --paper: #ffffff;

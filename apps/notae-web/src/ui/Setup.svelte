@@ -1,5 +1,5 @@
 <script lang="ts">
-  // No library is open yet. The web takes its library from a ZIP file or a link.
+  // No library is open yet. The web takes its library from a ZIP file, a link or (Chrome, Edge) a folder.
   import type { SetupScreen } from '../lib/core/types';
   import { setupErrorText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -9,10 +9,14 @@
   let {
     setup,
     onChoose,
+    onFolder,
+    onFolderFailed,
     onDownload,
   }: {
     setup: SetupScreen;
     onChoose: () => void;
+    onFolder: (folder: FileSystemDirectoryHandle) => void;
+    onFolderFailed: (error: unknown) => void;
     onDownload: (url: string, keepUpdated: boolean) => void;
   } = $props();
 </script>
@@ -42,7 +46,7 @@
   {#if setup.type === 'Error'}
     <p class="error" role="alert">{setupErrorText(setup.error)}</p>
   {/if}
-  <ZipImportSheet {onChoose} {onDownload} />
+  <ZipImportSheet {onChoose} {onFolder} {onFolderFailed} {onDownload} />
 </main>
 
 <style>

@@ -7,7 +7,9 @@ import {
   lacksLibraryData,
   patchLibrary,
   repairPatch,
+  folderSources,
   sha256,
+  unpackSources,
   unpackZip,
   type Manifest,
 } from './library';
@@ -336,4 +338,63 @@ test('a library unpacks into a generation folder', async () => {
   const d = new MemoryDir();
   const { manifest } = await unpackZip(await samples(), d);
   expect(isGeneration(manifest.dir)).toBe(true);
+});
+
+// A directory handle made of plain objects: a tree of names to file contents or subtrees.
+type Tree = { [name: string]: string | Tree };
+const fakeFolder = (tree: Tree, name = 'root'): FileSystemDirectoryHandle =>
+  ({
+    kind: 'directory',
+    name,
+    async *entries() {
+      for (const [n, v] of Object.entries(tree)) {
+        yield [
+          n,
+          typeof v === 'string'
+            ? {
+                kind: 'file',
+                name: n,
+                getFile: async () => new File([v], n, { lastModified: 1234 }),
+              }
+            : fakeFolder(v, n),
+        ];
+      }
+    },
+  }) as unknown as FileSystemDirectoryHandle;
+
+test('a folder gives its PDFs by relative paths, nothing hidden or from macOS', async () => {
+  const folder = fakeFolder({
+    'a.pdf': 'abc',
+    sub: { 'b.pdf': '' },
+    '.Trash-1000': { 'x.pdf': 'x' },
+    __MACOSX: { 'y.pdf': 'y' },
+    'notes.txt': 'n',
+    sub2: { __MACOSX: { 'z.pdf': 'z' } },
+  });
+  const sources = await folderSources(folder);
+  expect(sources.map((s) => s.path).sort()).toEqual(['a.pdf', 'sub/b.pdf', 'sub2/__MACOSX/z.pdf']);
+});
+
+test('a folder unpacks into a new generation with sizes, CRC-32 and SHA-256', async () => {
+  const d = new MemoryDir();
+  const sources = await folderSources(fakeFolder({ 'a.pdf': 'abc', sub: { 'b.pdf': '' } }));
+  const { manifest } = await unpackSources(sources, d);
+  const a = manifest.files.find((f) => f.path === 'a.pdf');
+  expect(a).toEqual({
+    path: 'a.pdf',
+    size: 3,
+    crc32: 0x352441c2,
+    modified_millis: 1234,
+    sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  });
+  expect(manifest.files.find((f) => f.path === 'sub/b.pdf')).toMatchObject({ size: 0 });
+  expect(await d.read(`${manifest.dir}/a.pdf`)).toEqual(new TextEncoder().encode('abc'));
+  expect(await d.list(manifest.dir)).toHaveLength(2);
+});
+
+test('a folder without PDFs fails with no_pdfs and writes nothing', async () => {
+  const d = new MemoryDir();
+  const sources = await folderSources(fakeFolder({ 'notes.txt': 'n' }));
+  expect(await reason(unpackSources(sources, d))).toBe('no_pdfs');
+  expect(await d.list('')).toEqual([]);
 });

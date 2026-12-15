@@ -34,7 +34,10 @@
       | 'undo'
       | 'redo'
       | 'person'
-      | 'more';
+      | 'more'
+      | 'panel-left-close'
+      | 'panel-left-open'
+      | 'drag';
   } = $props();
 </script>
 
@@ -49,7 +52,18 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  {#if name === 'search'}
+  {#if name === 'panel-left-close' || name === 'panel-left-open'}
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M9 3v18" />
+    <path d={name === 'panel-left-close' ? 'm16 15-3-3 3-3' : 'm14 9 3 3-3 3'} />
+  {:else if name === 'drag'}
+    <!-- Android's ic_grip_vertical: two columns of three dots. -->
+    {#each [8, 14] as x (x)}
+      {#each [5, 12, 19] as y (y)}
+        <circle cx={x + 1} cy={y} r="1" />
+      {/each}
+    {/each}
+  {:else if name === 'search'}
     <circle cx="10.5" cy="10.5" r="6.5" />
     <path d="m15.5 15.5 5 5" />
   {:else if name === 'back'}

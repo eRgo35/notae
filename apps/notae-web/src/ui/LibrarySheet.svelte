@@ -1,7 +1,6 @@
 <script lang="ts">
   // The Library sheet: the library's name, the link it is kept up to date from (how the last check
-  // went, Check now, Stop updating), a ZIP or link to replace it with, Scan library, and the
-  // open-source licenses.
+  // went, Check now, Stop updating), a ZIP or link to replace it with, and Scan library.
   import { agoText } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { LinkStatus } from '../lib/protocol';
@@ -18,6 +17,8 @@
     onStop,
     onRescan,
     onChoose,
+    onFolder,
+    onFolderFailed,
     onDownload,
   }: {
     open: boolean;
@@ -29,6 +30,8 @@
     onStop: () => void;
     onRescan: () => void;
     onChoose: () => void;
+    onFolder: (folder: FileSystemDirectoryHandle) => void;
+    onFolderFailed: (error: unknown) => void;
     onDownload: (url: string, keepUpdated: boolean) => void;
   } = $props();
 
@@ -86,17 +89,13 @@
       </div>
     </section>
   {/if}
-  <ZipImportSheet {onChoose} {onDownload} />
+  <ZipImportSheet {onChoose} {onFolder} {onFolderFailed} {onDownload} />
   <div class="actions">
     <button type="button" class="text" disabled={!rescanEnabled} onclick={onRescan}>
       {t('library_scan')}
     </button>
     <button type="button" class="text" onclick={() => dialog?.close()}>{t('dismiss')}</button>
   </div>
-  <!-- Written at build time by scripts/third-party-licenses.mjs. -->
-  <a class="licenses" href="/third-party-licenses.txt" target="_blank" rel="noopener">
-    {t('settings_licenses')}
-  </a>
 </dialog>
 
 <style>
@@ -122,9 +121,5 @@
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .licenses {
-    justify-self: start;
-    color: var(--text-muted);
   }
 </style>

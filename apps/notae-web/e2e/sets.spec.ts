@@ -209,3 +209,43 @@ test('a drawing is kept when the page reloads in drawing mode', async ({ page })
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 });
+
+test('a set is reordered by dragging a row by its handle, and the order is kept', async ({
+  page,
+}) => {
+  await imported(page);
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: 'New set' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Order');
+  await dialog.getByRole('button', { name: 'Save set' }).click();
+  await expect(dialog).toBeHidden();
+  for (const text of ['One', 'Two', 'Three']) {
+    await page.getByRole('button', { name: /^Add/ }).first().click();
+    await dialog.getByRole('tab', { name: 'Text note' }).click();
+    await dialog.getByLabel('Note').fill(text);
+    await dialog.getByRole('button', { name: 'Add note' }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  await page.getByRole('button', { name: 'Reorder' }).click();
+  const labels = page.locator('ol.reorder .label');
+  await expect(labels).toHaveText(['One', 'Two', 'Three']);
+  const handle = page.getByRole('button', { name: 'Drag to reorder One' });
+  const box = (await handle.boundingBox())!;
+  const row = (await page.locator('ol.reorder li').first().boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + row.height, { steps: 4 });
+  await page.mouse.move(x, y + row.height * 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(labels).toHaveText(['Two', 'Three', 'One']);
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.reload();
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: /Order/ }).first().click();
+  await expect(page.locator('ul li')).toContainText(['Two', 'Three', 'One']);
+});

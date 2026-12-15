@@ -20,4 +20,6 @@
     <string name="web_storage_kept">Przeglądarka zachowuje dane Notae.</string>
     <string name="web_storage_not_kept">Przeglądarka może usunąć dane Notae, gdy zabraknie miejsca. Wyeksportuj zestawy jako kopię zapasową.</string>
     <string name="web_storage_keep">Zachowaj dane</string>
+    <string name="web_folder_error_no_pdfs">W tym folderze nie ma plików PDF.</string>
+    <string name="web_folder_error_unreadable">Nie udało się odczytać folderu: %1$s</string>
 </resources>
