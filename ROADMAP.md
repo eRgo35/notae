@@ -74,8 +74,9 @@ Phone UI redesign after the maintainer's video review (One UI)
 
 Tablet redesign after the maintainer's tablet video review
 
-0 of 8 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
 
+- [ ] [#157](https://github.com/eRgo35/notae/issues/157) Web: adopt the v0.22.0 phone redesign
 - [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
 - [ ] [#159](https://github.com/eRgo35/notae/issues/159) Tablet: bring the phone redesign to the large screen
 - [ ] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
@@ -84,16 +85,16 @@ Tablet redesign after the maintainer's tablet video review
 - [ ] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
 - [ ] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
 - [ ] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
+- [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
 
 ## Later
 
 Planned, with no version yet.
 
-0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [ ] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
-- [ ] [#157](https://github.com/eRgo35/notae/issues/157) Web: adopt the v0.22.0 phone redesign
 
 <!-- roadmap:end -->
 
