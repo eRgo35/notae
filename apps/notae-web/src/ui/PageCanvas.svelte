@@ -1,6 +1,6 @@
 <script lang="ts">
   // One page of a score, `w`×`h` CSS pixels, drawn by pdf.js on white into a canvas of at most
-  // canvasPixels(). A `lazy` page holds its canvas only while within one screen of its scrolling
+  // canvasPixels(); a big page shows at half the resolution first. A `lazy` page holds its canvas only while within one screen of its scrolling
   // `root`; leaving, the canvas gives its memory back (width = height = 0), as iOS caps what
   // all canvases may hold. With an `ink` colour the page is tinted after drawing: white goes clear
   // and black the ink (native notation in the app's colours).
@@ -33,6 +33,15 @@
     /** What lies over the page: its drawings. */
     children?: Snippet;
   } = $props();
+
+  /** Below this many pixels a page draws quickly enough without a preview. */
+  const PREVIEW_FROM_PIXELS = 250_000;
+
+  /** Half the width and height of [size], when it is big enough to be worth a preview. */
+  function previewSize(size: { width: number; height: number }) {
+    if (size.width * size.height < PREVIEW_FROM_PIXELS) return null;
+    return { width: Math.ceil(size.width / 2), height: Math.ceil(size.height / 2) };
+  }
 
   let box = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
@@ -70,18 +79,41 @@
     let stopped = false;
     let page: PDFPageProxy | null = null;
     let task: RenderTask | null = null;
+    /** The page drawn [w]×[h] on a canvas of its own. */
+    const drawOwn = async (from: PDFPageProxy, w: number, h: number) => {
+      const drawn = document.createElement('canvas');
+      drawn.width = w;
+      drawn.height = h;
+      const viewport = from.getViewport({ scale: w / from.getViewport({ scale: 1 }).width });
+      task = from.render({ canvas: drawn, viewport, background: 'white' });
+      await task.promise;
+      return drawn;
+    };
+    /** Puts [drawn] on the page, stretched to its full size, and lets go of its memory. */
+    const show = (drawn: HTMLCanvasElement) => {
+      if (!stopped) target.getContext('2d')?.drawImage(drawn, 0, 0, size.width, size.height);
+      drawn.width = 0;
+    };
     void (async () => {
       page = await from.getPage(at);
       if (stopped) return;
+      target.width = size.width;
+      target.height = size.height;
+      // A big page: a quarter of the pixels first, quick to draw, then the sharp page over it (#166).
+      const preview = colour === undefined ? previewSize(size) : null;
+      if (preview !== null) {
+        show(await drawOwn(page, preview.width, preview.height));
+        if (stopped) return;
+        show(await drawOwn(page, size.width, size.height));
+        return;
+      }
       const viewport = page.getViewport({
         scale: size.width / page.getViewport({ scale: 1 }).width,
       });
       // pdf.js draws on an opaque canvas, so a tinted page is drawn on another first.
       const drawn = colour === undefined ? target : document.createElement('canvas');
-      for (const each of [target, drawn]) {
-        each.width = size.width;
-        each.height = size.height;
-      }
+      drawn.width = size.width;
+      drawn.height = size.height;
       task = page.render({ canvas: drawn, viewport, background: 'white' });
       await task.promise;
       if (colour === undefined || stopped) return;

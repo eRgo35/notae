@@ -379,7 +379,7 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   const second = page.getByRole('img', { name: 'Line 2 of 5' });
   await expect(second).toBeVisible();
   // A score with no versions names none, and lines are not counted.
-  await expect(page.locator('.bar p')).toHaveCount(0);
+  await expect(page.locator('.viewer .bar p')).toHaveCount(0);
   await expect.poll(() => drawn(page)).toBe(5);
   // 520 points wide and 76 high, across the window.
   const box = await second.boundingBox();

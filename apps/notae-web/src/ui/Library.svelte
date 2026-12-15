@@ -1,10 +1,23 @@
+<script module lang="ts">
+  import type { Snapshot as Shown } from '../lib/core/types';
+
+  /**
+   * The snapshot the library shows once [next] came, [kept] being the one it showed: [next] while the library is on
+   * screen; [kept] under Search, Settings, Licenses and an open score, as it was when it was last seen; none without a
+   * library.
+   */
+  export function keptLibrary(kept: Shown | null, next: Shown): Shown | null {
+    if (next.screen.type === 'Loading' || next.screen.type === 'Setup') return null;
+    return next.screen.type === 'Library' && next.viewer === null ? next : kept;
+  }
+</script>
+
 <script lang="ts">
   // The library: the sections (a side panel in a wide window, a bottom bar in a narrow one), the
   // section's title and count, Search, the grid or list switch, the Library sheet and Settings, the
   // banner, and the section's content: the scores, under the headings of the library's sections
   // when it has any; the sets; or an open set with its tools. The chosen score's details sit beside
   // the list in a wide window and over it in a narrow one.
-  import { untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -118,13 +131,42 @@
     scoreGroups(snapshot.rows, byNumber ? (snapshot.library_layout?.sections ?? []) : []),
   );
 
+  /**
+   * How many scores a section draws in one task: a long section comes in parts, a task each, so it does not hold the
+   * page (#166).
+   */
+  const ROWS_PER_TASK = 150;
+  /** How many of the section [key]'s scores are drawn; a new section starts again from its first part. */
+  let grown = $state<{ key: string; count: number } | null>(null);
+  const drawnRows = $derived(grown?.key === key ? grown.count : ROWS_PER_TASK);
+  $effect(() => {
+    // The section drawn now is the one a later return to another starts again from.
+    if (grown?.key !== key) grown = { key, count: drawnRows };
+    if (drawnRows >= snapshot.rows.length) return;
+    const next = { key, count: drawnRows + ROWS_PER_TASK };
+    const later = setTimeout(() => (grown = next), 0);
+    return () => clearTimeout(later);
+  });
+  /** [groups], cut after their first drawnRows scores. */
+  const shownGroups = $derived.by(() => {
+    if (drawnRows >= snapshot.rows.length) return groups;
+    let left = drawnRows;
+    const cut: Group[] = [];
+    for (const group of groups) {
+      if (left <= 0) break;
+      cut.push({ ...group, rows: group.rows.slice(0, left) });
+      left -= group.rows.length;
+    }
+    return cut;
+  });
+
   let searchButton = $state<HTMLButtonElement>();
   let rows = $state<HTMLDivElement>();
   /** The score whose details were open last, to give the keyboard back to when they close. */
   let lastSelected: string | null = null;
 
   $effect(() => {
-    if (untrack(() => fromSearch)) searchButton?.focus();
+    if (fromSearch) searchButton?.focus();
   });
 
   $effect(() => {
@@ -278,7 +320,7 @@
       </div>
     {:else}
       <div class="groups" bind:this={rows}>
-        {#each groups as group (group.section?.from)}
+        {#each shownGroups as group (group.section?.from)}
           {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
           <ul class:grid={view !== 'List'}>
             {#each group.rows as row (row.selection_id)}
@@ -417,6 +459,14 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: var(--space-m);
+  }
+  /* A score out of view costs no style or layout work; it keeps the room it last took (#166). */
+  li {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 64px;
+  }
+  ul.grid li {
+    contain-intrinsic-size: auto 18rem;
   }
   .beside {
     position: sticky;

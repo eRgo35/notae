@@ -48,6 +48,7 @@
   import Modal from './Modal.svelte';
   import NoteBlocks from './NoteBlocks.svelte';
   import PageCanvas from './PageCanvas.svelte';
+  import Thumb from './Thumb.svelte';
 
   let {
     viewer,
@@ -755,6 +756,9 @@
   <div class="area" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onclick={tapped}>
     {#if failed}
       <p class="error" role="alert">{t('web_viewer_cannot_open')}</p>
+    {:else if !loaded && viewer.row.thumbnail !== null}
+      <!-- While the PDF opens, its kept first-page picture (#166). -->
+      <div class="first"><Thumb name={viewer.row.thumbnail} /></div>
     {:else if loaded && opened !== null && shownKey === pieceKey && areaWidth > 0}
       {@const doc = opened.doc}
       {#if lines !== null}
@@ -1116,6 +1120,14 @@
     flex: 1;
     min-height: 0;
     background: var(--field);
+  }
+  .first {
+    position: absolute;
+    inset: var(--space-m);
+  }
+  .first :global(img) {
+    object-fit: contain;
+    object-position: center;
   }
   .area > .error {
     padding: var(--space-l);

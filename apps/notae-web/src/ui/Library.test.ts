@@ -6,7 +6,7 @@ import type { Action, Snapshot } from '../lib/core/types';
 import { titleText } from '../lib/format';
 import { setLanguage, t } from '../lib/i18n';
 import { orientation } from '../lib/orientation.svelte';
-import Library from './Library.svelte';
+import Library, { keptLibrary } from './Library.svelte';
 
 const snapshot = golden as Snapshot;
 let shown: ReturnType<typeof mount> | null = null;
@@ -284,4 +284,26 @@ test('a phone window names each section in the bottom bar', async () => {
       .toBeInTheDocument();
   }
   await page.viewport(1400, 900);
+});
+
+test('the library stays under Search, Settings and an open score, as it was when it was last shown', () => {
+  const library = snapshot;
+  expect(keptLibrary(null, library)).toBe(library);
+  const searching: Snapshot = { ...snapshot, screen: { type: 'Search' }, rows: [] };
+  expect(keptLibrary(library, searching)).toBe(library);
+  expect(keptLibrary(library, { ...snapshot, screen: { type: 'Settings' } })).toBe(library);
+  expect(keptLibrary(library, { ...snapshot, screen: { type: 'Licenses' } })).toBe(library);
+  const reading = { ...snapshot, viewer: {} as Snapshot['viewer'] };
+  expect(keptLibrary(library, reading)).toBe(library);
+  const back = { ...snapshot };
+  expect(keptLibrary(library, back)).toBe(back);
+});
+
+test('without a library there is none to keep', () => {
+  expect(keptLibrary(snapshot, { ...snapshot, screen: { type: 'Loading' } })).toBeNull();
+  const setup: Snapshot = {
+    ...snapshot,
+    screen: { type: 'Setup', setup: { type: 'Unconfigured' } },
+  };
+  expect(keptLibrary(snapshot, setup)).toBeNull();
 });

@@ -36,6 +36,8 @@ export type LinkStatus = {
 
 export type ToWorker =
   | { type: 'dispatch'; action: Action }
+  /** The page is being hidden or closed: what was written goes to the disk now, not in a moment. */
+  | { type: 'flush' }
   | { type: 'back'; id: number }
   | { type: 'importZip'; file: File }
   | { type: 'importFolder'; folder: FileSystemDirectoryHandle }

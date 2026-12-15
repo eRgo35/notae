@@ -67,6 +67,10 @@
     text-align: start;
     cursor: pointer;
   }
+  /* Inside the score's own box, which clips what is drawn outside it (Library.svelte, content-visibility). */
+  .row:focus-visible {
+    outline-offset: -2px;
+  }
   .row[aria-current='true'] {
     background: var(--accent-soft);
   }

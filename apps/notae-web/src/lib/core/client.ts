@@ -1,6 +1,6 @@
 // The main thread's side of the core's Worker.
 import type { FromWorker, ToWorker } from '../protocol';
-import type { QrMatrix, QrPayload, Snapshot } from './types';
+import type { QrMatrix, QrPayload, Row, Snapshot } from './types';
 
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
@@ -15,6 +15,8 @@ export class CoreClient {
       const m = event.data;
       if (m.type === 'snapshot') {
         if (this.snapshot !== null && m.snapshot.revision < this.snapshot.revision) return;
+        // A row that did not change stays the object it was, so the page leaves its item as it is.
+        m.snapshot.rows = reuseRows(this.snapshot?.rows ?? [], m.snapshot.rows);
         this.snapshot = m.snapshot;
       } else if ('id' in m) {
         this.#replies.get(m.id)?.(m);
@@ -90,4 +92,26 @@ export function unsupported(): boolean {
   } catch {
     return true;
   }
+}
+
+/** [next], with each row equal to one of [previous] (by its selection id) replaced by that row's object. */
+export function reuseRows(previous: Row[], next: Row[]): Row[] {
+  if (previous.length === 0) return next;
+  const before = new Map(previous.map((row) => [row.selection_id, row]));
+  return next.map((row) => {
+    const old = before.get(row.selection_id);
+    return old !== undefined && same(old, row) ? old : row;
+  });
+}
+
+/** True when the JSON values [a] and [b] are equal. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) =>
+    same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+  );
 }

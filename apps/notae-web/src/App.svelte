@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
   import type { Action, Backfill, Effect, Snapshot, SyncError } from './lib/core/types';
   import { installBack } from './lib/history';
   import { applyLanguage, language, t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
-  import { openScore, scoreFile, setupPdfjs } from './lib/pdf';
+  import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
   import { download, exportFile, shareSet } from './lib/share';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
   import CoreDialogs from './ui/CoreDialogs.svelte';
-  import Library from './ui/Library.svelte';
+  import Library, { keptLibrary } from './ui/Library.svelte';
   import LibrarySheet from './ui/LibrarySheet.svelte';
   import Licenses from './ui/Licenses.svelte';
   import Loading from './ui/Loading.svelte';
@@ -28,6 +29,12 @@
 
   let block = $state<Block | null>(null);
   let snapshot = $state.raw<Snapshot | null>(null);
+  /**
+   * What the library shows: the snapshot while it is on screen, and the last one it had under Search, Settings and an
+   * open score, where it stays put instead of being built again on the way back (#166).
+   */
+  let library = $state.raw<Snapshot | null>(null);
+  const libraryShown = $derived(snapshot?.screen.type === 'Library' && snapshot.viewer === null);
   /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
   /** The running or last import came from a folder, so its failures speak of a folder. */
@@ -54,11 +61,14 @@
   let libraryDir = $state<string | null>(null);
   /** Stops the back-fill that runs, if any. */
   let backfill: AbortController | null = null;
-  /** Where the page was scrolled when a score opened: the library or Search under it is gone until it closes. */
-  let placeBeforeViewer = 0;
+  /** Where the library was scrolled when another screen came over it: the page is that screen's until it goes. */
+  let placeOfLibrary = 0;
+  /** Another screen is over the library, or was until this update. */
+  let libraryAway = false;
+  /** Where Search was scrolled when a score opened over it: Search is built again when the score closes. */
+  let placeOfSearch = 0;
   const viewerOpen = $derived(snapshot?.viewer != null);
-
-  setupPdfjs();
+  let keptBox = $state<HTMLElement>();
 
   async function open(): Promise<void> {
     if (unsupported()) {
@@ -88,6 +98,7 @@
     client?.stop();
     client = null;
     snapshot = null;
+    library = null;
     importState = null;
     link = null;
     block = next;
@@ -108,10 +119,12 @@
       case 'snapshot':
         fromSearch = snapshot?.screen.type === 'Search' && m.snapshot.screen.type === 'Library';
         snapshot = m.snapshot;
+        if (library === null && m.snapshot.screen.type === 'Library') warmPdfjs();
+        library = keptLibrary(library, m.snapshot);
         chooseLanguage(m.snapshot.language);
         if (m.snapshot.sync.phase !== 'Off' || m.snapshot.screen.type !== 'Settings')
           syncRefused = null;
-        keepThumbnails(thumbnailNames(m.snapshot));
+        keepThumbnails(thumbnailNames([m.snapshot, library]));
         break;
       case 'effect':
         void runEffect(m.effect);
@@ -154,9 +167,11 @@
     document.documentElement.lang = language();
   });
 
-  /** The thumbnails the snapshot [s] can show. */
-  function thumbnailNames(s: Snapshot): Set<string> {
-    const rows = s.selection === null ? s.rows : [...s.rows, s.selection.row];
+  /** The thumbnails the snapshots [shown] can show. */
+  function thumbnailNames(shown: (Snapshot | null)[]): Set<string> {
+    const rows = shown.flatMap((s) =>
+      s === null ? [] : s.selection === null ? s.rows : [...s.rows, s.selection.row],
+    );
     return new Set(rows.flatMap((row) => (row.thumbnail === null ? [] : [row.thumbnail])));
   }
 
@@ -273,9 +288,15 @@
     if (screen === 'Library') dispatch({ type: 'OpenSearch' });
   }
 
-  /** Back in the tab: the Worker checks the link if an hour has passed, and syncs if a few minutes have. */
+  /**
+   * Back in the tab: the Worker checks the link if an hour has passed, and syncs if a few minutes have. Leaving it:
+   * what the Worker wrote goes to the disk now.
+   */
   function visibilityChanged(): void {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') {
+      client?.send({ type: 'flush' });
+      return;
+    }
     client?.send({ type: 'checkLink', manual: false });
     client?.send({ type: 'syncForeground' });
   }
@@ -341,15 +362,34 @@
     downloadLink(url, keepUpdated);
   }
 
-  // Before the screens change, so the page is still the library's; after, the page is rebuilt and put back.
+  // Before the screens change, so the page is still the library's; after, the library is shown and put back.
   $effect.pre(() => {
-    if (viewerOpen) placeBeforeViewer = window.scrollY;
+    if (libraryShown) return;
+    placeOfLibrary = window.scrollY;
+    libraryAway = true;
   });
 
   $effect(() => {
-    if (viewerOpen || placeBeforeViewer === 0) return;
-    window.scrollTo(0, placeBeforeViewer);
-    placeBeforeViewer = 0;
+    if (!libraryShown || !libraryAway) return;
+    libraryAway = false;
+    if (placeOfLibrary !== 0) window.scrollTo(0, placeOfLibrary);
+    placeOfLibrary = 0;
+    // The screen that had the keyboard is gone: open details get it back, as when they opened.
+    if (document.activeElement === document.body)
+      untrack(() => keptBox)
+        ?.querySelector<HTMLElement>('section.details')
+        ?.focus();
+  });
+
+  $effect.pre(() => {
+    if (viewerOpen && untrack(() => snapshot?.screen.type) === 'Search')
+      placeOfSearch = window.scrollY;
+  });
+
+  $effect(() => {
+    if (viewerOpen || placeOfSearch === 0) return;
+    if (untrack(() => snapshot?.screen.type) === 'Search') window.scrollTo(0, placeOfSearch);
+    placeOfSearch = 0;
   });
 
   $effect(() => {
@@ -441,28 +481,38 @@
     onFolderFailed={folderFailed}
     onDownload={downloadLink}
   />
-{:else if snapshot.viewer !== null}
-  <Viewer
-    viewer={snapshot.viewer}
-    layout={snapshot.layout}
-    dir={libraryDir}
-    send={dispatch}
-    onLibrary={() => (librarySheet = true)}
-  />
-{:else if snapshot.screen.type === 'Library'}
-  <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
-{:else if snapshot.screen.type === 'Search'}
-  <Search {snapshot} send={dispatch} />
-{:else if snapshot.screen.type === 'Licenses'}
-  <Licenses send={dispatch} />
-{:else if client !== null && snapshot.screen.type === 'Settings'}
-  <Settings
-    {snapshot}
-    send={dispatch}
-    onLibrary={() => (librarySheet = true)}
-    syncHost={client}
-    {syncRefused}
-  />
+{:else}
+  {#if library !== null}
+    <div class="kept" bind:this={keptBox} class:away={!libraryShown} inert={!libraryShown}>
+      <Library
+        snapshot={library}
+        send={dispatch}
+        onLibrary={() => (librarySheet = true)}
+        {fromSearch}
+      />
+    </div>
+  {/if}
+  {#if snapshot.viewer !== null}
+    <Viewer
+      viewer={snapshot.viewer}
+      layout={snapshot.layout}
+      dir={libraryDir}
+      send={dispatch}
+      onLibrary={() => (librarySheet = true)}
+    />
+  {:else if snapshot.screen.type === 'Search'}
+    <Search {snapshot} send={dispatch} />
+  {:else if snapshot.screen.type === 'Licenses'}
+    <Licenses send={dispatch} />
+  {:else if client !== null && snapshot.screen.type === 'Settings'}
+    <Settings
+      {snapshot}
+      send={dispatch}
+      onLibrary={() => (librarySheet = true)}
+      syncHost={client}
+      {syncRefused}
+    />
+  {/if}
 {/if}
 {#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search' || snapshot?.screen.type === 'Settings')}
   <LibrarySheet
@@ -490,7 +540,7 @@
 <UpdatePrompt />
 
 <svelte:document onvisibilitychange={visibilityChanged} />
-<svelte:window onkeydown={keyDown} />
+<svelte:window onkeydown={keyDown} onpagehide={() => client?.send({ type: 'flush' })} />
 
 <input
   bind:this={fileInput}
@@ -572,3 +622,15 @@
     {/if}
   {/if}
 </dialog>
+
+<style>
+  /* The library under another screen: kept, but neither drawn nor laid out, and out of the page's height. */
+  .kept.away {
+    content-visibility: hidden;
+  }
+  @supports not (content-visibility: hidden) {
+    .kept.away {
+      display: none;
+    }
+  }
+</style>

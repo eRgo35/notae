@@ -36,6 +36,7 @@ import {
   type Download,
   type LinkState,
 } from './link';
+import { deferFlushes, SnapshotFilter } from './quiet';
 import { runRound, SyncScheduler, takeSyncEffect } from './sync';
 import { forgetSecret, loadSecret, saveSecret } from './sync-secret';
 import { ZipError } from './zip';
@@ -66,6 +67,14 @@ let latest: Snapshot | null = null;
  * being posted, so asking counts too; the list goes out once the core is idle and the banner is not busy.
  */
 let scanned = false;
+
+/** SQLite's flushes, batched: an action's answer does not wait for the disk (#166). Set before the pool opens. */
+const flushes =
+  typeof FileSystemSyncAccessHandle === 'undefined'
+    ? null
+    : deferFlushes(FileSystemSyncAccessHandle.prototype);
+/** The snapshots posted: one the page already has is not posted again. */
+const snapshots = new SnapshotFilter();
 
 function post(message: FromWorker): void {
   postMessage(message);
@@ -493,6 +502,7 @@ function postOutbox(core: WebCore): void {
     if (item.type === 'snapshot') {
       if (item.snapshot.banner.busy) scanned = true;
       latest = item.snapshot;
+      if (!snapshots.fresh(item.snapshot)) continue;
     } else if (takeSyncEffect(item.effect, syncHost(core))) {
       continue;
     }
@@ -656,6 +666,9 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       core.dispatch(JSON.stringify(m.action));
       if (m.action.type === 'Rescan') scanned = true;
       break;
+    case 'flush':
+      flushes?.flushNow();
+      break;
     case 'back':
       post({ type: 'back', id: m.id, handled: core.back() });
       break;
@@ -755,6 +768,7 @@ async function start(): Promise<WebCore> {
   await repairInterruptedPatch(core);
   post({ type: 'library', dir });
   latest = JSON.parse(core.snapshot_json()) as Snapshot;
+  snapshots.fresh(latest);
   post({ type: 'snapshot', snapshot: latest });
   restoreLinkStatus(core);
   pump(core);
