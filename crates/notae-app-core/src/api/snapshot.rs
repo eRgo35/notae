@@ -1148,9 +1148,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .zip(model.library_root_handle())
             .map(|(row, uri)| {
                 let place = model.viewer_place();
-                let (overlay, overlay_set_only) = model
-                    .viewer_overlay()
-                    .map_or((None, false), |(overlay, own)| (Some(overlay), own));
+                let (overlay, overlay_set_only) = model.viewer_overlay();
                 let modern_from_page = row.modern_from_page;
                 let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
                 let notes = row

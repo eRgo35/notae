@@ -155,7 +155,8 @@ pub enum Action {
         set_id: String,
         /// The set item drawn on.
         item_id: String,
-        /// Every drawing on the item; an empty overlay deletes them.
+        /// Every drawing on the item, which keeps it "In this set only"; an empty overlay
+        /// keeps it so with no marks.
         overlay: Overlay,
     },
     /// Drawing ended, or the viewer moved on or closed, with changed marks on a score (drawn
@@ -167,7 +168,8 @@ pub enum Action {
         overlay: Overlay,
     },
     /// The drawing toolbar's "In this set only" on a set item: on copies the score's marks to
-    /// the item; off deletes the item's own marks (the app confirms first).
+    /// the item (none when the score has none; it stays set-only either way, so later strokes
+    /// go to [`Action::SaveOverlay`]); off deletes the item's own marks (the app confirms first).
     SetOverlaySetOnly {
         /// The set.
         set_id: String,

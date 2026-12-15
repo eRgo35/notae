@@ -96,7 +96,7 @@ fn export_then_parse_round_trips() {
 
     let text = export_json(&favorites, &sets, &ScoreNotes::default(), &[], &[]);
     assert!(
-        text.starts_with(r#"{"schema_version":4,"app":"notae","favorites":["#),
+        text.starts_with(r#"{"schema_version":3,"app":"notae","favorites":["#),
         "{text}"
     );
     assert!(text.contains(r#""sets":["#), "{text}");
@@ -276,7 +276,7 @@ fn export_round_trips_score_and_set_notes() {
     let (score_notes, sets, _) = notes_and_set_with_notes();
     let text = export_json(&Favorites::default(), &sets, &score_notes, &[], &[]);
     assert!(
-        text.starts_with(r#"{"schema_version":4,"app":"notae""#),
+        text.starts_with(r#"{"schema_version":3,"app":"notae""#),
         "{text}"
     );
     let backup = parse_backup(&text).expect("parses");
@@ -346,12 +346,12 @@ fn model_with_drawings(dir: &std::path::Path) -> (UiModel, String, Vec<String>) 
 }
 
 #[test]
-fn export_includes_overlays_as_schema_4() {
+fn export_includes_overlays_as_schema_3() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let (model, id, items) = model_with_drawings(dir.path());
     let (_, text) = model.export_sets(100);
     assert!(
-        text.starts_with(r#"{"schema_version":4,"app":"notae""#),
+        text.starts_with(r#"{"schema_version":3,"app":"notae""#),
         "{text}"
     );
     let backup = parse_backup(&text).expect("parses");
@@ -390,8 +390,8 @@ fn schema_2_backup_still_imports_and_keeps_local_drawings() {
         &[],
         &[],
     );
-    let v2 = v3.replacen(r#""schema_version":4"#, r#""schema_version":2"#, 1);
-    let v2 = v2.replace(r#","overlays":[],"score_overlays":[]"#, "");
+    let v2 = v3.replacen(r#""schema_version":3"#, r#""schema_version":2"#, 1);
+    let v2 = v2.replace(r#","overlays":[]"#, "");
     assert!(!v2.contains("overlays"), "{v2}");
     model.import_backup(parse_backup(&v2).expect("v2 parses"));
     let overlays = model.overlays().expect("store");
@@ -589,4 +589,19 @@ fn import_keeps_newer_score_overlay() {
         }),
         "the file's are newer"
     );
+}
+
+#[test]
+fn export_without_score_marks_stays_version_3() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let (model, _, _) = model_with_drawings(dir.path());
+    let (_, text) = model.export_sets(100);
+    assert!(
+        text.starts_with(r#"{"schema_version":3,"app":"notae""#),
+        "0.22 can import it: {text}"
+    );
+    assert!(!text.contains("score_overlays"), "{text}");
+    let backup = parse_backup(&text).expect("parses");
+    assert_eq!(backup.overlays.len(), 2);
+    assert!(backup.score_overlays.is_empty());
 }

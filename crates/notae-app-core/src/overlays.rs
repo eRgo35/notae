@@ -158,14 +158,20 @@ impl OverlayStore {
         Some(file.overlay)
     }
 
-    /// Whether the item has drawings.
+    /// Whether the item has marks of its own (it is "In this set only"), even none yet.
     #[must_use]
     pub fn has(&self, set_id: &str, item_id: &str) -> bool {
         self.get(set_id, item_id).is_some()
     }
 
-    /// Saves the item's drawings, with the `modified` time they carry; an empty overlay removes
-    /// the file.
+    /// Whether the item has a drawings file, readable or not.
+    #[must_use]
+    pub fn has_file(&self, set_id: &str, item_id: &str) -> bool {
+        Self::file(set_id, item_id).is_some_and(|name| self.files.exists(&name).unwrap_or(false))
+    }
+
+    /// Saves the item's drawings, with the `modified` time they carry. An empty overlay is kept:
+    /// the item is "In this set only" with no marks yet; [`Self::remove_item`] deletes it.
     ///
     /// # Errors
     ///
@@ -173,9 +179,6 @@ impl OverlayStore {
     pub fn put(&self, set_id: &str, item_id: &str, overlay: &Overlay) -> io::Result<()> {
         let name = Self::file(set_id, item_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid overlay id"))?;
-        if overlay.is_empty() {
-            return self.files.remove(&name);
-        }
         let file = OverlayFile {
             schema_version: SCHEMA_VERSION,
             overlay: overlay.clone(),
@@ -296,18 +299,35 @@ impl OverlayStore {
         all
     }
 
-    /// Moves the marks on `old_key` to `new_key` (the PDF at their path changed). Marks already
-    /// on `new_key` are kept, and the old ones dropped.
-    pub fn relink_score(&self, old_key: &str, new_key: &str) {
+    /// Moves the marks on `old_key` to `new_key` (the PDF at their path changed). When
+    /// `new_key` has marks too, the old ones join them page by page and the later `modified`
+    /// is kept. Returns whether marks were moved.
+    pub fn relink_score(&self, old_key: &str, new_key: &str) -> bool {
         let Some(file) = self.read_score(old_key) else {
-            return;
+            return false;
         };
-        if self.read_score(new_key).is_none()
-            && let Err(error) = self.put_score(new_key, &file.path, &file.overlay)
-        {
+        let moved = match self.get_score(new_key) {
+            Some(mut target) => {
+                for page in file.overlay.pages {
+                    match target.pages.iter_mut().find(|own| own.page == page.page) {
+                        Some(own) => {
+                            own.strokes.extend(page.strokes);
+                            own.texts.extend(page.texts);
+                        }
+                        None => target.pages.push(page),
+                    }
+                }
+                target.pages.sort_by_key(|page| page.page);
+                target.modified = target.modified.max(file.overlay.modified);
+                target
+            }
+            None => file.overlay,
+        };
+        if let Err(error) = self.put_score(new_key, &file.path, &moved) {
             eprintln!("notae: cannot move the score's marks: {error}");
-            return;
+            return false;
         }
         self.remove_score(old_key);
+        true
     }
 }

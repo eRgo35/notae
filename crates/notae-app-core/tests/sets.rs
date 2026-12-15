@@ -876,7 +876,8 @@ fn user_deletions_reach_the_log() {
     expected.sort();
     assert_eq!(logged, expected);
 
-    // Erase a drawing to empty, and remove an item with drawings.
+    // Erasing a drawing to empty keeps the item set-only; turning that off deletes its
+    // drawings; and remove an item with drawings.
     let set = model.create_set(fields("Vespers")).expect("created");
     model.set_membership_toggled(&set, &a);
     model.set_membership_toggled(&set, &b);
@@ -892,9 +893,14 @@ fn user_deletions_reach_the_log() {
     let mut erased = drawn(&a);
     erased.pages.clear();
     model.save_overlay(&set, &items[0], &erased);
+    assert!(
+        log.take().is_empty(),
+        "an erased set-only item is not a deletion"
+    );
+    model.set_overlay_set_only(&set, &items[0], false);
     assert_eq!(log.take(), [(Kind::Drawing, format!("{set}/{}", items[0]))]);
-    model.save_overlay(&set, &items[0], &erased);
-    assert!(log.take().is_empty(), "nothing left to erase");
+    model.set_overlay_set_only(&set, &items[0], false);
+    assert!(log.take().is_empty(), "nothing left to delete");
     model.save_overlay(&set, &items[1], &drawn(&b));
     model.set_membership_toggled(&set, &b);
     model.confirm_remove_item();

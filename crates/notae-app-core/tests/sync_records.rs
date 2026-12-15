@@ -915,3 +915,69 @@ fn mixed_chain_score_key_is_not_a_set_item() {
     assert!(to.stores().apply(&other).changed.is_empty());
     assert_eq!(to.overlays.get_score(&key('b')), None);
 }
+
+#[test]
+fn pulled_score_drawing_with_a_bad_key_is_refused() {
+    let mut from = Device::new();
+    from.overlays
+        .put_score("abc", "a.pdf", &drawing("abc", 700))
+        .expect("saved");
+    let record = from.record(Kind::Drawing, "score:abc").expect("record");
+    let mut to = Device::new();
+    assert!(to.stores().apply(&envelope(&record)).changed.is_empty());
+    assert!(to.overlays.all_scores().is_empty());
+}
+
+#[test]
+fn an_empty_set_only_item_syncs_as_its_overlay() {
+    let mut from = Device::new();
+    from.sets.put(set("s1", "Advent", 200));
+    let empty = Overlay {
+        pages: Vec::new(),
+        ..drawing(&key('a'), 400)
+    };
+    from.overlays
+        .put("s1", "i1", &empty)
+        .expect("set-only marker");
+    let record = from
+        .record(Kind::Drawing, "s1/i1")
+        .expect("a drawing record");
+    let mut to = Device::new();
+    to.sets.put(set("s1", "Advent", 200));
+    assert_eq!(
+        to.stores().apply(&envelope(&record)).changed,
+        Changed::OVERLAYS
+    );
+    assert_eq!(to.overlays.get("s1", "i1"), Some(empty));
+}
+
+#[test]
+fn relinking_score_marks_tombstones_the_old_key() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let files: Arc<dyn DataFiles> =
+        Arc::new(FsDataFiles::new(dir.path().to_path_buf()).expect("data files"));
+    let mut model = UiModel::new();
+    model.set_data_files(Arc::clone(&files));
+    let log = Arc::new(RecordingLog::default());
+    model.set_deletion_log(log.clone());
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: vec![row('a', "Kyrie.pdf")],
+        })
+        .expect("rows");
+    model.save_score_overlay(&key('a'), &drawing(&key('a'), 0));
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: vec![row('b', "Kyrie.pdf")],
+        })
+        .expect("rows");
+    let store = model.overlays().expect("store");
+    assert!(store.get_score(&key('b')).is_some());
+    assert_eq!(store.get_score(&key('a')), None);
+    assert_eq!(
+        *log.0.lock().expect("the log"),
+        vec![(Kind::Drawing, format!("score:{}", key('a')))]
+    );
+}

@@ -361,6 +361,7 @@ pub fn shown_overlays(set: &Set, store: &OverlayStore) -> Vec<(String, Overlay)>
             store
                 .get(&set.id, &item.id)
                 .or_else(|| store.get_score(&piece.key))
+                .filter(|overlay| !overlay.is_empty())
                 .map(|overlay| (item.id.clone(), overlay))
         })
         .collect();

@@ -51,21 +51,23 @@ fn overlay_round_trips_through_its_file() {
 }
 
 #[test]
-fn an_empty_overlay_deletes_the_file() {
+fn an_empty_item_overlay_is_kept_as_set_only() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let store = store(dir.path());
     store.put("set1", "item1", &drawing("aa")).expect("saved");
     let empty = Overlay {
         content_key: "aa".to_owned(),
-        pages: vec![PageOverlay {
-            page: 0,
-            strokes: Vec::new(),
-            texts: Vec::new(),
-        }],
+        pages: Vec::new(),
         modified: 0,
     };
-    store.put("set1", "item1", &empty).expect("removed");
-    assert!(!dir.path().join("overlays/set1/item1.json").exists());
+    store.put("set1", "item1", &empty).expect("kept");
+    assert!(dir.path().join("overlays/set1/item1.json").exists());
+    assert_eq!(
+        store.get("set1", "item1"),
+        Some(empty),
+        "set-only with no marks"
+    );
+    store.remove_item("set1", "item1");
     assert!(!store.has("set1", "item1"));
 }
 
@@ -231,4 +233,48 @@ fn old_set_only_overlays_still_load() {
         store.all_scores().is_empty(),
         "an item's marks stay the item's"
     );
+}
+
+#[test]
+fn relink_score_merges_on_collision() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let store = store(dir.path());
+    let (old, new) = (content_key('a'), content_key('b'));
+    let older = Overlay {
+        modified: 100,
+        ..drawing(&old)
+    };
+    let mut newer = Overlay {
+        modified: 200,
+        ..drawing(&new)
+    };
+    newer.pages[0].strokes[0].points = vec![0.9, 0.9, 0.8, 0.8];
+    newer.pages.push(PageOverlay {
+        page: 1,
+        strokes: Vec::new(),
+        texts: vec![TextBox {
+            x: 0.1,
+            y: 0.1,
+            text: "f".to_owned(),
+            size: 0.02,
+        }],
+    });
+    store.put_score(&old, "Ave.pdf", &older).expect("saved");
+    store.put_score(&new, "Ave.pdf", &newer).expect("saved");
+    assert!(store.relink_score(&old, &new));
+    let merged = store.get_score(&new).expect("merged");
+    assert_eq!(merged.content_key, new, "the target keeps its content key");
+    assert_eq!(merged.modified, 200, "the later time");
+    assert_eq!(merged.pages.len(), 2);
+    assert_eq!(
+        merged.pages[0].strokes,
+        vec![
+            newer.pages[0].strokes[0].clone(),
+            older.pages[0].strokes[0].clone()
+        ]
+    );
+    assert_eq!(merged.pages[0].texts.len(), 2);
+    assert_eq!(merged.pages[1], newer.pages[1]);
+    assert_eq!(store.get_score(&old), None);
+    assert!(!store.relink_score(&old, &new), "nothing left to move");
 }

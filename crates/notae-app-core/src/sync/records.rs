@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::favorites::{Favorites, PieceRef};
 use crate::overlays::{Overlay, OverlayStore, ScoreOverlay};
-use crate::recent::{RECENT_LIMIT, RecentScores};
+use crate::recent::{RECENT_LIMIT, RecentScores, is_content_key};
 use crate::score_notes::{ScoreNote, ScoreNotes};
 use crate::sets::{Set, SetStore};
 use crate::ui_prefs::{OpenScoresIn, UiPrefs, VersionChoice};
@@ -391,7 +391,7 @@ impl SyncStores<'_> {
         envelope: &Envelope,
         data: Option<Value>,
     ) -> Applied {
-        let Some(overlays) = self.overlays else {
+        let (Some(overlays), true) = (self.overlays, is_content_key(key)) else {
             return Applied::default();
         };
         let local = overlays.get_score(key);

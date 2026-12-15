@@ -42,6 +42,7 @@ struct ExportOut<'a> {
     sets: &'a [Set],
     score_notes: &'a [ScoreNote],
     overlays: &'a [ItemOverlay],
+    #[serde(skip_serializing_if = "<[ScoreOverlay]>::is_empty")]
     score_overlays: &'a [ScoreOverlay],
 }
 
@@ -115,7 +116,7 @@ pub struct ImportPlan {
     pub replaced: Vec<String>,
 }
 
-/// The export file text:
+/// The export file text (version 3, without `score_overlays`, when there are no score marks):
 /// `{"schema_version":4,"app":"notae","favorites":[…],"sets":[…],"score_notes":[…],"overlays":[…],"score_overlays":[…]}`.
 #[must_use]
 pub fn export_json(
@@ -125,8 +126,13 @@ pub fn export_json(
     overlays: &[ItemOverlay],
     score_overlays: &[ScoreOverlay],
 ) -> String {
+    // Without score marks the file is version 3, so 0.22 can still import it.
     let file = ExportOut {
-        schema_version: SCHEMA_VERSION,
+        schema_version: if score_overlays.is_empty() {
+            DRAWINGS_SCHEMA_VERSION
+        } else {
+            SCHEMA_VERSION
+        },
         app: APP,
         favorites: favorites.items(),
         sets: sets.sets(),

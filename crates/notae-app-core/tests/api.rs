@@ -2821,14 +2821,10 @@ fn keep_both_gives_the_drawings_to_the_copy() {
     let (_, item_id) = draw_on_first_piece(&harness, &in_set);
     let file = shared_json(&harness, &set_id, true);
     // The recipient's own copy has no drawings.
-    harness.core.dispatch(Action::SaveOverlay {
+    harness.core.dispatch(Action::SetOverlaySetOnly {
         set_id: set_id.clone(),
         item_id: item_id.clone(),
-        overlay: notae_app_core::overlays::Overlay {
-            content_key: String::new(),
-            pages: Vec::new(),
-            modified: 0,
-        },
+        set_only: false,
     });
 
     harness.core.import_file_read(file);
@@ -3684,4 +3680,83 @@ fn set_card_has_drawings_counts_score_marks() {
     assert!(!harness.core.snapshot().set_cards[0].has_drawings);
     draw_on_score(&harness, &library.rows[0]);
     assert!(harness.core.snapshot().set_cards[0].has_drawings);
+}
+
+#[test]
+fn set_only_on_without_marks_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    let in_set = set_with_first_piece(&harness, &library);
+    let set_id = in_set
+        .section_key
+        .strip_prefix("set:")
+        .expect("a set is open")
+        .to_owned();
+    let item_id = in_set.rows[0].item_id.clone().expect("item");
+    harness.core.dispatch(Action::SetOverlaySetOnly {
+        set_id: set_id.clone(),
+        item_id: item_id.clone(),
+        set_only: true,
+    });
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only, "the switch stays on with no marks");
+    assert!(
+        viewer
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.is_empty())
+    );
+
+    draw_on_first_piece(&harness, &in_set);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only);
+    assert_eq!(
+        unstamped(viewer.overlay),
+        Some(a_stroke(&in_set.rows[0].note_key))
+    );
+    assert!(
+        !dir.path()
+            .join("score-overlays")
+            .join(format!("{}.json", library.rows[0].note_key))
+            .exists()
+    );
+
+    // Erasing every mark keeps the item set-only.
+    harness.core.dispatch(Action::SaveOverlay {
+        set_id,
+        item_id,
+        overlay: notae_app_core::overlays::Overlay {
+            pages: Vec::new(),
+            ..a_stroke(&in_set.rows[0].note_key)
+        },
+    });
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only);
+}
+
+#[test]
+fn unreadable_item_overlay_keeps_set_only() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    draw_on_score(&harness, &library.rows[0]);
+    let in_set = set_with_first_piece(&harness, &library);
+    let (set_id, item_id) = draw_on_first_piece(&harness, &in_set);
+    std::fs::write(
+        dir.path()
+            .join("overlays")
+            .join(&set_id)
+            .join(format!("{item_id}.json")),
+        "{damaged",
+    )
+    .expect("write");
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(
+        viewer.overlay_set_only,
+        "never falls back to the score's marks"
+    );
+    assert_eq!(viewer.overlay, None);
 }

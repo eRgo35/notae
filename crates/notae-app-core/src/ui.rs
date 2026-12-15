@@ -629,7 +629,8 @@ impl UiModel {
         self.overlays.as_ref()
     }
 
-    /// Saves the drawings on set item `item_id`; an empty overlay deletes them.
+    /// Saves the drawings on set item `item_id`, which makes it "In this set only"; an empty
+    /// overlay keeps it so, with no marks.
     pub fn save_overlay(&mut self, set_id: &str, item_id: &str, overlay: &Overlay) {
         if self
             .sets
@@ -642,17 +643,12 @@ impl UiModel {
         let Some(store) = &self.overlays else {
             return;
         };
-        let erased = overlay.is_empty() && store.has(set_id, item_id);
         let stamped = Overlay {
             modified: unix_now_ms(),
             ..overlay.clone()
         };
-        match store.put(set_id, item_id, &stamped) {
-            Ok(()) if erased => {
-                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
-            }
-            Ok(()) => {}
-            Err(error) => eprintln!("notae: cannot save drawings: {error}"),
+        if let Err(error) = store.put(set_id, item_id, &stamped) {
+            eprintln!("notae: cannot save drawings: {error}");
         }
     }
 
@@ -687,8 +683,8 @@ impl UiModel {
     }
 
     /// "In this set only" on set item `item_id`: on, the item gets its own copy of its score's
-    /// marks (when it has none yet and the score has some); off, the item's own marks are
-    /// deleted, so the score's show again.
+    /// marks (none yet when the score has none, and the item stays set-only); off, the item's
+    /// own marks are deleted, so the score's show again.
     pub fn set_overlay_set_only(&mut self, set_id: &str, item_id: &str, set_only: bool) {
         let Some(key) = self.sets.get(set_id).and_then(|set| {
             set.items.iter().find_map(|item| match &item.kind {
@@ -704,41 +700,50 @@ impl UiModel {
             return;
         };
         if !set_only {
-            let empty = Overlay {
+            if store.has_file(set_id, item_id) {
+                store.remove_item(set_id, item_id);
+                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
+            }
+        } else if !store.has_file(set_id, item_id) {
+            let marks = store.get_score(&key).unwrap_or(Overlay {
                 content_key: key,
                 pages: Vec::new(),
                 modified: 0,
-            };
-            self.save_overlay(set_id, item_id, &empty);
-        } else if !store.has(set_id, item_id)
-            && let Some(marks) = store.get_score(&key)
-        {
+            });
             self.save_overlay(set_id, item_id, &marks);
         }
     }
 
     /// The drawings the viewer shows, and whether they are the set item's own ("In this set
-    /// only"): the item's own, else its score's; outside a set, the score's.
+    /// only"): the item's own, else its score's; outside a set, the score's. An item file that
+    /// cannot be read shows nothing and stays set-only, so a save never goes to the score.
     #[must_use]
-    pub fn viewer_overlay(&self) -> Option<(Overlay, bool)> {
-        let state = self.viewer.as_ref()?;
-        let store = self.overlays.as_ref()?;
+    pub fn viewer_overlay(&self) -> (Option<Overlay>, bool) {
+        let (Some(state), Some(store)) = (self.viewer.as_ref(), self.overlays.as_ref()) else {
+            return (None, false);
+        };
         if let (Some(set_id), Some(item_id)) =
             (state.set_id.as_deref(), state.row.item_id.as_deref())
-            && let Some(own) = store.get(set_id, item_id)
         {
-            return Some((own, true));
+            if let Some(own) = store.get(set_id, item_id) {
+                return (Some(own), true);
+            }
+            if store.has_file(set_id, item_id) {
+                eprintln!("notae: cannot read the drawings on set item {set_id}/{item_id}");
+                return (None, true);
+            }
         }
-        store
-            .get_score(&self.viewer_row()?.note_key)
-            .map(|marks| (marks, false))
+        let marks = self
+            .viewer_row()
+            .and_then(|row| store.get_score(&row.note_key));
+        (marks, false)
     }
 
     /// Removes an item from a set, with its drawings.
     fn remove_item_with_drawings(&mut self, set_id: &str, item_id: &str, now: u64) -> bool {
         let removed = self.sets.remove_item(set_id, item_id, now);
         if removed && let Some(store) = &self.overlays {
-            let drawn = store.has(set_id, item_id);
+            let drawn = store.has_file(set_id, item_id);
             store.remove_item(set_id, item_id);
             if drawn {
                 self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
@@ -1219,10 +1224,11 @@ impl UiModel {
 
     /// Holds the removal of an item with drawings for confirmation; `false` when it has none.
     fn ask_before_removing(&mut self, set_id: &str, item_id: &str) -> bool {
-        let drawn = self
-            .overlays
-            .as_ref()
-            .is_some_and(|store| store.has(set_id, item_id));
+        let drawn = self.overlays.as_ref().is_some_and(|store| {
+            store
+                .get(set_id, item_id)
+                .is_some_and(|overlay| !overlay.is_empty())
+        });
         if drawn {
             self.pending_remove_item = Some((set_id.to_owned(), item_id.to_owned()));
         }
@@ -1603,8 +1609,11 @@ impl UiModel {
                     key: marks.key.clone(),
                     path: marks.path,
                 };
-                if piece.relink(&library) {
-                    store.relink_score(&marks.key, &piece.key);
+                if piece.relink(&library) && store.relink_score(&marks.key, &piece.key) {
+                    self.log_deleted(
+                        notae_sync::Kind::Drawing,
+                        &format!("{}{}", crate::sync::SCORE_DRAWING_PREFIX, marks.key),
+                    );
                 }
             }
         }
