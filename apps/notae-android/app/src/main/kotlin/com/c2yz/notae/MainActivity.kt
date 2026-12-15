@@ -78,7 +78,8 @@ class MainActivity : AppCompatActivity() {
             // A phone shows the selection as the details sheet; one restored from before the process died stays closed.
             val phone = windowWidthClass() == WidthClass.COMPACT
             val restoredSelection = snapshot.selection != null && !model.pickedHere
-            LaunchedEffect(restoredSelection, phone) { if (restoredSelection && phone) model.dispatch(Action.ClearSelection) }
+            // Keyed by the banner too: while a result shows, Clear selection closes it first, so it is sent again after.
+            LaunchedEffect(restoredSelection, phone, snapshot.banner) { if (restoredSelection && phone) model.dispatch(Action.ClearSelection) }
             val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
                 value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }
             }
