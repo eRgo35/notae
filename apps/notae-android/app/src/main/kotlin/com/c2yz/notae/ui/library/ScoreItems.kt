@@ -701,7 +701,7 @@ internal fun PositionBadge(position: UInt, modifier: Modifier = Modifier) {
 
 /** "Just opened" on an accent pill as tall as the position badge; TalkBack reads it in the item's name instead. */
 @Composable
-private fun JustOpenedChip(modifier: Modifier = Modifier) {
+internal fun JustOpenedChip(modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     Box(modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(c.accent).padding(horizontal = 10.dp), Alignment.Center) {
         Text(

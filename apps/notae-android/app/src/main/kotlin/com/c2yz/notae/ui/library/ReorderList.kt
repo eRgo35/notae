@@ -372,7 +372,8 @@ private fun ReorderRow(
 /**
  * A set's row on a phone: the handle, a small cover (or a note's glyph), the title and its number (or the note's text),
  * and the ⋮. A piece opens on a tap; a long press anywhere on the row drags it ([longPress]), and the handle drags it at
- * once. TalkBack moves the row up and down with its actions.
+ * once. TalkBack moves the row up and down with its actions. The score just opened is on accent-soft with its chip, so
+ * the place in the set is easy to find again.
  */
 @Composable
 private fun PhoneSetRow(
@@ -401,6 +402,7 @@ private fun PhoneSetRow(
         CustomAccessibilityAction(moveDown) { true.also { onAction(Action.MoveSetItem(itemId, 1)) } }.takeIf { !last },
     )
     val opens = stringResource(R.string.score_opens)
+    val justOpened = entry is SetEntry.Piece && entry.row.justOpened
     Row(
         modifier
             .fillMaxWidth()
@@ -408,7 +410,7 @@ private fun PhoneSetRow(
             .clip(RoundedCornerShape(18.dp))
             .background(
                 when {
-                    dragged -> c.accentSoft
+                    dragged || justOpened -> c.accentSoft
                     entry is SetEntry.Note -> c.note
                     else -> Color.Transparent
                 },
@@ -434,18 +436,20 @@ private fun PhoneSetRow(
                 val row = entry.row
                 PagePreview(row.thumbnail, Modifier.size(36.dp, 48.dp), radius = 4.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    val label = (row.position?.let { "$it. " } ?: "") + title
+                    val numbered = (row.position?.let { "$it. " } ?: "") + title
+                    val label = if (justOpened) stringResource(R.string.score_label_just_opened, numbered) else numbered
                     Text(
                         title,
                         Modifier.semantics { contentDescription = label },
-                        color = c.foreground,
+                        color = if (justOpened) c.onAccentSoft else c.foreground,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    ScoreSubtitle(row, 14)
+                    ScoreSubtitle(row, 14, selected = justOpened)
                 }
+                if (justOpened) JustOpenedChip()
                 MoreActions(title, { onMore(row) })
             }
             is SetEntry.Note -> {

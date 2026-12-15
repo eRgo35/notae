@@ -1,6 +1,8 @@
 package com.c2yz.notae.ui.library
 
 import com.c2yz.notae.ui.components.ClaimBack
+import com.c2yz.notae.ui.components.DialogButtons
+import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.AnimatedPresence
 import androidx.compose.ui.unit.Velocity
@@ -95,6 +97,7 @@ import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.ui.components.ActionSheet
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.IconButton
@@ -157,9 +160,11 @@ internal fun CompactLibrary(
         val collapse = remember(range) { TitleCollapse(range, { folded }, { folded = it }) }
         val fraction = if (range == 0f) 1f else folded / range
         var filterSheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
+        // The sort the set's ⋮ asked for, waiting for the user to confirm it replaces the set's order.
+        var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection)
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
@@ -203,6 +208,34 @@ internal fun CompactLibrary(
         ) { (label, icon, action) -> Fab(stringResource(label), painterResource(icon)) { onAction(action) } }
         ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
         FilterSheetOverlay(filterSheet, snapshot, onAction) { filterSheet = null }
+        SetSortConfirm(sortSet.takeIf { inSet }, { sortSet = null }) { by ->
+            sortSet = null
+            onAction(Action.SortSet(snapshot.sectionKey.removePrefix(SET_PREFIX), by))
+        }
+    }
+}
+
+/**
+ * "Replace this set's order?" before Sort by number or by title, as the set's hand-made order cannot be had back: Cancel,
+ * or Sort. At the bottom on a phone, as every confirmation; Back cancels it.
+ */
+@Composable
+private fun SetSortConfirm(by: ScoreSort?, onCancel: () -> Unit, onConfirm: (ScoreSort) -> Unit) {
+    val backState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(state = backState, isBackEnabled = by != null, onBackCompleted = onCancel)
+    ClaimBack(by != null)
+    CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
+        AnimatedOverlay(by) { sort ->
+            val c = NotaeTheme.colors
+            val title = stringResource(R.string.set_sort_confirm_title)
+            NotaeDialog(title, onDismiss = onCancel) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.set_sort_confirm_body), color = c.muted, fontSize = 15.sp)
+                }
+                DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.set_sort_confirm), { onConfirm(sort) })
+            }
+        }
     }
 }
 
@@ -392,6 +425,7 @@ private fun TitleBar(
     large: Dp,
     fraction: Float,
     selection: SelectionChrome?,
+    onSortSet: (ScoreSort) -> Unit,
 ) {
     val c = NotaeTheme.colors
     val title: @Composable () -> Unit = {
@@ -435,7 +469,7 @@ private fun TitleBar(
             Box(Modifier.screenBar("more")) {
                 if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
-                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction)
+                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction, onSortSet)
                 } else {
                     OverflowMenu(onAction)
                 }
