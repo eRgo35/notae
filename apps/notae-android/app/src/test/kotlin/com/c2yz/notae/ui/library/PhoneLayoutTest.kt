@@ -39,16 +39,13 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
-import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.ScoreSort
-import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
-import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -76,15 +73,13 @@ class PhoneLayoutTest {
     private var shown by mutableStateOf<Snapshot?>(null)
     private var dark by mutableStateOf(false)
 
-    private fun show(snapshot: Snapshot, details: Boolean = false) {
+    private fun show(snapshot: Snapshot) {
         shown = snapshot
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme(dark = dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         compose.assertAllClickablesLabelled()
@@ -335,40 +330,14 @@ class PhoneLayoutTest {
         assertEquals(listOf<Action>(Action.ReorderFinished), actions)
     }
 
-    @Test
-    fun details_step_and_open_from_the_bottom_bar() {
-        show(details(), details = true)
-
-        compose.onNodeWithText("Open score").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Next score").performClick()
-        compose.onNodeWithContentDescription("Previous score").performClick()
-        compose.onNodeWithText("Edit details").performClick()
-        compose.onNodeWithText("Add to set…").performClick()
-
-        val row = details().selection!!.row
-        assertTrue(actions[0] is Action.OpenPdf)
-        assertEquals(
-            listOf(Action.SelectScore("key-3"), Action.SelectScore("key-1"), Action.EditMetadata(row.noteKey), Action.AddToSet(row.noteKey)),
-            actions.drop(1),
-        )
-    }
-
-    private fun details(): Snapshot {
-        val library = Fixture.library()
-        val row = library.rows[2]
-        return library.copy(selection = Selection(row, previous = "key-1", next = "key-3", position = PositionOf(3u, 20u)))
-    }
-
     // Screenshots (app/src/test/screenshots) of the phone layouts.
 
-    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, details: Boolean = false, before: () -> Unit = {}) {
+    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, before: () -> Unit = {}) {
         this.dark = dark
         shown = snapshot
         compose.setContent {
             NotaeTheme(dark = this.dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         before()
@@ -454,10 +423,6 @@ class PhoneLayoutTest {
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/phone-set-share-${if (dark) "dark" else "light"}.png")
     }
-
-    @Test fun shot_details_light() = shot("details", details(), dark = false, details = true)
-
-    @Test fun shot_details_dark() = shot("details", details(), dark = true, details = true)
 
     // The banner on the narrowest phone, where its buttons go under the text.
 

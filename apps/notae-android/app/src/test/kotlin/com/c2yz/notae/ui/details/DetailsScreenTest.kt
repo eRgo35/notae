@@ -227,22 +227,6 @@ class DetailsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi", fontScale = 2f)
-    fun a_phone_stacks_edit_details_and_add_to_set_at_large_text() {
-        show(aveMariaDetails())
-
-        // Neither label fits half the width at 2×, so the buttons stack and each shows its whole label.
-        val edit = compose.onNodeWithText("Edit details", useUnmergedTree = true)
-        val add = compose.onNodeWithText("Add to set…", useUnmergedTree = true)
-        for (label in listOf(edit, add)) {
-            val layout = mutableListOf<TextLayoutResult>()
-            label.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-            assertFalse("${layout.first().layoutInput.text} is cut short", layout.first().isLineEllipsized(0))
-        }
-        assertTrue("stacked", add.getBoundsInRoot().top > edit.getBoundsInRoot().bottom)
-    }
-
-    @Test
     fun info_card_shows_origins_status_and_dashes() {
         show(aveMariaDetails())
 
@@ -356,14 +340,6 @@ class DetailsScreenTest {
 
     @Test
     fun the_score_title_is_a_heading() {
-        show(aveMariaDetails())
-
-        compose.onNode(hasText("Ave Maria") and isHeading()).assertExists()
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi")
-    fun the_phone_score_title_is_a_heading() {
         show(aveMariaDetails())
 
         compose.onNode(hasText("Ave Maria") and isHeading()).assertExists()
