@@ -14,11 +14,13 @@ import type {
 import type { FromWorker, LinkStatus, ToWorker } from '../lib/protocol';
 import { opfsDir, type Dir } from './dir';
 import {
+  folderSources,
   isGeneration,
   lacksLibraryData,
   patchLibrary,
   repairPatch,
   SIDECAR_FILE,
+  unpackSources,
   unpackZip,
   type Manifest,
 } from './library';
@@ -134,7 +136,33 @@ async function importZip(core: WebCore, file: File): Promise<void> {
     post({ type: 'import', state: { kind: 'unpacking', name: file.name } });
     // The library no longer comes from the link.
     await forgetLink(core);
-    await replaceLibrary(core, file, file.name.replace(/\.(zip|ntz)$/i, ''), [file.name]);
+    await replaceLibrary(
+      core,
+      (library) => unpackZip(file, library),
+      file.name.replace(/\.(zip|ntz)$/i, ''),
+      [file.name],
+    );
+  } finally {
+    importing = false;
+  }
+}
+
+/** Imports the folder [folder] the user picked, as importZip does a ZIP. */
+async function importFolder(core: WebCore, folder: FileSystemDirectoryHandle): Promise<void> {
+  if (importing) {
+    console.warn('notae: an import is already running; ignoring', folder.name);
+    return;
+  }
+  importing = true;
+  try {
+    post({ type: 'import', state: { kind: 'unpacking', name: folder.name } });
+    await forgetLink(core);
+    await replaceLibrary(
+      core,
+      (library) => unpackSources(() => folderSources(folder), library),
+      folder.name,
+      [],
+    );
   } finally {
     importing = false;
   }
@@ -153,12 +181,16 @@ function importFailed(error: ZipError): void {
 }
 
 /**
- * Unpacks [zip] into a new generation, commits it by set_library and only then removes the old generation. A failure
+ * Unpacks the library with [unpack] into a new generation, commits it by set_library and only then removes the old generation. A failure
  * keeps everything as it was. Returns the sidecar's bytes, null without one.
  */
-async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<Uint8Array | null> {
+async function commitLibrary(
+  core: WebCore,
+  unpack: (library: Dir) => Promise<{ manifest: Manifest; sidecar: Uint8Array | null }>,
+  library: Dir,
+): Promise<Uint8Array | null> {
   const previous = libraryDir(core);
-  const { manifest, sidecar } = await unpackZip(zip, library);
+  const { manifest, sidecar } = await unpack(library);
   try {
     core.set_library(JSON.stringify(manifest), sidecar);
   } catch (error) {
@@ -171,17 +203,17 @@ async function commitZip(core: WebCore, zip: Blob, library: Dir): Promise<Uint8A
 }
 
 /**
- * Makes the ZIP [zip] the library named [name], posting the import's end, what the package lacks or the failure; false
+ * Makes the library [unpack] unpacks (a ZIP or a folder) the library named [name], posting the import's end, what the package lacks or the failure; false
  * when it failed. [files] are the names its file goes by.
  */
 async function replaceLibrary(
   core: WebCore,
-  zip: Blob,
+  unpack: (library: Dir) => Promise<{ manifest: Manifest; sidecar: Uint8Array | null }>,
   name: string,
   files: string[],
 ): Promise<boolean> {
   try {
-    const sidecar = await commitZip(core, zip, await opfsDir('notae-library'));
+    const sidecar = await commitLibrary(core, unpack, await opfsDir('notae-library'));
     core.library_root_picked(name);
     scanned = true;
     const state = lacksLibraryData(files, sidecar) ? ({ kind: 'noLibraryData' } as const) : null;
@@ -259,7 +291,7 @@ async function importLink(core: WebCore, url: string, keepUpdated: boolean): Pro
     try {
       // A short link names its file only once it is followed.
       const files = [url, download.target].map(linkFile);
-      replaced = await replaceLibrary(core, download.zip, name, files);
+      replaced = await replaceLibrary(core, (dir) => unpackZip(download.zip, dir), name, files);
     } finally {
       await removeQuietly(library, DOWNLOAD_FILE);
     }
@@ -386,7 +418,7 @@ async function applyUpdate(core: WebCore, update: Download): Promise<void> {
   const library = await opfsDir('notae-library');
   try {
     if (update.kind === 'fetched') {
-      await commitZip(core, update.zip, library);
+      await commitLibrary(core, (dir) => unpackZip(update.zip, dir), library);
     } else {
       const pending = async (paths: string[] | null) =>
         core.write_data(
@@ -616,6 +648,9 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
   switch (m.type) {
     case 'importZip':
       await importZip(core, m.file);
+      break;
+    case 'importFolder':
+      await importFolder(core, m.folder);
       break;
     case 'dispatch':
       core.dispatch(JSON.stringify(m.action));

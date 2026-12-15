@@ -38,14 +38,47 @@ export async function sha256(bytes: Uint8Array): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** A file to put in a new generation: its path inside the library, and how to read it. */
+export type Source = {
+  path: string;
+  size: number;
+  time: number;
+  /** The CRC-32 when known (a ZIP's entry has it); computed from the bytes when absent. */
+  crc?: number;
+  read(): Promise<Uint8Array>;
+};
+
 /**
- * Unpacks the kept entries of `zip` into a new generation folder `g<Date.now()>`, hashing each PDF (crypto.subtle
- * SHA-256) — the manifest for set_library plus the sidecar bytes. The old generation is not touched; on any failure
- * the new folder is removed and a ZipError thrown ('not_zip' | 'no_pdfs' | 'no_space' [free − Σsizes < SPARE_BYTES
- * or QuotaExceededError] | 'unreadable').
+ * Unpacks the kept entries of `zip` into a new generation folder, see unpackSources.
  */
 export async function unpackZip(
   zip: Blob,
+  dir: Dir,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ manifest: Manifest; sidecar: Uint8Array | null }> {
+  const sources = async (): Promise<Source[]> => {
+    const { entries } = await readDirectory(zip);
+    return entries
+      .filter((e) => keep(e.name))
+      .map((entry) => ({
+        path: safePath(entry.name),
+        size: entry.size,
+        time: entry.time,
+        crc: entry.crc,
+        read: () => readEntry(zip, entry),
+      }));
+  };
+  return unpackSources(sources, dir, onProgress);
+}
+
+/**
+ * Writes [sources] into a new generation folder `g<Date.now()>`, hashing each PDF (crypto.subtle SHA-256) — the
+ * manifest for set_library plus the sidecar bytes. [sources] may be a function, so that listing them is covered by the
+ * same error handling. The old generation is not touched; on any failure the new folder is removed and a ZipError
+ * thrown ('not_zip' | 'no_pdfs' | 'no_space' [free − Σsizes < SPARE_BYTES or QuotaExceededError] | 'unreadable').
+ */
+export async function unpackSources(
+  sources: Source[] | (() => Promise<Source[]>),
   dir: Dir,
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ manifest: Manifest; sidecar: Uint8Array | null }> {
@@ -60,22 +93,20 @@ export async function unpackZip(
   const unpackStart = performance.now();
   let hashMs = 0;
   try {
-    const { entries } = await readDirectory(zip);
-    const kept = entries
-      .filter((e) => keep(e.name))
-      .map((entry) => ({ entry, path: safePath(entry.name) }));
+    const kept = typeof sources === 'function' ? await sources() : sources;
     if (!kept.some(({ path }) => isScore(path))) throw new ZipError('no_pdfs');
-    const total = kept.reduce((sum, { entry }) => sum + entry.size, 0);
+    const total = kept.reduce((sum, { size }) => sum + size, 0);
     if ((await dir.free()) - total < SPARE_BYTES) throw new ZipError('no_space');
-    for (const [i, { entry, path }] of kept.entries()) {
-      const bytes = await readEntry(zip, entry);
+    for (const [i, source] of kept.entries()) {
+      const { path } = source;
+      const bytes = await source.read();
       await dir.write(`${manifest.dir}/${path}`, bytes);
       if (path === SIDECAR_FILE) sidecar = bytes;
       manifest.files.push({
         path,
-        size: entry.size,
-        crc32: entry.crc,
-        modified_millis: entry.time,
+        size: source.size,
+        crc32: source.crc ?? crc32(bytes),
+        modified_millis: source.time,
         sha256: isScore(path) ? await timedSha256(bytes) : null,
       });
       onProgress?.(i + 1, kept.length);
@@ -95,6 +126,32 @@ export async function unpackZip(
     throw new ZipError('unreadable', String(error));
   }
   return { manifest, sidecar };
+}
+
+/** The files of the folder [folder], recursively, as sources: the ones a ZIP of it would keep, by `/` paths. */
+export async function folderSources(folder: FileSystemDirectoryHandle): Promise<Source[]> {
+  const sources: Source[] = [];
+  const walk = async (handle: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
+    for await (const [name, child] of handle.entries()) {
+      const path = `${prefix}${name}`;
+      if (child.kind === 'directory') {
+        // Skipped directories (hidden, __MACOSX, ...) hold nothing keep() accepts; the .notae one is the exception.
+        if (name.startsWith('.') && name !== '.notae') continue;
+        if (name === '__MACOSX') continue;
+        await walk(child as FileSystemDirectoryHandle, `${path}/`);
+      } else if (keep(path)) {
+        const file = await (child as FileSystemFileHandle).getFile();
+        sources.push({
+          path: safePath(path),
+          size: file.size,
+          time: file.lastModified,
+          read: async () => new Uint8Array(await file.arrayBuffer()),
+        });
+      }
+    }
+  };
+  await walk(folder, '');
+  return sources;
 }
 
 /**

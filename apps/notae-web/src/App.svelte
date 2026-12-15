@@ -43,7 +43,7 @@
   let importInput: HTMLInputElement;
   let replaceDialog: HTMLDialogElement;
   /** The file waiting for the user to confirm it replaces the library. */
-  let chosen = $state<File | null>(null);
+  let chosen = $state<File | FileSystemDirectoryHandle | null>(null);
   let client = $state.raw<CoreClient | null>(null);
   let guard: Guard | null = null;
   /** Stops the browser's Back from going to the core. */
@@ -193,6 +193,23 @@
     client?.send({ type: 'importZip', file });
   }
 
+  /** Sends [chosen]: a ZIP file or a folder. */
+  function importPicked(picked: File | FileSystemDirectoryHandle): void {
+    if (picked instanceof File) importZip(picked);
+    else client?.send({ type: 'importFolder', folder: picked });
+  }
+
+  /** A folder picked in the Library sheet; with a library open it replaces it only once the user says so. */
+  function folderChosen(folder: FileSystemDirectoryHandle): void {
+    librarySheet = false;
+    if (libraryDir === null || snapshot?.screen.type === 'Setup') {
+      importPicked(folder);
+      return;
+    }
+    chosen = folder;
+    replaceDialog.showModal();
+  }
+
   /** Opens the file chooser; with a library open, the chosen ZIP replaces it only once the user says so. */
   function chooseZip(): void {
     librarySheet = false;
@@ -213,9 +230,9 @@
   }
 
   function replace(): void {
-    const file = chosen;
+    const picked = chosen;
     replaceDialog.close();
-    if (file !== null) importZip(file);
+    if (picked !== null) importPicked(picked);
   }
 
   function downloadLink(url: string, keepUpdated: boolean): void {
@@ -436,6 +453,7 @@
     onStop={() => client?.send({ type: 'stopLink' })}
     onRescan={() => dispatch({ type: 'Rescan' })}
     onChoose={chooseZip}
+    onFolder={folderChosen}
     onDownload={downloadLink}
   />
 {/if}
