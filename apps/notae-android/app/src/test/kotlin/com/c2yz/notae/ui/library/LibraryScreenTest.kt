@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -486,19 +487,17 @@ class LibraryScreenTest {
         assertEquals(listOf<Action>(Action.SetScoreSort(ScoreSort.TITLE)), actions)
     }
 
-    /** A wider window has no filter row yet: a chosen section or the title sort shows in the header, ✕ clearing it. */
+    /** A wider window has the phone's filter row: the chosen section and the sort show on its chips, which change them. */
     @Test
     @Config(qualifiers = "w914dp-h411dp-xhdpi")
-    fun a_wide_header_shows_a_chosen_section_and_title_sort_with_a_clear() {
-        show(sectioned)
-        compose.onNodeWithContentDescription("Clear Boże Narodzenie").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Clear By title").assertDoesNotExist()
+    fun a_wide_window_shows_the_chosen_section_and_sort_in_the_filter_row() {
+        show(sectioned.copy(librarySection = 1u, layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE)))
 
-        shown = sectioned.copy(librarySection = 1u, layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE))
+        compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed().performClick()
+        compose.onNodeWithText("All sections").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Clear By title").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Clear Boże Narodzenie").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Clear By title").performClick()
+        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).performClick()
+        compose.onNodeWithText("Number").performClick()
 
         assertEquals(listOf(Action.SelectLibrarySection(null), Action.SetScoreSort(ScoreSort.NUMBER)), actions)
     }

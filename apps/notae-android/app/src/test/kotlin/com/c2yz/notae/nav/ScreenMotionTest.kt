@@ -394,13 +394,14 @@ class ScreenMotionTest {
         }
         fun drawn() = differing(drawnRail(), atRest, Rect(0f, 0f, atRest.width.toFloat(), atRest.height.toFloat()))
 
-        // Showing the panel: the rail fades out over the first half, then it goes.
+        // Showing the panel: the rail fades out over the first half (looked at three quarters into it, as the change
+        // starts a frame or two after the snapshot), then it goes.
         compose.mainClock.autoAdvance = false
         snapshot = shown
-        frameAt(FADE_QUARTER_MILLIS)
+        frameAt(3 * FADE_QUARTER_MILLIS / 2)
         val fading = bounds(rail)
         val fadingDiffers = drawn()
-        frameAt(2 * FADE_QUARTER_MILLIS)
+        frameAt(3 * FADE_QUARTER_MILLIS / 2)
         val gone = bounds(rail)
         finish()
         assertTrue("the rail is still there early on: $fading", fading.size == 1)

@@ -58,10 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +75,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -89,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.Layout
@@ -132,9 +132,6 @@ private const val COMPOSER_PREFIX = "composer:"
 
 /** The slim rail of a short window. */
 internal const val SLIM_RAIL_TAG = "slimRail"
-
-/** The slim layout's composer filter, which opens the composer sheet. */
-internal const val FILTER_TAG = "filter"
 
 /**
  * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
@@ -279,92 +276,11 @@ internal fun ComposerSheetOverlay(open: Boolean, snapshot: Snapshot, onAction: (
     }
 }
 
-/**
- * The library in a short window (a phone on its side, height under 480 dp): an icon-only rail with the sections and
- * Settings that fits 360 dp, the header, and the composers behind a filter button that opens the composer sheet
- * instead of a row of chips. Never the side panel, at any width.
- */
-@Composable
-internal fun SlimLibrary(
-    snapshot: Snapshot,
-    onAction: (Action) -> Unit,
-    header: @Composable () -> Unit,
-    inSet: Boolean,
-    composerSheet: Boolean,
-    onComposerSheet: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            NavRail(snapshot, onAction, Modifier.width(72.dp).fillMaxHeight().testTag(SLIM_RAIL_TAG).screenBar("rail"), slim = true)
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, end = 16.dp, bottom = 8.dp),
-                verticalArrangement = collapsingGaps(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { header() }
-                    if (showsComposers(snapshot, inSet)) {
-                        IconButton(
-                            stringResource(R.string.library_composers),
-                            painterResource(R.drawable.ic_filter),
-                            { onComposerSheet(true) },
-                            Modifier.testTag(FILTER_TAG),
-                        )
-                    }
-                }
-                OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-                PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
-                content()
-            }
-        }
-        ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
-    }
-}
-
-/**
- * The library on a small tablet or a phone on its side: a navigation rail with the sections and Settings, then the
- * tablet's header (without the side-panel toggle) and the composer filter, which opens the composer sheet.
- */
-@Composable
-internal fun MediumLibrary(
-    snapshot: Snapshot,
-    onAction: (Action) -> Unit,
-    header: @Composable () -> Unit,
-    inSet: Boolean,
-    composerSheet: Boolean,
-    onComposerSheet: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxSize()) {
-        NavRail(snapshot, onAction, Modifier.width(RAIL_WIDTH).fillMaxHeight().screenBar("rail"))
-        Column(
-            Modifier.weight(1f).fillMaxHeight().padding(top = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = collapsingGaps(12.dp),
-        ) {
-            header()
-            if (showsComposers(snapshot, inSet)) {
-                Box(Modifier.screenBar("composers")) { ComposerChip(composerName(snapshot), { onComposerSheet(true) }) }
-            }
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-            PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
-            content()
-        }
-    }
-    ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
-    }
-}
-
 /** The navigation rail's width, on a small tablet and beside the details on a tablet. */
 internal val RAIL_WIDTH = 88.dp
 
-/** The composer filter shows on All scores and on a composer's scores, when the library has composers. */
-internal fun showsComposers(snapshot: Snapshot, inSet: Boolean): Boolean =
-    !inSet && snapshot.composers.isNotEmpty() && (snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith(COMPOSER_PREFIX))
-
-@Composable
-internal fun composerName(snapshot: Snapshot): String =
-    snapshot.composers.firstOrNull { it.key == snapshot.sectionKey }?.name ?: stringResource(R.string.all_composers)
+/** The slim rail's width, in a short window. */
+internal val SLIM_RAIL_WIDTH = 72.dp
 
 /** A bottom bar or rail section is selected for its own section; All scores also for a composer's, Sets inside a set. */
 internal fun navSelected(key: String, current: String): Boolean =
@@ -432,20 +348,14 @@ private fun TitleBar(
 ) {
     val c = NotaeTheme.colors
     val title: @Composable () -> Unit = {
-        Text(
+        LargeTitle(
             // While selecting, "N selected" takes the title's place.
             selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
-            Modifier.screenFade().semantics {
-                heading()
-                // TalkBack says the count as it changes.
-                if (selection != null) liveRegion = LiveRegionMode.Polite
-            },
-            color = c.foreground,
+            selecting = selection != null,
             fontSize = LARGE_TITLE_SP.sp,
-            fontWeight = FontWeight.SemiBold,
+            Modifier.screenFade(),
             // Up to two lines, the same in the toolbar, so the text never snaps from two lines to one as it lands there.
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             lineHeight = 40.sp,
         )
     }
@@ -522,6 +432,34 @@ private fun TitleBar(
             }
         }
     }
+}
+
+/**
+ * The library's large title, on a phone and on wider windows: the section's name, or "N selected" while [selecting],
+ * which TalkBack says as it changes; a heading, on up to [maxLines] lines.
+ */
+@Composable
+internal fun LargeTitle(
+    text: String,
+    selecting: Boolean,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+) {
+    Text(
+        text,
+        modifier.semantics {
+            heading()
+            if (selecting) liveRegion = LiveRegionMode.Polite
+        },
+        color = NotaeTheme.colors.foreground,
+        fontSize = fontSize,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = lineHeight,
+    )
 }
 
 /** ⋮: Settings. Scan library lives in Settings › Library, and the layout behind the filter row's button. */
@@ -709,12 +647,17 @@ private fun DoneBar(onAction: (Action) -> Unit) {
 }
 
 /**
- * The sections down the side, with Settings at the foot, for a window between a phone's and a tablet's. A [slim] rail
+ * The sections down the side, with Settings at the foot, on every window wider than a phone's; ☰ at its head unfolds
+ * the side menu ([onUnfold]) where it can show. A [slim] rail
  * (a short window) shows icons only, each read as its label, in 56 dp rows: 4 × 56 + 3 × 4 + 16 + 48 = 300 dp of 360.
  */
 @Composable
-internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false) {
+internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false, onUnfold: (() -> Unit)? = null) {
     Column(modifier.padding(vertical = if (slim) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // ☰ on a tablet's rail, where the side menu can unfold (T9).
+        onUnfold?.let {
+            IconButton(stringResource(R.string.library_show_sidebar), painterResource(R.drawable.ic_panel_left_open), it, Modifier.padding(bottom = 8.dp).screenBar("sidebarToggle"))
+        }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->
                 NavItem(

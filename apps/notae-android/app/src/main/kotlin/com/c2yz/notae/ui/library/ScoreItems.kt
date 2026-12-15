@@ -142,7 +142,7 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
  * Keyed by the selection id, or a note's item id. [entries] sorted by number can be split into [sections], each under a
  * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to, or [byTitle] its label is
  * the title's first letter. A [cropped] grid (the phone's Normal layout) shows the top half of each page; otherwise the
- * whole page (Relaxed).
+ * whole page (Relaxed). A wider window's chrome fixes the columns ([fixedColumns]); otherwise they follow the width.
  */
 @Composable
 internal fun ScoreGrid(
@@ -160,6 +160,7 @@ internal fun ScoreGrid(
     byTitle: Boolean = false,
     picked: Set<String>? = null,
     onLongPress: ((ScoreRowData) -> Unit)? = null,
+    fixedColumns: Int? = null,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
@@ -171,7 +172,7 @@ internal fun ScoreGrid(
             val inset = if (narrow) 12.dp else 20.dp
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
-            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
+            val columns = fixedColumns ?: gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
             // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
             val visible = if (phone) Dp.Infinity else maxHeight - inset
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
@@ -436,8 +437,8 @@ internal fun ScoreCard(
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
-    // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
-    val more = windowWidthClass() != WidthClass.COMPACT
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -514,8 +515,8 @@ internal fun ScoreRow(
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .scoreClick(row, source, onOpen, selected, checked, onLongPress)
-            // Large text grows the row, never touching its edges; a phone's row ends at its star or check circle.
-            .padding(start = 14.dp, top = 8.dp, end = if (compact) 14.dp else 8.dp, bottom = 8.dp),
+            // Large text grows the row, never touching its edges; without a ⋮ the row ends at its star or check circle.
+            .padding(start = 14.dp, top = 8.dp, end = if (onLongPress != null) 14.dp else 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -534,8 +535,8 @@ internal fun ScoreRow(
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
         checked?.let { CheckCircle(it) }
-        // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
-        if (!compact) {
+        // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+        if (onLongPress == null) {
             Box {
                 MoreActions(row.title, onMore)
                 menu()

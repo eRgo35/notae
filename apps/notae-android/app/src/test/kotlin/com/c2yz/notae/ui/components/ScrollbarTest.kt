@@ -101,8 +101,8 @@ class ScrollbarTest {
             }
             val steps = (listOf(value) + values).zipWithNext { from, to -> from - to }
             assertTrue("$name, $moves moves: only up: $value, $values", steps.all { it >= 0f } && values.last() < value)
-            // An item is 500 here: never more than a row of four and a heading at once.
-            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 5 * 500f })
+            // An item is 500 here: never more than a row of five (a tablet's landscape grid) and a heading at once.
+            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 6 * 500f })
             thumb.performTouchInput { up() }
         }
     }

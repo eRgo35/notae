@@ -1,0 +1,214 @@
+package com.c2yz.notae.ui.library
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.height
+import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.SectionEntry
+import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.ui.assertAllClickablesLabelled
+import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
+import com.c2yz.notae.ui.components.Chrome
+import com.c2yz.notae.ui.theme.NotaeTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/**
+ * The tablet library's chrome (T1, T9): the side menu with counts that folds into a rail, the large title over the
+ * filter row, and the grid's fixed columns; and a phone on its side, which takes the same chrome.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-xhdpi")
+class TabletLayoutTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val actions = mutableListOf<Action>()
+    private var shown by mutableStateOf<Snapshot?>(null)
+
+    /** The library with All scores counting 223, as T1. */
+    private val library = Fixture.library().let { base ->
+        base.copy(sections = listOf(SectionEntry("all", SectionTitle.All, 223u)) + base.sections.drop(1))
+    }
+
+    /** Shows [snapshot]; a fold or unfold from the menu changes the shown snapshot, as the core does. */
+    private fun show(snapshot: Snapshot) {
+        shown = snapshot
+        var density = Density(1f)
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme {
+                shown?.let { now ->
+                    LibraryScreen(now, { action ->
+                        actions += action
+                        if (action is Action.SetSidebarCollapsed) {
+                            shown = now.copy(layout = now.layout.copy(sidebarCollapsedLandscape = action.collapsed))
+                        }
+                    })
+                }
+            }
+        }
+        compose.assertAllClickablesLabelled()
+        compose.assertClickTargetsAtLeast48dp(density)
+    }
+
+    /** The grid's columns: the score cards level with the first one. */
+    private fun columns(): Int {
+        val cards = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)) and !hasContentDescription("More actions", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+        val top = cards.first().boundsInRoot.top
+        return cards.count { abs(it.boundsInRoot.top - top) < 1f }
+    }
+
+    @Test
+    fun grid_columns_follow_the_chrome() {
+        assertEquals(5, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = false))
+        assertEquals(6, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = true, portrait = false))
+        assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = false, portrait = false))
+        assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = true, portrait = false))
+        assertEquals(4, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = true))
+        assertEquals(4, gridColumns(Chrome.RAIL, paneOpen = false, selecting = false, portrait = true))
+        assertEquals(4, gridColumns(Chrome.RAIL, paneOpen = false, selecting = true, portrait = true))
+        assertEquals(4, gridColumns(Chrome.SLIM_RAIL, paneOpen = false, selecting = false, portrait = false))
+        assertEquals(2, gridColumns(Chrome.BOTTOM_BAR, paneOpen = false, selecting = false, portrait = true))
+    }
+
+    @Test
+    fun the_menu_shows_only_when_nothing_folds_it() {
+        assertTrue(sidebarShown(collapsedPref = false, paneOpen = false, selecting = false))
+        assertFalse(sidebarShown(collapsedPref = true, paneOpen = false, selecting = false))
+        assertFalse(sidebarShown(collapsedPref = false, paneOpen = true, selecting = false))
+        assertFalse(sidebarShown(collapsedPref = false, paneOpen = false, selecting = true))
+        assertFalse(sidebarShown(collapsedPref = true, paneOpen = true, selecting = true))
+    }
+
+    @Test
+    fun landscape_shows_side_menu_with_counts_and_settings() {
+        show(library)
+
+        val inMenu = hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG))
+        compose.onNode(hasText("All scores") and inMenu).assertIsDisplayed()
+        compose.onNode(hasText("223") and inMenu).assertIsDisplayed()
+        listOf("Recent", "Favorites", "Sets", "Settings").forEach { compose.onNode(hasText(it) and inMenu).assertIsDisplayed() }
+        // The ☰ that folds the menu sits in the menu's own head, not in the title's row.
+        compose.onNode(hasContentDescription("Hide sidebar") and inMenu).assertIsDisplayed()
+        compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
+        assertEquals(5, columns())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun portrait_shows_rail() {
+        show(library)
+
+        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Settings") and hasAnyAncestor(hasTestTag(RAIL_TAG))).assertIsDisplayed()
+        assertEquals(4, columns())
+    }
+
+    @Test
+    fun large_title_takes_about_15_percent() {
+        show(library)
+
+        val area = compose.onNodeWithTag(LARGE_TITLE_TAG).getBoundsInRoot()
+        val share = area.height.value / 800f
+        assertTrue("the title area is ${area.height} of 800 dp", share in 0.12f..0.18f)
+        compose.onNode(hasText("All scores") and hasAnyAncestor(hasTestTag(LARGE_TITLE_TAG))).assertIsDisplayed()
+    }
+
+    @Test
+    fun filter_row_under_title_on_tablet() {
+        show(library)
+
+        val title = compose.onNodeWithTag(LARGE_TITLE_TAG).getBoundsInRoot()
+        val filters = compose.onNodeWithTag(FILTER_ROW_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertTrue("filters $filters under the title $title", filters.top >= title.bottom)
+        // The composer chip opens the composers, as on the phone.
+        compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
+        compose.onNode(hasText("Schubert") and hasText("1")).performClick()
+        assertEquals(Action.SelectSection("composer:schubert"), actions.last())
+    }
+
+    @Test
+    fun fold_moves_layers_not_columns() {
+        show(library)
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        for ((button, columnsAfter) in listOf("Hide sidebar" to 6, "Show sidebar" to 5)) {
+            val before = columns()
+            val from = grid.getBoundsInRoot().left.value
+            compose.mainClock.autoAdvance = false
+            compose.onNodeWithContentDescription(button).performClick()
+            val counts = mutableListOf<Int>()
+            val lefts = mutableListOf<Float>()
+            repeat(FOLD_FRAMES) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                counts += columns()
+                lefts += grid.getBoundsInRoot().left.value
+            }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            val rest = grid.getBoundsInRoot().left.value
+            // The grid takes its new columns once and keeps them while the layers move.
+            assertEquals("columns while folding: $counts", listOf(columnsAfter), counts.dropWhile { it == before }.distinct())
+            // The layers move over Medium, 220 ms from the frame the fold starts in: still on the way 208 ms on, at rest
+            // 224 ms on.
+            val start = lefts.indexOfFirst { abs(it - from) > 0.5f } - 1
+            assertTrue("still moving 208 ms on: $lefts", abs(lefts[start + 13] - rest) > 0.01f)
+            assertEquals("at rest 224 ms on: $lefts", rest, lefts[start + 14], 0.5f)
+            assertTrue("moved through the middle: $lefts", lefts.any { abs(it - rest) > 10f })
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-xhdpi")
+    fun phone_on_its_side_gets_the_filter_row_and_long_press() {
+        show(library)
+
+        compose.onNodeWithTag(FILTER_ROW_TAG).assertIsDisplayed()
+        // A long press selects, so the tiles carry no ⋮.
+        compose.onNodeWithContentDescription("More actions for Agnus Dei").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithTag(FILTER_ROW_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        assertTrue("a tap while selecting opens nothing: $actions", actions.none { it is Action.OpenPdf })
+    }
+
+    private companion object {
+        /** Frames of 16 ms sampled through a fold. */
+        const val FOLD_FRAMES = 20
+    }
+}

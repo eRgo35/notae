@@ -1,5 +1,8 @@
 package com.c2yz.notae.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -7,7 +10,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -118,7 +120,8 @@ class ShortWindowTest {
     fun a_large_phone_on_its_side_shows_four_whole_cards() {
         compose.setContent { NotaeTheme { LibraryScreen(Fixture.library(), {}) } }
 
-        val tops = compose.onAllNodesWithContentDescription("More actions for", substring = true).fetchSemanticsNodes().map { it.positionInRoot.y }
+        // The cards, which a long press selects (a phone's have no ⋮).
+        val tops = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)).fetchSemanticsNodes().map { it.positionInRoot.y }
         assertEquals("$tops", 4, tops.count { it == tops.first() })
         compose.onNodeWithContentDescription("Agnus Dei").assertInsideWindow(compose)
     }
