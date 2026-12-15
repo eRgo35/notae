@@ -87,14 +87,23 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * A One UI dialog: a card over a black scrim (40%, 60% in dark), at most 560 wide, 26 radius and 20 spacing, ending in
  * [DialogButtons]. On a phone ([COMPACT_WIDTH]) it floats 12 dp above the bottom edge, within reach of the thumb; on a
  * wider window it is centred with 16 dp side margins. The scrim swallows input; it dismisses only if [onDismiss] is given.
+ * A [question] (Turn off sync, Delete on server and the like) is compact on a wider window: [QUESTION_WIDTH] wide and
+ * anchored [QUESTION_BOTTOM] above the bottom edge; on a phone it floats as any dialog does.
  */
 @Composable
 fun NotaeDialog(
     dialogLabel: String,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
+    question: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
-) = ModalSurface(dialogLabel, onDismiss, bottomSheet = false, cardWidth = 560.dp, modifier = modifier, content = content)
+) = ModalSurface(dialogLabel, onDismiss, bottomSheet = false, cardWidth = 560.dp, modifier = modifier, question = question, content = content)
+
+/** A short question's width on a tablet. */
+val QUESTION_WIDTH = 440.dp
+
+/** How far a short question stands above the bottom edge on a tablet. */
+private val QUESTION_BOTTOM = 40.dp
 
 /** Windows narrower than this are phones: dialogs float at the bottom, long forms take the whole screen. */
 val COMPACT_WIDTH = 600.dp
@@ -129,6 +138,7 @@ internal fun ModalSurface(
     spacing: Dp = 20.dp,
     cardHeight: Dp? = null,
     fullScreen: Boolean = false,
+    question: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val dismissLabel = stringResource(R.string.dismiss)
@@ -151,6 +161,8 @@ internal fun ModalSurface(
     ) {
         // A phone's dialog floats at the bottom edge, as One UI's do, so its buttons are within reach.
         val floating = !bottomSheet && !fullScreen && cardHeight == null && maxWidth < COMPACT_WIDTH
+        // A short question on a wider window: compact, at the bottom.
+        val anchored = question && !bottomSheet && !fullScreen && cardHeight == null && !floating
         val overlay = LocalOverlayScope.current
         val backProgress = LocalBackProgress.current
         val density = LocalDensity.current
@@ -189,7 +201,7 @@ internal fun ModalSurface(
             else -> RoundedCornerShape(26.dp)
         }
         val alignment = when {
-            bottomSheet || floating -> Alignment.BottomCenter
+            bottomSheet || floating || anchored -> Alignment.BottomCenter
             else -> Alignment.Center
         }
         // How far the card's surface runs past its place, under the bars.
@@ -214,11 +226,12 @@ internal fun ModalSurface(
                         fullScreen -> Modifier.fillMaxSize()
                         bottomSheet -> Modifier
                         floating -> Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 12.dp)
+                        anchored -> Modifier.padding(start = 16.dp, end = 16.dp, bottom = QUESTION_BOTTOM, top = 16.dp)
                         else -> Modifier.padding(horizontal = 16.dp)
                     },
                 )
                 .then(if (cardHeight != null && !fullScreen) Modifier.padding(vertical = 16.dp).heightIn(max = cardHeight).fillMaxHeight() else Modifier)
-                .then(if (fullScreen) Modifier else Modifier.widthIn(max = cardWidth))
+                .then(if (fullScreen) Modifier else Modifier.widthIn(max = if (anchored) QUESTION_WIDTH else cardWidth))
                 .then(overlay?.run { Modifier.animateEnterExit(cardEnter(bottomSheet || fullScreen), cardExit(bottomSheet || fullScreen)) } ?: Modifier)
                 .onSizeChanged { cardPx = it.height }
                 .graphicsLayer {

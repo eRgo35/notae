@@ -54,7 +54,9 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * Settings' pages, Kotlin's own: the core knows only that Settings is open. Back on a page goes to its [parent]: the
- * main page, or the Library page from Library status.
+ * main page, or the Library page from Library status. On a tablet's two panes the main page is the list on the left
+ * and every entry has a page on the right, so Opening scores, Library view and General ([TWO_PANE_PAGES]) are pages
+ * there too; a phone shows them as cards on the main page.
  */
 enum class SettingsPage(val parent: SettingsPage?) {
     MAIN(null),
@@ -62,7 +64,13 @@ enum class SettingsPage(val parent: SettingsPage?) {
     LIBRARY_STATUS(LIBRARY),
     SYNC(MAIN),
     ABOUT(MAIN),
+    OPENING_SCORES(MAIN),
+    LIBRARY_VIEW(MAIN),
+    GENERAL(MAIN),
 }
+
+/** The pages only the two panes open; one of them chosen when the window narrows goes back to the main page. */
+internal val TWO_PANE_PAGES = setOf(SettingsPage.OPENING_SCORES, SettingsPage.LIBRARY_VIEW, SettingsPage.GENERAL)
 
 /** Where the library's scores come from, as Settings › Library offers it. */
 enum class LibrarySource { FOLDER, LINK, ZIP }
@@ -83,6 +91,9 @@ internal fun SettingsPage.title(): String = stringResource(
         SettingsPage.LIBRARY_STATUS -> R.string.settings_library_status
         SettingsPage.SYNC -> R.string.settings_sync
         SettingsPage.ABOUT -> R.string.settings_about
+        SettingsPage.OPENING_SCORES -> R.string.settings_opening_scores
+        SettingsPage.LIBRARY_VIEW -> R.string.settings_library_view
+        SettingsPage.GENERAL -> R.string.settings_general
     },
 )
 

@@ -1,15 +1,18 @@
 package com.c2yz.notae.ui.settings
 
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -592,14 +595,124 @@ class SettingsScreenTest {
         assertEquals(12f, (window.right - card.right).value, 0.5f)
     }
 
+    // A tablet: the list of six entries on the left, the chosen page on the right (#162).
+
+    /** The list's entry [title], chosen or not: its row is selectable, the page's title beside it is not. */
+    private fun entry(title: String) = compose.onNode(hasText(title) and isSelectable())
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun expanded_settings_shows_list_and_page() {
+        show(settings())
+
+        val entries = listOf(
+            "Library" to "Folder · NotaeRef",
+            "Sync" to "Off",
+            "Opening scores" to "Notae · Automatic",
+            "Library view" to "Normal",
+            "General" to "System default · Sets and favorites",
+            "About Notae" to "Version 0.5.0",
+        )
+        val tops = entries.map { (title, value) ->
+            entry(title).assertIsDisplayed().assert(hasText(value))
+            entry(title).getBoundsInRoot().top.value
+        }
+        assertEquals("in order: $entries\n$tops", tops.sorted(), tops)
+        // Library is chosen first, its page beside the list.
+        entry("Library").assertIsSelected()
+        val page = compose.onNode(hasText("Library") and isHeading()).assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the page is right of the list", page.left > entry("Library").getBoundsInRoot().right)
+        compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
+        // The settings themselves are on their pages, not in the list.
+        compose.onNodeWithText("White page").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun choosing_entry_swaps_right_pane() {
+        show(settings())
+
+        entry("About Notae").performClick()
+        compose.waitForIdle()
+        entry("About Notae").assertIsSelected()
+        compose.onNode(hasText("About Notae") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("abc1234").assertIsDisplayed()
+        compose.onNodeWithText("Where the scores come from").assertDoesNotExist()
+
+        entry("Opening scores").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("White page").assertIsDisplayed()
+        compose.onNodeWithText("abc1234").assertDoesNotExist()
+        // The list stays: no route is pushed, nothing goes to the core.
+        entry("Library").assertIsDisplayed()
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun back_closes_settings_from_two_panes() {
+        var left = 0
+        shown = settings()
+        compose.setContent {
+            val owner = LocalOnBackPressedDispatcherOwner.current
+            dispatcher = owner?.onBackPressedDispatcher
+            // The shell's Back, which leaves Settings; registered first, so Settings' own handler goes before it.
+            remember { dispatcher?.addCallback(object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { left++ } }) }
+            NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT) } }
+        }
+        compose.waitForIdle()
+        entry("Sync").performClick()
+        compose.waitForIdle()
+
+        back()
+        assertEquals(1, left)
+        // A page under a page still goes back to its parent first: Library status to Library.
+        entry("Library").performClick()
+        compose.onNodeWithText("Library status").performClick()
+        compose.waitForIdle()
+        back()
+        assertEquals(1, left)
+        compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
+        back()
+        assertEquals(2, left)
+        // Escape leaves too, from any entry.
+        entry("Sync").performClick()
+        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        assertEquals(listOf<Action>(Action.CloseSettings), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-xhdpi")
+    fun medium_window_keeps_sub_screens() {
+        show(settings())
+
+        // The phone's main page of cards, and its pages one at a time.
+        compose.onNodeWithText("White page").assertIsDisplayed()
+        compose.onNode(isSelectable() and hasText("Library")).assertDoesNotExist()
+        open("Sync")
+        compose.onNodeWithText("White page").assertDoesNotExist()
+        back()
+        compose.onNodeWithText("White page").assertIsDisplayed()
+    }
+
     // Screenshots (app/src/test/screenshots).
 
-    private fun shot(name: String, snapshot: Snapshot, phone: Boolean, dark: Boolean, zip: ZipImports = ZipImports.None, page: List<String> = emptyList()) {
+    private fun shot(
+        name: String,
+        snapshot: Snapshot,
+        phone: Boolean,
+        dark: Boolean,
+        zip: ZipImports = ZipImports.None,
+        page: List<String> = emptyList(),
+        then: () -> Unit = {},
+    ) {
         RuntimeEnvironment.setQualifiers(if (phone) "+w384dp-h832dp-xhdpi" else "+w1280dp-h800dp-xhdpi")
         shown = snapshot
         compose.setContent { NotaeTheme(dark = dark) { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, zip = zip) } } }
         compose.waitForIdle()
         page.forEach { open(it) }
+        then()
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/screenshots/$name-${if (phone) "phone" else "tablet"}-${if (dark) "dark" else "light"}.png")
     }
 
@@ -608,6 +721,16 @@ class SettingsScreenTest {
     @Test fun shot_main_phone_dark() = shot("settings", settings(), phone = true, dark = true)
 
     @Test fun shot_main_tablet_light() = shot("settings", syncOn(), phone = false, dark = false, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    /** T5: the list and the Library page of a link, dark. */
+    @Test fun shot_library_tablet_dark() = shot("settings-library", syncOn(), phone = false, dark = true, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    /** T6: the Sync page chosen, and the small Turn off sync question at the bottom, light. */
+    @Test fun shot_sync_turn_off_tablet_light() = shot("settings-sync-turn-off", syncOn(), phone = false, dark = false) {
+        entry("Sync").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription("Sync") and isToggleable())[1].performClick()
+    }
 
     @Test fun shot_library_link_phone_light() = shot("settings-library", settings(), phone = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE), page = listOf("Library"))
 
