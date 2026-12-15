@@ -1,9 +1,10 @@
 <script lang="ts">
   // An open set (LibraryScreen.kt and ReorderList.kt): its pieces and text notes in order. A piece
   // shows its details, a note offers Edit note and Remove from set. In reorder mode the entries are
-  // a list with Move up and Move down. An empty set offers Add pieces.
+  // a list: drag a row by its handle, or use Move up and Move down. An empty set offers Add pieces.
   import type { Action, LibraryView, SetEntry } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import { dropIndex } from '../lib/reorder';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import NoteEditor from './NoteEditor.svelte';
@@ -32,7 +33,53 @@
   const itemId = (entry: SetEntry) => (entry.type === 'Note' ? entry.item_id : entry.row.item_id);
   const label = (entry: SetEntry) => (entry.type === 'Note' ? entry.text : entry.row.title);
   const key = (entry: SetEntry, i: number) => itemId(entry) ?? `entry-${i}`;
+
+  /** The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. */
+  let drag = $state<{ id: string; from: number; startY: number; dy: number; pitch: number } | null>(
+    null,
+  );
+
+  function dragStart(event: PointerEvent, id: string, from: number) {
+    if (event.button !== 0) return;
+    const handle = event.currentTarget as HTMLElement;
+    const row = handle.closest('li');
+    if (row === null) return;
+    try {
+      handle.setPointerCapture(event.pointerId);
+    } catch {
+      // No such active pointer (a synthetic event): the drag still follows the events it gets.
+    }
+    const gap = parseFloat(getComputedStyle(row.parentElement ?? row).rowGap) || 0;
+    drag = {
+      id,
+      from,
+      startY: event.clientY,
+      dy: 0,
+      pitch: row.getBoundingClientRect().height + gap,
+    };
+  }
+
+  function dragMove(event: PointerEvent) {
+    if (drag !== null) drag.dy = event.clientY - drag.startY;
+  }
+
+  function dragEnd(event: PointerEvent) {
+    if (drag === null) return;
+    const { id, from, pitch } = drag;
+    const index = dropIndex(from, event.clientY - drag.startY, pitch, entries.length);
+    drag = null;
+    if (index !== from) send({ type: 'MoveSetItemTo', item_id: id, index });
+  }
 </script>
+
+<svelte:window
+  onkeydown={(event) => {
+    if (drag !== null && event.key === 'Escape') {
+      event.preventDefault();
+      drag = null;
+    }
+  }}
+/>
 
 {#if entries.length === 0}
   <div class="empty">
@@ -46,10 +93,24 @@
   <ol class="reorder">
     {#each entries as entry, i (key(entry, i))}
       {@const item_id = itemId(entry)}
-      <li>
+      <li
+        class:dragged={drag !== null && drag.id === item_id}
+        style:transform={drag !== null && drag.id === item_id ? `translateY(${drag.dy}px)` : null}
+      >
         <span class="position">{i + 1}</span>
         <span class="label">{label(entry)}</span>
         {#if item_id !== null}
+          <button
+            type="button"
+            class="icon handle"
+            aria-label={t('set_drag', label(entry))}
+            onpointerdown={(event) => dragStart(event, item_id, i)}
+            onpointermove={dragMove}
+            onpointerup={dragEnd}
+            onpointercancel={() => (drag = null)}
+          >
+            <Icon name="drag" />
+          </button>
           <button
             type="button"
             class="icon"
@@ -208,6 +269,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .reorder li.dragged {
+    position: relative;
+    z-index: 1;
+    background: var(--accent-soft);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  }
+  .handle {
+    touch-action: none;
+    cursor: grab;
+  }
+  .dragged .handle {
+    cursor: grabbing;
   }
   .icon:disabled {
     opacity: 0.4;
