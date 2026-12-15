@@ -81,6 +81,9 @@ Tablet redesign after the maintainer's tablet video review
 - [ ] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
 - [ ] [#161](https://github.com/eRgo35/notae/issues/161) Viewer: research drawing and notes on scores with a finger or pen
 - [ ] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
+- [ ] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
+- [ ] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
+- [ ] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
 
 ## Later
 
