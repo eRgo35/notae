@@ -122,6 +122,8 @@
     <string name="sort_by_choice">Sortuj według, %1$s</string>
     <string name="sort_number">Numer</string>
     <string name="sort_title">Tytuł</string>
+    <string name="filter_clear">Wyczyść: %1$s</string>
+    <string name="sort_by_title">Według tytułu</string>
     <string name="library_layout">Układ</string>
     <string name="library_layout_choice">Układ, %1$s</string>
     <string name="layout_compact">Kompaktowy</string>
@@ -321,7 +323,7 @@
     <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
     <string name="sync_delete_confirm">Usuń</string>
     <string name="sync_turn_off_title">Wyłączyć synchronizację?</string>
-    <string name="sync_turn_off_body">To urządzenie zapomni swój 24-wyrazowy kod. Twoje dane zostają tutaj. Aby znów synchronizować, potrzebny będzie kod z innego urządzenia.</string>
+    <string name="sync_turn_off_body">To urządzenie zapomni swój 24-wyrazowy kod. Twoje dane zostają tutaj. Aby znów synchronizować, potrzebny będzie kod z innego urządzenia.</string>
     <string name="sync_turn_off_confirm">Wyłącz</string>
     <string name="sync_set_up">Skonfiguruj synchronizację</string>
     <string name="sync_error_address">Podaj adres zaczynający się od https://</string>
@@ -384,7 +386,7 @@
     <string name="set_options">Opcje zestawu</string>
     <string name="set_sort_number">Sortuj według numeru</string>
     <string name="set_sort_title">Sortuj według tytułu</string>
-    <string name="set_sort_confirm_title">Zastąpić kolejność w tym zestawie?</string>
+    <string name="set_sort_confirm_title">Zastąpić kolejność w tym zestawie?</string>
     <string name="set_sort_confirm_body">Kolejność ułożona ręcznie zostanie zastąpiona. Tego nie można cofnąć.</string>
     <string name="set_sort_confirm">Sortuj</string>
     <string name="share_scores_failed">Nie udało się udostępnić nut</string>

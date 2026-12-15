@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -415,8 +416,8 @@ private const val TOOLBAR_TITLE_SP = 20f
 
 /**
  * One UI's large title over the phone's toolbar, as one title that moves and shrinks from the [large] space above the
- * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle fades out
- * as it goes. The toolbar: Back to sets inside a set; Search, and ⋮ (the set's own inside a set).
+ * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle moves with
+ * it, always under it, and fades out on the way, so text never draws over text. The toolbar: Back to sets inside a set; Search, and ⋮ (the set's own inside a set).
  */
 @Composable
 private fun TitleBar(
@@ -442,8 +443,8 @@ private fun TitleBar(
             color = c.foreground,
             fontSize = LARGE_TITLE_SP.sp,
             fontWeight = FontWeight.SemiBold,
-            // Two lines while there is room; one, ellipsized, once it rests in the toolbar.
-            maxLines = if (fraction >= 1f) 1 else 2,
+            // Up to two lines, the same in the toolbar, so the text never snaps from two lines to one as it lands there.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             lineHeight = 40.sp,
         )
@@ -510,8 +511,11 @@ private fun TitleBar(
         layout(width, constraints.maxHeight) {
             back?.placeRelative(edge, top + (bar - back.height) / 2)
             actions.placeRelative(width - edge - actions.width, top + (bar - actions.height) / 2)
-            under.placeRelativeWithLayer(largeX, captionY) { alpha = (1f - fraction * 1.6f).coerceIn(0f, 1f) }
-            text.placeRelativeWithLayer((largeX + (barX - largeX) * fraction).toInt(), (largeY + (barY - largeY) * fraction).toInt()) {
+            val titleX = (largeX + (barX - largeX) * fraction).toInt()
+            val titleY = (largeY + (barY - largeY) * fraction).toInt()
+            // Under the title wherever it is, gone by halfway.
+            under.placeRelativeWithLayer(titleX, (titleY + text.height * scale).toInt() + 4.dp.roundToPx()) { alpha = (1f - fraction * 2f).coerceIn(0f, 1f) }
+            text.placeRelativeWithLayer(titleX, titleY) {
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
@@ -567,12 +571,19 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) =
     DropChip(name, stringResource(R.string.choose_composer, name), selected = false, onClick = onClick)
 
 /**
- * A filter chip: a pill with the [label] shown and a chevron, read as [description], opening its sheet; the field fill
- * while pressed, as [com.c2yz.notae.ui.components.Chip]. A [selected] chip (a filter that narrows the scores) is
- * accent-soft.
+ * A filter chip: a pill with the [label] shown (up to [maxLabelWidth], then ellipsized) and its [icon] (a chevron, or ✕
+ * for a chip that clears its filter), read as [description]; the field fill while pressed, as
+ * [com.c2yz.notae.ui.components.Chip]. A [selected] chip (a filter that narrows the scores) is accent-soft.
  */
 @Composable
-internal fun DropChip(label: String, description: String, selected: Boolean, onClick: () -> Unit) {
+internal fun DropChip(
+    label: String,
+    description: String,
+    selected: Boolean,
+    icon: Int = R.drawable.ic_chevron_down,
+    maxLabelWidth: Dp = Dp.Unspecified,
+    onClick: () -> Unit,
+) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -599,8 +610,16 @@ internal fun DropChip(label: String, description: String, selected: Boolean, onC
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, Modifier.clearAndSetSemantics { }, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp), tint = if (selected) c.onAccentSoft else c.muted)
+            Text(
+                label,
+                Modifier.widthIn(max = maxLabelWidth).clearAndSetSemantics { },
+                color = ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (selected) c.onAccentSoft else c.muted)
         }
     }
 }

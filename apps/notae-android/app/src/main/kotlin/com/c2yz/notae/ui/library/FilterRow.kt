@@ -15,6 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -50,41 +56,67 @@ internal enum class FilterSheet { SECTION, SORT, LAYOUT }
 
 /** The sort and layout choices, in the order their sheets list them. */
 private val SORTS = listOf(ScoreSort.NUMBER, ScoreSort.TITLE)
-private val LAYOUTS = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RELAXED)
+internal val LAYOUTS = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RELAXED)
+
+/** The widest a chip's label grows (a long section name) before it ends in an ellipsis. */
+internal val CHIP_LABEL_MAX = 180.dp
 
 /**
  * The phone's filters under the title on All scores and a composer's scores: the library section (when the library has
- * sections), the composer (when it has composers, [onComposers]) and the sort as chips that scroll sideways rather than
- * wrap, then the layout button at the end. Each opens its sheet ([onSheet]).
+ * sections), the composer (when it has composers, [onComposers]) and the sort as chips, then the layout button, all in
+ * one row that scrolls sideways rather than wraps; nothing is pinned over the chips. Each opens its sheet ([onSheet]).
  */
 @Composable
 internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (FilterSheet) -> Unit, modifier: Modifier = Modifier) {
     val sections = snapshot.libraryLayout?.sections.orEmpty()
     Row(modifier.fillMaxWidth().testTag(FILTER_ROW_TAG), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (sections.isNotEmpty()) {
                 val chosen = snapshot.librarySection?.let { sections.getOrNull(it.toInt()) }
                 val name = chosen?.name ?: stringResource(R.string.all_sections)
-                DropChip(name, stringResource(R.string.choose_section, name), selected = chosen != null) { onSheet(FilterSheet.SECTION) }
+                DropChip(name, stringResource(R.string.choose_section, name), selected = chosen != null, maxLabelWidth = CHIP_LABEL_MAX) { onSheet(FilterSheet.SECTION) }
             }
             if (snapshot.composers.isNotEmpty()) {
                 val composer = snapshot.composers.firstOrNull { it.key == snapshot.sectionKey }
                 val name = composer?.name ?: stringResource(R.string.all_composers)
-                DropChip(name, stringResource(R.string.choose_composer, name), selected = composer != null, onClick = onComposers)
+                DropChip(name, stringResource(R.string.choose_composer, name), selected = composer != null, maxLabelWidth = CHIP_LABEL_MAX, onClick = onComposers)
             }
             val sort = sortName(snapshot.layout.scoreSort)
             DropChip(sort, stringResource(R.string.sort_by_choice, sort), selected = false) { onSheet(FilterSheet.SORT) }
+            val view = snapshot.layout.libraryView
+            IconButton(stringResource(R.string.library_layout_choice, layoutName(view)), painterResource(layoutIcon(view)), { onSheet(FilterSheet.LAYOUT) })
         }
-        val view = snapshot.layout.libraryView
-        IconButton(
-            stringResource(R.string.library_layout_choice, layoutName(view)),
-            painterResource(if (view == LibraryView.LIST) R.drawable.ic_layout_list else R.drawable.ic_layout_grid),
-            { onSheet(FilterSheet.LAYOUT) },
-        )
+    }
+}
+
+/** Each layout's icon: rows for Compact, a grid of squares (the pages' top halves) for Normal, tall pages for Relaxed. */
+internal fun layoutIcon(view: LibraryView): Int = when (view) {
+    LibraryView.LIST -> R.drawable.ic_layout_list
+    LibraryView.GRID -> R.drawable.ic_layout_grid
+    LibraryView.RELAXED -> R.drawable.ic_layout_relaxed
+}
+
+/**
+ * The layout button of a wider window's header ("Layout, Normal"), dropping down the three layouts as Settings offers
+ * them, the current one ticked; a choice goes to [onChoose].
+ */
+@Composable
+internal fun LayoutButton(view: LibraryView, modifier: Modifier = Modifier, onChoose: (LibraryView) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(stringResource(R.string.library_layout_choice, layoutName(view)), painterResource(layoutIcon(view)), { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = NotaeTheme.colors.card) {
+            LAYOUTS.forEach { choice ->
+                MenuItem(layoutName(choice), painterResource(if (choice == view) R.drawable.ic_check else layoutIcon(choice)), {
+                    open = false
+                    onChoose(choice)
+                })
+            }
+        }
     }
 }
 
@@ -92,7 +124,7 @@ internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (Fi
 private fun sortName(sort: ScoreSort): String = stringResource(if (sort == ScoreSort.TITLE) R.string.sort_title else R.string.sort_number)
 
 @Composable
-private fun layoutName(view: LibraryView): String = stringResource(
+internal fun layoutName(view: LibraryView): String = stringResource(
     when (view) {
         LibraryView.LIST -> R.string.layout_compact
         LibraryView.GRID -> R.string.layout_normal

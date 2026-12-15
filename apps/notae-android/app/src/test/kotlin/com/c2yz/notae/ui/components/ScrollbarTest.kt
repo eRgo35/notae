@@ -45,6 +45,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasContentDescription
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,6 +225,21 @@ class ScrollbarTest {
             assertTrue("$name: $track inside $window", track.right <= window.right)
             assertTrue("$name: thumb $track below the content's top $items", track.top >= items.top - 0.5.dp)
         }
+    }
+
+    /** TalkBack's thumb is the thin line's margin, not the 48 dp track, so touch exploration finds the rows' ⋮ under it. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun the_thumbs_node_stays_clear_of_the_rows_buttons() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        show("set") { LibraryScreen(set, {}) }
+
+        val track = thumb.getBoundsInRoot()
+        assertTrue("the thumb's node is ${track.right - track.left} wide", track.right - track.left <= 12.dp)
+        val more = compose.onAllNodes(hasContentDescription("More actions", substring = true)).fetchSemanticsNodes()
+            .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+        assertTrue("the ⋮ end at $more, the thumb starts at ${track.left}", track.left >= more - 0.5.dp)
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */

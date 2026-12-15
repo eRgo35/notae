@@ -56,6 +56,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.c2yz.notae.core.LibraryView
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -237,8 +238,10 @@ class ListDetailSceneTest {
 
     @Test
     fun back_in_two_panes_clears_selection_and_keeps_library() {
-        // The core's back() with details open clears the selection.
-        show(selecting(ave)) {
+        // The core's back() with details open clears the selection. Whole pages (Relaxed), as the tablet's grid was before
+        // Normal cropped them there too: the scroll this compares is the grid's estimate, which the card height sets.
+        val library = Fixture.library()
+        show(selecting(ave, library.copy(layout = library.layout.copy(libraryView = LibraryView.RELAXED)))) {
             backs++
             snapshot = snapshot.copy(selection = null)
         }
