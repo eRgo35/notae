@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -176,6 +177,10 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     // Not inside a set: there a long press drags the row to reorder it.
     val selecting = phone && !reordering && !inSet && picked.isNotEmpty()
     var addingToSet by rememberSaveable { mutableStateOf(false) }
+    // How many scores the sheet adds, taken when it opens, so it does not drop to 0 while closing.
+    var addingCount by rememberSaveable { mutableIntStateOf(0) }
+    // A selection that ends another way (its scores gone after a sync) takes the sheet with it.
+    LaunchedEffect(selecting) { if (!selecting) addingToSet = false }
     val addToSetOpen = addingToSet && selecting
     val sheetOpen = menuRow != null || menuSet != null || menuNote != null || editNote != null || setNoteRow != null || addToSetOpen
     val closeSheets = {
@@ -287,7 +292,10 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                         picked.filter { allFavorite || !it.favorite }.map { it.noteKey }.distinct().forEach { onAction(Action.ToggleFavorite(it)) }
                         picks.clear()
                     },
-                    onAddToSet = { addingToSet = true },
+                    onAddToSet = {
+                        addingCount = picked.size
+                        addingToSet = true
+                    },
                     onShare = {
                         onAction(Action.ShareScores(picked.map { it.noteKey }.distinct()))
                         picks.clear()
@@ -434,7 +442,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 )
             }
             AnimatedOverlay(snapshot.setCards.takeIf { addToSetOpen }) { sets ->
-                AddScoresToSetSheet(sets, picked.size, onDismiss = { addingToSet = false }) { set ->
+                AddScoresToSetSheet(sets, addingCount, onDismiss = { addingToSet = false }) { set ->
                     onAction(Action.AddScoresToSet(set.id, picked.map { it.noteKey }.distinct()))
                     addingToSet = false
                     picks.clear()

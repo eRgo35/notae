@@ -387,6 +387,7 @@
     <string name="set_sort_confirm_title">Zastąpić kolejność w tym zestawie?</string>
     <string name="set_sort_confirm_body">Kolejność ułożona ręcznie zostanie zastąpiona. Tego nie można cofnąć.</string>
     <string name="set_sort_confirm">Sortuj</string>
+    <string name="share_scores_failed">Nie udało się udostępnić nut</string>
     <!-- The Sets screen's sort chip and its menu. -->
     <string name="sets_sort_edited">Ostatnio edytowane</string>
     <string name="sets_sort_name">Nazwa</string>

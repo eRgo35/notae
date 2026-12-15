@@ -132,17 +132,16 @@ class WelcomeScreenTest {
     }
 
     @Test
-    fun permission_lost_offers_reconnect_folder_first() {
+    fun permission_lost_offers_only_reconnect_folder() {
         show(SetupScreen.PermissionLost("Scores"), importAvailable = true)
 
         compose.onNodeWithText("Reconnect your library").assertIsDisplayed()
         compose.onNodeWithText("Notae no longer has access to “Scores”. Choose it again to reconnect your scores.").assertIsDisplayed()
-        // A recovering library has its folder to reconnect: no other source, which would replace it.
+        // A recovering library has its folder to reconnect: no other source, which would replace it, and no other way in.
         compose.onNodeWithText("Where are your scores?").assertDoesNotExist()
         compose.onNodeWithText("ZIP file").assertDoesNotExist()
-        val reconnect = compose.onNodeWithText("Reconnect folder").getBoundsInRoot()
-        val restore = compose.onNodeWithText("Restore a backup").getBoundsInRoot()
-        assertTrue("Reconnect folder comes first", reconnect.bottom <= restore.top)
+        compose.onNodeWithText("Already use Notae?").assertDoesNotExist()
+        compose.onNodeWithText("Restore a backup").assertDoesNotExist()
         compose.onNodeWithText("Reconnect folder").performClick()
 
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)

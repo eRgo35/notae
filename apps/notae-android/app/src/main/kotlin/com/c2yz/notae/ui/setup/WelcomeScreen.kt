@@ -69,8 +69,8 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * "Where are your scores?" offers three cards: a folder ([Action.PickLibraryRoot]), a link (the [LibraryLinkPage],
  * back returns here) and a ZIP file (its chooser). "Already use Notae?" offers Join sync ([joinSync], the QR scan; not
  * while [syncOn]) and Restore a backup ([Action.ImportRequested], only when [importAvailable]); [importStatus] is its
- * outcome. A recovering library has its folder to reconnect: Reconnect folder comes first and no other source, which
- * would replace it, is offered.
+ * outcome. A recovering library has its folder to reconnect: it offers only Reconnect folder, no other source, which
+ * would replace it, and no other way in.
  */
 @Composable
 fun WelcomeScreen(
@@ -166,7 +166,7 @@ private fun Welcome(
                     SettingsCard { SourceRow(R.drawable.ic_link, R.string.settings_source_link_title, R.string.settings_source_link_hint, openLink) }
                     SettingsCard { SourceRow(R.drawable.ic_archive, R.string.settings_source_zip_title, R.string.setup_source_zip_hint, zip.choose) }
                 }
-                if (!syncOn || importAvailable) {
+                if (recovery == null && (!syncOn || importAvailable)) {
                     GroupLabel(stringResource(R.string.setup_already))
                     SettingsCard {
                         if (!syncOn) SourceRow(R.drawable.ic_scan, R.string.setup_join_sync, R.string.setup_join_sync_hint, joinSync)

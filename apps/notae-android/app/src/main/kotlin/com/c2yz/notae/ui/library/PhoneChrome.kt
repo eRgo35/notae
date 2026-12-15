@@ -78,7 +78,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -432,7 +434,11 @@ private fun TitleBar(
         Text(
             // While selecting, "N selected" takes the title's place.
             selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
-            Modifier.screenFade().semantics { heading() },
+            Modifier.screenFade().semantics {
+                heading()
+                // TalkBack says the count as it changes.
+                if (selection != null) liveRegion = LiveRegionMode.Polite
+            },
             color = c.foreground,
             fontSize = LARGE_TITLE_SP.sp,
             fontWeight = FontWeight.SemiBold,
