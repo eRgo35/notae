@@ -63,6 +63,7 @@ import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.LibraryScreen
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.near
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -335,13 +336,26 @@ class SetsScreenTest {
         val pane = compose.onNodeWithTag(SETS_TAG).getBoundsInRoot()
         assertEquals(56f, (fab.right - fab.left).value, 0.5f)
         assertEquals(56f, (fab.bottom - fab.top).value, 0.5f)
-        // 12 dp from the end edge and 12 dp above the bar, on the grid's own margin: within the cards' pane, never across its edge.
-        assertEquals(window.right.value - 12f, fab.right.value, 0.5f)
-        // The bar's row sits under its 1 dp divider.
-        assertEquals(bar.top.value - 1f - 12f, fab.bottom.value, 0.5f)
-        assertTrue("$fab in $pane", fab.right.value <= pane.right.value + 0.5f && fab.left.value >= pane.left.value)
+        // Inside the cards' pane, 12 dp in from its end and its foot: never across the pane's edge, and above the bar.
+        assertEquals(pane.right.value - 12f, fab.right.value, 0.5f)
+        assertEquals(pane.bottom.value - 12f, fab.bottom.value, 0.5f)
+        assertTrue("$fab in $pane", fab.left >= pane.left && fab.top >= pane.top)
+        assertTrue("$fab above the bar at ${bar.top}", fab.bottom < bar.top)
+        assertTrue("$fab inside $window", fab.right < window.right)
         compose.onNodeWithContentDescription("New set").performClick()
         assertEquals(listOf<Action>(Action.NewSet), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun add_fab_sits_inside_the_set_views_margins() {
+        show(Fixture.palmSunday())
+
+        val fab = compose.onNodeWithContentDescription("Add").getBoundsInRoot()
+        val rows = compose.onNodeWithTag(REORDER_TAG).getBoundsInRoot()
+        assertEquals(56f, (fab.right - fab.left).value, 0.5f)
+        assertEquals(rows.right.value - 12f, fab.right.value, 0.5f)
+        assertEquals(rows.bottom.value - 12f, fab.bottom.value, 0.5f)
     }
 
     @Test

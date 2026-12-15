@@ -107,7 +107,9 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
     NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
             val state = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize().padding(8.dp), state = state) {
+            // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
+            val phone = windowChrome() == Chrome.BOTTOM_BAR
+            LazyColumn(Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp), state = state) {
                 items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, { onOpen(card) }, { onMore(card) }) } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
@@ -141,7 +143,8 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                         }
                     }
                 }
-                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp))
+                // On a phone the thumb ends above the floating New set button, as the grid's foot does.
+                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
             }
         }
     }

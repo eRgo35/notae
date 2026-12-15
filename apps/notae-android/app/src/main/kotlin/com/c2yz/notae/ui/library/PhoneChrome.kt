@@ -115,7 +115,11 @@ private val BOTTOM_BAR = 72.dp
 private val FAB_SIZE = 56.dp
 private val FAB_MARGIN = 12.dp
 
-/** The floating button and its margin: the foot a list under it leaves free. */
+/** The content's margin from the window's sides, and its foot above the bar (the 12 dp gap and the 4 dp spacer). */
+private val PANE_MARGIN = 12.dp
+private val PANE_FOOT = 16.dp
+
+/** The floating button and its margin inside the content: the foot a list under it leaves free. */
 internal val FAB_CLEARANCE = FAB_SIZE + FAB_MARGIN
 
 private const val COMPOSER_PREFIX = "composer:"
@@ -157,7 +161,7 @@ internal fun CompactLibrary(
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
                 TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection)
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
                 ) {
                     // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
@@ -171,7 +175,7 @@ internal fun CompactLibrary(
                     OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                     PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
                     content()
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(PANE_FOOT - 12.dp))
                 }
             }
             // While selecting, the selection's actions take the bottom bar's place.
@@ -194,7 +198,8 @@ internal fun CompactLibrary(
             fab,
             scaleIn(NotaeMotion.medium(), initialScale = 0.8f) + fadeIn(NotaeMotion.medium()),
             scaleOut(NotaeMotion.short(), targetScale = 0.8f) + fadeOut(NotaeMotion.short()),
-            Modifier.align(Alignment.BottomEnd).padding(end = FAB_MARGIN, bottom = BOTTOM_BAR + FAB_MARGIN).screenBar("fab"),
+            // Inside the content's corner, 12 dp in from its edges, so it never straddles the pane's edge.
+            Modifier.align(Alignment.BottomEnd).padding(end = PANE_MARGIN + FAB_MARGIN, bottom = BOTTOM_BAR + PANE_FOOT + FAB_MARGIN).screenBar("fab"),
         ) { (label, icon, action) -> Fab(stringResource(label), painterResource(icon)) { onAction(action) } }
         ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
         FilterSheetOverlay(filterSheet, snapshot, onAction) { filterSheet = null }

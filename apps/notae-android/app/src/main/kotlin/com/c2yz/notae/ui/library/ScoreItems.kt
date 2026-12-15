@@ -264,7 +264,9 @@ internal fun ScoreList(
         val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
         val state = rememberLazyListState()
         StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
-        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
+        val phone = windowChrome() == Chrome.BOTTOM_BAR
+        // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
+        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
             groups.forEach { group ->
                 if (group.heading != null) {
                     item(group.key, contentType = HEADING) {

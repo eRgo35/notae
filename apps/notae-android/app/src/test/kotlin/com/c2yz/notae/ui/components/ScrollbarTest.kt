@@ -8,7 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot as StateSnapshot
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.ui.theme.Tokens
@@ -192,24 +193,37 @@ class ScrollbarTest {
         assertTrue("moved from $top", thumb.getBoundsInRoot().top > top)
     }
 
-    /** The phone's set rows end at the 12 dp margin, and the thumb sits in it, beside the rows rather than over them. */
+    /**
+     * On a phone every scrollbar's thumb (the track's last 4 to 8 dp) sits in the 12 dp margin past the content's end:
+     * the set's rows end 12 dp before the window's edge, the library's and the sets' cards 12 dp before their pane's.
+     */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun scrollbar_inside_content_padding() {
         val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
         val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
-        show("set") { LibraryScreen(set, {}) }
-        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 60.dp.toPx()), 1_000) }
-        compose.waitForIdle()
-        val window = compose.onRoot().getBoundsInRoot()
-        val list = compose.onNodeWithTag(REORDER_TAG).getBoundsInRoot()
-        val track = thumb.getBoundsInRoot()
-        val more = compose.onAllNodes(hasContentDescription("More actions for", substring = true)).fetchSemanticsNodes().first()
-        val moreEnd = with(more.layoutInfo.density) { more.boundsInRoot.right.toDp() }
-        // The drawn thumb is the track's last 4 to 8 dp: in the margin, past the rows' end.
-        assertEquals(window.right.value, track.right.value, 0.5f)
-        assertTrue("rows end at $moreEnd, by the margin of ${window.right}", moreEnd.value <= window.right.value - 12f + 0.5f)
-        assertTrue("thumb $track below the list's top $list", track.top >= list.top - 0.5.dp)
+        val library = Fixture.library().copy(rows = rows.map { it.copy(itemId = null) })
+        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, Edited.Today, emptyList(), hasDrawings = false) })
+        val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        val cases: List<Triple<String, SemanticsMatcher, @Composable () -> Unit>> = listOf(
+            Triple("set", hasTestTag(REORDER_TAG)) { LibraryScreen(set, {}) },
+            Triple("library grid", hasTestTag(GRID_TAG)) { LibraryScreen(library.withView(LibraryView.GRID), {}) },
+            Triple("library list", hasTestTag(LIST_TAG)) { LibraryScreen(library.withView(LibraryView.LIST), {}) },
+            Triple("sets grid", list) { LibraryScreen(sets.withView(LibraryView.GRID), {}) },
+            Triple("sets list", list) { LibraryScreen(sets.withView(LibraryView.LIST), {}) },
+        )
+        for ((name, area, content) in cases) {
+            show(name, content)
+            val window = compose.onRoot().getBoundsInRoot()
+            val items = compose.onNode(area).getBoundsInRoot()
+            // The content's end: the furthest of its cards, rows and buttons.
+            val end = compose.onAllNodes(hasClickAction() and hasAnyAncestor(area)).fetchSemanticsNodes()
+                .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+            val track = thumb.getBoundsInRoot()
+            assertEquals("$name: content ends 12 dp before the track's end", 12f, (track.right - end).value, 0.5f)
+            assertTrue("$name: $track inside $window", track.right <= window.right)
+            assertTrue("$name: thumb $track below the content's top $items", track.top >= items.top - 0.5.dp)
+        }
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */
