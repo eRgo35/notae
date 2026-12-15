@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Web app: the open-source licenses open in the app from Settings, and Settings shows the version.
+
 ## [0.20.0] - 2026-12-14
 
 Notae 0.20.0 is half the size and opens the schola's library link from a QR code. See

@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { workspaceVersion } from './scripts/workspace-version.mjs';
+
+// The version the app shows in Settings: the one the Android app has, from the root Cargo.toml.
+const version = workspaceVersion(new TextDecoder().decode(readFileSync('../../Cargo.toml')));
 
 /** Test builds (modes 'test' and 'e2e') may also reach the ZIP test server on loopback http. */
 function testConnectSrc(mode: string): Plugin {
@@ -50,10 +55,11 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
+  define: { __NOTAE_VERSION__: JSON.stringify(version) },
   // The core's Worker is an ES module (src/lib/core/client.ts starts it with type: 'module').
   worker: { format: 'es' },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     // The ZIP server the link tests download from (scripts/zip-server.mjs), on port 8787.
     globalSetup: ['scripts/zip-server.mjs'],
     env: { VITE_NOTAE_KEY: 'test-key' }, // not a secret: test builds only

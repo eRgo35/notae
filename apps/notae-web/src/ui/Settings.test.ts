@@ -2,7 +2,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, expect, test } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, Snapshot } from '../lib/core/types';
-import { setLanguage } from '../lib/i18n';
+import { setLanguage, t } from '../lib/i18n';
 import type { StorageState } from '../lib/storage';
 import Settings from './Settings.svelte';
 
@@ -153,4 +153,12 @@ test('language_choice_dispatches_set_language_chosen', async () => {
     { type: 'SetLanguage', tag: 'pl', chosen: true },
     { type: 'SetLanguage', tag: '', chosen: true },
   ]);
+});
+
+test('the About card shows the version and opens the licenses', async () => {
+  const sent: Action[] = [];
+  const target = await render(sent, snapshot, null);
+  expect(target.textContent).toContain(`${t('settings_version')} ${__NOTAE_VERSION__}`);
+  button(target, t('settings_licenses')).click();
+  expect(sent).toEqual([{ type: 'OpenLicenses' }]);
 });

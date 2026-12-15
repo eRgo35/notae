@@ -9,7 +9,7 @@ export default defineConfig(
   js.configs.recommended,
   ts.configs.recommended,
   svelte.configs.recommended,
-  { languageOptions: { globals: { ...globals.browser } } },
+  { languageOptions: { globals: { ...globals.browser, __NOTAE_VERSION__: 'readonly' } } },
   {
     files: ['scripts/**', '*.config.js', '*.config.ts'],
     languageOptions: { globals: { ...globals.node } },

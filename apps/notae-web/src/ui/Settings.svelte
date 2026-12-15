@@ -226,14 +226,14 @@
   <section aria-labelledby="settings-about">
     <h2 id="settings-about">{t('settings_about')}</h2>
     <p class="muted">{t('settings_local_note')}</p>
+    <p class="muted">{t('settings_version')} {__NOTAE_VERSION__}</p>
     <div class="buttons">
       <button type="button" class="text" onclick={() => send({ type: 'OpenPrivacyPolicy' })}>
         {t('settings_privacy_policy')}
       </button>
-      <!-- Written at build time by scripts/third-party-licenses.mjs. -->
-      <a class="text" href="/third-party-licenses.txt" target="_blank" rel="noopener">
+      <button type="button" class="text" onclick={() => send({ type: 'OpenLicenses' })}>
         {t('settings_licenses')}
-      </a>
+      </button>
     </div>
   </section>
 </main>
@@ -293,15 +293,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-s);
-  }
-  a.text {
-    display: inline-flex;
-    align-items: center;
-    min-height: 48px;
-    padding: 0 var(--space-m);
-    color: var(--accent);
-    font-weight: 600;
-    text-decoration: none;
   }
   .hint {
     padding: var(--space-s) var(--space-m);

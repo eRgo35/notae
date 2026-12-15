@@ -13,6 +13,7 @@
   import CoreDialogs from './ui/CoreDialogs.svelte';
   import Library from './ui/Library.svelte';
   import LibrarySheet from './ui/LibrarySheet.svelte';
+  import Licenses from './ui/Licenses.svelte';
   import Loading from './ui/Loading.svelte';
   import Search from './ui/Search.svelte';
   import Settings from './ui/Settings.svelte';
@@ -413,7 +414,9 @@
   <Library {snapshot} send={dispatch} onLibrary={() => (librarySheet = true)} {fromSearch} />
 {:else if snapshot.screen.type === 'Search'}
   <Search {snapshot} send={dispatch} />
-{:else if client !== null && (snapshot.screen.type === 'Settings' || snapshot.screen.type === 'Licenses')}
+{:else if snapshot.screen.type === 'Licenses'}
+  <Licenses send={dispatch} />
+{:else if client !== null && snapshot.screen.type === 'Settings'}
   <Settings
     {snapshot}
     send={dispatch}
