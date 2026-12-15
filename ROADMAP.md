@@ -70,6 +70,14 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
 - [ ] [#156](https://github.com/eRgo35/notae/issues/156) Welcome screen: choose the library source and join sync
 
+## Next: 0.23.0
+
+Tablet redesign after the maintainer's tablet video review
+
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+
+- [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
+
 ## Later
 
 Planned, with no version yet.
