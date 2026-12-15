@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -61,6 +64,7 @@ import com.c2yz.notae.R
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.NotaeDialog
+import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.sets.closeOnEscape
@@ -101,7 +105,7 @@ fun pageFraction(point: Offset, box: Rect): Offset =
     Offset((point.x - box.left) / box.width.coerceAtLeast(1f), (point.y - box.top) / box.height.coerceAtLeast(1f))
 
 /**
- * One drawing session on a set item's overlay: the chosen tool, the stroke being drawn, and undo/redo over every
+ * One drawing session on a score's marks, or a set item's own: the chosen tool, the stroke being drawn, and undo/redo over every
  * change. Each change makes a new immutable [Overlay]; [overlay] is the current one, which the viewer saves when the
  * session [changed].
  */
@@ -378,11 +382,19 @@ private fun DrawScope.drawStroke(stroke: Stroke) {
 
 /**
  * The drawing tools: Pen, Red pen, Highlighter, Eraser and Text (the chosen one filled), which scroll sideways when they
- * do not fit, then Undo, Redo, Clear page and Done (always in view). [compact] puts the actions on a row of their
- * own: any window narrower than EXPANDED.
+ * do not fit, then Undo, Redo, Clear page, the "In this set only" switch when [setOnly] is given (a set item), and Done
+ * (always in view). [compact] puts the actions on a row of their own: any window narrower than EXPANDED.
  */
 @Composable
-fun DrawToolBar(session: DrawSession, compact: Boolean, onClearPage: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun DrawToolBar(
+    session: DrawSession,
+    compact: Boolean,
+    onClearPage: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    setOnly: Boolean? = null,
+    onSetOnly: (Boolean) -> Unit = {},
+) {
     val tools = @Composable { toolsModifier: Modifier ->
         Row(toolsModifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((tool, label) in listOf(
@@ -403,6 +415,16 @@ fun DrawToolBar(session: DrawSession, compact: Boolean, onClearPage: () -> Unit,
                 PillButton(stringResource(R.string.draw_undo), session::undo, enabled = session.canUndo)
                 PillButton(stringResource(R.string.draw_redo), session::redo, enabled = session.canRedo)
                 PillButton(stringResource(R.string.draw_clear_page), onClearPage)
+                setOnly?.let { on ->
+                    Row(
+                        Modifier.toggleable(on, role = Role.Switch, onValueChange = onSetOnly).heightIn(min = 48.dp).padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.draw_set_only), color = NotaeTheme.colors.foreground, fontSize = 15.sp, maxLines = 1)
+                        NotaeSwitch(on)
+                    }
+                }
             }
             PillButton(stringResource(R.string.draw_done), onDone, primary = true)
         }

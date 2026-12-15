@@ -453,6 +453,16 @@ class ViewerScreenTest {
         compose.onNodeWithText("Show drawings").assertDoesNotExist()
     }
 
+    /** #161: a score's marks show outside a set too, so the eye hides them there as well. */
+    @Test
+    fun outside_a_set_the_eye_hides_the_scores_drawings() {
+        val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
+        show(Fixture.viewer().copy(overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(0u, listOf(stroke), emptyList())))))
+        compose.onNodeWithTag("drawings-0").assertExists()
+        compose.onNodeWithContentDescription("Hide drawings").performClick()
+        compose.onNodeWithTag("drawings-0").assertDoesNotExist()
+    }
+
     @Test
     fun each_page_is_named_with_its_number() {
         layout = Fixture.layout.copy(viewerPages = ViewerPages.ONE)
@@ -600,7 +610,7 @@ class ViewerScreenTest {
         compose.waitForIdle()
         compose.onNodeWithText("Done").performClick()
 
-        val pages = actions.filterIsInstance<Action.SaveOverlay>().single().overlay.pages
+        val pages = actions.filterIsInstance<Action.SaveScoreOverlay>().single().overlay.pages
         assertEquals("the hidden page keeps its drawing", listOf(3u to 1, 4u to 2), pages.map { it.page to it.strokes.size })
 
         for ((shownPage, pdfPage) in listOf(2 to 2, 3 to 4)) {
