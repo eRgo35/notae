@@ -49,9 +49,12 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
+- [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
+- [ ] [#141](https://github.com/eRgo35/notae/issues/141) Collapsing title: the large title should move into the toolbar, not crossfade
+- [ ] [#142](https://github.com/eRgo35/notae/issues/142) Long press opens an item's actions everywhere
 
 ## Later
 
