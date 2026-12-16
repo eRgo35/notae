@@ -77,9 +77,16 @@ class MainActivity : AppCompatActivity() {
             // lock may be held by a scan.
             // A phone shows the selection as the details sheet; one restored from before the process died stays closed.
             val phone = windowWidthClass() == WidthClass.COMPACT
-            val restoredSelection = snapshot.selection != null && !model.pickedHere
-            // Keyed by the banner too: while a result shows, Clear selection closes it first, so it is sent again after.
-            LaunchedEffect(restoredSelection, phone, snapshot.banner) { if (restoredSelection && phone) model.dispatch(Action.ClearSelection) }
+            val restored by model.restoredSelection.collectAsState()
+            val selected = snapshot.selection?.row?.selectionId
+            // Once: a wider window keeps it, and so does a phone once it is gone or another took its place. Keyed by the
+            // banner too: while a result shows, Clear selection closes that first, so it is sent again after.
+            LaunchedEffect(restored, selected, phone, snapshot.banner) {
+                val id = restored ?: return@LaunchedEffect
+                // A snapshot from before the rows came cannot hold it yet.
+                if (snapshot.rows.isEmpty()) return@LaunchedEffect
+                if (phone && selected == id) model.dispatch(Action.ClearSelection) else model.restoredSelectionHandled()
+            }
             val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
                 value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }
             }

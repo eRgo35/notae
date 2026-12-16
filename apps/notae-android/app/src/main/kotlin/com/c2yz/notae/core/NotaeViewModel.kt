@@ -86,6 +86,21 @@ class NotaeViewModel internal constructor(
     constructor(app: Application) : this(app, Dispatchers.IO)
 
     private val flow = AtomicReference<MutableStateFlow<Snapshot>?>(null)
+
+    /** Whether a snapshot with rows has come yet; the first one says which selection this process started with. */
+    private val started = AtomicBoolean(false)
+    private val restored = MutableStateFlow<String?>(null)
+
+    /**
+     * The selection the core brought back from before this process (process death, a force stop), until
+     * [restoredSelectionHandled]: the first snapshot with rows holds it, as a selection needs its row. Any selection made
+     * afterwards, by whatever action, is not one. A phone, which shows the selection as the details sheet, closes it.
+     */
+    val restoredSelection: StateFlow<String?> = restored.asStateFlow()
+
+    fun restoredSelectionHandled() {
+        restored.value = null
+    }
     private val pendingEffects = Channel<Effect>(Channel.UNLIMITED)
     private val core = NotaeCore(app.filesDir.also(::repairZipLibrary).path, SafLibrary(app), Listener())
 
@@ -124,17 +139,8 @@ class NotaeViewModel internal constructor(
     private val actions = Executors.newSingleThreadExecutor { Thread(it, "notae-actions") }
 
     fun dispatch(action: Action) {
-        if (action is Action.SelectScore) pickedHere = true
         if (!actions.isShutdown) actions.execute { core.dispatch(action) }
     }
-
-    /**
-     * Whether a score was picked since this process started. A selection the core restores from before (process death,
-     * a force stop) was not: a phone, which shows the selection as the details sheet, does not reopen it.
-     */
-    @Volatile
-    var pickedHere = false
-        private set
 
     /**
      * Closes the innermost thing open; false when nothing is, and the app should go to the background. It waits for the
@@ -608,6 +614,8 @@ class NotaeViewModel internal constructor(
     }
 
     private fun offer(next: Snapshot) {
+        // Before the flow shows it, so the activity never sees the restored selection without knowing it is one.
+        if (next.rows.isNotEmpty() && started.compareAndSet(false, true)) restored.value = next.selection?.row?.selectionId
         flow.get()?.update { shown -> if (next.revision > shown.revision) next else shown }
     }
 
