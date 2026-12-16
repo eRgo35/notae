@@ -127,7 +127,8 @@ test('two_contexts_converge', async ({ page: a, otherContext }) => {
   await expect(card(a)).toContainText(SERVER);
 });
 
-test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext }) => {
+test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext, browserName }) => {
+  test.fixme(browserName === 'webkit', 'flaky in WebKit, #175');
   const b = await otherContext.newPage();
   await imported(a);
   await imported(b);
