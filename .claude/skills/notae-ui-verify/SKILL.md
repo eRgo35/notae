@@ -61,7 +61,7 @@ For the web app, `e2e/motion.spec.ts` holds the motion tests; the same rules app
 For a change to `apps/notae-web`:
 
 - `pnpm -C apps/notae-web e2e --project phone --project tablet` (Galaxy S24 and Galaxy Tab S9 with touch, `e2e/devices.spec.ts`), and the desktop projects as `scripts/check.sh` runs them.
-- Run the `jury` skill on the production build (`pnpm -C apps/notae-web build`, then its `serve.mjs dist`). Use its measurements: screenshots at desktop and throttled phone, horizontal overflow, tap targets, axe, keyboard focus, reduced motion, FPS. Its Awwwards scores are for marketing sites; leave them out of the report. It loads each page fresh, so it sees a first visit with an empty library; library screens are checked by `devices.spec.ts` and the walkthrough.
+- Run the `jury` skill on the production build (`pnpm -C apps/notae-web build`, then its `serve.mjs dist`). Use its measurements: screenshots at desktop and throttled phone, horizontal overflow, tap targets, axe, keyboard focus, reduced motion, FPS. Its Awwwards scores are for marketing sites; leave them out of the report. It loads each page fresh, so it sees a first visit with an empty library; library screens are checked by `devices.spec.ts` and the walkthrough. Playwright isn't resolvable from the app (pnpm), so run it with `NODE_PATH=$(ls -d $PWD/node_modules/.pnpm/playwright-core@*/node_modules)` from `apps/notae-web`. On the throttled phone the WASM can still be loading for the whole run: open the `m-*.png` frames before trusting its phone numbers.
 
 ## 5. Critique
 
