@@ -584,7 +584,8 @@ for (const [width, height, title] of [
     });
     await expect(page.getByRole('listitem')).toHaveCount(12);
     const tile = page.locator('.groups li .row').filter({ hasText: title });
-    await tile.scrollIntoViewIfNeeded();
+    // The page's own scroll: Playwright's scrollIntoViewIfNeeded leaves a tile below the window in WebKit.
+    await tile.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     const box = (await tile.boundingBox())!;
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
     // As a hand does it, within a double click's half second: the details come between the two clicks, and the
