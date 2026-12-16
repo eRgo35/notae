@@ -144,6 +144,17 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(field).toBeHidden();
     await expect(items).toHaveCount(3);
+    // A checkbox with the keyboard takes no text: / still searches from it.
+    await page.evaluate(() => {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      document.querySelector('main.list')!.append(box);
+      box.focus();
+    });
+    await page.keyboard.press('/');
+    await expect(field).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(field).toBeHidden();
 
     // click_shows_details_pane: the details come beside the scores, which stay in reach.
     const lines = page.locator('[data-selection-id]').filter({ hasText: 'Lines' });
@@ -164,6 +175,11 @@ for (const [width, height] of [
     await details.getByRole('button', { name: 'Next page' }).click();
     await expect(details.getByText('Page 2 of 5')).toBeVisible();
     await expect(details.locator('canvas')).toBeVisible();
+    // A new snapshot of the same score (the star pressed) keeps the page shown.
+    await details.getByRole('button', { name: 'Add to favorites' }).click();
+    await expect(details.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+    await expect(details.getByText('Page 2 of 5')).toBeVisible();
+    await expect(details.locator('canvas')).toBeVisible();
 
     // escape_closes_pane_and_returns_focus
     await page.keyboard.press('Escape');
@@ -177,3 +193,74 @@ for (const [width, height] of [
     await expect(page.locator('nav.sidebar:not(.rail)')).toBeVisible();
   });
 }
+
+test('back from a score opened near the top keeps the place, and no score glides', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const zip = info.outputPath('near-top.zip');
+  const fakes = Array.from({ length: 40 }, (_, i) => ({
+    name: `Song ${String(i).padStart(2, '0')}.pdf`,
+    data: new TextEncoder().encode(`%PDF-1.4 Song ${i}`),
+  }));
+  writeFileSync(
+    zip,
+    await makeZip([{ name: 'Lines.pdf', data: readFileSync('e2e/lines.pdf') }, ...fakes]),
+  );
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await expect(page.getByRole('listitem')).toHaveCount(41);
+  await page.locator('[data-selection-id]').filter({ hasText: 'Lines' }).click();
+  const open = page.getByRole('button', { name: 'Open score' });
+  await expect(open).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+
+  // A pointer press where the button is: a locator's click would scroll the sticky pane's button into view first.
+  const button = await open.boundingBox();
+  if (button === null) throw new Error('no Open score on screen');
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(page.getByRole('heading', { level: 1, name: 'Lines' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(open).toBeVisible();
+  const gliding = () =>
+    page.evaluate(
+      () =>
+        document
+          .getAnimations()
+          .filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.groups li')).length,
+    );
+  // Over the first frames back: the place is kept and nothing moves.
+  for (let frame = 0; frame < 5; frame++) {
+    expect(await gliding()).toBe(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(200);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+});
+
+test('scores that change order glide to their new places', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const zip = info.outputPath('order.zip');
+  const fake = (name: string) => ({
+    name: `${name}.pdf`,
+    data: new TextEncoder().encode(`%PDF-1.4 ${name}`),
+  });
+  writeFileSync(zip, await makeZip([fake('1 - Zeta'), fake('2 - Alpha'), fake('3 - Mu')]));
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Sort by, Number' }).click();
+  await page.getByRole('radio', { name: 'Title' }).check();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.groups li'))
+            .length,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.getByRole('listitem').first()).toContainText('Alpha');
+});

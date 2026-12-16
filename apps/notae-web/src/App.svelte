@@ -326,10 +326,13 @@
     client?.send({ type: 'dispatch', action });
   }
 
-  /** The key goes to a field being typed in. */
+  /** The key goes to a field being typed in; a checkbox, a radio button or a slider takes no text. */
   const typing = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
-    (target.isContentEditable || target.matches('input, textarea, select'));
+    (target.isContentEditable ||
+      target.matches(
+        'input:not([type=checkbox], [type=radio], [type=range], [type=button]), textarea, select',
+      ));
 
   /**
    * The one search: Ctrl K or ⌘K, and / when nothing is being typed, open Search from the library and put the

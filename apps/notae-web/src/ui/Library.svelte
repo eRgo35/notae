@@ -20,12 +20,10 @@
   // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
   // double tap, or Open score, opens it.
   import { untrack } from 'svelte';
-  import { flip } from 'svelte/animate';
-  import { quartOut } from 'svelte/easing';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { duration, glide, motion, places } from '../lib/motion';
+  import { glide, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
@@ -210,19 +208,29 @@
     return () => observer.disconnect();
   });
 
+  /** The scores' order as last drawn, and whether this update changed it. */
+  let drawnOrder = '';
+  let reordered = false;
+  $effect.pre(() => {
+    const order = shownGroups
+      .map((group) => group.rows.map((row) => row.selection_id).join('\n'))
+      .join('\n\n');
+    reordered = drawnOrder !== '' && order !== drawnOrder;
+    drawnOrder = order;
+  });
+
   /**
-   * A score that changed places in the list glides to its new one (W4, Medium). One that moves further than the
-   * window is tall is there at once: its old place was taken while the library was under another screen and not laid
-   * out, or it comes from far out of view, where a glide would only draw it again every frame.
+   * A score glides to its new place (W4, Medium, emphasized) only when the scores changed order, and only in the
+   * window (glide()). Other moves are not the list's: the pane, the rail and a return from another screen move the
+   * scores without a new order, and glide() after a press or nothing at all handles them. One that moves further than
+   * the window is tall is there at once: it comes from far out of view.
    */
-  function reorder(node: Element, places: { from: DOMRect; to: DOMRect }) {
-    const { from, to } = places;
+  function reorder(node: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
     const far =
       Math.abs(from.top - to.top) > window.innerHeight ||
       Math.abs(from.left - to.left) > window.innerWidth;
-    return far
-      ? { duration: 0 }
-      : flip(node, places, { duration: duration(motion.medium), easing: quartOut });
+    if (reordered && !far) glide(new Map([[node, from]]));
+    return { duration: 0 };
   }
 
   // The sidebar folding and the pane coming or going give the list a new width at once; the scores in view glide
@@ -683,6 +691,44 @@
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+  /*
+   * The large title moves and scales with the scroll into the bar (W4): it shrinks toward its start and fades over
+   * the first 56 px, and the bar's title comes in over the next part, both tied to the page's scroll. Without
+   * scroll-driven animations, or with less motion, the bar's title swaps in at the threshold instead (.titled).
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      h1 {
+        transform-origin: 0 100%;
+        animation: title-away linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0 56px;
+      }
+      .bar-title,
+      .titled .bar-title {
+        transition: none;
+        animation: title-in linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 32px 72px;
+      }
+    }
+  }
+  @keyframes title-away {
+    to {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.7);
+    }
+  }
+  @keyframes title-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {

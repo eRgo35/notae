@@ -35,6 +35,8 @@
 
   let region = $state<HTMLElement>();
   const row = $derived(selection.row);
+  /** The score's file: each snapshot brings a new row, but the preview follows the file alone. */
+  const path = $derived(row.relative_path);
   const status = $derived(rowStatusText(row.status));
 
   // The keyboard goes to the details when they open.
@@ -54,8 +56,8 @@
   // Each score's page count, from its PDF opened and closed at once: an open document holds a pdf.js worker, and the
   // details stay open under the scores for as long as one is chosen.
   $effect(() => {
-    const path = row.relative_path;
     const folder = dir;
+    void path;
     shownPage = 0;
     pages = null;
     if (folder === null) return;
@@ -83,7 +85,6 @@
   $effect(() => {
     const folder = dir;
     if (!paging || folder === null) return;
-    const path = row.relative_path;
     let live = true;
     let opened: PDFDocumentProxy | null = null;
     openScore(folder, path).then(
@@ -104,10 +105,14 @@
   $effect(() => {
     if (doc === null || shownPage === 0) return;
     let live = true;
-    void doc.getPage(shownPage + 1).then((page) => {
-      const { width, height } = page.getViewport({ scale: 1 });
-      if (live) pageHeight = (PAGE_WIDTH * height) / width;
-    });
+    doc.getPage(shownPage + 1).then(
+      (page) => {
+        const { width, height } = page.getViewport({ scale: 1 });
+        if (live) pageHeight = (PAGE_WIDTH * height) / width;
+      },
+      // The document closed while the page loaded: paged back, or another score chosen.
+      () => {},
+    );
     return () => {
       live = false;
     };

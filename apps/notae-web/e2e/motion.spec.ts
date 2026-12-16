@@ -125,3 +125,37 @@ test.describe('screen changes (W4)', () => {
     for (const s of seen) expect(s.properties).toEqual(['opacity']);
   });
 });
+
+test.describe('large title (W4)', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'scroll-driven animations are read in Chromium',
+  );
+
+  /** The large title's scale, as drawn, once the page is scrolled to [y]. */
+  async function titleScaleAt(page: Page, y: number): Promise<number> {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+    return page.evaluate(() => {
+      const shown = getComputedStyle(document.querySelector('.heading h1')!).transform;
+      return shown === 'none' ? 1 : new DOMMatrix(shown).a;
+    });
+  }
+
+  test('large_title_scales_with_the_scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await imported(page);
+    expect(await titleScaleAt(page, 0)).toBe(1);
+    const half = await titleScaleAt(page, 24);
+    expect(half).toBeLessThan(1);
+    expect(await titleScaleAt(page, 48)).toBeLessThan(half);
+  });
+
+  test('reduced_motion_title_does_not_scale', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await imported(page);
+    expect(await titleScaleAt(page, 24)).toBe(1);
+    expect(await titleScaleAt(page, 48)).toBe(1);
+  });
+});
