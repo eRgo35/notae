@@ -149,7 +149,7 @@ gate pnpm -C apps/notae-web typecheck
 gate pnpm -C apps/notae-web test
 
 if [ "$mode" = full ]; then
-  gate pnpm -C apps/notae-web e2e --project chromium --project firefox --project perf
+  gate pnpm -C apps/notae-web e2e --project chromium --project firefox --project phone --project tablet --project perf
   gate webkit_e2e
   gate env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   gate cargo deny check
