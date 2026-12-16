@@ -41,7 +41,8 @@ test('the tour comes once over a new library, and General shows it again', async
   await expect(tour).toBeHidden();
   await expect(page.locator('.kept')).not.toHaveAttribute('inert');
 
-  // Shown once: not again after a reload.
+  // Shown once: not again after a reload. The tour closes before the core stores it; let it land (#174).
+  await page.waitForTimeout(1000);
   await page.reload();
   await expect(page.locator('.groups li')).toHaveCount(12);
   await expect(tour).toBeHidden();
