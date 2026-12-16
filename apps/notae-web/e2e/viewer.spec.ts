@@ -180,12 +180,15 @@ test('keys and taps on the outer thirds turn the pages', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByText('2 / 10')).toBeVisible();
 
-  const area = page.getByRole('img', { name: 'Page 2 of 10' });
-  const box = await area.boundingBox();
+  // A turned page slides in (slideIn): a locator's click waits for it to rest, where a box read at once is off to the side.
+  const second = page.getByRole('img', { name: 'Page 2 of 10' });
+  const box = await second.boundingBox();
   if (box === null) throw new Error('no page on screen');
-  await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+  await second.click({ position: { x: box.width - 10, y: box.height / 2 } });
   await expect(page.getByText('3 / 10')).toBeVisible();
-  await page.mouse.click(box.x + 10, box.y + box.height / 2);
+  await page
+    .getByRole('img', { name: 'Page 3 of 10' })
+    .click({ position: { x: 10, y: box.height / 2 } });
   await expect(page.getByText('2 / 10')).toBeVisible();
   await expect.poll(() => drawn(page)).toBe(1);
 
