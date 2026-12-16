@@ -74,8 +74,6 @@ class MainActivity : AppCompatActivity() {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
-            // Asked again whenever another library opens; the core knows its handle. Off the main thread, as the core's
-            // lock may be held by a scan.
             // A phone, a phone on its side and a tablet under the two panes show the selection as the details sheet; one
             // restored from before the process died stays closed there.
             val sheet = windowDetailsAsSheet()
@@ -89,6 +87,8 @@ class MainActivity : AppCompatActivity() {
                 if (snapshot.rows.isEmpty()) return@LaunchedEffect
                 if (sheet && selected == id) model.dispatch(Action.ClearSelection) else model.restoredSelectionHandled()
             }
+            // Asked again whenever another library opens; the core knows its handle. Off the main thread, as the core's
+            // lock may be held by a scan.
             val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
                 value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }
             }
@@ -127,9 +127,11 @@ class MainActivity : AppCompatActivity() {
                     syncActions = sync,
                     syncWords = model::syncWords,
                     syncQr = model::syncQr,
-                    // The details pane pages through the score from the open library (#160).
+                    // The details pane pages through the score from the open library (#160). The handle is asked off
+                    // the main thread, as the core's lock may be held by a scan.
                     detailsPages = { path ->
-                        val handle = model.libraryHandle() ?: throw FileNotFoundException("no library is open")
+                        val handle = withContext(Dispatchers.IO) { model.libraryHandle() }
+                            ?: throw FileNotFoundException("no library is open")
                         PdfPageSource.open(contentResolver, handle, path)
                     },
                 )
