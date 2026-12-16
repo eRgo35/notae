@@ -31,6 +31,8 @@ Notae 0.22.0 redesigns the Android app on phones and tablets and brings the same
 - Web app: a tap on the outer third of a page while the score opens turns the page (#168).
 - Web app: Escape and Back end a selection or a drag first; a double click opens the score it was aimed at.
 - Bottom sheets always slide in; scrollbars are inset and do not jump.
+- Drawing: lines not yet saved stay where they were drawn when In this set only is switched.
+- Web app in Safari: the library kept under Search and the viewer is hidden from assistive technology.
 
 ## [0.21.0] - 2026-12-15
 
