@@ -267,7 +267,11 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
     .getByRole('button', { name: /Easter/ })
     .first()
     .click();
-  await page.getByRole('button', { name: /Gaudete/ }).click();
+  // The row, not its drag handle (B5).
+  await page
+    .getByRole('button', { name: /Gaudete/ })
+    .first()
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(2);
   await page.getByRole('button', { name: 'Draw', exact: true }).click();

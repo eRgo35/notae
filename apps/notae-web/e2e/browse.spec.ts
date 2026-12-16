@@ -174,12 +174,12 @@ for (const [width, height] of [
     await expect(details.getByText('Page 1 of 5')).toBeVisible();
     await details.getByRole('button', { name: 'Next page' }).click();
     await expect(details.getByText('Page 2 of 5')).toBeVisible();
-    await expect(details.locator('canvas')).toBeVisible();
+    await expect(details.locator('canvas:not(.cover)')).toBeVisible();
     // A new snapshot of the same score (the star pressed) keeps the page shown.
     await details.getByRole('button', { name: 'Add to favorites' }).click();
     await expect(details.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
     await expect(details.getByText('Page 2 of 5')).toBeVisible();
-    await expect(details.locator('canvas')).toBeVisible();
+    await expect(details.locator('canvas:not(.cover)')).toBeVisible();
 
     // escape_closes_pane_and_returns_focus
     await page.keyboard.press('Escape');

@@ -337,7 +337,8 @@
       // A resize observer hears of the list after the next frame's own layout and before its paint: the new places
       // are read then without laying the page out again.
       const list = rows;
-      if (from === null || list === undefined) return;
+      // Null once the list is gone (bind:this), as when a score opens from it.
+      if (from === null || !list) return;
       const after = new ResizeObserver(() => {
         after.disconnect();
         glide(from);
