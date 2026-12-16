@@ -57,13 +57,19 @@ import androidx.compose.ui.unit.sp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.compose.ui.platform.testTag
 import com.c2yz.notae.R
 import com.c2yz.notae.ui.components.ClaimBack
+import com.c2yz.notae.ui.components.HeightClass
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
+
+/** The card's picture, for tests (it is hidden from TalkBack). */
+internal const val TOUR_PICTURE_TAG = "tour-picture"
 
 /** The tour's cards in order: title, body and the picture drawn above the dots. */
 private enum class TourCard(val title: Int, val body: Int) {
@@ -75,7 +81,7 @@ private enum class TourCard(val title: Int, val body: Int) {
 
 /**
  * The first-run tour (#164): four cards (the library, press and hold to select, sets, reading), the same on a phone and
- * a tablet. Skip on every card and Next on the last call [onFinish]; Back returns a card (none before the first). The
+ * a tablet. Skip on every card and Done on the last call [onFinish]; Back returns a card (none before the first). The
  * system Back returns a card too, and on the first it finishes the tour as Skip does, so it never reaches the screen
  * below. It covers that screen and takes its touches (the shell hides it from TalkBack and focus); the pane is named
  * after the card, so TalkBack announces it opening and each card that comes.
@@ -86,6 +92,8 @@ fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
     val cards = TourCard.entries
     var index by rememberSaveable { mutableIntStateOf(0) }
     val phone = windowWidthClass() == WidthClass.COMPACT
+    // A short window (a phone on its side): the words beside the picture, so the card and its dots fit above the buttons.
+    val short = windowHeightClass() == HeightClass.COMPACT
     val pane = stringResource(cards[index].title)
     ClaimBack(true)
     NavigationBackHandler(
@@ -104,7 +112,7 @@ fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
             PillButton(stringResource(R.string.tour_skip), onFinish)
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (phone) 20.dp else 40.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (phone || short) 20.dp else 40.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -118,16 +126,17 @@ fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
                 },
                 label = "tour card",
             ) { shown ->
-                Card(cards[shown], phone)
+                if (short) ShortCard(cards[shown]) else Card(cards[shown], phone)
             }
-            Dots(index, cards.size, Modifier.padding(top = if (phone) 24.dp else 40.dp))
+            Dots(index, cards.size, Modifier.padding(top = if (short) 16.dp else if (phone) 24.dp else 40.dp))
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = if (phone) 16.dp else 40.dp, end = if (phone) 16.dp else 40.dp, top = 12.dp, bottom = if (phone) 16.dp else 28.dp),
+            Modifier.fillMaxWidth().padding(start = if (phone) 16.dp else 40.dp, end = if (phone) 16.dp else 40.dp, top = if (short) 4.dp else 12.dp, bottom = if (phone || short) 16.dp else 28.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             PillButton(stringResource(R.string.tour_back), { if (index > 0) index-- }, tonal = true, enabled = index > 0)
-            PillButton(stringResource(R.string.tour_next), { if (index < cards.lastIndex) index++ else onFinish() }, primary = true)
+            val last = index == cards.lastIndex
+            PillButton(stringResource(if (last) R.string.tour_done else R.string.tour_next), { if (!last) index++ else onFinish() }, primary = true)
         }
     }
 }
@@ -160,6 +169,29 @@ private fun Card(card: TourCard, phone: Boolean) {
     }
 }
 
+/** A card in a short window: the title and the body beside a smaller picture. */
+@Composable
+private fun ShortCard(card: TourCard) {
+    val c = NotaeTheme.colors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(card.title),
+                Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
+                color = c.foreground,
+                fontSize = 24.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(stringResource(card.body), Modifier.padding(top = 8.dp), color = c.muted, fontSize = 16.sp, lineHeight = 23.sp)
+        }
+        Picture(card, Modifier.weight(1f).widthIn(max = 360.dp).height(150.dp))
+    }
+}
+
 /** Where the tour is: the current card a longer bar, read as "Card 2 of 4". */
 @Composable
 private fun Dots(index: Int, count: Int, modifier: Modifier = Modifier) {
@@ -178,7 +210,7 @@ private fun Dots(index: Int, count: Int, modifier: Modifier = Modifier) {
 private fun Picture(card: TourCard, modifier: Modifier) {
     val c = NotaeTheme.colors
     Column(
-        modifier.clearAndSetSemantics { }.clip(RoundedCornerShape(28.dp)).background(c.card).padding(20.dp),
+        modifier.testTag(TOUR_PICTURE_TAG).clearAndSetSemantics { }.clip(RoundedCornerShape(28.dp)).background(c.card).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when (card) {

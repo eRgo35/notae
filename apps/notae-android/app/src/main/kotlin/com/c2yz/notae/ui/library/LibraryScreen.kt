@@ -154,13 +154,15 @@ internal fun sidebarShown(collapsedPref: Boolean, paneOpen: Boolean, selecting: 
 
 /**
  * The score grid's columns on a tablet's [chrome], fixed so that a fold changes them once rather than with the width:
- * two beside the details pane ([paneOpen]), four in [portrait] and on the narrow rail, five beside the side menu in
- * landscape, six when the rail stands in for it there. [selecting] means the rail stands in: scores being picked, or
+ * two beside the details pane ([paneOpen]), three beside the side menu in [portrait] (so a title never breaks mid-word),
+ * four on the rail upright and on the narrow rail, five beside the side menu in landscape, six when the rail stands in
+ * for it there. [selecting] means the rail stands in: scores being picked, or
  * the menu folded by the user (the library passes both). A phone, upright or on its
  * side, lets its grid fit the window instead; for it this says what the grid mostly finds (two, four).
  */
 internal fun gridColumns(chrome: Chrome, paneOpen: Boolean, selecting: Boolean, portrait: Boolean): Int = when {
     chrome == Chrome.BOTTOM_BAR || paneOpen -> 2
+    portrait && !selecting -> 3
     portrait || chrome == Chrome.RAIL || chrome == Chrome.SLIM_RAIL -> 4
     selecting -> 6
     else -> 5

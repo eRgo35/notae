@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -101,8 +103,9 @@ class TabletLayoutTest {
         assertEquals(6, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = true, portrait = false))
         assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = false, portrait = false))
         assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = true, portrait = false))
-        assertEquals(4, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = true))
-        assertEquals(4, gridColumns(Chrome.RAIL, paneOpen = false, selecting = false, portrait = true))
+        // Upright beside the unfolded menu, three fit the rest of the width (device check #4).
+        assertEquals(3, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = true))
+        assertEquals(3, gridColumns(Chrome.RAIL, paneOpen = false, selecting = false, portrait = true))
         assertEquals(4, gridColumns(Chrome.RAIL, paneOpen = false, selecting = true, portrait = true))
         assertEquals(4, gridColumns(Chrome.SLIM_RAIL, paneOpen = false, selecting = false, portrait = false))
         assertEquals(2, gridColumns(Chrome.BOTTOM_BAR, paneOpen = false, selecting = false, portrait = true))
@@ -162,13 +165,44 @@ class TabletLayoutTest {
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
         compose.onNode(hasText("223") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG))).assertIsDisplayed()
-        assertEquals(4, columns())
+        assertEquals(3, columns())
 
         compose.onNode(hasContentDescription("Hide sidebar") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG))).performClick()
         compose.waitForIdle()
         assertEquals(Action.SetSidebarCollapsed(portrait = true, collapsed = true), actions.last())
         compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+    }
+
+    /** The menu's Polish "Wszystkie utwory" is whole, at 1.0 and 1.3: it wraps rather than ends in "…" (device check #5). */
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun polish_menu_label_is_whole() = menuLabelWhole()
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun polish_menu_label_is_whole_in_large_text() = menuLabelWhole()
+
+    private fun menuLabelWhole() {
+        show(library)
+        val label = compose.onNode(hasText("Wszystkie utwory") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG)), useUnmergedTree = true)
+        val layout = mutableListOf<TextLayoutResult>()
+        label.assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        val text = layout.first()
+        assertFalse("the label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.hasVisualOverflow)
+    }
+
+    /** Upright beside the unfolded menu in Polish, the layout button stays in the filter row, not scrolled off it (device check #4). */
+    @Test
+    @Config(qualifiers = "pl-w800dp-h1280dp-xhdpi")
+    fun portrait_menu_keeps_the_layout_button_in_the_filter_row() {
+        val long = Fixture.sectioned("Uroczystości i święta Pańskie", "Boże Narodzenie").copy(librarySection = 0u)
+        show(long.copy(layout = library.layout.copy(sidebarCollapsedPortrait = false)))
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+
+        val row = compose.onNodeWithTag(FILTER_ROW_TAG).getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("Układ", substring = true).assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the layout button $button within the filter row $row", button.left >= row.left && button.right <= row.right)
     }
 
     /** Upright and unfolded under two panes (#163), the details are a sheet over the library: the menu stays. */

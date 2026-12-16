@@ -610,6 +610,7 @@
     <string name="tour_skip">Pomiń</string>
     <string name="tour_back">Wstecz</string>
     <string name="tour_next">Dalej</string>
+    <string name="tour_done">Gotowe</string>
     <string name="tour_position">Karta %1$d z %2$d</string>
     <string name="settings_show_tour">Pokaż przewodnik</string>
 </resources>

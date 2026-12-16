@@ -148,7 +148,8 @@ class SettingsScreenTest {
         assertTrue(tour.getBoundsInRoot().top in general..about)
         open("Show the tour")
 
-        assertEquals(listOf<Action>(Action.ShowTour), actions)
+        // The tour shows over the library: Settings closes at once (device check #3).
+        assertEquals(listOf(Action.ShowTour, Action.CloseSettings), actions)
     }
 
     @Test
@@ -653,6 +654,20 @@ class SettingsScreenTest {
         compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
         // The settings themselves are on their pages, not in the list.
         compose.onNodeWithText("White page").assertDoesNotExist()
+    }
+
+    /** Two panes have "Show the tour" on the General page, as the phone has it under General (device check #2). */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun two_panes_general_shows_the_tour() {
+        show(settings())
+
+        entry("General").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Show the tour").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf(Action.ShowTour, Action.CloseSettings), actions)
     }
 
     @Test

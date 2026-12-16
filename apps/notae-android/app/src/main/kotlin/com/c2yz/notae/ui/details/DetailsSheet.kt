@@ -48,11 +48,13 @@ import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.ActionSheet
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.ClaimBack
+import com.c2yz.notae.ui.components.HeightClass
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.backProgress
+import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.library.NoteEditor
 import com.c2yz.notae.ui.library.PagePreview
 import com.c2yz.notae.ui.library.openScoreIcon
@@ -101,7 +103,8 @@ internal fun DetailsSheetOverlay(selection: Selection?, snapshot: Snapshot, onAc
 /**
  * Board 4 of the phone redesign: the handle; the cover beside "No. N · section", the title and the composer; the tags;
  * the file and its versions; Open score with Favorite, Add to set and Edit details; the score note. It scrolls when
- * it is taller than the window (large text); then only the handle drags it.
+ * it is taller than the window (large text); then only the handle drags it. In a short window (a phone on its side)
+ * Open score and its buttons are pinned under the part that scrolls, so the primary action is always in view.
  */
 @Composable
 private fun DetailsSheet(row: ScoreRowData, snapshot: Snapshot, onAction: (Action) -> Unit, onEditNote: () -> Unit) {
@@ -113,6 +116,20 @@ private fun DetailsSheet(row: ScoreRowData, snapshot: Snapshot, onAction: (Actio
         spacing = 0.dp,
     ) {
         SheetHandle(Modifier.padding(bottom = 16.dp))
+        val pinned = windowHeightClass() == HeightClass.COMPACT
+        val actions = @Composable {
+            ActionsRow(8.dp) {
+                PillButton(
+                    stringResource(R.string.score_open),
+                    { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
+                    icon = painterResource(openScoreIcon(snapshot.layout.openScoresIn)),
+                    primary = true,
+                )
+                Tonal { FavoriteButton(row, onAction) }
+                Tonal { IconButton(stringResource(R.string.score_add_to_set), painterResource(R.drawable.ic_folder), { onAction(Action.AddToSet(row.noteKey)) }) }
+                Tonal { IconButton(stringResource(R.string.score_edit_details), painterResource(R.drawable.ic_edit), { onAction(Action.EditMetadata(row.noteKey)) }) }
+            }
+        }
         // Scrolls only when it overflows, so a drag anywhere on a sheet that fits moves the sheet.
         val scroll = rememberScrollState()
         Column(
@@ -153,21 +170,12 @@ private fun DetailsSheet(row: ScoreRowData, snapshot: Snapshot, onAction: (Actio
                     InfoRow(stringResource(R.string.details_versions), row.versions.toString(), null, Modifier, stacked = true)
                 }
             }
-            ActionsRow(8.dp) {
-                PillButton(
-                    stringResource(R.string.score_open),
-                    { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
-                    icon = painterResource(openScoreIcon(snapshot.layout.openScoresIn)),
-                    primary = true,
-                )
-                Tonal { FavoriteButton(row, onAction) }
-                Tonal { IconButton(stringResource(R.string.score_add_to_set), painterResource(R.drawable.ic_folder), { onAction(Action.AddToSet(row.noteKey)) }) }
-                Tonal { IconButton(stringResource(R.string.score_edit_details), painterResource(R.drawable.ic_edit), { onAction(Action.EditMetadata(row.noteKey)) }) }
-            }
+            if (!pinned) actions()
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.well).padding(vertical = 4.dp)) {
                 NoteBlock(stringResource(R.string.score_note), row.scoreNote, stringResource(R.string.add_score_note), onEditNote)
             }
         }
+        if (pinned) Box(Modifier.padding(top = 12.dp)) { actions() }
     }
 }
 

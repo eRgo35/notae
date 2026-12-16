@@ -25,6 +25,8 @@ import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.assertAllClickablesLabelled
+import androidx.compose.ui.test.hasClickAction
+import com.c2yz.notae.ui.assertInsideWindow
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -175,6 +177,14 @@ class DetailsSheetTest {
     @Test
     @Config(qualifiers = "pl-w412dp-h915dp-xhdpi", fontScale = 1.3f)
     fun polish_at_large_text_shows_the_whole_open_label() = assertOpenLabelWhole("Otwórz nuty")
+
+    /** A phone on its side: Open score is on screen when the sheet opens, not below the fold (device check #7). */
+    @Test
+    @Config(qualifiers = "pl-w800dp-h360dp-xhdpi")
+    fun phone_on_its_side_keeps_open_score_in_view() {
+        show(aveMaria())
+        compose.onNode(hasText("Otwórz nuty") and hasClickAction()).assertInsideWindow(compose)
+    }
 
     private fun assertOpenLabelWhole(label: String) {
         show(aveMaria())

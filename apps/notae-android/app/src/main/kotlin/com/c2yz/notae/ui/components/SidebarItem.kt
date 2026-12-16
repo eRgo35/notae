@@ -12,7 +12,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,8 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * One UI's drawer row: 52 high (above the 48 dp target), a full pill (26 radius), 14 padding and spacing, optional 22 dp icon,
- * 16 sp label (semi-bold when selected) and an optional 14 sp count. The label and count take [labelAlpha], read while
+ * One UI's drawer row: at least 52 high (above the 48 dp target), a full pill (26 radius), 14 padding and spacing, optional
+ * 22 dp icon, 16 sp label (semi-bold when selected) on up to two lines, so a long label wraps rather than ends in "…",
+ * and an optional 14 sp count. The label and count take [labelAlpha], read while
  * drawing, so a sliding menu fades its text and not its icons.
  */
 @Composable
@@ -62,13 +63,13 @@ fun SidebarItem(
     Row(
         modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .background(fill)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .semantics { this.selectedState = selected }
             .clickable(source, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 18.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -77,9 +78,9 @@ fun SidebarItem(
             label,
             Modifier.weight(1f).graphicsLayer { alpha = labelAlpha() },
             color = ink,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(fontFamily = FontFamily.Default, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            style = TextStyle(fontFamily = FontFamily.Default, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
         )
         if (count != null) {
             Text(
