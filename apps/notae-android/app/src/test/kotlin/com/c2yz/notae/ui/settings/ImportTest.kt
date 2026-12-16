@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -123,7 +124,9 @@ class ImportTest {
     fun import_sets_asks_for_a_file_and_shows_the_outcome() {
         show(settings)
 
-        compose.scrollListTo("Import").performClick()
+        // On a tablet's two panes, Sets and favorites is on the General page.
+        compose.onNode(hasText("General") and isSelectable()).performClick()
+        compose.onNodeWithText("Import").performClick()
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
 
         shown = settings.withImport(ImportStatus.Imported)

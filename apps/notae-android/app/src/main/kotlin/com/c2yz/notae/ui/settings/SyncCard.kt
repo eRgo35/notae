@@ -287,7 +287,7 @@ private fun ago(ms: Long): String {
 internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     val c = NotaeTheme.colors
     val title = stringResource(R.string.sync_delete_title)
-    NotaeDialog(title, onDismiss = onCancel) {
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.sync_delete_body), color = c.muted, fontSize = 15.sp)
@@ -301,7 +301,7 @@ internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
 internal fun SyncTurnOffDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     val c = NotaeTheme.colors
     val title = stringResource(R.string.sync_turn_off_title)
-    NotaeDialog(title, onDismiss = onCancel) {
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.sync_turn_off_body), color = c.muted, fontSize = 15.sp)
@@ -315,7 +315,7 @@ internal fun SyncTurnOffDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
 fun SyncJoinScannedDialog(server: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val c = NotaeTheme.colors
     val title = stringResource(R.string.sync_scan_confirm_title)
-    NotaeDialog(title, onDismiss = onCancel) {
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.sync_scan_confirm_body, server), color = c.muted, fontSize = 15.sp)
