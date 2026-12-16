@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 30 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+0 of 31 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
@@ -81,6 +81,7 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
 - [ ] [#167](https://github.com/eRgo35/notae/issues/167) Web: library shows 0 scores right after a ZIP import (flaky e2e)
 - [ ] [#168](https://github.com/eRgo35/notae/issues/168) Web: tapping the right third doesn't turn the page at 375 px (viewer.spec.ts:167)
+- [ ] [#169](https://github.com/eRgo35/notae/issues/169) test(android): RecreationTest phone process-death test times out under load
 
 ## Later
 
