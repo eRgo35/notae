@@ -113,6 +113,8 @@ import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.sets.SetsPane
 import com.c2yz.notae.ui.sets.setSubtitle
 import com.c2yz.notae.ui.theme.NotaeTheme
+import com.c2yz.notae.nav.LocalBesidePane
+import com.c2yz.notae.nav.windowDetailsAsSheet
 
 internal const val SET_PREFIX = "set:"
 
@@ -280,8 +282,9 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         val portrait = configuration.screenHeightDp > configuration.screenWidthDp
         val layout = snapshot.layout
         val collapsed = if (portrait) layout.sidebarCollapsedPortrait else layout.sidebarCollapsedLandscape
-        // The details pane beside the library, which takes the side menu's room (NotaeNavDisplay's two panes).
-        val paneOpen = chrome == Chrome.SIDE_PANEL && selection != null
+        // The details pane beside the library, which takes the side menu's room: as NotaeNavDisplay's scene draws it, or
+        // outside it by the same rule (windowDetailsAsSheet), so the grid and the pane never disagree.
+        val paneOpen = LocalBesidePane.current ?: (selection != null && !windowDetailsAsSheet())
         // Where the side menu can unfold: a tablet in landscape, and a tablet upright at every width, its narrowest
         // (the 800 dp RAIL chrome) included (T9).
         val menuChrome = chrome == Chrome.SIDE_PANEL || (portrait && chrome == Chrome.RAIL)
@@ -748,9 +751,16 @@ private fun ColumnScope.Content(
     columns: Int?,
 ) {
     val area = Modifier.fillMaxSize()
-    // While selecting ([picks]), a tap picks the score or puts it back instead of opening it.
+    val openPdf = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
+    // #163: a tablet's tap shows the score's details (the pane, or the sheet under two panes) at once, and a double tap
+    // opens it; a phone's tap opens it. While selecting ([picks]), a tap picks the score or puts it back instead.
+    val tablet = windowWidthClass() != WidthClass.COMPACT
     val open = { row: com.c2yz.notae.core.Row ->
-        if (picks != null && onPick != null) onPick(row) else onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId))
+        when {
+            picks != null && onPick != null -> onPick(row)
+            tablet -> onAction(Action.SelectScore(row.selectionId))
+            else -> openPdf(row)
+        }
     }
     // The score shown in the details pane beside the library.
     val selected = snapshot.selection?.row?.selectionId
@@ -782,12 +792,14 @@ private fun ColumnScope.Content(
     // Grid and list, reorder mode and an emptied section fade into each other instead of swapping in one frame.
     // The part of the library that slides when the section or the screen changes.
     Crossfade(Shown(mode, scanning), Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
-        when (shown.mode) {
-            ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-            ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
-            ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore)
-            ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
-            ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
+        CompositionLocalProvider(LocalScoreDoubleTap provides openPdf.takeIf { tablet && picks == null }) {
+            when (shown.mode) {
+                ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
+                ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore)
+                ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
+                ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
+            }
         }
     }
 }

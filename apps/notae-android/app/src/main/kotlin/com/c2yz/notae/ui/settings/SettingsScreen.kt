@@ -95,6 +95,7 @@ import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.DropdownRow
 import com.c2yz.notae.ui.components.HeightClass
+import com.c2yz.notae.ui.components.TWO_PANE_WIDTH
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.NotaeSwitch
@@ -497,9 +498,6 @@ private val ENTRY_INSET = 12.dp
 
 /** The list's share of the two panes' width. */
 private const val LIST_SHARE = 0.38f
-
-/** From this width (and a window that is not short) Settings shows its list and a page side by side. */
-private val TWO_PANE_WIDTH = 960.dp
 
 /** General on its own page: Language, then Sets and favorites. */
 @Composable

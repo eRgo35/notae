@@ -62,11 +62,12 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 internal const val DETAILS_SHEET_COVER_TAG = "details-sheet-cover"
 
 /**
- * The selection a phone shows as the details sheet: over the library, or over Search for a chosen result. Search or
- * Settings opened over the details (R45) and the viewer opened from them hide it until they close.
+ * The selection shown as the details sheet where the details are one ([com.c2yz.notae.nav.detailsAsSheet]: a phone, a
+ * tablet under two panes, a short window): over the library, or over Search for a chosen result. Search or Settings
+ * opened over the details (R45) and the viewer opened from them hide it until they close.
  */
-internal fun sheetSelection(snapshot: Snapshot, phone: Boolean): Selection? =
-    snapshot.selection?.takeIf { phone && snapshot.viewer == null && (snapshot.screen == Screen.Library || snapshot.detailsOverSearch) }
+internal fun sheetSelection(snapshot: Snapshot, asSheet: Boolean): Selection? =
+    snapshot.selection?.takeIf { asSheet && snapshot.viewer == null && (snapshot.screen == Screen.Library || snapshot.detailsOverSearch) }
 
 /**
  * The details sheet over the screen below while [selection] is set (spec goal 11): it slides in, and dragging it down,

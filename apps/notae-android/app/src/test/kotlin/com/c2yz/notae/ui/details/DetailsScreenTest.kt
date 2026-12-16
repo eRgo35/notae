@@ -52,6 +52,8 @@ import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
+import com.c2yz.notae.platform.PageSource
+import androidx.compose.ui.graphics.ImageBitmap
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -386,18 +388,21 @@ class DetailsScreenTest {
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
     }
 
+    /** [snapshot] with a score note long enough that the details' body scrolls beside the page. */
+    private fun tall(snapshot: Snapshot): Snapshot =
+        snapshot.copy(selection = snapshot.selection!!.copy(row = snapshot.selection!!.row.copy(scoreNote = List(40) { "Line ${it + 1}" }.joinToString("\n"))))
+
     @Test
-    @Config(qualifiers = "w700dp-h500dp-xhdpi")
     fun a_step_keeps_the_screen_and_its_scroll() {
-        // A short, narrow window stacks the details, so the body scrolls.
-        var snapshot by mutableStateOf(inSet(0))
+        // The pane beside the set (#160), with a long note, so the body scrolls.
+        var snapshot by mutableStateOf(tall(inSet(0)))
         compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = {}) } }
         compose.onNodeWithTag(DETAILS_BODY_TAG).performTouchInput { swipeUp() }
         compose.waitForIdle()
         val scrolled = scrollOffset()
         assertTrue("the body scrolled", scrolled > 0f)
 
-        snapshot = inSet(1)
+        snapshot = tall(inSet(1))
         compose.waitForIdle()
 
         compose.onNodeWithText("2 of 3").assertIsDisplayed()
@@ -408,7 +413,6 @@ class DetailsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w700dp-h500dp-xhdpi")
     fun the_details_keep_drawing_while_back_slides_them_away() {
         var snapshot by mutableStateOf(inSet(0))
         compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = {}) } }
@@ -577,4 +581,45 @@ class DetailsScreenTest {
     @Test fun shot_in_set_portrait_light() = shot("details-in-set", inSet, landscape = false, dark = false)
 
     @Test fun shot_in_set_portrait_dark() = shot("details-in-set", inSet, landscape = false, dark = true)
+
+    /** A score of [count] A4 pages, each rendered blank. */
+    private class FakePages(override val pageCount: Int) : PageSource {
+        override fun pageAspect(index: Int) = 1.414f
+
+        override fun pageWidthPoints(index: Int) = 595f
+
+        override suspend fun render(index: Int, widthPx: Int) = ImageBitmap(widthPx, (widthPx * 1.414f).toInt())
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun pane_pages_through_first_pages() {
+        shown = aveMariaDetails()
+        compose.setContent {
+            NotaeTheme { shown?.let { DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { FakePages(2) }) } }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next page").assertIsNotEnabled()
+        // Paging is the pane's own: it asks the core for nothing.
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    fun pane_shows_info_beside_cover() {
+        shown = aveMariaDetails()
+        compose.setContent { NotaeTheme { shown?.let { NotaeNavDisplay(it, onAction = {}, onBack = {}) } } }
+        compose.waitForIdle()
+
+        val cover = compose.onNodeWithTag(DETAILS_COVER_TAG).getBoundsInRoot()
+        val title = compose.onNode(hasText("Ave Maria") and isHeading()).getBoundsInRoot()
+        assertTrue("the title sits after the cover: $cover, $title", title.left >= cover.right)
+        assertTrue("and beside it, not below: $cover, $title", title.top < cover.bottom)
+    }
 }

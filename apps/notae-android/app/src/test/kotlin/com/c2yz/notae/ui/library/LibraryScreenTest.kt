@@ -670,14 +670,15 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun tapping_a_card_opens_the_pdf() {
+    fun tapping_a_card_shows_its_details() {
+        // #163: on a tablet a tap shows the score in the details; a double tap opens it (ListDetailTest).
         val library = Fixture.library()
         val agnus = library.rows.first()
         show(library)
 
         compose.onNodeWithContentDescription("Agnus Dei").performClick()
 
-        assertEquals(listOf<Action>(Action.OpenPdf(agnus.relativePath, agnus.noteKey, null)), actions)
+        assertEquals(listOf<Action>(Action.SelectScore(agnus.selectionId)), actions)
     }
 
     @Test

@@ -171,10 +171,10 @@ class TabletLayoutTest {
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
     }
 
-    /** Upright and unfolded, the menu still folds while the details pane is open beside the library. */
+    /** Upright and unfolded under two panes (#163), the details are a sheet over the library: the menu stays. */
     @Test
     @Config(qualifiers = "w900dp-h1400dp-xhdpi")
-    fun wide_portrait_menu_folds_beside_the_pane() {
+    fun wide_portrait_menu_stays_under_the_sheet() {
         val unfolded = library.copy(layout = library.layout.copy(sidebarCollapsedPortrait = false))
         show(unfolded)
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
@@ -182,8 +182,8 @@ class TabletLayoutTest {
         val row = library.rows[0]
         shown = unfolded.copy(selection = Selection(row, null, library.rows.getOrNull(1)?.selectionId, PositionOf(1u, library.rows.size.toUInt())))
         compose.waitForIdle()
-        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
     }
 
     /** The rail and the menu's labels share the fold's time and never show at once: no crossfade of the same text. */

@@ -454,7 +454,7 @@ class ScreenMotionTest {
 
     /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
     @Test
-    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun a_result_chosen_over_search_slides_in_forward() {
         val under = selecting(ave).copy(screen = Screen.Search)
         show(under)

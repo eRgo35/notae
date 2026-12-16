@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -100,6 +101,12 @@ class ListDetailSceneTest {
         )
     }
 
+    /** [snapshot] with a score note long enough that the details' body scrolls beside the page. */
+    private fun tall(snapshot: Snapshot): Snapshot =
+        snapshot.copy(selection = snapshot.selection!!.copy(row = snapshot.selection!!.row.copy(scoreNote = List(40) { "Line ${it + 1}" }.joinToString("\n"))))
+
+    private val sheet = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Score details")
+
     private val rows: List<Row> = Fixture.rows
     private val libraryTitle = hasText("All scores") and isHeading()
     private val ave = rows.indexOfFirst { it.title == "Ave Maria" }
@@ -185,28 +192,28 @@ class ListDetailSceneTest {
 
     @Test
     @Config(qualifiers = "w915dp-h412dp-xhdpi")
-    fun short_wide_window_opens_details_alone() {
+    fun short_wide_window_shows_details_as_a_sheet() {
+        // #163: a short window has no two panes; the details are a sheet over the library.
         show(selecting(ave))
 
-        compose.onNodeWithTag(DETAILS_BODY_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
+        compose.onNode(sheet).assertExists()
+        compose.onNodeWithTag(DETAILS_BODY_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
-    fun narrow_window_shows_details_alone() {
+    fun narrow_window_shows_details_as_a_sheet() {
+        // #163: under two panes (a portrait tablet) the details are a sheet over the library, not a screen.
         show(selecting(ave))
 
+        compose.onNode(sheet).assertExists()
         compose.onNodeWithText("Open score").assertIsDisplayed()
-        compose.onNode(libraryTitle).assertDoesNotExist()
-        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
-        // Full width: the details card starts at the window's own margin.
-        val back = compose.onNodeWithContentDescription("Back to library").fetchSemanticsNode().boundsInRoot
-        assertTrue("details start at the left edge: $back", back.left < 100f)
+        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_new_snapshot_reaches_the_shown_screen() {
         // Navigation 3 remembers the entries until the back stack changes; a star toggled on the same details must
         // still show.
@@ -221,14 +228,14 @@ class ListDetailSceneTest {
 
     @Test
     fun choosing_another_score_updates_the_detail_pane_in_place() {
-        show(selecting(ave))
+        show(tall(selecting(ave)))
         compose.onNodeWithTag(DETAILS_BODY_TAG).performTouchInput { swipeUp() }
         compose.waitForIdle()
         val scrolled = detailsScroll()
         assertTrue("the details body scrolled", scrolled > 0f)
 
         // The core answers SelectScore (from the ⋮ sheet, a key or Next) with the next selection.
-        snapshot = selecting(ave + 1)
+        snapshot = tall(selecting(ave + 1))
         compose.waitForIdle()
 
         compose.onNodeWithText("${ave + 2} of ${rows.size}").assertIsDisplayed()

@@ -610,7 +610,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
  * Opens a score's file with [open], gives it to [onOpen] and holds it until the effect calling this ends, which closes
  * it. A failure goes to [onFail], unless the effect has ended and the file is no longer wanted.
  */
-private suspend fun holdOpen(open: suspend () -> PageSource, onOpen: (PageSource) -> Unit, onFail: (Exception) -> Unit) {
+internal suspend fun holdOpen(open: suspend () -> PageSource, onOpen: (PageSource) -> Unit, onFail: (Exception) -> Unit) {
     var opened: PageSource? = null
     try {
         // Not cancellable, so a file opened just as the viewer moves on is closed rather than left open.

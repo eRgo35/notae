@@ -142,6 +142,7 @@
     <string name="library_empty_composer_detail">No scores by this composer are in the library.</string>
     <string name="score_more_actions">More actions for %1$s</string>
     <string name="score_opens">Opens the score</string>
+    <string name="score_shows_details">Shows the details</string>
     <string name="score_missing">Missing from library</string>
     <string name="score_actions_dialog">Score actions dialog</string>
     <string name="score_open">Open score</string>
@@ -206,6 +207,8 @@
     <string name="details_position_label">Score %1$s</string>
     <string name="details_previous">Previous score</string>
     <string name="details_next">Next score</string>
+    <string name="details_previous_page">Previous page</string>
+    <string name="details_next_page">Next page</string>
     <string name="details_number">No. %1$s</string>
     <string name="details_title">Title</string>
     <string name="details_composer">Composer</string>

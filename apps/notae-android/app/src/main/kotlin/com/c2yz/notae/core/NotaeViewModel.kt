@@ -483,6 +483,9 @@ class NotaeViewModel internal constructor(
     /** The sync code as a QR matrix while sync is on, for the card. */
     fun syncQr(): QrMatrix? = core.syncQr()
 
+    /** The open library's handle (its tree URI, or the unpacked ZIP's folder), null with none open. */
+    fun libraryHandle(): String? = core.libraryHandle()
+
     /** Whether the open library was unpacked from a ZIP or a link into Notae's storage, not read from a folder. */
     fun zipLibraryOpen(): Boolean = core.libraryHandle() == zipLibraryHandle(getApplication<Application>().filesDir)
 

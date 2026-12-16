@@ -145,6 +145,7 @@
     <string name="library_empty_composer_detail">W bibliotece nie ma utworów tego kompozytora.</string>
     <string name="score_more_actions">Więcej działań dla: %1$s</string>
     <string name="score_opens">Otwiera nuty</string>
+    <string name="score_shows_details">Pokazuje szczegóły</string>
     <string name="score_missing">Brak w bibliotece</string>
     <string name="score_actions_dialog">Okno działań dla utworu</string>
     <string name="score_open">Otwórz nuty</string>
@@ -211,6 +212,8 @@
     <string name="details_position_label">Utwór %1$s</string>
     <string name="details_previous">Poprzedni utwór</string>
     <string name="details_next">Następny utwór</string>
+    <string name="details_previous_page">Poprzednia strona</string>
+    <string name="details_next_page">Następna strona</string>
     <string name="details_number">Nr %1$s</string>
     <string name="details_title">Tytuł</string>
     <string name="details_composer">Kompozytor</string>

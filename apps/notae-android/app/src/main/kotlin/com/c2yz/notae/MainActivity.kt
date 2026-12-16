@@ -30,6 +30,8 @@ import com.c2yz.notae.core.QrPayload
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.platform.PdfPageSource
+import java.io.FileNotFoundException
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
 import com.c2yz.notae.platform.isZip
@@ -125,6 +127,11 @@ class MainActivity : AppCompatActivity() {
                     syncActions = sync,
                     syncWords = model::syncWords,
                     syncQr = model::syncQr,
+                    // The details pane pages through the score from the open library (#160).
+                    detailsPages = { path ->
+                        val handle = model.libraryHandle() ?: throw FileNotFoundException("no library is open")
+                        PdfPageSource.open(contentResolver, handle, path)
+                    },
                 )
                 openedLink?.let { link -> ZipImportDialog(zip, opened = link) { openedLink = null } }
                 // The scanned code names its server; joining waits until the user has seen and confirmed it.

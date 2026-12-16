@@ -6,12 +6,24 @@ import com.c2yz.notae.core.RowStatus
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetupScreen
+import com.c2yz.notae.ui.components.HeightClass
+import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.library.Fixture
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** One assertion per row of the back stack table in the design spec (§4.4). */
 class BackStackTest {
+
+    @Test
+    fun details_are_a_sheet_below_two_panes() {
+        // A phone, a portrait tablet, a window just under two panes, two panes, and a wide but short window.
+        assertEquals(true, detailsAsSheet(WidthClass.COMPACT, 360, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.MEDIUM, 800, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 959, HeightClass.REGULAR))
+        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 960, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 1280, HeightClass.COMPACT))
+    }
 
     @Test
     fun back_stack_for_each_screen() {

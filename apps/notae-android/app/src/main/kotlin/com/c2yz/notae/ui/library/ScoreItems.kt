@@ -10,6 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -587,9 +594,22 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
 }
 
 /**
+ * What a double tap on a score does where a tap shows its details instead of opening it (a tablet, #163): the library
+ * provides Open score. Null (a phone, picking scores) leaves the tap alone.
+ */
+internal val LocalScoreDoubleTap = staticCompositionLocalOf<((ScoreRowData) -> Unit)?> { null }
+
+/** When the last tap on a score ended, and whether the tap under way follows it closely enough to be a double tap. */
+private class Taps {
+    var lastUp = Long.MIN_VALUE / 2
+    var double = false
+}
+
+/**
  * The card or row's own target: named "N. title" as in 0.3.0 (with ", Favorite" on a favorite and ", Just opened" on the
  * set's item opened last), read
- * with its composer line, and opening the PDF. A piece missing from the library has nothing to open, so it is not
+ * with its composer line, and opening the PDF (on a tablet showing its details, a double tap opening it:
+ * [LocalScoreDoubleTap]). A piece missing from the library has nothing to open, so it is not
  * clickable. The score shown beside the list is marked selected.
  */
 @Composable
@@ -605,8 +625,30 @@ private fun Modifier.scoreClick(
     // The star is only drawn, so the name says it.
     val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
     val label = if (row.justOpened) stringResource(R.string.score_label_just_opened, name) else name
-    val opens = stringResource(R.string.score_opens)
-    return semantics {
+    val doubleTap = LocalScoreDoubleTap.current.takeIf { checked == null }
+    val opens = stringResource(if (doubleTap != null) R.string.score_shows_details else R.string.score_opens)
+    // A tap acts at once (on a tablet it shows the details); a second tap within the double-tap timeout opens the score
+    // instead. The taps' times are read as they pass, so the first tap never waits to see whether a second follows.
+    val taps = remember { Taps() }
+    val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val watch = if (doubleTap == null) Modifier else Modifier.pointerInput(timeout) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            taps.double = down.uptimeMillis - taps.lastUp <= timeout
+            waitForUpOrCancellation(PointerEventPass.Initial)?.let { taps.lastUp = it.uptimeMillis }
+        }
+    }
+    val click = {
+        if (doubleTap != null && taps.double) {
+            // A third tap starts over rather than opening again.
+            taps.double = false
+            taps.lastUp = Long.MIN_VALUE / 2
+            doubleTap(row)
+        } else {
+            onOpen()
+        }
+    }
+    return then(watch).semantics {
         contentDescription = label
         // While selecting, whether the score is picked; otherwise whether it shows beside the list.
         if (checked != null) this.selected = checked else if (selected) this.selected = true
@@ -619,7 +661,7 @@ private fun Modifier.scoreClick(
             role = if (checked == null) Role.Button else Role.Checkbox,
             onLongClickLabel = onLongPress?.let { stringResource(R.string.selection_select) },
             onLongClick = onLongPress,
-            onClick = onOpen,
+            onClick = click,
         )
 }
 
