@@ -71,8 +71,8 @@ internal const val SELECT_ALL_TAG = "selectAll"
 internal const val CHECK_CIRCLE_TAG = "checkCircle"
 
 /**
- * The scores picked on a phone by a long press (One UI's selection mode), by selection id. The library keeps it per
- * section and across a turn of the window; it is selecting while any picked score is still on screen.
+ * The scores picked by a long press (One UI's selection mode), by selection id, on a phone and a tablet alike. The
+ * library keeps it per section and across a turn of the window; it is selecting while any picked score is still on screen.
  */
 @Stable
 class SelectionState(initial: Set<String> = emptySet()) {
@@ -99,8 +99,8 @@ class SelectionState(initial: Set<String> = emptySet()) {
 }
 
 /**
- * What the phone's chrome shows while selecting: [count] in the top bar with the All checkbox ([allSelected],
- * [onAll]), and the action bar in place of the bottom navigation.
+ * What the chrome shows while selecting: [count] in the top bar with the All checkbox ([allSelected], [onAll]), and the
+ * action bar in place of a phone's bottom navigation, or at a tablet's foot beside the rail.
  */
 internal class SelectionChrome(
     val count: Int,
@@ -156,8 +156,9 @@ internal fun CheckCircle(checked: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * The action bar in place of the bottom navigation while selecting: Favorite (Unfavorite when every picked score is
- * one already), Add to set, Share and Details, which needs exactly one score.
+ * The action bar while selecting (in place of a phone's bottom navigation, beside a tablet's rail): Favorite (Unfavorite
+ * when every picked score is one already), Add to set, Share and Details, which needs exactly one score; on a tablet
+ * Details shows it in the pane.
  */
 @Composable
 internal fun SelectionActions(

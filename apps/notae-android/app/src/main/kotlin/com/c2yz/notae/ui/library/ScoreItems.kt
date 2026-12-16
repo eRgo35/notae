@@ -444,8 +444,7 @@ internal fun ScoreCard(
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
-    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
-    val more = onLongPress == null
+    val more = showsMore(onLongPress, checked)
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -510,6 +509,7 @@ internal fun ScoreRow(
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val compact = windowWidthClass() == WidthClass.COMPACT
+    val more = showsMore(onLongPress, checked)
     val shape = RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -523,7 +523,7 @@ internal fun ScoreRow(
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .scoreClick(row, source, onOpen, selected, checked, onLongPress)
             // Large text grows the row, never touching its edges; without a ⋮ the row ends at its star or check circle.
-            .padding(start = 14.dp, top = 8.dp, end = if (onLongPress != null) 14.dp else 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, top = 8.dp, end = if (more) 8.dp else 14.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -542,8 +542,7 @@ internal fun ScoreRow(
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
         checked?.let { CheckCircle(it) }
-        // No ⋮ where a long press selects the score: the selection's bar holds its actions.
-        if (onLongPress == null) {
+        if (more) {
             Box {
                 MoreActions(row.title, onMore)
                 menu()
@@ -607,6 +606,14 @@ internal class ScoreTaps(val open: (ScoreRowData) -> Unit) {
     var armedDown: Long? = null
     var armedUp = Long.MIN_VALUE / 2
 }
+
+/**
+ * Whether a card or row shows its ⋮. A phone's tiles have none where a long press picks the score ([onLongPress]): the
+ * selection's bar holds the actions. A tablet's keep it, and drop it only while picking ([checked]), as in T3.
+ */
+@Composable
+private fun showsMore(onLongPress: (() -> Unit)?, checked: Boolean?): Boolean =
+    onLongPress == null || (checked == null && windowChrome().let { it != Chrome.BOTTOM_BAR && it != Chrome.SLIM_RAIL })
 
 /** The library's [ScoreTaps] on a tablet; null (a phone, picking scores) leaves the tap alone. */
 internal val LocalScoreTaps = compositionLocalOf<ScoreTaps?> { null }

@@ -204,17 +204,18 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     var composerSheet by rememberSaveable { mutableStateOf(false) }
     val setNoteRow = setNoteFor?.let { id -> snapshot.rows.firstOrNull { it.itemId == id } }
     val reordering = inSet && snapshot.reordering
-    // One UI's selection mode on a phone, upright or on its side: a long press picks a score, and taps then pick or put
+    // One UI's selection mode on every window (T3 on a tablet): a long press picks a score, and taps then pick or put
     // back. Each section keeps its own picks (another section starts with none); the mode lasts while a picked score is
-    // on screen. A tablet's tiles keep their ⋮ for now.
+    // on screen.
     val chrome = windowChrome()
     val phone = chrome == Chrome.BOTTOM_BAR
-    val longPress = phone || chrome == Chrome.SLIM_RAIL
+    // A phone's grid, upright or on its side, fits its columns to the window; a tablet's are fixed.
+    val fitsColumns = phone || chrome == Chrome.SLIM_RAIL
     val picks = rememberSaveable(snapshot.sectionKey, saver = SelectionState.Saver) { SelectionState() }
     val pieces = remember(entries) { entries.mapNotNull { (it as? SetEntry.Piece)?.row?.takeUnless { row -> row.missing } } }
     val picked = pieces.filter { it.selectionId in picks.ids }
     // Not inside a set: there a long press drags the row to reorder it.
-    val selecting = longPress && !reordering && !inSet && picked.isNotEmpty()
+    val selecting = !reordering && !inSet && picked.isNotEmpty()
     var addingToSet by rememberSaveable { mutableStateOf(false) }
     // How many scores the sheet adds, taken when it opens, so it does not drop to 0 while closing.
     var addingCount by rememberSaveable { mutableIntStateOf(0) }
@@ -292,7 +293,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         val sidebar = menuChrome && sidebarShown(collapsed, paneOpen, selecting)
         // A phone's grid (upright or on its side) fits its columns to the window; a tablet's are fixed, so a fold changes
         // them once. Folded by the user, the rail stands in for the menu as it does while selecting.
-        val columns = if (longPress) null else gridColumns(chrome, paneOpen, selecting = selecting || collapsed, portrait = portrait)
+        val columns = if (fitsColumns) null else gridColumns(chrome, paneOpen, selecting = selecting || collapsed, portrait = portrait)
         val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
             if (dropdown) {
                 ScoreActionsMenu(
@@ -322,7 +323,11 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onSetMore = { setMenuFor = it.id },
                 menu = scoreMenu,
                 picks = picks.ids.takeIf { selecting },
-                onPick = if (longPress && !inSet) ({ row: com.c2yz.notae.core.Row -> picks.toggle(row.selectionId) }) else null,
+                onPick = if (inSet) null else ({ row: com.c2yz.notae.core.Row ->
+                    // Starting to pick closes the details pane, so the rail and the wider grid have its room.
+                    if (!selecting && selection != null) onAction(Action.ClearSelection)
+                    picks.toggle(row.selectionId)
+                }),
                 columns = columns,
             )
         }

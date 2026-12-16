@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -969,6 +970,18 @@ class LibraryScreenTest {
     private val running = all.copy(banner = Fixture.running, rescanEnabled = false)
     private val pdfError = all.copy(pdfOpenError = PdfOpenError.NoCompatibleViewer)
     private val openSheet = { compose.onNodeWithContentDescription("More actions for Ave Maria").performClick(); Unit }
+
+    /** T3: three scores picked, the side menu folded to the rail, the actions at the foot beside it. */
+    private val pickThree = {
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        listOf("Alleluja", "Ave Maria, Favorite").forEach { compose.onNodeWithContentDescription(it).performClick() }
+    }
+
+    @Test fun shot_selection_landscape_light() = shot("library-selection", all, landscape = true, dark = false, before = pickThree)
+
+    @Test fun shot_selection_landscape_dark() = shot("library-selection", all, landscape = true, dark = true, before = pickThree)
+
+    @Test fun shot_selection_portrait_light() = shot("library-selection", all, landscape = false, dark = false, before = pickThree)
 
     @Test fun shot_all_grid_landscape_light() = shot("library-all-grid", all, landscape = true, dark = false)
 
