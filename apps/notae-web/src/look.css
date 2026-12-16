@@ -151,9 +151,11 @@ button.text {
   cursor: pointer;
 }
 
-/* A pressed button darkens or lightens at once, before its action's answer comes (#166). */
+/* A pressed button darkens or lightens at once, before its action's answer comes (#166): a tint over its
+   background, which leaves the button's own shadows as they are. */
 button:not(:disabled):active {
-  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 12%, transparent);
+  --pressed: color-mix(in srgb, currentColor 12%, transparent);
+  background-image: linear-gradient(var(--pressed), var(--pressed));
 }
 
 /* Every control shows where the keyboard is. */
