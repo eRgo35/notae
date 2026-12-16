@@ -407,14 +407,22 @@
     event.preventDefault();
   }
 
+  /** The score last scrolled into view, and in which list: once each, not again as more of the list is drawn. */
+  let scrolledTo: { id: string; list: HTMLElement | undefined } | null = null;
   $effect(() => {
+    // A long section comes in parts: a score past the first is scrolled to once its part is drawn.
+    void drawnRows;
     if (selectedId !== null) {
       lastSelected = selectedId;
+      const list = rows;
+      if (scrolledTo?.id === selectedId && scrolledTo.list === list) return;
       // Beside the details the grid has fewer columns: the score moves, and stays in view.
-      rows
-        ?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
+      const tile = list?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`);
+      if (tile === null || tile === undefined) return;
+      tile.scrollIntoView({ block: 'nearest' });
+      scrolledTo = { id: selectedId, list };
     } else if (lastSelected !== null) {
+      scrolledTo = null;
       // Closed by Select, the keyboard stays in the selection's bar.
       if (!untrack(() => selecting))
         rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();

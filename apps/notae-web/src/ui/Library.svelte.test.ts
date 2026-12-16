@@ -76,6 +76,19 @@ test('back in a long section it is drawn in parts again; a new snapshot of it is
   expect(drawn()).toBe(500);
 });
 
+test('a selected score past the first part comes into view once it is drawn', async () => {
+  const long = section('all', 500);
+  const row = long.rows[400]!;
+  const scrolled: string[] = [];
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    scrolled.push(this.getAttribute('data-selection-id') ?? '');
+  });
+  show({ ...long, selection: { row, previous: null, next: null, position: null } });
+  await nextTask(100);
+  flushSync();
+  expect(scrolled).toEqual(['s400']);
+});
+
 test('picks whose scores are gone (a rescan, a sync) are dropped, not revived', () => {
   const all = section('all', 4);
   const { props } = show(all);
