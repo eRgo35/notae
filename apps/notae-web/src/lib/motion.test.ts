@@ -62,6 +62,32 @@ test('screen_change_without_view_transitions_still_updates', async () => {
   expect(document.documentElement.dataset.screenChange).toBe('back');
 });
 
+test('a fallback screen change whose update throws still clears its direction', async () => {
+  Object.defineProperty(document, 'startViewTransition', { value: undefined, configurable: true });
+  await expect(
+    screenChange(() => {
+      throw new Error('render bug');
+    }, 'forward'),
+  ).rejects.toThrow('render bug');
+  await new Promise((r) => setTimeout(r, motion.fadeIn + 50));
+  expect(document.documentElement.dataset.screenChange).toBeUndefined();
+});
+
+test('a second fallback screen change soon after the first runs its fade again', async () => {
+  Object.defineProperty(document, 'startViewTransition', { value: undefined, configurable: true });
+  const root = document.documentElement;
+  await screenChange(() => {}, 'back');
+  const seen: (string | null)[] = [];
+  const changes = new MutationObserver((records) => seen.push(...records.map((r) => r.oldValue)));
+  changes.observe(root, { attributeFilter: ['data-screen-change'], attributeOldValue: true });
+  await screenChange(() => {}, 'back');
+  seen.push(...changes.takeRecords().map((r) => r.oldValue));
+  changes.disconnect();
+  // Taken off and put on again, so the animation starts over.
+  expect(seen).toEqual(['back', null]);
+  expect(root.dataset.screenChange).toBe('back');
+});
+
 test('screen_change_with_view_transitions_updates_in_the_transition', async () => {
   let updated = false;
   await screenChange(() => {

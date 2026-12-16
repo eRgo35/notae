@@ -34,20 +34,31 @@ let changes = 0;
 export function screenChange(update: () => void, direction: 'forward' | 'back'): Promise<void> {
   const root = document.documentElement;
   const change = ++changes;
-  root.dataset.screenChange = direction;
   const done = () => {
     if (change === changes) delete root.dataset.screenChange;
   };
   if (typeof document.startViewTransition === 'function') {
+    root.dataset.screenChange = direction;
     const transition = document.startViewTransition(update);
     transition.finished.then(done, done);
     // A transition the browser skips still runs [update].
     return transition.updateCallbackDone;
   }
-  update();
-  // The class the fallback animates by is the direction itself; it goes once the screen is in.
-  setTimeout(done, motion.fadeIn);
-  return Promise.resolve();
+  // The attribute the fallback animates by is the direction itself: taken off and put on again, with a style flush
+  // between, so a change soon after another fades in again. It goes once the screen is in, also when [update] threw.
+  if (root.dataset.screenChange !== undefined) {
+    delete root.dataset.screenChange;
+    void root.offsetWidth;
+  }
+  root.dataset.screenChange = direction;
+  try {
+    update();
+    return Promise.resolve();
+  } catch (error) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+  } finally {
+    setTimeout(done, motion.fadeIn);
+  }
 }
 
 /**

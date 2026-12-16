@@ -195,14 +195,16 @@
       return;
     }
     arriving = next;
-    void screenChange(() => {
+    screenChange(() => {
       const shown = arriving;
       arriving = null;
       if (shown === null) return;
       show(shown);
       // The transition captures the new screen once this returns: Svelte puts it in the page now.
       flushSync();
-    }, direction);
+    }, direction).catch((error: unknown) =>
+      console.warn('notae: the screen change failed:', error),
+    );
   }
 
   function show(next: Snapshot): void {
