@@ -51,7 +51,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-22 of 31 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+26 of 31 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
 - [x] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
 - [x] [#141](https://github.com/eRgo35/notae/issues/141) Collapsing title: the large title should move into the toolbar, not crossfade
@@ -76,14 +76,14 @@ Phone UI redesign after the maintainer's video review (One UI)
 - [x] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
 - [x] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
 - [x] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
+- [x] [#167](https://github.com/eRgo35/notae/issues/167) Web: library shows 0 scores right after a ZIP import (flaky e2e)
+- [x] [#168](https://github.com/eRgo35/notae/issues/168) Web: tapping the right third doesn't turn the page at 375 px (viewer.spec.ts:167)
+- [x] [#169](https://github.com/eRgo35/notae/issues/169) test(android): RecreationTest phone process-death test times out under load
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
 - [ ] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [ ] [#157](https://github.com/eRgo35/notae/issues/157) Web: adopt the v0.22.0 phone redesign
 - [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
 - [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
-- [ ] [#167](https://github.com/eRgo35/notae/issues/167) Web: library shows 0 scores right after a ZIP import (flaky e2e)
-- [ ] [#168](https://github.com/eRgo35/notae/issues/168) Web: tapping the right third doesn't turn the page at 375 px (viewer.spec.ts:167)
-- [ ] [#169](https://github.com/eRgo35/notae/issues/169) test(android): RecreationTest phone process-death test times out under load
 
 ## Later
 
