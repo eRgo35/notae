@@ -143,10 +143,20 @@
 </dialog>
 
 <style>
+  /* The chips stay on one row that scrolls sideways when the window is narrow; the page itself never does. */
   .filters {
     display: flex;
     align-items: center;
     gap: var(--space-s);
+    min-width: 0;
+    /* Room for the focus ring, which the scrolling row would clip. */
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filters > * {
+    flex: none;
   }
   .layout {
     margin-inline-start: auto;
