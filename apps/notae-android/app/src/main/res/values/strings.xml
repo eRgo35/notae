@@ -605,6 +605,7 @@
     <string name="tour_skip">Skip</string>
     <string name="tour_back">Back</string>
     <string name="tour_next">Next</string>
+    <string name="tour_done">Done</string>
     <string name="tour_position">Card %1$d of %2$d</string>
     <string name="settings_show_tour">Show the tour</string>
 </resources>

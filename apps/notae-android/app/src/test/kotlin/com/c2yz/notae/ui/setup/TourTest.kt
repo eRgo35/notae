@@ -110,7 +110,9 @@ class TourTest {
 
         repeat(3) { click("Next") }
         assertEquals(0, finished)
-        click("Next")
+        // The last card ends the tour with Done, not Next (device check #16).
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        click("Done")
 
         assertEquals(1, finished)
     }

@@ -81,7 +81,7 @@ private enum class TourCard(val title: Int, val body: Int) {
 
 /**
  * The first-run tour (#164): four cards (the library, press and hold to select, sets, reading), the same on a phone and
- * a tablet. Skip on every card and Next on the last call [onFinish]; Back returns a card (none before the first). The
+ * a tablet. Skip on every card and Done on the last call [onFinish]; Back returns a card (none before the first). The
  * system Back returns a card too, and on the first it finishes the tour as Skip does, so it never reaches the screen
  * below. It covers that screen and takes its touches (the shell hides it from TalkBack and focus); the pane is named
  * after the card, so TalkBack announces it opening and each card that comes.
@@ -135,7 +135,8 @@ fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             PillButton(stringResource(R.string.tour_back), { if (index > 0) index-- }, tonal = true, enabled = index > 0)
-            PillButton(stringResource(R.string.tour_next), { if (index < cards.lastIndex) index++ else onFinish() }, primary = true)
+            val last = index == cards.lastIndex
+            PillButton(stringResource(if (last) R.string.tour_done else R.string.tour_next), { if (!last) index++ else onFinish() }, primary = true)
         }
     }
 }
