@@ -137,7 +137,8 @@ test('closing the score leaves the library where it was, with the details beside
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(150, { timeout: 30_000 });
   const score = page.getByRole('button', { name: 'Score 120' });
-  await score.scrollIntoViewIfNeeded();
+  // Scrolled by the page: WebKit's inspector does not scroll to a row it has not drawn yet (content-visibility: auto).
+  await score.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const scrolled = await page.evaluate(() => document.documentElement.scrollTop);
   expect(scrolled).toBeGreaterThan(0);
 
