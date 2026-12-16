@@ -132,19 +132,47 @@ class DrawingTest {
         val saves = actions.filterIsInstance<Action.SaveOverlay>()
         assertEquals("later lines go to the item", 2, saves.size)
         assertEquals(3, saves.last().overlay.pages.single().strokes.size)
-        assertTrue("the score is untouched: $actions", scoreSaves().isEmpty())
+        assertEquals("only the line drawn before the switch went on the score: $actions", 1, scoreSaves().size)
     }
 
-    /** Done before the core's answer to the switch: the marks are the item's already, so none go on the score (M3). */
+    /** Lines not yet saved with Done go where they were drawn before the switch moves the marks (device check #1). */
+    @Test
+    fun unsaved_lines_are_saved_where_drawn_before_the_switch_moves() {
+        show(inSet(drawn))
+        compose.onNodeWithContentDescription("Draw").performClick()
+        drawLine()
+        compose.onNodeWithText("In this set only").assertIsOff().performClick()
+
+        val first = actions.indexOfFirst { it is Action.SaveScoreOverlay }
+        assertTrue("the line drawn on the score is saved on the score: $actions", first >= 0)
+        assertEquals(2, scoreSaves().single().overlay.pages.single().strokes.size)
+        assertTrue("before the item takes its copy", first < actions.indexOfFirst { it is Action.SaveOverlay })
+
+        // The core answers: the item's own marks, set-only. A line drawn there, then the switch off and confirmed.
+        shown = inSet(actions.filterIsInstance<Action.SaveOverlay>().single().overlay, setOnly = true)
+        compose.waitForIdle()
+        drawLine()
+        compose.onNodeWithText("In this set only").assertIsOn().performClick()
+        compose.onNodeWithText("Use score marks").performClick()
+        compose.waitForIdle()
+
+        val itemSave = actions.indexOfLast { it is Action.SaveOverlay }
+        assertEquals("the item's line is saved on the item", 3, (actions[itemSave] as Action.SaveOverlay).overlay.pages.single().strokes.size)
+        assertTrue("before its marks are removed: $actions", itemSave < actions.indexOfFirst { it is Action.SetOverlaySetOnly })
+        assertEquals("the score keeps the line drawn on it", 1, scoreSaves().size)
+    }
+
+    /** A line and Done before the core's answer to the switch: the line is the item's, so it does not go on the score (M3). */
     @Test
     fun a_quick_done_after_set_only_on_saves_to_the_item() {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
         compose.onNodeWithText("In this set only").assertIsOff().performClick()
+        drawLine()
         compose.onNodeWithText("Done").performClick()
 
-        assertTrue("the score is untouched: $actions", scoreSaves().isEmpty())
+        assertEquals("only the line drawn before the switch: $actions", 1, scoreSaves().size)
         val saves = actions.filterIsInstance<Action.SaveOverlay>()
         assertEquals(2, saves.size)
         assertEquals("item-1", saves.last().itemId)

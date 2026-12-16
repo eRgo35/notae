@@ -297,10 +297,18 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         val old = session ?: return@LaunchedEffect
         session = DrawSession(viewer.overlay, noteKey).also { it.tool = old.tool }
     }
+    // Lines not yet saved go where they were drawn before the switch moves the marks; drawing goes on from them.
+    val saveBeforeSwitch = {
+        session?.let { drawn ->
+            save(drawn)
+            session = DrawSession(drawn.overlay(), noteKey).also { it.tool = drawn.tool }
+        }
+    }
     // On, the item takes the marks on screen, the unsaved ones too; off, after a confirmation, its own are deleted.
     val switchSetOnly = { on: Boolean ->
         if (setId != null && itemId != null) {
             if (on) {
+                saveBeforeSwitch()
                 pendingSetOnly = true
                 onAction(Action.SaveOverlay(setId, itemId, session?.overlay() ?: viewer.overlay ?: Overlay(noteKey, emptyList())))
             } else {
@@ -569,6 +577,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         if (leavingSetOnly) {
             ConfirmDrawingDialog(stringResource(R.string.draw_set_only_off_question), stringResource(R.string.draw_set_only_off), { leavingSetOnly = false }) {
                 leavingSetOnly = false
+                saveBeforeSwitch()
                 pendingSetOnly = false
                 if (setId != null && itemId != null) onAction(Action.SetOverlaySetOnly(setId, itemId, false))
             }
