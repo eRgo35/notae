@@ -1,4 +1,4 @@
-// The browser's side of the core's WriteExport and ShareSet effects (EffectHandler.kt): a file is
+// The browser's side of the core's WriteExport, ShareSet and ShareScores effects (EffectHandler.kt): a file is
 // handed to the share sheet where the browser can share files, else downloaded.
 import type { Effect } from './core/types';
 
@@ -40,6 +40,36 @@ export async function shareSet(
     }
   }
   save(file);
+  return 'downloaded';
+}
+
+/**
+ * Shares the picked scores (the selection's Share) as PDF files, read through [read] from the library by their paths,
+ * or downloads them one by one where the browser cannot share files or refuses now. Returns how they went out.
+ */
+export async function shareScores(
+  effect: Effect & { type: 'ShareScores' },
+  read: (relativePath: string) => Promise<File>,
+  nav: Partial<Sharer> = navigator,
+  save: (file: File) => void = download,
+): Promise<'shared' | 'cancelled' | 'downloaded'> {
+  const files = await Promise.all(
+    effect.relative_paths.map(async (path) => {
+      const name = path.split('/').pop() ?? path;
+      return new File([await read(path)], name, { type: 'application/pdf' });
+    }),
+  );
+  const data = { files };
+  if (typeof nav.share === 'function' && nav.canShare?.(data) === true) {
+    try {
+      await nav.share(data);
+      return 'shared';
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+      console.warn('notae: cannot share the scores; downloading them:', error);
+    }
+  }
+  for (const file of files) save(file);
   return 'downloaded';
 }
 

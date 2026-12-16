@@ -18,7 +18,7 @@
   // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
   // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
-  // double tap, or Open score, opens it.
+  // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte).
   import { untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
@@ -32,6 +32,7 @@
   import Icon from './Icon.svelte';
   import RowItem from './RowItem.svelte';
   import Sections from './Sections.svelte';
+  import Selection from './Selection.svelte';
   import SetCards from './SetCards.svelte';
   import SetView from './SetView.svelte';
   import ShareSetDialog from './ShareSetDialog.svelte';
@@ -95,6 +96,45 @@
   const selection = $derived(snapshot.selection);
   const selectedId = $derived(selection?.row.selection_id ?? null);
 
+  /**
+   * The scores picked by a long press, Ctrl/⌘-click or Shift-click, by selection id (Selection.kt `SelectionState`),
+   * in a list of scores: not among the sets or in a set. Picking lasts while a picked score is still shown, and a new
+   * section starts without picks. [anchor] is where a Shift-click's range starts.
+   */
+  let picks = $state.raw<ReadonlySet<string>>(new Set());
+  let anchor: string | null = null;
+  const pickable = $derived(!inSets && setId === null);
+  const picked = $derived(
+    pickable && picks.size > 0 ? snapshot.rows.filter((row) => picks.has(row.selection_id)) : [],
+  );
+  const selecting = $derived(picked.length > 0);
+  $effect.pre(() => {
+    void key;
+    picks = new Set();
+    anchor = null;
+  });
+
+  function setPicks(ids: Iterable<string>): void {
+    picks = new Set(ids);
+    if (picks.size === 0) anchor = null;
+  }
+
+  function pick(row: Row, how: 'toggle' | 'range'): void {
+    // Picking starts without the details: the list takes their room.
+    if (picks.size === 0 && selection !== null) send({ type: 'ClearSelection' });
+    const order = snapshot.rows.map((r) => r.selection_id);
+    const from = anchor === null ? -1 : order.indexOf(anchor);
+    if (how === 'range' && from >= 0) {
+      const to = order.indexOf(row.selection_id);
+      const range = order.slice(Math.min(from, to), Math.max(from, to) + 1);
+      setPicks([...picks, ...range]);
+      return;
+    }
+    const id = row.selection_id;
+    anchor = id;
+    setPicks(picks.has(id) ? [...picks].filter((other) => other !== id) : [...picks, id]);
+  }
+
   /** The details are open beside the list. */
   const paneOpen = $derived(wide && selection !== null);
   const collapsed = $derived(
@@ -102,13 +142,19 @@
       ? snapshot.layout.sidebar_collapsed_portrait
       : snapshot.layout.sidebar_collapsed_landscape,
   );
-  /** The user unfolded the sidebar the open pane had folded; it folds on its own again with the next pane. */
+  /**
+   * The user unfolded the sidebar the open pane or the picking had folded; it folds on its own again with the next
+   * pane or picking.
+   */
   let unfolded = $state(false);
   $effect(() => {
-    if (!paneOpen) unfolded = false;
+    if (!paneOpen && !selecting) unfolded = false;
   });
-  /** Folded by the user, or on its own beside the details when the window has no room for both. */
-  const rail = $derived(wide && (collapsed || (paneOpen && !roomy && !unfolded)));
+  /**
+   * Folded by the user, on its own beside the details when the window has no room for both, or while picking, so the
+   * grid has more columns (T3).
+   */
+  const rail = $derived(wide && (collapsed || (((paneOpen && !roomy) || selecting) && !unfolded)));
 
   function toggleSidebar(): void {
     if (!rail) {
@@ -192,10 +238,11 @@
 
   /** The large title scrolled under the top bar, which shows it instead. */
   let titled = $state(false);
-  let heading = $state<HTMLElement>();
+  let heading = $state<HTMLElement | null>(null);
   let topBar = $state<HTMLElement>();
   $effect(() => {
-    if (heading === undefined || topBar === undefined) return;
+    // No large title while picking: Selection's count is in its place.
+    if (heading === null || topBar === undefined) return;
     const bar = topBar.offsetHeight;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -248,7 +295,7 @@
     pressed = tiles === undefined || tiles.length > GLIDE_UP_TO ? null : places(tiles);
   };
   $effect(() => {
-    void [rail, paneOpen];
+    void [rail, paneOpen, selecting];
     untrack(() => {
       const from = pressed;
       pressed = null;
@@ -291,12 +338,15 @@
   class:wide
   class:rail
   class:split={paneOpen}
+  class:selecting
+  style:--bar-start={wide ? (rail ? '72px' : '232px') : null}
+  style:--bar-end={paneOpen ? 'var(--wide-details)' : null}
   onpointerdowncapture={press}
   onkeydowncapture={press}
 >
   {#if wide}
     <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
-  {:else}
+  {:else if !selecting}
     <div inert={selection !== null}><Sections {snapshot} {send} /></div>
   {/if}
   <main class="list" inert={!wide && selection !== null}>
@@ -338,14 +388,24 @@
         </button>
       {/if}
     </header>
-    <div class="heading" bind:this={heading}>
-      <h1>{titleText(snapshot.title)}</h1>
-      <p class="muted">{subtitleText(snapshot.subtitle)}</p>
-    </div>
+    {#if selecting}
+      <Selection
+        {picked}
+        rows={snapshot.rows}
+        sets={snapshot.set_cards}
+        {send}
+        onPicks={setPicks}
+      />
+    {:else}
+      <div class="heading" bind:this={heading}>
+        <h1>{titleText(snapshot.title)}</h1>
+        <p class="muted">{subtitleText(snapshot.subtitle)}</p>
+      </div>
+    {/if}
     {#if setId !== null && snapshot.set_notes !== null && snapshot.set_notes !== ''}
       <p class="description">{snapshot.set_notes}</p>
     {/if}
-    {#if !inSets && !snapshot.reordering}
+    {#if !inSets && !snapshot.reordering && !selecting}
       <FilterRow {snapshot} {send} />
     {/if}
     {#if inSets && snapshot.set_cards.length > 0}
@@ -385,14 +445,14 @@
     <Banner banner={snapshot.banner} {send} />
     {#if setId !== null}
       <SetView
+        {setId}
         entries={snapshot.set_entries}
-        {view}
         reordering={snapshot.reordering}
         {selectedId}
         {send}
       />
     {:else if inSets && snapshot.set_cards.length > 0}
-      <SetCards cards={snapshot.set_cards} {send} />
+      <SetCards cards={snapshot.set_cards} sort={snapshot.layout.sets_sort} {send} />
     {:else if (inSets && snapshot.set_cards.length === 0) || snapshot.rows.length === 0}
       <div class="empty">
         {#if key === 'all' && snapshot.banner.busy}
@@ -454,6 +514,8 @@
     selected={selection?.row.selection_id === row.selection_id}
     onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
     onOpen={() => openScore(row)}
+    picked={selecting ? picks.has(row.selection_id) : null}
+    onPick={pickable ? (how) => pick(row, how) : undefined}
   />
 {/snippet}
 
@@ -467,7 +529,7 @@
     min-height: 100dvh;
     padding: 0 var(--space-m) var(--space-l);
   }
-  /* A narrow window keeps the foot of the list clear of the bottom bar. */
+  /* A narrow window keeps the foot of the list clear of the bottom bar, or of the selection's bar. */
   @media (max-width: 959.98px) {
     .library {
       padding-bottom: calc(88px + env(safe-area-inset-bottom));
@@ -490,6 +552,10 @@
   }
   .wide .list {
     padding: 0 28px var(--space-l);
+  }
+  /* The selection's bar covers the foot of the list. */
+  .wide.selecting .list {
+    padding-bottom: 96px;
   }
   .tools {
     display: flex;

@@ -1,8 +1,9 @@
 <script lang="ts">
-  // An open set (LibraryScreen.kt and ReorderList.kt): its pieces and text notes in order. A piece
-  // shows its details, a note offers Edit note and Remove from set. In reorder mode the entries are
-  // a list: drag a row by its handle, or use Move up and Move down. An empty set offers Add pieces.
-  import type { Action, LibraryView, SetEntry } from '../lib/core/types';
+  // An open set (T4, LibraryScreen.kt and ReorderList.kt): Start, which opens its first piece, and its options (Sort
+  // by number, Sort by title); then its pieces and text notes as numbered rows, each dragged in place by its handle. A
+  // piece shows its details, a note offers Edit note and Remove from set. In reorder mode the rows also have Move up
+  // and Move down, for the keyboard. An empty set offers Add pieces.
+  import type { Action, SetEntry } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { dropIndex } from '../lib/reorder';
   import Icon from './Icon.svelte';
@@ -11,14 +12,14 @@
   import RowItem from './RowItem.svelte';
 
   let {
+    setId,
     entries,
-    view,
     reordering,
     selectedId,
     send,
   }: {
+    setId: string;
     entries: SetEntry[];
-    view: LibraryView;
     reordering: boolean;
     selectedId: string | null;
     send: (action: Action) => void;
@@ -33,6 +34,18 @@
   const itemId = (entry: SetEntry) => (entry.type === 'Note' ? entry.item_id : entry.row.item_id);
   const label = (entry: SetEntry) => (entry.type === 'Note' ? entry.text : entry.row.title);
   const key = (entry: SetEntry, i: number) => itemId(entry) ?? `entry-${i}`;
+
+  /** The first piece, which Start opens. */
+  const first = $derived(
+    entries.find((entry): entry is SetEntry & { type: 'Piece' } => entry.type === 'Piece')?.row ??
+      null,
+  );
+  let options = $state<HTMLDialogElement>();
+
+  function sortSet(by: 'Number' | 'Title'): void {
+    options?.close();
+    send({ type: 'SortSet', set_id: setId, by });
+  }
 
   /** The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. */
   let drag = $state<{ id: string; from: number; startY: number; dy: number; pitch: number } | null>(
@@ -57,6 +70,11 @@
       dy: 0,
       pitch: row.getBoundingClientRect().height + gap,
     };
+  }
+
+  /** Where the dragged row is drawn: under the pointer, lifted (W4: scale 1.02 and a shadow). */
+  function lift(id: string | null): string | null {
+    return drag !== null && drag.id === id ? `translateY(${drag.dy}px) scale(1.02)` : null;
   }
 
   function dragMove(event: PointerEvent) {
@@ -93,10 +111,7 @@
   <ol class="reorder">
     {#each entries as entry, i (key(entry, i))}
       {@const item_id = itemId(entry)}
-      <li
-        class:dragged={drag !== null && drag.id === item_id}
-        style:transform={drag !== null && drag.id === item_id ? `translateY(${drag.dy}px)` : null}
-      >
+      <li class:dragged={drag !== null && drag.id === item_id} style:transform={lift(item_id)}>
         <span class="position">{i + 1}</span>
         <span class="label">{label(entry)}</span>
         {#if item_id !== null}
@@ -135,13 +150,42 @@
     {/each}
   </ol>
 {:else}
-  <ul class:grid={view !== 'List'}>
+  <div class="set-tools">
+    {#if first !== null}
+      {@const row = first}
+      <button
+        type="button"
+        class="primary"
+        onclick={() =>
+          send({
+            type: 'OpenPdf',
+            relative_path: row.relative_path,
+            note_key: row.note_key,
+            item_id: row.item_id,
+          })}
+      >
+        <Icon name="play" />{t('web_set_start')}
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="icon"
+      aria-label={t('set_options')}
+      title={t('set_options')}
+      onclick={() => options?.showModal()}
+    >
+      <Icon name="more" />
+    </button>
+  </div>
+  <ol class="rows">
     {#each entries as entry, i (key(entry, i))}
-      <li>
+      {@const item_id = itemId(entry)}
+      <li class:dragged={drag !== null && drag.id === item_id} style:transform={lift(item_id)}>
+        <span class="position" aria-hidden="true">{i + 1}</span>
         {#if entry.type === 'Piece'}
           <RowItem
             row={entry.row}
-            {view}
+            view="List"
             selected={selectedId === entry.row.selection_id}
             onSelect={() => send({ type: 'SelectScore', selection_id: entry.row.selection_id })}
           />
@@ -151,10 +195,49 @@
             <span>{entry.text}</span>
           </button>
         {/if}
+        {#if item_id !== null}
+          <button
+            type="button"
+            class="icon handle"
+            tabindex="-1"
+            aria-label={t('set_drag', label(entry))}
+            onpointerdown={(event) => dragStart(event, item_id, i)}
+            onpointermove={dragMove}
+            onpointerup={dragEnd}
+            onpointercancel={() => (drag = null)}
+          >
+            <Icon name="drag" />
+          </button>
+        {/if}
       </li>
     {/each}
-  </ul>
+  </ol>
 {/if}
+
+<dialog bind:this={options} aria-labelledby="set-options-title">
+  <h2 id="set-options-title">{t('set_options')}</h2>
+  <div class="menu">
+    <button
+      type="button"
+      class="tonal"
+      disabled={entries.length < 2}
+      onclick={() => sortSet('Number')}
+    >
+      <Icon name="reorder" />{t('set_sort_number')}
+    </button>
+    <button
+      type="button"
+      class="tonal"
+      disabled={entries.length < 2}
+      onclick={() => sortSet('Title')}
+    >
+      <Icon name="reorder" />{t('set_sort_title')}
+    </button>
+  </div>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => options?.close()}>{t('set_cancel')}</button>
+  </div>
+</dialog>
 
 <Modal open={acting !== null} title={t('note_edit')} onClose={() => (acting = null)}>
   {#if acting !== null}
@@ -217,16 +300,64 @@
     align-self: auto;
     margin-top: var(--space-s);
   }
-  ul,
   ol {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  ul.grid {
+  .set-tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-s);
+  }
+  .set-tools .primary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .set-tools :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  /* The set's rows (T4): numbered, one surface, a line between them. */
+  .rows {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: var(--space-m);
+    padding: var(--space-xs) 0;
+    border-radius: 20px;
+    background: var(--surface);
+  }
+  .rows li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding-inline: var(--space-s);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .rows li + li {
+    box-shadow: 0 -1px 0 var(--line);
+  }
+  .rows li > :global(.row),
+  .rows .note {
+    flex: 1;
+    min-width: 0;
+  }
+  .rows .position {
+    min-width: 28px;
+    text-align: center;
+  }
+  .rows .note {
+    background: none;
+  }
+  .rows li.dragged {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  }
+  .menu {
+    display: grid;
+    gap: var(--space-s);
   }
   .note {
     box-sizing: border-box;

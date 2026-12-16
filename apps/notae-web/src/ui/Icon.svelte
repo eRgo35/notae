@@ -37,7 +37,9 @@
       | 'more'
       | 'panel-left-close'
       | 'panel-left-open'
-      | 'drag';
+      | 'drag'
+      | 'play'
+      | 'info';
   } = $props();
 </script>
 
@@ -138,6 +140,11 @@
     <circle cx="12" cy="5.5" r="1" fill="currentColor" />
     <circle cx="12" cy="12" r="1" fill="currentColor" />
     <circle cx="12" cy="18.5" r="1" fill="currentColor" />
+  {:else if name === 'play'}
+    <path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" />
+  {:else if name === 'info'}
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5.5M12 7.5v.5" />
   {:else if name === 'list'}
     <path d="M4 6h16M4 12h16M4 18h16" />
   {:else}

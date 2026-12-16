@@ -25,4 +25,6 @@
     <!-- The details pane's page buttons (#157). -->
     <string name="web_previous_page">Poprzednia strona</string>
     <string name="web_next_page">Następna strona</string>
+    <!-- An open set's button that opens its first piece (T4, #157). -->
+    <string name="web_set_start">Rozpocznij</string>
 </resources>

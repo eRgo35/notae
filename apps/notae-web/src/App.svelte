@@ -7,7 +7,7 @@
   import { applyLanguage, language, t } from './lib/i18n';
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
-  import { download, exportFile, shareSet } from './lib/share';
+  import { download, exportFile, shareScores, shareSet } from './lib/share';
   import { screenChange } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
@@ -494,6 +494,16 @@
       case 'ShareSet':
         await shareSet(effect);
         break;
+      case 'ShareScores': {
+        const dir = libraryDir;
+        if (dir === null) break;
+        try {
+          await shareScores(effect, (path) => scoreFile(dir, path));
+        } catch (error) {
+          console.warn('notae: cannot share the scores:', error);
+        }
+        break;
+      }
       case 'ApplyLanguage':
         chooseLanguage(effect.tag);
         break;
