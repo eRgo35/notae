@@ -1,15 +1,14 @@
 package com.c2yz.notae.ui.library
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +44,10 @@ import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.SheetHandle
+import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.backProgress
+import com.c2yz.notae.ui.components.scrollWithEndFade
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The phone library's row of filter chips. */
@@ -63,15 +65,22 @@ internal val CHIP_LABEL_MAX = 180.dp
 
 /**
  * The phone's filters under the title on All scores and a composer's scores: the library section (when the library has
- * sections), the composer (when it has composers, [onComposers]) and the sort as chips, then the layout button, all in
- * one row that scrolls sideways rather than wraps; nothing is pinned over the chips. Each opens its sheet ([onSheet]).
+ * sections), the composer (when it has composers, [onComposers]) and the sort as chips, then the layout button, in a row
+ * that scrolls sideways rather than wraps and fades at its end while more lie beyond; nothing is pinned over the chips.
+ * A wider window pins the layout button beside the chips instead, so it never scrolls off a row narrowed by the side
+ * menu or the details pane. Each opens its sheet ([onSheet]).
  */
 @Composable
 internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (FilterSheet) -> Unit, modifier: Modifier = Modifier) {
     val sections = snapshot.libraryLayout?.sections.orEmpty()
+    val pinLayout = windowWidthClass() != WidthClass.COMPACT
+    val view = snapshot.layout.libraryView
+    val layoutButton = @Composable { modifier: Modifier ->
+        IconButton(stringResource(R.string.library_layout_choice, layoutName(view)), painterResource(layoutIcon(view)), { onSheet(FilterSheet.LAYOUT) }, modifier)
+    }
     Row(modifier.fillMaxWidth().testTag(FILTER_ROW_TAG), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).scrollWithEndFade(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -87,9 +96,9 @@ internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (Fi
             }
             val sort = sortName(snapshot.layout.scoreSort)
             DropChip(sort, stringResource(R.string.sort_by_choice, sort), selected = false) { onSheet(FilterSheet.SORT) }
-            val view = snapshot.layout.libraryView
-            IconButton(stringResource(R.string.library_layout_choice, layoutName(view)), painterResource(layoutIcon(view)), { onSheet(FilterSheet.LAYOUT) })
+            if (!pinLayout) layoutButton(Modifier)
         }
+        if (pinLayout) layoutButton(Modifier.padding(start = 8.dp))
     }
 }
 
