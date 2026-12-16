@@ -685,6 +685,7 @@ struct RescanJob {
 impl RescanJob {
     /// [`step`](Self::step) with the part's writes in one batch: one commit for the part rather
     /// than one per record, each a sync of the index file. A part a crash loses is scanned again.
+    /// The last part commits before the scan's last events, so a scan reported done is stored.
     fn step_in_batch(
         &mut self,
         state: &WorkerState,
@@ -696,23 +697,25 @@ impl RescanJob {
         if let Err(error) = &batch {
             eprintln!("notae: the scan writes without a batch: {error}");
         }
-        let done = self.step(state, events, busy, more);
+        let done = self.step(state, events, more);
         if let Ok(batch) = batch
             && let Err(error) = batch.commit()
         {
             eprintln!("notae: cannot commit a part of the scan; the next scan redoes it: {error}");
         }
+        if done {
+            self.complete(state, events, busy);
+        }
         done
     }
 
     /// Runs the scan on while `more()` says so, and at least one addition or file; `true` once
-    /// it sent its last event. It also stops once the additions are written, before the pass
-    /// over the files.
+    /// every file is done and only [`complete`](Self::complete) is left. It also stops once the
+    /// additions are written, before the pass over the files.
     fn step(
         &mut self,
         state: &WorkerState,
         events: &Sender<OperationEvent>,
-        busy: &AtomicBool,
         more: &mut dyn FnMut() -> bool,
     ) -> bool {
         let local = &state.local;
@@ -736,7 +739,6 @@ impl RescanJob {
                 return false;
             }
         }
-        self.complete(state, events, busy);
         true
     }
 
