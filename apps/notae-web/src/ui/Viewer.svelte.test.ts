@@ -826,6 +826,31 @@ test('two_pages_shows_pairs', async () => {
   });
 });
 
+test('each score opens at Fit: a zoom stays with the score it was made on', async () => {
+  // Zoomed on the last score: this one opens at Fit, and the core is told.
+  const props = show(viewerOf(), layoutOf({ viewer_scale: { type: 'Percent', value: 75 } }));
+  await onPage(1);
+  const fit = document.querySelector<HTMLButtonElement>('.bar .zoom .fit')!;
+  expect(fit.textContent?.trim()).toBe('Fit');
+  expect(actions).toContainEqual({
+    type: 'SetViewerLook',
+    layout: 'Pages',
+    pages: 'One',
+    scale: { type: 'FitPage' },
+  });
+  document.querySelector<HTMLButtonElement>('.bar button[aria-label="Zoom in"]')!.click();
+  props.layout = layoutOf({ viewer_scale: { type: 'Percent', value: 75 } });
+  flushSync();
+  expect(fit.textContent?.trim()).toBe('75%');
+  // The next piece of a set opens at Fit again.
+  actions = [];
+  props.viewer = viewerOf({ row: (golden as Snapshot).rows[1]! });
+  await vi.waitFor(() =>
+    expect(document.querySelector('.bar .zoom .fit')?.textContent?.trim()).toBe('Fit'),
+  );
+  expect(actions.at(-1)).toMatchObject({ type: 'SetViewerLook', scale: { type: 'FitPage' } });
+});
+
 test('the bar zooms in and out and back to Fit, and Line by line turns the lines on', async () => {
   show(viewerOf(), layoutOf({ viewer_scale: { type: 'FitPage' } }));
   await onPage(1);

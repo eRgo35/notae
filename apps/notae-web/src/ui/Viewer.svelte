@@ -181,8 +181,17 @@
   /** The PDF's pages in the version shown, or null for the whole score. */
   const part = $derived(versionPages(sizes.length, versions, shown));
   const count = $derived(part?.length ?? sizes.length);
+  // Only this menu changes the look. Its own copy, not the snapshot's: a second choice made before
+  // the core answers the first would send the old values back.
+  let stored = $state.raw(
+    untrack(() => ({
+      l: layout.viewer_layout,
+      p: layout.viewer_pages,
+      s: layout.viewer_scale,
+    })),
+  );
   const looked = $derived(
-    resolveLook(layout.viewer_layout, layout.viewer_pages, layout.viewer_scale, {
+    resolveLook(layout.viewer_layout, layout.viewer_pages, stored.s, {
       width: innerWidth,
       height: innerHeight,
     }),
@@ -208,6 +217,13 @@
   );
   // The piece on screen: the set item (a set may hold the same score twice), else the score.
   const piece = $derived(viewer.row.item_id ?? viewer.row.note_key);
+  // Each score opens at Fit (W2): a zoom stays with the score it was made on, not the next one opened.
+  $effect.pre(() => {
+    void piece;
+    untrack(() => {
+      if (stored.s.type === 'Percent') pick(stored.l, stored.p, { type: 'FitPage' });
+    });
+  });
   // A score without versions keeps its page whatever version is chosen.
   const pieceKey = $derived(
     `${piece}|${part === null ? '' : shown}|${JSON.stringify([viewer.versions, viewer.modern_from_page])}`,
@@ -668,15 +684,6 @@
     send({ type: 'SetViewerLook', layout: l, pages: p, scale: s });
   }
 
-  // Only this menu changes the look. Its own copy, not the snapshot's: a second choice made before
-  // the core answers the first would send the old values back.
-  let stored = $state.raw(
-    untrack(() => ({
-      l: layout.viewer_layout,
-      p: layout.viewer_pages,
-      s: layout.viewer_scale,
-    })),
-  );
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 
@@ -881,7 +888,7 @@
         aria-pressed={!showDrawings}
         onclick={() => (showDrawings = !showDrawings)}
       >
-        <Icon name="highlighter" />
+        <Icon name="eye-off" />
       </button>
     {/if}
     <button
