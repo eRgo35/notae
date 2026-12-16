@@ -26,6 +26,7 @@
   /** Which way the last change went: Next brings a card in from the end, Back from the start. */
   let way = $state<1 | -1>(1);
   let dialog = $state<HTMLDialogElement>();
+  let nextButton = $state<HTMLButtonElement>();
   let finished = false;
   const card = $derived(CARDS[index]!);
   const position = $derived(t('web_tour_position', index + 1, CARDS.length));
@@ -34,7 +35,9 @@
     if (dialog !== undefined && !dialog.open) dialog.showModal();
   });
 
+  /** Once only: a double Skip, or Skip then Next, must not finish it twice. */
   function finish(): void {
+    if (finished) return;
     finished = true;
     send({ type: 'TourFinished' });
   }
@@ -56,6 +59,8 @@
     }
     way = -1;
     index--;
+    // Back is disabled on the first card: the keyboard must not fall to the page under the dialog.
+    if (index === 0) nextButton?.focus();
   }
 
   function keyDown(event: KeyboardEvent): void {
@@ -138,7 +143,9 @@
     <button type="button" class="pill" disabled={index === 0} onclick={back}>
       {t('web_tour_back')}
     </button>
-    <button type="button" class="pill primary" onclick={next}>{t('web_tour_next')}</button>
+    <button type="button" class="pill primary" bind:this={nextButton} onclick={next}>
+      {t('web_tour_next')}
+    </button>
   </div>
   <p class="sr" aria-live="polite">{t(card.title)}. {position}</p>
 </dialog>

@@ -5,7 +5,8 @@
 // cannot stall the tests. `otherContext` is a second browser, with its own data.
 //
 // The first-run tour comes over the library once a library is in. Every page skips it whenever it is in the way
-// (a locator handler); a test of the tour itself takes the handler away with `keepTour`.
+// (a locator handler); a test of the tour itself takes the handler away with `keepTour`. A page that skipped it more
+// than once fails the test: once finished, the tour must not come back.
 import {
   test as base,
   type BrowserContext,
@@ -24,14 +25,22 @@ const tour = (page: Page) => page.locator('dialog.tour');
 /** Each page's handler that skips the tour, once registered. */
 const skipping = new WeakMap<Page, Promise<void>>();
 
-/** Skips the tour in every page of [context] when it comes. */
-function skipTour(context: BrowserContext): void {
+/** Skips the tour in every page of [context] when it comes; the returned check fails a page that skipped it twice. */
+function skipTour(context: BrowserContext): () => void {
+  const skipped = new Map<Page, number>();
   context.on('page', (page) => {
     skipping.set(
       page,
-      page.addLocatorHandler(tour(page), () => tour(page).locator('button.skip').click()),
+      page.addLocatorHandler(tour(page), async () => {
+        skipped.set(page, (skipped.get(page) ?? 0) + 1);
+        await tour(page).locator('button.skip').click();
+      }),
     );
   });
+  return () => {
+    for (const [page, times] of skipped)
+      if (times > 1) throw new Error(`The tour came ${times} times in ${page.url()}, not once`);
+  };
 }
 
 /** Lets the tour stay in [page], for a test of it. */
@@ -73,25 +82,29 @@ export const test = base.extend<{
   context: async ({ context, browserName, playwright, contextSettings }, use) => {
     if (browserName === 'webkit')
       await withWebkitProfile(playwright.webkit, contextSettings, async (persistent) => {
-        skipTour(persistent);
+        const once = skipTour(persistent);
         await use(persistent);
+        once();
       });
     else {
-      skipTour(context);
+      const once = skipTour(context);
       await use(context);
+      once();
     }
   },
   otherContext: async ({ browser, browserName, playwright, contextSettings }, use) => {
     if (browserName === 'webkit') {
       await withWebkitProfile(playwright.webkit, contextSettings, async (persistent) => {
-        skipTour(persistent);
+        const once = skipTour(persistent);
         await use(persistent);
+        once();
       });
       return;
     }
     const context = await browser.newContext(contextSettings);
-    skipTour(context);
+    const once = skipTour(context);
     await use(context);
     await context.close();
+    once();
   },
 });

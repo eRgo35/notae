@@ -49,4 +49,5 @@
     <string name="web_viewer_fit">Fit</string>
     <string name="web_viewer_two_pages">Two pages</string>
     <string name="web_viewer_go_to_page">Go to page %1$d</string>
+    <string name="web_settings_back">Back to settings</string>
 </resources>

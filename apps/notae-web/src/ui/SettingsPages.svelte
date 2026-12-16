@@ -84,8 +84,8 @@
   const link = $derived(library.link);
 
   type Source = 'folder' | 'link' | 'zip';
-  /** A folder and a ZIP are both copied in once: without a link the library is a ZIP's. */
-  const current = $derived<Source>(link !== null ? 'link' : 'zip');
+  /** A folder and a ZIP are both copied in once, and which it was is not kept: only a link is known. */
+  const current = $derived<Source | null>(link !== null ? 'link' : null);
   /** The source the user picked here, to see its options; the library changes only when one of them is used. */
   let picked = $state<Source | null>(null);
   const source = $derived(picked ?? current);
@@ -125,8 +125,12 @@
             type="radio"
             name="library-source"
             id="source-{id}"
-            checked={source === id}
-            onchange={() => (picked = id)}
+            checked={current === id}
+            onclick={(event) => {
+              // Picking shows the source's options; the radio is checked once the library changes.
+              event.preventDefault();
+              picked = id;
+            }}
           />
           <div class="grow">
             <label for="source-{id}" class="stack">
@@ -171,9 +175,6 @@
                 {:else if id === 'link'}
                   <LinkForm onDownload={library.download} />
                 {:else}
-                  {#if current === 'zip' && settings.library_name !== null}
-                    <p class="muted">{settings.library_name}</p>
-                  {/if}
                   <button type="button" class="tonal" onclick={library.chooseZip}>
                     {t('zip_choose')}
                   </button>
@@ -233,7 +234,11 @@
     </div>
     <div class="row">
       <div class="grow">
-        <span class="name">{t('web_storage_stored')}</span>
+        <span class="name">
+          {link === null && settings.library_name
+            ? t('settings_pair', t('web_storage_stored'), settings.library_name)
+            : t('web_storage_stored')}
+        </span>
         {#if install}
           <p class="hint" role="note">{t('web_install_hint')}</p>
         {/if}
