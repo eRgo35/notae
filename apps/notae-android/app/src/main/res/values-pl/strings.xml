@@ -536,6 +536,9 @@
     <string name="draw_add">Dodaj</string>
     <string name="draw_delete_text_question">Usunąć ten tekst?</string>
     <string name="draw_delete">Usuń</string>
+    <string name="draw_set_only">Tylko w tym zestawie</string>
+    <string name="draw_set_only_off_question">Użyć tu rysunków z utworu? Własne rysunki tego zestawu zostaną usunięte.</string>
+    <string name="draw_set_only_off">Użyj rysunków utworu</string>
     <plurals name="selection_count">
         <item quantity="one">Zaznaczono: %d</item>
         <item quantity="few">Zaznaczono: %d</item>

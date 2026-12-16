@@ -532,6 +532,9 @@
     <string name="draw_add">Add</string>
     <string name="draw_delete_text_question">Delete this text?</string>
     <string name="draw_delete">Delete</string>
+    <string name="draw_set_only">In this set only</string>
+    <string name="draw_set_only_off_question">Use the score\'s marks here? This set\'s own marks are removed.</string>
+    <string name="draw_set_only_off">Use score marks</string>
     <plurals name="selection_count">
         <item quantity="one">%d selected</item>
         <item quantity="other">%d selected</item>
