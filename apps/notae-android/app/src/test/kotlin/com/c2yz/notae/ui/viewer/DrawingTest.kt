@@ -135,6 +135,21 @@ class DrawingTest {
         assertTrue("the score is untouched: $actions", scoreSaves().isEmpty())
     }
 
+    /** Done before the core's answer to the switch: the marks are the item's already, so none go on the score (M3). */
+    @Test
+    fun a_quick_done_after_set_only_on_saves_to_the_item() {
+        show(inSet(drawn))
+        compose.onNodeWithContentDescription("Draw").performClick()
+        drawLine()
+        compose.onNodeWithText("In this set only").assertIsOff().performClick()
+        compose.onNodeWithText("Done").performClick()
+
+        assertTrue("the score is untouched: $actions", scoreSaves().isEmpty())
+        val saves = actions.filterIsInstance<Action.SaveOverlay>()
+        assertEquals(2, saves.size)
+        assertEquals("item-1", saves.last().itemId)
+    }
+
     @Test
     fun set_only_switch_off_confirms_then_clears_item() {
         show(inSet(drawn, setOnly = true))

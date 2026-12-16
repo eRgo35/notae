@@ -406,4 +406,45 @@ class SelectionTest {
         back()
         assertEquals(1, backs)
     }
+
+    @Test
+    fun share_is_held_back_above_the_limit_and_says_why() {
+        var shared = 0
+        var canShare by mutableStateOf(false)
+        compose.setContent {
+            NotaeTheme {
+                SelectionActions(
+                    allFavorite = false,
+                    canAddToSet = true,
+                    single = false,
+                    canShare = canShare,
+                    onFavorite = {},
+                    onAddToSet = {},
+                    onShare = { shared++ },
+                    onDetails = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Share").performClick()
+        assertEquals("too many picks share nothing", 0, shared)
+        assertEquals(
+            "You can share up to $SHARE_MAX scores at a time",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
+        )
+
+        canShare = true
+        compose.onNodeWithText("Share").performClick()
+        assertEquals(1, shared)
+    }
+
+    /** A few thousand picks would push the activity's saved state past its limit: past the cap, none are saved (M5). */
+    @Test
+    fun a_huge_selection_is_not_saved() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        fun saved(count: Int) = with(SelectionState.Saver) { scope.save(SelectionState(List(count) { "key-$it" }.toSet())) } as List<*>? ?: emptyList<Any>()
+
+        assertEquals(SAVED_PICKS_MAX, saved(SAVED_PICKS_MAX).size)
+        assertEquals(emptyList<Any>(), saved(SAVED_PICKS_MAX + 1))
+    }
 }

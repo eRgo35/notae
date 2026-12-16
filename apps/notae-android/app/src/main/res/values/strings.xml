@@ -551,6 +551,7 @@
     <string name="selection_unfavorite">Unfavorite</string>
     <string name="selection_add_to_set">Add to set</string>
     <string name="selection_share">Share</string>
+    <string name="selection_share_too_many">You can share up to %1$d scores at a time</string>
     <string name="selection_details">Details</string>
     <!-- Settings in cards and pages (0.22.0). -->
     <string name="settings_library">Library</string>

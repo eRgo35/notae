@@ -60,7 +60,7 @@ class RecreationTest {
         model.libraryRootPicked("Scores", tree)
         model.await("the library") { it.screen == Screen.Library }
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished }
+        val library = model.awaitScan()
         model.dispatch(Action.NewSet)
         model.dispatch(Action.SaveSetDialog("Mass", null, null))
         model.dispatch(Action.OpenAddPicker)
@@ -91,14 +91,21 @@ class RecreationTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() {
+    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() = noSheetAfterProcessDeath()
+
+    /** A tablet in portrait shows the details as a sheet too, so it closes a restored one the same way. */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun a_tablet_in_portrait_does_not_reopen_the_details_sheet_after_process_death() = noSheetAfterProcessDeath()
+
+    private fun noSheetAfterProcessDeath() {
         var scenario = ActivityScenario.launch(MainActivity::class.java)
         val model = scenario.viewModel()
         model.libraryRootPicked("Scores", tree)
         model.await("the library") { it.screen == Screen.Library }
         while (model.back()) Unit
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val library = model.awaitScan()
         val piece = library.rows.first().selectionId
         model.dispatch(Action.SelectScore(piece))
         model.awaitActions()
@@ -130,7 +137,7 @@ class RecreationTest {
         model.await("the library") { it.screen == Screen.Library }
         while (model.back()) Unit
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val library = model.awaitScan()
         val row = library.rows.first()
 
         model.dispatch(Action.OpenSearch)
@@ -171,6 +178,16 @@ class RecreationTest {
         var model: NotaeViewModel? = null
         onActivity { model = ViewModelProvider(it)[NotaeViewModel::class.java] }
         return checkNotNull(model)
+    }
+
+    /**
+     * Waits for the scan just dispatched to end, with rows. The Rescan's own snapshot is busy, so once the actions are
+     * done a snapshot that is not busy is the scan's result. Not the Finished banner: it goes after five seconds, which a
+     * loaded machine can miss (#169).
+     */
+    private fun NotaeViewModel.awaitScan(): Snapshot {
+        awaitActions()
+        return await("the scanned rows") { !it.banner.busy && it.rows.isNotEmpty() }
     }
 
     /** Waits for a snapshot satisfying [done]; the core pushes them from its own threads. */

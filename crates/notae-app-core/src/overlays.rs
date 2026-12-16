@@ -271,10 +271,14 @@ impl OverlayStore {
     }
 
     /// Deletes the score's marks, if any.
-    pub fn remove_score(&self, key: &str) {
-        if let Some(name) = Self::score_file(key) {
-            let _ = self.files.remove(&name);
-        }
+    ///
+    /// # Errors
+    ///
+    /// An invalid key, or the I/O error from removing the file.
+    pub fn remove_score(&self, key: &str) -> io::Result<()> {
+        let name = Self::score_file(key)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid score key"))?;
+        self.files.remove(&name)
     }
 
     /// Every score with marks, sorted by content key.
@@ -301,7 +305,9 @@ impl OverlayStore {
 
     /// Moves the marks on `old_key` to `new_key` (the PDF at their path changed). When
     /// `new_key` has marks too, the old ones join them page by page and the later `modified`
-    /// is kept. Returns whether marks were moved.
+    /// is kept; strokes and texts already there are not added again, so a repeated relink
+    /// changes nothing. Returns whether marks were moved: `false` when the old file could not
+    /// be removed.
     pub fn relink_score(&self, old_key: &str, new_key: &str) -> bool {
         let Some(file) = self.read_score(old_key) else {
             return false;
@@ -311,8 +317,16 @@ impl OverlayStore {
                 for page in file.overlay.pages {
                     match target.pages.iter_mut().find(|own| own.page == page.page) {
                         Some(own) => {
-                            own.strokes.extend(page.strokes);
-                            own.texts.extend(page.texts);
+                            for stroke in page.strokes {
+                                if !own.strokes.contains(&stroke) {
+                                    own.strokes.push(stroke);
+                                }
+                            }
+                            for text in page.texts {
+                                if !own.texts.contains(&text) {
+                                    own.texts.push(text);
+                                }
+                            }
                         }
                         None => target.pages.push(page),
                     }
@@ -327,7 +341,10 @@ impl OverlayStore {
             eprintln!("notae: cannot move the score's marks: {error}");
             return false;
         }
-        self.remove_score(old_key);
+        if let Err(error) = self.remove_score(old_key) {
+            eprintln!("notae: cannot remove the score's old marks: {error}");
+            return false;
+        }
         true
     }
 }

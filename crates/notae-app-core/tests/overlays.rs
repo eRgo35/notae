@@ -1,9 +1,10 @@
 //! Drawings on set pieces: one file per set item in Notae's private storage.
 
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use notae_app_core::data_files::FsDataFiles;
+use notae_app_core::data_files::{DataFiles, FsDataFiles};
 use notae_app_core::overlays::{Overlay, OverlayStore, PageOverlay, Stroke, TextBox, Tool};
 
 fn store(root: &Path) -> OverlayStore {
@@ -178,7 +179,7 @@ fn score_overlay_round_trip() {
         Some(drawing(&key)),
         "the marks keep the content key they were drawn on"
     );
-    store.remove_score(&other);
+    store.remove_score(&other).expect("removed");
     assert!(store.all_scores().is_empty());
 }
 
@@ -212,7 +213,7 @@ fn unsafe_key_is_refused() {
     assert!(store.put_score("..", "x.pdf", &drawing("aa")).is_err());
     let outside = dir.path().join("keep.json");
     std::fs::write(&outside, "{}").expect("write");
-    store.remove_score("../keep");
+    assert!(store.remove_score("../keep").is_err());
     store.relink_score("../keep", &content_key('a'));
     assert!(outside.exists(), "removal never leaves the folder");
     assert_eq!(store.get_score("../keep"), None);
@@ -249,6 +250,7 @@ fn relink_score_merges_on_collision() {
         ..drawing(&new)
     };
     newer.pages[0].strokes[0].points = vec![0.9, 0.9, 0.8, 0.8];
+    newer.pages[0].texts[0].text = "f".to_owned();
     newer.pages.push(PageOverlay {
         page: 1,
         strokes: Vec::new(),
@@ -277,4 +279,80 @@ fn relink_score_merges_on_collision() {
     assert_eq!(merged.pages[1], newer.pages[1]);
     assert_eq!(store.get_score(&old), None);
     assert!(!store.relink_score(&old, &new), "nothing left to move");
+}
+
+#[test]
+fn relink_score_twice_does_not_duplicate_marks() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let store = store(dir.path());
+    let (old, new) = (content_key('a'), content_key('b'));
+    // Another device relinked first: the target already holds the same marks.
+    store
+        .put_score(&old, "Ave.pdf", &drawing(&old))
+        .expect("saved");
+    store
+        .put_score(&new, "Ave.pdf", &drawing(&new))
+        .expect("saved");
+    assert!(store.relink_score(&old, &new));
+    let once = store.get_score(&new).expect("merged");
+    assert_eq!(once.pages[0].strokes.len(), 1, "no duplicate stroke");
+    assert_eq!(once.pages[0].texts.len(), 1, "no duplicate text");
+
+    // The old file comes back (a failed remove, or sync): a second relink changes nothing.
+    store
+        .put_score(&old, "Ave.pdf", &drawing(&old))
+        .expect("saved");
+    assert!(store.relink_score(&old, &new));
+    assert_eq!(store.get_score(&new), Some(once));
+}
+
+/// Data files whose `remove` always fails.
+#[derive(Debug)]
+struct NoRemove(FsDataFiles);
+
+impl DataFiles for NoRemove {
+    fn read(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.0.read(name)
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.write(name, bytes)
+    }
+    fn exists(&self, name: &str) -> io::Result<bool> {
+        self.0.exists(name)
+    }
+    fn remove(&self, _name: &str) -> io::Result<()> {
+        Err(io::Error::other("read-only"))
+    }
+    fn remove_all(&self, prefix: &str) -> io::Result<()> {
+        self.0.remove_all(prefix)
+    }
+    fn list(&self, prefix: &str) -> io::Result<Vec<String>> {
+        self.0.list(prefix)
+    }
+    fn locator(&self, name: &str) -> String {
+        self.0.locator(name)
+    }
+    fn path(&self, name: &str) -> Option<PathBuf> {
+        self.0.path(name)
+    }
+}
+
+#[test]
+fn relink_score_with_a_failed_remove_is_not_a_move() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let store = OverlayStore::new(Arc::new(NoRemove(
+        FsDataFiles::new(dir.path().to_path_buf()).expect("data files"),
+    )));
+    let (old, new) = (content_key('a'), content_key('b'));
+    store
+        .put_score(&old, "Ave.pdf", &drawing(&old))
+        .expect("saved");
+    assert!(store.remove_score(&old).is_err());
+    assert!(
+        !store.relink_score(&old, &new),
+        "the old marks are still there, so no tombstone"
+    );
+    assert!(!store.relink_score(&old, &new), "a retry stays false");
+    let target = store.get_score(&new).expect("copied");
+    assert_eq!(target.pages[0].strokes.len(), 1, "a retry does not double");
 }

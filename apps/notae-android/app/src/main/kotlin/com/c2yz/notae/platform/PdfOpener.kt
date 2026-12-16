@@ -107,7 +107,8 @@ private const val PDF = "application/pdf"
 
 /**
  * Finds each of [relativePaths] with [find] (off the main thread) and opens the share chooser for them: the selection
- * bar's Share. False when nothing was shared, as no file was found or finding one failed, so the caller can say so.
+ * bar's Share. False when nothing was shared, as no file was found, finding one failed or the share sheet did not
+ * start, so the caller can say so.
  */
 suspend fun shareScores(activity: Activity, relativePaths: List<String>, find: (String) -> Uri): Boolean {
     val documents = try {
@@ -119,6 +120,12 @@ suspend fun shareScores(activity: Activity, relativePaths: List<String>, find: (
         return false
     }
     if (documents.isEmpty()) return false
-    activity.startActivity(Intent.createChooser(pdfShareIntent(documents), null))
+    try {
+        activity.startActivity(Intent.createChooser(pdfShareIntent(documents), null))
+    } catch (error: RuntimeException) {
+        // Too many documents push the intent past the Binder limit (TransactionTooLargeException).
+        Log.w("PdfOpener", "the share sheet did not start", error)
+        return false
+    }
     return true
 }

@@ -260,7 +260,7 @@ fun ZipImportStatus(zip: ZipImports) {
         null -> Unit
         is ZipImport.Confirm -> {
             val question = stringResource(R.string.zip_replace_question, state.name)
-            NotaeDialog(question, onDismiss = zip.dismiss) {
+            NotaeDialog(question, onDismiss = zip.dismiss, question = true) {
                 Text(question, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.zip_replace_detail), color = c.muted, fontSize = 15.sp)
                 DialogButtons(stringResource(R.string.set_cancel), zip.dismiss, stringResource(R.string.zip_replace), zip.confirm)

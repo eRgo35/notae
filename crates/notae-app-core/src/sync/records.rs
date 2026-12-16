@@ -402,7 +402,10 @@ impl SyncStores<'_> {
             if local.is_none() {
                 return Applied::default();
             }
-            overlays.remove_score(key);
+            if let Err(error) = overlays.remove_score(key) {
+                eprintln!("notae: cannot remove the score's marks: {error}");
+                return Applied::default();
+            }
             return Applied::changed(Changed::OVERLAYS);
         };
         let Ok(mut marks) = serde_json::from_value::<ScoreOverlay>(data) else {
