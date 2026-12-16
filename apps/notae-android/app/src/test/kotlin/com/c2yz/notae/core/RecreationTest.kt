@@ -60,7 +60,7 @@ class RecreationTest {
         model.libraryRootPicked("Scores", tree)
         model.await("the library") { it.screen == Screen.Library }
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished }
+        val library = model.awaitScan()
         model.dispatch(Action.NewSet)
         model.dispatch(Action.SaveSetDialog("Mass", null, null))
         model.dispatch(Action.OpenAddPicker)
@@ -98,7 +98,7 @@ class RecreationTest {
         model.await("the library") { it.screen == Screen.Library }
         while (model.back()) Unit
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val library = model.awaitScan()
         val piece = library.rows.first().selectionId
         model.dispatch(Action.SelectScore(piece))
         model.awaitActions()
@@ -130,7 +130,7 @@ class RecreationTest {
         model.await("the library") { it.screen == Screen.Library }
         while (model.back()) Unit
         model.dispatch(Action.Rescan)
-        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val library = model.awaitScan()
         val row = library.rows.first()
 
         model.dispatch(Action.OpenSearch)
@@ -171,6 +171,16 @@ class RecreationTest {
         var model: NotaeViewModel? = null
         onActivity { model = ViewModelProvider(it)[NotaeViewModel::class.java] }
         return checkNotNull(model)
+    }
+
+    /**
+     * Waits for the scan just dispatched to end, with rows. The Rescan's own snapshot is busy, so once the actions are
+     * done a snapshot that is not busy is the scan's result. Not the Finished banner: it goes after five seconds, which a
+     * loaded machine can miss (#169).
+     */
+    private fun NotaeViewModel.awaitScan(): Snapshot {
+        awaitActions()
+        return await("the scanned rows") { !it.banner.busy && it.rows.isNotEmpty() }
     }
 
     /** Waits for a snapshot satisfying [done]; the core pushes them from its own threads. */
