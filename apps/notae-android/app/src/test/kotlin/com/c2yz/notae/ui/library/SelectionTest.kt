@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -45,12 +46,14 @@ import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Selection mode on a phone (#142): a long press selects the score and shows the selection's top bar and action bar;
@@ -436,6 +439,24 @@ class SelectionTest {
         canShare = true
         compose.onNodeWithText("Share").performClick()
         assertEquals(1, shared)
+    }
+
+    /** Polish at large text on a phone: "Dodaj do zestawu" takes its two lines whole, not "Dodaj do z…" (device check #9). */
+    @Test
+    @Config(qualifiers = "pl-w411dp-h915dp-xhdpi", fontScale = 1.3f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun polish_bar_labels_are_whole_in_large_text() {
+        compose.setContent {
+            NotaeTheme {
+                SelectionActions(false, canAddToSet = true, single = true, canShare = true, onFavorite = {}, onAddToSet = {}, onShare = {}, onDetails = {})
+            }
+        }
+        for (label in listOf("Ulubione", "Dodaj do zestawu", "Udostępnij", "Szczegóły")) {
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            val text = layout.first()
+            assertFalse("$label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.didOverflowHeight)
+        }
     }
 
     /** A few thousand picks would push the activity's saved state past its limit: past the cap, none are saved (M5). */

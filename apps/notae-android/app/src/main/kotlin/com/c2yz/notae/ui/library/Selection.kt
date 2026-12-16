@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -186,8 +185,9 @@ internal fun SelectionActions(
     val c = NotaeTheme.colors
     Column(Modifier.fillMaxWidth().background(c.background)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-        Row(Modifier.fillMaxWidth().height(71.dp), verticalAlignment = Alignment.CenterVertically) {
-            val item = Modifier.weight(1f).fillMaxHeight()
+        // 71 dp, taller when large text needs it for a two-line label.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val item = Modifier.weight(1f).heightIn(min = 71.dp)
             BarAction(
                 stringResource(if (allFavorite) R.string.selection_unfavorite else R.string.selection_favorite),
                 painterResource(if (allFavorite) R.drawable.ic_star_filled else R.drawable.ic_star),
