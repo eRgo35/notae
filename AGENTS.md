@@ -22,7 +22,8 @@ Use these every time the task matches, so each session works the same way.
 | A new feature or behaviour change | `superpowers:brainstorming` → `superpowers:writing-plans` → `superpowers:subagent-driven-development` (worktrees, parallel where independent) → `superpowers:finishing-a-development-branch` |
 | Open design questions before a plan | `mattpocock-skills:grilling` |
 | Code: features and fixes | `superpowers:test-driven-development`; `superpowers:systematic-debugging` for bugs |
-| Checking any UI change on the tablet and phone emulators, with `impeccable` and `unslop-anything` | `notae-ui-verify` |
+| Checking any UI change on the tablet and phone emulators (motion frame by frame, the web app on phone, tablet and desktop), with `impeccable`, `unslop-anything` and `jury` | `notae-ui-verify` |
+| Compose APIs, Material 3 motion, adaptive layout | `compose-expert` |
 | A list of bugs or findings to fix, or sweeping solved issues | `notae-fix-batch` |
 | Dependabot, dependency or SDK bumps | `notae-deps-bump` |
 | Cutting a release (GitHub and Play internal), the local CI runner | `notae-release` |
