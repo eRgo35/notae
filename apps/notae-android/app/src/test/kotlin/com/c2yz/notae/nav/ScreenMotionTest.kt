@@ -26,6 +26,7 @@ import com.c2yz.notae.ui.library.RAIL_FADE_MILLIS
 import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -245,6 +246,30 @@ class ScreenMotionTest {
         assertStill(favorites, railAtRest, railBack)
         assertTrue("Settings' content leaves to the end: $folderAtRest -> $folderBack", folderBack.left > folderAtRest.left + 100f)
         assertTrue("Settings are gone", bounds(libraryFolder).isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun a_set_slides_in_and_out_of_the_pane_on_two_panes() {
+        // T4: on two panes the set comes in from the end beside the sets, and Back slides it out to the end again.
+        val rows = hasTestTag(REORDER_TAG)
+        val palm = Fixture.palmSunday().copy(setCards = Fixture.setCards)
+        show(Fixture.sets())
+
+        halfway(palm)
+        val rowsMiddle = bounds(rows).single()
+        val list = bounds(hasTestTag(LIST_PANE_TAG)).single()
+        finish()
+        val rowsAtRest = bounds(rows).single()
+        assertTrue("the set comes in from the end: $rowsAtRest <- $rowsMiddle", rowsMiddle.left > rowsAtRest.left + 100f)
+        // The sets take their narrower width at once; the set slides in beside them, never over them.
+        assertTrue("the set stays beside the sets: $list, $rowsMiddle", rowsMiddle.left >= list.right)
+
+        halfway(Fixture.sets())
+        val leaving = bounds(rows)
+        finish()
+        assertTrue("the set leaves to the end: $rowsAtRest -> $leaving", leaving.single().left > rowsAtRest.left + 100f)
+        assertTrue("the set is gone", bounds(rows).isEmpty())
     }
 
     // Upright, where a set is a screen of its own; on two panes it opens beside the sets (T4, ListDetailTest).

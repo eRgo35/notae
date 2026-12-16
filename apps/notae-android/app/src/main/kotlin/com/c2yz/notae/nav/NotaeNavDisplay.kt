@@ -1,5 +1,7 @@
 package com.c2yz.notae.nav
 
+import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.ui.components.backProgress
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.BackClaims
@@ -63,9 +65,6 @@ import com.c2yz.notae.BuildConfig
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
-import com.c2yz.notae.core.SectionTitle
-import com.c2yz.notae.core.Subtitle
-import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.SyncPhase
@@ -75,6 +74,7 @@ import com.c2yz.notae.ui.details.DetailsSheetOverlay
 import com.c2yz.notae.ui.details.sheetSelection
 import com.c2yz.notae.ui.details.MetadataEditor
 import com.c2yz.notae.ui.library.LibraryScreen
+import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.ui.search.SearchScreen
 import com.c2yz.notae.ui.settings.AboutInfo
 import com.c2yz.notae.ui.settings.ImportConfirmationDialog
@@ -196,6 +196,8 @@ internal fun Modifier.shellFrame(): Modifier =
     background(NotaeTheme.colors.background).windowInsetsPadding(WindowInsets.safeDrawing)
 
 internal const val LIST_PANE_TAG = "list-pane"
+
+internal const val DETAIL_PANE_TAG = "detail-pane"
 
 private const val DETAILS_CONTENT_KEY = "details"
 private const val VIEWER_CONTENT_KEY = "viewer"
@@ -385,9 +387,10 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
         if (key is Route.Set) put(SetPane, true)
     }) {
         val (snapshot, onAction) = shownFor(key, shown)
-        // Under an open set the snapshot is the set's; the list of sets beside it (T4) shows the sets instead.
+        // Under an open set the snapshot is the set's; the list of sets beside it (T4) shows the sets, the open one marked.
+        val openSet = snapshot.sectionKey.takeIf { key == SETS && it.startsWith(SET_PREFIX) }?.removePrefix(SET_PREFIX)
         val shownSnapshot = if (key == SETS) snapshot.asSetsList() else snapshot
-        ScreenFrame(motion) { LibraryScreen(shownSnapshot, onAction) }
+        ScreenFrame(motion) { LibraryScreen(shownSnapshot, onAction, openSet = openSet) }
     }
     // One content key for every score: previous and next (and another score chosen in the list beside it) swap the
     // content in place, and the details slide between the scores themselves.
@@ -514,7 +517,7 @@ private class ListDetailScene(
                     CompositionLocalProvider(LocalBesidePane provides pane.targetState) { list.Content() }
                 }
                 if (pane.currentState || pane.targetState) {
-                    Box(Modifier.align(Alignment.TopEnd).width(paneWidth).fillMaxHeight().clipToBounds()) {
+                    Box(Modifier.align(Alignment.TopEnd).testTag(DETAIL_PANE_TAG).width(paneWidth).fillMaxHeight().clipToBounds()) {
                         pane.AnimatedVisibility(
                             visible = { it },
                             enter = slideInHorizontally(NotaeMotion.medium()) { it * end },

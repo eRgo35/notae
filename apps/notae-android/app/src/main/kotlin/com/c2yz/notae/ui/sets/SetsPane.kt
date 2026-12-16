@@ -31,6 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
@@ -51,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -78,11 +80,13 @@ import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.PILL_MIN_HEIGHT
+import com.c2yz.notae.ui.components.PillButton
+import com.c2yz.notae.ui.components.PillShape
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
-import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.SheetAction
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.toCount
@@ -117,9 +121,12 @@ internal fun SetsPane(
     onMore: (SetCard) -> Unit,
     modifier: Modifier = Modifier,
     onNew: (() -> Unit)? = null,
+    openId: String? = null,
 ) {
-    // The extended button's height and its margins: the foot the sets leave free under it.
-    val newRoom = if (onNew != null) NEW_SET_CLEARANCE else 0.dp
+    // The extended button's height as laid out (it grows with the text) and its margins: the foot the sets leave free.
+    val density = LocalDensity.current
+    var newHeight by remember { mutableStateOf(PILL_MIN_HEIGHT) }
+    val newRoom = if (onNew != null) newHeight + NEW_SET_MARGIN * 2 else 0.dp
     NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
             val state = rememberLazyListState()
@@ -130,7 +137,7 @@ internal fun SetsPane(
                 state = state,
                 contentPadding = PaddingValues(bottom = newRoom),
             ) {
-                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, { onOpen(card) }, { onMore(card) }) } }
+                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
         } else {
@@ -159,7 +166,7 @@ internal fun SetsPane(
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         items(cards, key = { it.id }) { card ->
-                            SetFolderCard(card, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, 88.dp))
+                            SetFolderCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, 88.dp))
                         }
                     }
                 }
@@ -171,7 +178,11 @@ internal fun SetsPane(
             PillButton(
                 stringResource(R.string.library_new_set),
                 new,
-                Modifier.align(Alignment.BottomEnd).padding(NEW_SET_MARGIN).shadow(6.dp, RoundedCornerShape(26.dp)),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(NEW_SET_MARGIN)
+                    .onSizeChanged { newHeight = with(density) { it.height.toDp() } }
+                    .shadow(6.dp, PillShape),
                 icon = painterResource(R.drawable.ic_add),
                 primary = true,
             )
@@ -182,8 +193,6 @@ internal fun SetsPane(
 /** The extended New set button's margin from the card's edges. */
 private val NEW_SET_MARGIN = 16.dp
 
-/** What the sets leave free under the extended New set button: its height and its margins. */
-private val NEW_SET_CLEARANCE = 52.dp + NEW_SET_MARGIN * 2
 
 /**
  * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
@@ -225,7 +234,7 @@ internal fun setsSortName(sort: SetsSort): String = stringResource(
 
 /** 0.3.0's `SetFolderCard`, now a [ScoreStack] on accent-soft with the count badge, then name, date and edit time. */
 @Composable
-private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SetFolderCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -236,9 +245,9 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
             Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .background(if (pressed) c.field else Color.Transparent)
+                .background(if (pressed) c.field else if (open) c.accentSoft else Color.Transparent)
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-                .setClick(card, source, onOpen, onMore)
+                .setClick(card, open, source, onOpen, onMore)
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -252,7 +261,7 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
                 }
             }
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.name, Modifier.clearAndSetSemantics { }, color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(setDate(card.date), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -263,7 +272,7 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
 
 /** 0.3.0's `SetRow`: an 80 dp line with the [MiniStack], name, "date · N items", the edit time at the right and the ⋮. */
 @Composable
-private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
+private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = NotaeTheme.colors
     val compact = windowWidthClass() == WidthClass.COMPACT
     val shape = RoundedCornerShape(18.dp)
@@ -275,16 +284,16 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
             .fillMaxWidth()
             .height(if (compact) 88.dp else 80.dp)
             .clip(shape)
-            .background(if (pressed) c.field else Color.Transparent)
+            .background(if (pressed) c.field else if (open) c.accentSoft else Color.Transparent)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-            .setClick(card, source, onOpen, onMore)
+            .setClick(card, open, source, onOpen, onMore)
             .padding(start = if (compact) 12.dp else 16.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniStack(card.previews, card.count == 0u, if (compact) 44.dp else 52.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(card.name, Modifier.clearAndSetSemantics { }, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // On a phone the edit time goes under the date, which leaves the name its width.
             if (compact) Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -297,12 +306,18 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
     }
 }
 
-/** The card or row's own target: named after the set, read with its date and count, opening it; a long press opens its actions ([onMore]). */
+/**
+ * The card or row's own target: named after the set, read with its date and count, opening it; a long press opens its
+ * actions ([onMore]). The set [open] beside the list (T4) reads as selected.
+ */
 @Composable
-private fun Modifier.setClick(card: SetCard, source: MutableInteractionSource, onOpen: () -> Unit, onMore: () -> Unit): Modifier {
+private fun Modifier.setClick(card: SetCard, open: Boolean, source: MutableInteractionSource, onOpen: () -> Unit, onMore: () -> Unit): Modifier {
     val opens = stringResource(R.string.set_opens)
     val actions = stringResource(R.string.score_more_actions, card.name)
-    return semantics { contentDescription = card.name }
+    return semantics {
+        contentDescription = card.name
+        selected = open
+    }
         .combinedClickable(source, null, onClickLabel = opens, role = Role.Button, onLongClickLabel = actions, onLongClick = onMore, onClick = onOpen)
 }
 

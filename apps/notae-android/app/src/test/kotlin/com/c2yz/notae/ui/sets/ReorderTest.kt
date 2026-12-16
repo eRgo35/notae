@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.sets
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,14 +35,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
-import com.c2yz.notae.nav.LocalInDetailPane
-import androidx.compose.runtime.CompositionLocalProvider
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
+import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture

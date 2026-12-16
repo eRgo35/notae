@@ -14,14 +14,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -517,6 +519,20 @@ class SetsScreenTest {
 
         val first = Fixture.palmRows.first()
         assertEquals(listOf<Action>(Action.OpenPdf(first.relativePath, first.noteKey, "item-1")), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun new_set_button_clears_the_last_set_at_large_text() {
+        val cards = (1..12).map { Fixture.setCards[1].copy(id = "set-$it", name = "Zestaw $it") }
+        show(Fixture.sets().copy(setCards = cards, layout = Fixture.sets().layout.copy(libraryView = LibraryView.LIST)))
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(cards.lastIndex)
+
+        // Scrolled to the end, the last set stops above the extended button, which grows with the text.
+        val button = compose.onNode(hasText("New set") and hasClickAction()).getBoundsInRoot()
+        val last = compose.onNodeWithContentDescription("Zestaw 12").getBoundsInRoot()
+        assertTrue("the last set ${last.bottom} clears the button ${button.top}", last.bottom + 16.dp <= button.top)
     }
 
     @Test

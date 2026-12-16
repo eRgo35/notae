@@ -35,6 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.ui.theme.NotaeTheme
 
+/** A pill's shape; a shadow under one (a floating pill) takes it too. */
+internal val PillShape = RoundedCornerShape(26.dp)
+
+/** A pill's least height and width; larger text makes it taller. */
+internal val PILL_MIN_HEIGHT = 52.dp
+
 /**
  * 0.3.0's `PillButton`: 52 high (so already above the 48 dp target), 26 radius, 28/14 padding, 8 spacing,
  * 16 sp semi-bold label, optional 20 dp icon. Primary is the accent fill, tonal the field fill, otherwise transparent.
@@ -56,12 +62,12 @@ fun PillButton(
         NotaeMotion.short(),
         label = "pill fill",
     )
-    val shape = RoundedCornerShape(26.dp)
+    val shape = PillShape
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
         modifier
-            .defaultMinSize(minWidth = 52.dp, minHeight = 52.dp)
+            .defaultMinSize(minWidth = PILL_MIN_HEIGHT, minHeight = PILL_MIN_HEIGHT)
             .clip(shape)
             .background(background)
             .then(if (focused && enabled) Modifier.border(BorderStroke(2.dp, if (primary) c.onAccent else c.accent), shape) else Modifier)

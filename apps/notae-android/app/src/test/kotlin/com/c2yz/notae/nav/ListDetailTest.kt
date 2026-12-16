@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,6 +31,7 @@ import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.RAIL_TAG
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
@@ -252,7 +255,12 @@ class ListDetailTest {
 
         // T4: the sets on the left at 38 %, the open set on the right at 62 %.
         assertEquals("the sets take 38 % of 1280 dp", 486.4f, widthDp(LIST_PANE_TAG), 1f)
-        compose.onNodeWithContentDescription("Pusty zestaw").assertIsDisplayed()
+        assertEquals("the set takes 62 % of 1280 dp", 793.6f, widthDp(DETAIL_PANE_TAG), 1f)
+        // The open set is marked in the list (T4), the others not.
+        compose.onNodeWithContentDescription("Niedziela Palmowa").assertIsSelected()
+        compose.onNodeWithContentDescription("Pusty zestaw").assertIsDisplayed().assertIsNotSelected()
+        // Beside the list, the set's rows move by press and drag.
+        compose.onNodeWithTag(REORDER_TAG).assertIsDisplayed()
         compose.onNodeWithText("Start").assertIsDisplayed()
         compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()
         // The set needs no way back to a list that is already beside it.

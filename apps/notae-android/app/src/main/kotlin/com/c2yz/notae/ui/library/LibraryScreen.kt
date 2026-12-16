@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.library
 
+import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.ui.components.ClaimBack
 import androidx.compose.animation.Crossfade
 import com.c2yz.notae.ui.components.collapsingGaps
@@ -115,7 +116,6 @@ import com.c2yz.notae.ui.sets.SetsPane
 import com.c2yz.notae.ui.sets.setSubtitle
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.nav.LocalBesidePane
-import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.nav.windowDetailsAsSheet
 
 internal const val SET_PREFIX = "set:"
@@ -180,7 +180,7 @@ private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp
  * A phone's window gets [CompactLibrary] and every wider one [LargeLibrary] around the same content.
  */
 @Composable
-fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier = Modifier, openSet: String? = null) {
     val c = NotaeTheme.colors
     var menuFor by remember { mutableStateOf<String?>(null) }
     val menuRow = menuFor?.let { id -> snapshot.rows.firstOrNull { it.selectionId == id } }
@@ -333,6 +333,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 }),
                 columns = columns,
                 inPane = inPane,
+                openSet = openSet,
             )
         }
         val selectionChrome = if (!selecting) null else {
@@ -780,6 +781,7 @@ private fun ColumnScope.Content(
     onPick: ((com.c2yz.notae.core.Row) -> Unit)?,
     columns: Int?,
     inPane: Boolean,
+    openSet: String?,
 ) {
     val area = Modifier.fillMaxSize()
     val openPdf = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
@@ -830,7 +832,7 @@ private fun ColumnScope.Content(
         CompositionLocalProvider(LocalScoreTaps provides taps.takeIf { tablet && picks == null }) {
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }))
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }), openId = openSet)
                 ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore, reordering = reordering, menu = menu)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
                 ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
