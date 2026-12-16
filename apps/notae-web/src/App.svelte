@@ -39,8 +39,15 @@
   const libraryShown = $derived(snapshot?.screen.type === 'Library' && snapshot.viewer === null);
   /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
+  /**
+   * The tour was finished here and the core has not said so yet: it goes at once, not on the core's answer, which a
+   * busy Worker or a screen change can hold back.
+   */
+  let tourFinished = $state(false);
   /** The first-run tour, over the library only, once an import's dialog is gone. */
-  const tourShown = $derived(libraryShown && snapshot?.show_tour === true && importState === null);
+  const tourShown = $derived(
+    libraryShown && snapshot?.show_tour === true && importState === null && !tourFinished,
+  );
   /** The running or last import came from a folder, so its failures speak of a folder. */
   let fromFolder = $state(false);
   let importDialog = $state<HTMLDialogElement>();
@@ -210,6 +217,8 @@
   function show(next: Snapshot): void {
     fromSearch = snapshot?.screen.type === 'Search' && next.screen.type === 'Library';
     snapshot = next;
+    // The core has it: General's Show the tour brings it back.
+    if (!next.show_tour) tourFinished = false;
     if (library === null && next.screen.type === 'Library') warmPdfjs();
     library = keptLibrary(library, next);
     chooseLanguage(next.language);
@@ -629,7 +638,12 @@
     />
   {/if}
   {#if tourShown}
-    <Tour send={dispatch} />
+    <Tour
+      send={(action) => {
+        if (action.type === 'TourFinished') tourFinished = true;
+        dispatch(action);
+      }}
+    />
   {/if}
 {/if}
 {#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search' || snapshot?.screen.type === 'Settings')}

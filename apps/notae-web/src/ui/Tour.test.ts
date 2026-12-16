@@ -48,7 +48,7 @@ test('tour_four_cards_skip_finishes', () => {
     flushSync();
     titles.push(title(dialog));
   }
-  expect(titles).toEqual(['Press and hold to select', 'Sets', 'Reading']);
+  expect(titles).toEqual(['Select several', 'Sets', 'Reading']);
   expect(live.textContent).toContain('Card 4 of 4');
   expect(live.textContent).toContain('Reading');
   expect(sent).toEqual([]);
@@ -58,7 +58,7 @@ test('tour_four_cards_skip_finishes', () => {
   flushSync();
   expect(title(dialog)).toBe('Sets');
   escape(dialog);
-  expect(title(dialog)).toBe('Press and hold to select');
+  expect(title(dialog)).toBe('Select several');
   // The browser's Back reaches an open dialog as its cancel (lib/history.ts): one card back too.
   expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false);
   flushSync();
@@ -105,4 +105,18 @@ test('Next on the last card finishes the tour', () => {
   }
   button(dialog, 'Next').click();
   expect(sent).toEqual([{ type: 'TourFinished' }]);
+});
+
+test('the copy is for a mouse as much as for a finger', () => {
+  const dialog = render([]);
+  const copy: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    copy.push(`${title(dialog)} ${dialog.querySelector('#tour-body')?.textContent}`);
+    if (i < 3) {
+      button(dialog, 'Next').click();
+      flushSync();
+    }
+  }
+  for (const text of copy) expect(text).not.toMatch(/press and hold|\btap\b/i);
+  expect(copy[1]).toContain('Select');
 });

@@ -17,9 +17,9 @@
     body: StringKey;
   }[] = [
     { id: 'library', title: 'tour_library_title', body: 'tour_library_body' },
-    { id: 'select', title: 'tour_select_title', body: 'tour_select_body' },
+    { id: 'select', title: 'web_tour_select_title', body: 'web_tour_select_body' },
     { id: 'sets', title: 'tour_sets_title', body: 'tour_sets_body' },
-    { id: 'reading', title: 'tour_reading_title', body: 'tour_reading_body' },
+    { id: 'reading', title: 'tour_reading_title', body: 'web_tour_reading_body' },
   ];
 
   let index = $state(0);
