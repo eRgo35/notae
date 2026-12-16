@@ -21,7 +21,7 @@ export default defineConfig({
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
       testIgnore: 'perf.spec.ts',
-      retries: process.env.CI ? 2 : 0,
+      retries: env.CI ? 2 : 0,
     },
     // The stutter limits (#166) time long tasks, so they run once the other browsers' tests are done, not
     // beside them on a busy machine.
