@@ -135,7 +135,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun about_show_tour_dispatches() {
+    fun general_show_tour_dispatches() {
         show(settings())
 
         val tour = compose.scrollListTo("Show the tour")

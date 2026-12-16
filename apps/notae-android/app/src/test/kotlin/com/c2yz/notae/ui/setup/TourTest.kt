@@ -7,6 +7,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -87,6 +91,17 @@ class TourTest {
     }
 
     @Test
+    fun the_card_title_is_a_polite_live_region_and_names_the_pane() {
+        show()
+
+        click("Next")
+
+        val title = hasText("Press and hold to select")
+        compose.onNode(title and SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Press and hold to select")).assertExists()
+    }
+
+    @Test
     fun next_on_last_finishes() {
         show()
 
@@ -132,10 +147,47 @@ class TourTest {
 
     // In the shell: over the library while the core asks for it, and its end is the core's TourFinished.
 
-    private fun shell(screen: Screen, actions: MutableList<Action>) {
-        val snapshot = Fixture.library().copy(screen = screen, showTour = true)
-        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = { actions += it }, onBack = {}) } }
+    private var shellSnapshot by mutableStateOf(Fixture.library())
+    private var shellBacks = 0
+
+    private fun shell(screen: Screen, actions: MutableList<Action>, showTour: Boolean = true) {
+        shellSnapshot = Fixture.library().copy(screen = screen, showTour = showTour)
+        compose.setContent { NotaeTheme { NotaeNavDisplay(shellSnapshot, onAction = { actions += it }, onBack = { shellBacks++ }) } }
         compose.waitForIdle()
+    }
+
+    private fun systemBack() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun the_tour_hides_the_library_from_talkback_and_focus() {
+        val row = Fixture.library().rows.first().title
+        shell(Screen.Library, mutableListOf(), showTour = false)
+        compose.onNodeWithContentDescription(row).assertExists()
+
+        shellSnapshot = shellSnapshot.copy(showTour = true)
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription(row).assertDoesNotExist()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Your library")).assertExists()
+    }
+
+    @Test
+    fun system_back_returns_a_card_and_on_the_first_finishes_the_tour() {
+        val actions = mutableListOf<Action>()
+        shell(Screen.Library, actions)
+        click("Next")
+        compose.onNodeWithText("Press and hold to select").assertIsDisplayed()
+
+        systemBack()
+        compose.onNodeWithText("Your library").assertIsDisplayed()
+        assertEquals(emptyList<Action>(), actions)
+
+        systemBack()
+        assertEquals(listOf<Action>(Action.TourFinished), actions)
+        assertEquals(0, shellBacks)
     }
 
     @Test

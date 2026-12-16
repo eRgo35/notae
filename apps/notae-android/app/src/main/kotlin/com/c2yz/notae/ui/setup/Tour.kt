@@ -43,9 +43,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +75,10 @@ private enum class TourCard(val title: Int, val body: Int) {
 
 /**
  * The first-run tour (#164): four cards (the library, press and hold to select, sets, reading), the same on a phone and
- * a tablet. Skip on every card and Next on the last call [onFinish]; Back returns a card (none before the first), and so
- * does the system Back after the first card. It covers the screen below and takes its touches.
+ * a tablet. Skip on every card and Next on the last call [onFinish]; Back returns a card (none before the first). The
+ * system Back returns a card too, and on the first it finishes the tour as Skip does, so it never reaches the screen
+ * below. It covers that screen and takes its touches (the shell hides it from TalkBack and focus); the pane is named
+ * after the card, so TalkBack announces it opening and each card that comes.
  */
 @Composable
 fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
@@ -81,12 +86,17 @@ fun Tour(onFinish: () -> Unit, modifier: Modifier = Modifier) {
     val cards = TourCard.entries
     var index by rememberSaveable { mutableIntStateOf(0) }
     val phone = windowWidthClass() == WidthClass.COMPACT
-    ClaimBack(index > 0)
-    NavigationBackHandler(state = rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = index > 0, onBackCompleted = { index-- })
+    val pane = stringResource(cards[index].title)
+    ClaimBack(true)
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        onBackCompleted = { if (index > 0) index-- else onFinish() },
+    )
     Column(
         modifier
             .fillMaxSize()
             .background(c.background)
+            .semantics { paneTitle = pane }
             .pointerInput(Unit) { detectTapGestures { } },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -128,7 +138,10 @@ private fun Card(card: TourCard, phone: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(card.title),
-            Modifier.semantics { heading() },
+            Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
             color = c.foreground,
             fontSize = if (phone) 28.sp else 32.sp,
             lineHeight = if (phone) 34.sp else 38.sp,

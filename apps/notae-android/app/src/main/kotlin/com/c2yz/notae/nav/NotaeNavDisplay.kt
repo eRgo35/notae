@@ -7,6 +7,7 @@ import com.c2yz.notae.ui.components.BackClaims
 import com.c2yz.notae.ui.components.LocalBackClaims
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.AnimatedPresence
+import com.c2yz.notae.ui.components.closed
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -130,10 +131,14 @@ fun NotaeNavDisplay(
         val dropPixels = with(LocalDensity.current) { DROP.roundToPx() }
         val motion = remember(rtl, dropPixels) { ScreenMotion(rtl, order, dropPixels) }
         // A screen claims Back while it has something of its own to close (a ⋮ sheet, a note editor).
+        // The first-run tour (#164), over the library only: Settings' "Show the tour" leaves it for the way back there.
+        // While it is up, what lies under it is gone for TalkBack, the keyboard and touch.
+        val touring = snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null
+        val under = if (touring) Modifier.closed() else Modifier
         CompositionLocalProvider(LocalBackClaims provides claims) {
             NavDisplay(
                 backStack = backStack,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(under),
                 onBack = onBack,
                 sceneStrategies = listOf(strategy),
                 transitionSpec = { motion.forward(initialState, targetState) },
@@ -160,15 +165,16 @@ fun NotaeNavDisplay(
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
-            // Under the dialogs it opens (Edit details, Add to set), with its own back handling.
-            DetailsSheetOverlay(sheetSelection(snapshot, phone), snapshot, onAction)
-            AnimatedOverlay(snapshot.metadataEditor) { MetadataEditor(it, onAction) }
-            SetOverlays(snapshot, onAction)
-            AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
+            Box(under) {
+                // Under the dialogs it opens (Edit details, Add to set), with its own back handling.
+                DetailsSheetOverlay(sheetSelection(snapshot, phone), snapshot, onAction)
+                AnimatedOverlay(snapshot.metadataEditor) { MetadataEditor(it, onAction) }
+                SetOverlays(snapshot, onAction)
+                AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
+            }
         }
-        // The first-run tour (#164), over the library only: Settings' "Show the tour" leaves it for the way back there.
         AnimatedPresence(
-            Unit.takeIf { snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null },
+            Unit.takeIf { touring },
             fadeIn(NotaeMotion.medium()),
             fadeOut(NotaeMotion.short()),
         ) { Tour(onFinish = { onAction(Action.TourFinished) }) }
