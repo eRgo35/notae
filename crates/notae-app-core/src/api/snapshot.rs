@@ -703,8 +703,11 @@ pub struct Viewer {
     pub set_position: Option<PositionOf>,
     /// Show "Scores now open in Notae. Change it in Settings."
     pub show_hint: bool,
-    /// The drawings on this set item.
+    /// The drawings shown: the set item's own ("In this set only"), else the score's, which
+    /// show wherever it opens.
     pub overlay: Option<Overlay>,
+    /// The drawings are the set item's own: the drawing toolbar's "In this set only" is on.
+    pub overlay_set_only: bool,
     /// The drawings were made on a different version of the PDF.
     pub content_changed: bool,
     /// The page where the score's modern notation starts, as the sidecar gave it; not checked
@@ -765,7 +768,6 @@ pub enum VersionName {
     },
 }
 
-/// The versions the viewer offers of a score: its own, or else its old page sets.
 /// How many versions [`viewer_versions`] makes, without building them for every row.
 fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageSets>) -> u32 {
     match (versions, sets) {
@@ -775,6 +777,7 @@ fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageS
     }
 }
 
+/// The versions the viewer offers of a score: its own, or else its old page sets.
 fn viewer_versions(
     versions: Option<&[Version]>,
     sets: Option<&notae_domain::PageSets>,
@@ -1145,7 +1148,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .zip(model.library_root_handle())
             .map(|(row, uri)| {
                 let place = model.viewer_place();
-                let overlay = model.viewer_overlay();
+                let (overlay, overlay_set_only) = model.viewer_overlay();
                 let modern_from_page = row.modern_from_page;
                 let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
                 let notes = row
@@ -1171,6 +1174,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                         .as_ref()
                         .is_some_and(|overlay| overlay.content_key != row.note_key),
                     overlay,
+                    overlay_set_only,
                     row,
                     modern_from_page,
                     versions,

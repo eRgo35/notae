@@ -12,25 +12,33 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
+import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.EffectHandler
 import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.NotaeViewModel
 import com.c2yz.notae.core.QrPayload
+import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.platform.PdfPageSource
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
 import com.c2yz.notae.platform.isZip
 import com.c2yz.notae.platform.libraryLink
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.settings.QrScanScreen
 import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.settings.SyncJoinScannedDialog
@@ -39,6 +47,7 @@ import com.c2yz.notae.ui.settings.syncErrorText
 import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
+import java.io.FileNotFoundException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -66,8 +75,23 @@ class MainActivity : AppCompatActivity() {
             val snapshot by model.snapshot.collectAsState()
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
-            // Asked again whenever another library opens; the core knows its handle.
-            val zipLibrary = remember(snapshot.screen, snapshot.settings.libraryName) { model.zipLibraryOpen() }
+            // Asked again whenever another library opens; the core knows its handle. Off the main thread, as the core's
+            // lock may be held by a scan.
+            // A phone shows the selection as the details sheet; one restored from before the process died stays closed.
+            val phone = windowWidthClass() == WidthClass.COMPACT
+            val restored by model.restoredSelection.collectAsState()
+            val selected = snapshot.selection?.row?.selectionId
+            // Once: a wider window keeps it, and so does a phone once it is gone or another took its place. Keyed by the
+            // banner too: while a result shows, Clear selection closes that first, so it is sent again after.
+            LaunchedEffect(restored, selected, phone, snapshot.banner) {
+                val id = restored ?: return@LaunchedEffect
+                // A snapshot from before the rows came cannot hold it yet.
+                if (snapshot.rows.isEmpty()) return@LaunchedEffect
+                if (phone && selected == id) model.dispatch(Action.ClearSelection) else model.restoredSelectionHandled()
+            }
+            val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
+                value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }
+            }
             val zip = ZipImports(
                 zipImport,
                 effects::pickZip,
@@ -103,6 +127,11 @@ class MainActivity : AppCompatActivity() {
                     syncActions = sync,
                     syncWords = model::syncWords,
                     syncQr = model::syncQr,
+                    // The details pane pages through the score from the open library (#160).
+                    detailsPages = { path ->
+                        val handle = model.libraryHandle() ?: throw FileNotFoundException("no library is open")
+                        PdfPageSource.open(contentResolver, handle, path)
+                    },
                 )
                 openedLink?.let { link -> ZipImportDialog(zip, opened = link) { openedLink = null } }
                 // The scanned code names its server; joining waits until the user has seen and confirmed it.
@@ -124,6 +153,7 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(this, R.string.sync_camera_denied, Toast.LENGTH_LONG).show()
                         },
                         decode = model::syncDecodeQr,
+                        backLabel = stringResource(if (snapshot.screen is Screen.Setup) R.string.sync_scan_back_welcome else R.string.sync_scan_back),
                     )
                 }
             }

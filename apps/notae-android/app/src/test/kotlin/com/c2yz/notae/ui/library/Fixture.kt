@@ -107,6 +107,7 @@ object Fixture {
         setPosition = setId?.let { PositionOf(1u, 2u) },
         showHint = false,
         overlay = null,
+        overlaySetOnly = false,
         contentChanged = false,
         modernFromPage = null,
         versions = emptyList(),

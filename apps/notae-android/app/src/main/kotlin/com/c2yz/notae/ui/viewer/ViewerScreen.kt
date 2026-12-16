@@ -60,6 +60,7 @@ import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LayoutPrefs
 import com.c2yz.notae.core.LineFile
+import com.c2yz.notae.core.Overlay
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotes
@@ -196,8 +197,10 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val zoom = remember(piece, choice) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
     var notes by remember(piece) { mutableStateOf(false) }
-    // Drawing on a set's piece: the session while drawing mode is on, saved when it ends, on Previous/Next and on leaving.
+    // Drawing: the session while drawing mode is on, saved when it ends, on Previous/Next and on leaving.
     var session by remember(piece) { mutableStateOf<DrawSession?>(null) }
+    // "In this set only" turned off, waiting for the confirmation.
+    var leavingSetOnly by remember(piece) { mutableStateOf(false) }
     var showDrawings by remember { mutableStateOf(true) }
     var clearing by remember(piece) { mutableStateOf(false) }
     var textRequest by remember(piece) { mutableStateOf<TextRequest?>(null) }
@@ -275,8 +278,31 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val drawOnPdf = stringResource(R.string.viewer_lines_draw_on_pdf)
     val setId = viewer.setId
     val itemId = viewer.row.itemId
+    // Marks go on the score, or on the set item while it is "In this set only" (as the switch is when they are saved).
+    val setOnly by rememberUpdatedState(viewer.overlaySetOnly)
+    val noteKey = viewer.row.noteKey
     val save = { drawn: DrawSession? ->
-        if (drawn != null && drawn.changed && setId != null && itemId != null) onAction(Action.SaveOverlay(setId, itemId, drawn.overlay()))
+        if (drawn != null && drawn.changed) {
+            onAction(
+                if (setOnly && setId != null && itemId != null) Action.SaveOverlay(setId, itemId, drawn.overlay())
+                else Action.SaveScoreOverlay(noteKey, drawn.overlay()),
+            )
+        }
+    }
+    // The switch moved the marks (the item's own copy, or the score's again): drawing goes on over the marks now shown.
+    LaunchedEffect(viewer.overlaySetOnly) {
+        val old = session ?: return@LaunchedEffect
+        session = DrawSession(viewer.overlay, noteKey).also { it.tool = old.tool }
+    }
+    // On, the item takes the marks on screen, the unsaved ones too; off, after a confirmation, its own are deleted.
+    val switchSetOnly = { on: Boolean ->
+        if (setId != null && itemId != null) {
+            if (on) {
+                onAction(Action.SaveOverlay(setId, itemId, session?.overlay() ?: viewer.overlay ?: Overlay(noteKey, emptyList())))
+            } else {
+                leavingSetOnly = true
+            }
+        }
     }
     val finishDrawing = {
         save(session)
@@ -345,7 +371,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     // the focus leaves this screen with none of them open (a dialog closed), it goes back to the pages.
     val pageKeys = remember { PageKeys() }
     var screenFocused by remember { mutableStateOf(false) }
-    val overlayOpen = viewMenu || clearing || textRequest != null || editing != null || (notes && !wide)
+    val overlayOpen = viewMenu || clearing || leavingSetOnly || textRequest != null || editing != null || (notes && !wide)
     LaunchedEffect(screenFocused, overlayOpen) { if (!screenFocused && !overlayOpen) pageKeys.focusPages() }
     Column(
         Modifier
@@ -406,8 +432,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         pageCount?.let { Text(if (versionName != null) " · $it" else it, color = c.muted, fontSize = 15.sp, maxLines = 1) }
                     }
                 }
-                // The eye shows or hides a set piece's drawings; on a phone it is a row of the View menu instead.
-                val canHideDrawings = setId != null && session == null && viewer.overlay != null && !linesShown
+                // The eye shows or hides the drawings; on a phone it is a row of the View menu instead.
+                val canHideDrawings = session == null && viewer.overlay != null && !linesShown
                 Box {
                     IconButton(stringResource(R.string.viewer_view), painterResource(R.drawable.ic_book_open), { viewMenu = true }, selected = viewMenu)
                     ViewMenu(
@@ -432,37 +458,35 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                         onAction(Action.SetViewerLook(l, p, s))
                     }
                 }
-                if (setId != null) {
-                    if (canHideDrawings && !compact) {
-                        IconButton(
-                            stringResource(if (showDrawings) R.string.drawings_hide else R.string.drawings_show),
-                            painterResource(if (showDrawings) R.drawable.ic_eye_off else R.drawable.ic_eye),
-                            { showDrawings = !showDrawings },
-                        )
-                    }
+                if (canHideDrawings && !compact) {
                     IconButton(
-                        stringResource(R.string.viewer_draw),
-                        painterResource(R.drawable.ic_edit),
-                        {
-                            if (session != null) {
-                                finishDrawing()
-                            } else {
-                                // Drawings are on the PDF's pages.
-                                if (linesShown) showCue(drawOnPdf)
-                                if (linesOn) linesChosen = false
-                                showDrawings = true
-                                session = DrawSession(viewer.overlay, viewer.row.noteKey)
-                            }
-                        },
-                        selected = session != null,
+                        stringResource(if (showDrawings) R.string.drawings_hide else R.string.drawings_show),
+                        painterResource(if (showDrawings) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                        { showDrawings = !showDrawings },
                     )
-                    if (!compact) pieceButtons()
                 }
+                IconButton(
+                    stringResource(R.string.viewer_draw),
+                    painterResource(R.drawable.ic_edit),
+                    {
+                        if (session != null) {
+                            finishDrawing()
+                        } else {
+                            // Drawings are on the PDF's pages.
+                            if (linesShown) showCue(drawOnPdf)
+                            if (linesOn) linesChosen = false
+                            showDrawings = true
+                            session = DrawSession(viewer.overlay, viewer.row.noteKey)
+                        }
+                    },
+                    selected = session != null,
+                )
+                if (setId != null && !compact) pieceButtons()
                 IconButton(stringResource(R.string.viewer_notes), painterResource(R.drawable.ic_note), { notes = !notes }, selected = notes && wide)
             }
         }
         val drawing = session
-        if (drawing != null && !compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing)
+        if (drawing != null && !compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing, setOnly = viewer.overlaySetOnly.takeIf { itemId != null }, onSetOnly = switchSetOnly)
         if (viewer.contentChanged) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -529,13 +553,19 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { pieceButtons() }
             }
         }
-        if (drawing != null && compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing)
+        if (drawing != null && compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing, setOnly = viewer.overlaySetOnly.takeIf { itemId != null }, onSetOnly = switchSetOnly)
     }
         if (clearing) {
             ConfirmDrawingDialog(stringResource(R.string.draw_clear_question), stringResource(R.string.draw_clear), { clearing = false }) {
                 clearing = false
                 // Every page on screen: one, or the two of a landscape spread.
                 rows.getOrNull(rowOf(page, rows))?.forEach { session?.clearPage(pdfIndex(it)) }
+            }
+        }
+        if (leavingSetOnly) {
+            ConfirmDrawingDialog(stringResource(R.string.draw_set_only_off_question), stringResource(R.string.draw_set_only_off), { leavingSetOnly = false }) {
+                leavingSetOnly = false
+                if (setId != null && itemId != null) onAction(Action.SetOverlaySetOnly(setId, itemId, false))
             }
         }
     when (val request = textRequest) {
@@ -580,7 +610,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
  * Opens a score's file with [open], gives it to [onOpen] and holds it until the effect calling this ends, which closes
  * it. A failure goes to [onFail], unless the effect has ended and the file is no longer wanted.
  */
-private suspend fun holdOpen(open: suspend () -> PageSource, onOpen: (PageSource) -> Unit, onFail: (Exception) -> Unit) {
+internal suspend fun holdOpen(open: suspend () -> PageSource, onOpen: (PageSource) -> Unit, onFail: (Exception) -> Unit) {
     var opened: PageSource? = null
     try {
         // Not cancellable, so a file opened just as the viewer moves on is closed rather than left open.

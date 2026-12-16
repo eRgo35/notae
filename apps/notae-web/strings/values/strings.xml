@@ -50,4 +50,8 @@
     <string name="web_viewer_two_pages">Two pages</string>
     <string name="web_viewer_go_to_page">Go to page %1$d</string>
     <string name="web_settings_back">Back to settings</string>
+    <string name="web_draw_set_only">In this set only</string>
+    <string name="web_draw_set_only_off_question">Use the score’s marks here?</string>
+    <string name="web_draw_set_only_off_text">This set’s own marks are removed.</string>
+    <string name="web_draw_set_only_off_confirm">Use the score’s marks</string>
 </resources>

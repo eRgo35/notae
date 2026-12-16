@@ -1,6 +1,9 @@
-//! Drawings on a set's pieces. Each set item has at most one overlay, stored as
-//! `overlays/<set id>/<item id>.json`; the library PDF is never written. Coordinates and widths
-//! are fractions (0–1) of the page's width and height, so they survive rotation and zoom.
+//! Drawings ("marks"). They belong to the score: at most one overlay per content key, stored as
+//! `score-overlays/<content key>.json` with the library path for a relink after a rescan. A set
+//! item may have its own overlay instead ("In this set only"), stored as
+//! `overlays/<set id>/<item id>.json`; drawings made before scores had marks are all of this
+//! kind. The library PDF is never written. Coordinates and widths are fractions (0–1) of the
+//! page's width and height, so they survive rotation and zoom.
 
 #![forbid(unsafe_code)]
 
@@ -91,6 +94,26 @@ struct OverlayFile {
     overlay: Overlay,
 }
 
+/// The marks on one score, by content key, with its library path; also an export file's and a
+/// sync record's entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScoreOverlay {
+    /// The content key of the score; the file is named after it.
+    pub key: String,
+    /// Library-relative path, used to re-link the marks after a rescan.
+    pub path: String,
+    /// The marks.
+    pub overlay: Overlay,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ScoreOverlayFile {
+    schema_version: u64,
+    path: String,
+    #[serde(flatten)]
+    overlay: Overlay,
+}
+
 /// The overlay files in the app's data.
 #[derive(Debug, Clone)]
 pub struct OverlayStore {
@@ -98,6 +121,7 @@ pub struct OverlayStore {
 }
 
 const DIR: &str = "overlays";
+const SCORE_DIR: &str = "score-overlays";
 
 /// Set and item ids are generated hex strings; anything else (from an imported file) could
 /// name a path outside the folder.
@@ -134,14 +158,20 @@ impl OverlayStore {
         Some(file.overlay)
     }
 
-    /// Whether the item has drawings.
+    /// Whether the item has marks of its own (it is "In this set only"), even none yet.
     #[must_use]
     pub fn has(&self, set_id: &str, item_id: &str) -> bool {
         self.get(set_id, item_id).is_some()
     }
 
-    /// Saves the item's drawings, with the `modified` time they carry; an empty overlay removes
-    /// the file.
+    /// Whether the item has a drawings file, readable or not.
+    #[must_use]
+    pub fn has_file(&self, set_id: &str, item_id: &str) -> bool {
+        Self::file(set_id, item_id).is_some_and(|name| self.files.exists(&name).unwrap_or(false))
+    }
+
+    /// Saves the item's drawings, with the `modified` time they carry. An empty overlay is kept:
+    /// the item is "In this set only" with no marks yet; [`Self::remove_item`] deletes it.
     ///
     /// # Errors
     ///
@@ -149,9 +179,6 @@ impl OverlayStore {
     pub fn put(&self, set_id: &str, item_id: &str, overlay: &Overlay) -> io::Result<()> {
         let name = Self::file(set_id, item_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid overlay id"))?;
-        if overlay.is_empty() {
-            return self.files.remove(&name);
-        }
         let file = OverlayFile {
             schema_version: SCHEMA_VERSION,
             overlay: overlay.clone(),
@@ -198,5 +225,109 @@ impl OverlayStore {
             .collect();
         all.sort_by(|a, b| a.0.cmp(&b.0));
         all
+    }
+
+    fn score_file(key: &str) -> Option<String> {
+        safe_id(key).then(|| format!("{SCORE_DIR}/{key}.json"))
+    }
+
+    fn read_score(&self, key: &str) -> Option<ScoreOverlayFile> {
+        let bytes = self.files.read(&Self::score_file(key)?).ok()??;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    /// The marks on the score with content key `key`; `None` when it has none or its file is
+    /// unreadable.
+    #[must_use]
+    pub fn get_score(&self, key: &str) -> Option<Overlay> {
+        self.read_score(key).map(|file| file.overlay)
+    }
+
+    /// Whether the score has marks, without reading them.
+    #[must_use]
+    pub fn has_score(&self, key: &str) -> bool {
+        Self::score_file(key).is_some_and(|name| self.files.exists(&name).unwrap_or(false))
+    }
+
+    /// Saves the marks on the score with content key `key` at library `path`, with the
+    /// `modified` time they carry; an empty overlay removes the file.
+    ///
+    /// # Errors
+    ///
+    /// An invalid key, or the I/O error from writing the file.
+    pub fn put_score(&self, key: &str, path: &str, overlay: &Overlay) -> io::Result<()> {
+        let name = Self::score_file(key)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid score key"))?;
+        if overlay.is_empty() {
+            return self.files.remove(&name);
+        }
+        let file = ScoreOverlayFile {
+            schema_version: SCHEMA_VERSION,
+            path: path.to_owned(),
+            overlay: overlay.clone(),
+        };
+        let text = serde_json::to_string(&file).map_err(io::Error::other)?;
+        self.files.write(&name, text.as_bytes())
+    }
+
+    /// Deletes the score's marks, if any.
+    pub fn remove_score(&self, key: &str) {
+        if let Some(name) = Self::score_file(key) {
+            let _ = self.files.remove(&name);
+        }
+    }
+
+    /// Every score with marks, sorted by content key.
+    #[must_use]
+    pub fn all_scores(&self) -> Vec<ScoreOverlay> {
+        let Ok(names) = self.files.list(SCORE_DIR) else {
+            return Vec::new();
+        };
+        let mut all: Vec<ScoreOverlay> = names
+            .iter()
+            .filter_map(|name| {
+                let key = name.strip_suffix(".json")?;
+                let file = self.read_score(key)?;
+                Some(ScoreOverlay {
+                    key: key.to_owned(),
+                    path: file.path,
+                    overlay: file.overlay,
+                })
+            })
+            .collect();
+        all.sort_by(|a, b| a.key.cmp(&b.key));
+        all
+    }
+
+    /// Moves the marks on `old_key` to `new_key` (the PDF at their path changed). When
+    /// `new_key` has marks too, the old ones join them page by page and the later `modified`
+    /// is kept. Returns whether marks were moved.
+    pub fn relink_score(&self, old_key: &str, new_key: &str) -> bool {
+        let Some(file) = self.read_score(old_key) else {
+            return false;
+        };
+        let moved = match self.get_score(new_key) {
+            Some(mut target) => {
+                for page in file.overlay.pages {
+                    match target.pages.iter_mut().find(|own| own.page == page.page) {
+                        Some(own) => {
+                            own.strokes.extend(page.strokes);
+                            own.texts.extend(page.texts);
+                        }
+                        None => target.pages.push(page),
+                    }
+                }
+                target.pages.sort_by_key(|page| page.page);
+                target.modified = target.modified.max(file.overlay.modified);
+                target
+            }
+            None => file.overlay,
+        };
+        if let Err(error) = self.put_score(new_key, &file.path, &moved) {
+            eprintln!("notae: cannot move the score's marks: {error}");
+            return false;
+        }
+        self.remove_score(old_key);
+        true
     }
 }

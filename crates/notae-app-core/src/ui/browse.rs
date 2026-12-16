@@ -292,9 +292,31 @@ pub fn narrow_rows(
         });
     }
     if sort == ScoreSort::Title {
-        rows.sort_by_cached_key(|row| row.title.to_lowercase());
+        rows.sort_by_cached_key(|row| title_key(&row.title));
     }
     rows
+}
+
+/// A key that sorts titles and names ignoring case, in Polish alphabet order: each of ą ć ę ł
+/// ń ó ś ź ż comes right after its base letter (ź before ż), not after z.
+#[must_use]
+pub fn title_key(title: &str) -> Vec<(char, u8)> {
+    title
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'ą' => ('a', 1),
+            'ć' => ('c', 1),
+            'ę' => ('e', 1),
+            'ł' => ('l', 1),
+            'ń' => ('n', 1),
+            'ó' => ('o', 1),
+            'ś' => ('s', 1),
+            'ź' => ('z', 1),
+            'ż' => ('z', 2),
+            other => (other, 0),
+        })
+        .collect()
 }
 
 /// One item of a set, numbered from 1 across pieces and notes.

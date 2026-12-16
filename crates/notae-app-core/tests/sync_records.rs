@@ -771,3 +771,213 @@ fn without_a_drawing_store_drawings_are_left_alone() {
     assert_eq!(applied.changed, Changed::SETS);
     assert!(device.sets.get("s1").is_none());
 }
+
+fn score_key(c: char) -> String {
+    format!("score:{}", key(c))
+}
+
+#[test]
+fn score_drawing_pushes_with_score_key() {
+    let mut device = Device::new();
+    device
+        .overlays
+        .put_score(&key('a'), "a.pdf", &drawing(&key('a'), 700))
+        .expect("saved");
+    let record = device
+        .record(Kind::Drawing, &score_key('a'))
+        .expect("the score's marks are a drawing record");
+    assert_eq!(record.modified, 700);
+    assert_eq!(record.data["key"], json!(key('a')));
+    assert_eq!(record.data["path"], json!("a.pdf"));
+    assert_eq!(record.data["overlay"]["content_key"], json!(key('a')));
+}
+
+#[test]
+fn pulled_score_drawing_applies() {
+    let mut from = Device::new();
+    from.overlays
+        .put_score(&key('a'), "a.pdf", &drawing(&key('a'), 700))
+        .expect("saved");
+    let record = from.record(Kind::Drawing, &score_key('a')).expect("record");
+    let mut to = Device::new();
+    let applied = to.stores().apply(&envelope(&record));
+    assert_eq!(applied.changed, Changed::OVERLAYS);
+    assert_eq!(
+        to.overlays.get_score(&key('a')),
+        Some(drawing(&key('a'), 700))
+    );
+    assert_eq!(
+        to.overlays.all_scores()[0].path,
+        "a.pdf",
+        "the path comes along for a later relink"
+    );
+    // The same record again changes nothing; an older one loses.
+    assert!(to.stores().apply(&envelope(&record)).changed.is_empty());
+    let older = LocalRecord {
+        modified: 100,
+        ..record
+    };
+    assert!(to.stores().apply(&envelope(&older)).changed.is_empty());
+}
+
+#[test]
+fn score_drawing_tombstone_removes() {
+    let mut device = Device::new();
+    device
+        .overlays
+        .put_score(&key('a'), "a.pdf", &drawing(&key('a'), 700))
+        .expect("saved");
+    let applied =
+        device
+            .stores()
+            .apply(&Envelope::tombstone(Kind::Drawing, &score_key('a'), 9_000));
+    assert_eq!(applied.changed, Changed::OVERLAYS);
+    assert_eq!(device.overlays.get_score(&key('a')), None);
+}
+
+#[test]
+fn drawings_switch_off_skips_score_drawings() {
+    let mut device = Device::new();
+    device
+        .overlays
+        .put_score(&key('a'), "a.pdf", &drawing(&key('a'), 700))
+        .expect("saved");
+    let kinds = SyncKinds {
+        everything: false,
+        drawings: false,
+        ..SyncKinds::default()
+    };
+    let records = device.stores().local_records(&kinds);
+    assert!(records.iter().all(|record| record.kind != Kind::Drawing));
+}
+
+#[test]
+fn mixed_chain_score_key_is_not_a_set_item() {
+    let mut from = Device::new();
+    from.sets.put(set("s1", "Advent", 200));
+    from.overlays
+        .put("s1", "i1", &drawing(&key('a'), 400))
+        .expect("item drawing");
+    from.overlays
+        .put_score(&key('a'), "a.pdf", &drawing(&key('a'), 700))
+        .expect("score drawing");
+    let records: Vec<LocalRecord> = from
+        .records()
+        .into_iter()
+        .filter(|record| record.kind == Kind::Drawing)
+        .collect();
+    assert_eq!(records.len(), 2);
+
+    let mut to = Device::new();
+    to.sets.put(set("s1", "Advent", 200));
+    for record in &records {
+        to.stores().apply(&envelope(record));
+    }
+    assert_eq!(to.overlays.get("s1", "i1"), Some(drawing(&key('a'), 400)));
+    assert_eq!(
+        to.overlays.get_score(&key('a')),
+        Some(drawing(&key('a'), 700))
+    );
+    let under_overlays: Vec<String> = std::fs::read_dir(to._dir.path().join("overlays"))
+        .expect("overlays folder")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(
+        under_overlays,
+        vec!["s1"],
+        "a score: record never writes under overlays/"
+    );
+    assert_eq!(
+        to.files.list("overlays/s1").expect("listed"),
+        vec!["i1.json"]
+    );
+    // A score record whose data is not a score's is ignored.
+    let bad = Envelope::new(Kind::Drawing, &score_key('b'), 800, json!({"x": 1}));
+    assert!(to.stores().apply(&bad).changed.is_empty());
+    // A score record whose data names another key is ignored.
+    let other = Envelope::new(
+        Kind::Drawing,
+        &score_key('b'),
+        800,
+        records
+            .iter()
+            .find(|record| record.key == score_key('a'))
+            .expect("score record")
+            .data
+            .clone(),
+    );
+    assert!(to.stores().apply(&other).changed.is_empty());
+    assert_eq!(to.overlays.get_score(&key('b')), None);
+}
+
+#[test]
+fn pulled_score_drawing_with_a_bad_key_is_refused() {
+    let mut from = Device::new();
+    from.overlays
+        .put_score("abc", "a.pdf", &drawing("abc", 700))
+        .expect("saved");
+    let record = from.record(Kind::Drawing, "score:abc").expect("record");
+    let mut to = Device::new();
+    assert!(to.stores().apply(&envelope(&record)).changed.is_empty());
+    assert!(to.overlays.all_scores().is_empty());
+}
+
+#[test]
+fn an_empty_set_only_item_syncs_as_its_overlay() {
+    let mut from = Device::new();
+    from.sets.put(set("s1", "Advent", 200));
+    let empty = Overlay {
+        pages: Vec::new(),
+        ..drawing(&key('a'), 400)
+    };
+    from.overlays
+        .put("s1", "i1", &empty)
+        .expect("set-only marker");
+    let record = from
+        .record(Kind::Drawing, "s1/i1")
+        .expect("a drawing record");
+    let mut to = Device::new();
+    to.sets.put(set("s1", "Advent", 200));
+    assert_eq!(
+        to.stores().apply(&envelope(&record)).changed,
+        Changed::OVERLAYS
+    );
+    assert_eq!(to.overlays.get("s1", "i1"), Some(empty));
+}
+
+#[test]
+fn relinking_score_marks_tombstones_the_old_key() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let files: Arc<dyn DataFiles> =
+        Arc::new(FsDataFiles::new(dir.path().to_path_buf()).expect("data files"));
+    let mut model = UiModel::new();
+    model.set_data_files(Arc::clone(&files));
+    let log = Arc::new(RecordingLog::default());
+    model.set_deletion_log(log.clone());
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: vec![row('a', "Kyrie.pdf")],
+        })
+        .expect("rows");
+    model.save_score_overlay(&key('a'), &drawing(&key('a'), 0));
+    model
+        .apply_operation_event(OperationEvent::SearchRows {
+            query: String::new(),
+            rows: vec![row('b', "Kyrie.pdf")],
+        })
+        .expect("rows");
+    let store = model.overlays().expect("store");
+    assert!(store.get_score(&key('b')).is_some());
+    assert_eq!(store.get_score(&key('a')), None);
+    assert_eq!(
+        *log.0.lock().expect("the log"),
+        vec![(Kind::Drawing, format!("score:{}", key('a')))]
+    );
+}

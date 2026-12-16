@@ -456,6 +456,8 @@ fn title_sort_is_case_insensitive_and_keeps_unnumbered() {
         row('b', Some("150"), "Anima", None, false),
         row('c', None, "łza", None, false),
         row('d', Some("1"), "ala", None, false),
+        row('e', Some("7"), "Zdrowaś", None, false),
+        row('f', Some("8"), "Lux", None, false),
     ]);
     model
         .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Title)
@@ -465,12 +467,12 @@ fn title_sort_is_case_insensitive_and_keeps_unnumbered() {
         .into_iter()
         .map(|row| row.title)
         .collect();
-    assert_eq!(titles, ["ala", "Anima", "łza", "żal"]);
+    assert_eq!(titles, ["ala", "Anima", "Lux", "łza", "Zdrowaś", "żal"]);
 
     model
         .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Number)
         .expect("no file");
-    assert_eq!(visible(&model), "dabc");
+    assert_eq!(visible(&model), "daefbc");
 }
 
 #[test]

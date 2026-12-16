@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Overlay } from './core/types';
-import { cssColor, DrawSession, routeTouch, touches } from './drawing';
+import { cssColor, DrawSession, drawTarget, routeTouch, saveAction, touches } from './drawing';
 
 test('where a pointer goes, as on Android', () => {
   expect(routeTouch('pen', false, 1, false)).toBe('move_page');
@@ -88,4 +88,30 @@ test('text is added and deleted, and a page is cleared', () => {
 test('ARGB colours as CSS', () => {
   expect(cssColor(0xff000000)).toBe('rgb(0 0 0 / 1)');
   expect(cssColor(0x66ffeb3b)).toBe('rgb(255 235 59 / 0.4)');
+});
+
+test('marks go to the score, and to a set item only with In this set only', () => {
+  const row = { note_key: 'k', item_id: 'i1' };
+  expect(drawTarget({ set_id: null, row: { note_key: 'k', item_id: null } }, false)).toEqual({
+    note_key: 'k',
+  });
+  expect(drawTarget({ set_id: 's1', row }, false)).toEqual({ note_key: 'k' });
+  expect(drawTarget({ set_id: 's1', row }, true)).toEqual({ set_id: 's1', item_id: 'i1' });
+  // A text note in a set has no item to keep marks: set-only needs both.
+  expect(drawTarget({ set_id: null, row }, true)).toEqual({ note_key: 'k' });
+});
+
+test('a save is SaveScoreOverlay on the score and SaveOverlay on a set item', () => {
+  const overlay: Overlay = { content_key: 'k', pages: [] };
+  expect(saveAction({ note_key: 'k' }, overlay)).toEqual({
+    type: 'SaveScoreOverlay',
+    note_key: 'k',
+    overlay,
+  });
+  expect(saveAction({ set_id: 's1', item_id: 'i1' }, overlay)).toEqual({
+    type: 'SaveOverlay',
+    set_id: 's1',
+    item_id: 'i1',
+    overlay,
+  });
 });

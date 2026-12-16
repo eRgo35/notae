@@ -125,7 +125,8 @@ private class Last<T : Any> {
     var opened = 0
 }
 
-private fun Modifier.closed(): Modifier = clearAndSetSemantics { }
+/** Gone for TalkBack, touches, keys and focus: a closing overlay, or the screens under a full-screen one (the tour). */
+internal fun Modifier.closed(): Modifier = clearAndSetSemantics { }
     .pointerInput(Unit) { swallowTouches() }
     .onPreviewKeyEvent { true }
     .focusProperties { canFocus = false }

@@ -127,11 +127,6 @@ fun Scrollbar(
                 .offset { IntOffset(0, (travelPx * ((first + scrolled()) / range).coerceIn(0f, 1f)).roundToInt()) }
                 .width(48.dp)
                 .height(thumb)
-                .semantics {
-                    contentDescription = name
-                    if (text != null) stateDescription = text
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-                }
                 // Hidden, the thumb takes no touches, so the ⋮ buttons beneath it stay tappable (0.3.0's `enabled: root.shown`).
                 .then(
                     if (shown && travelPx > 0f) {
@@ -161,6 +156,18 @@ fun Scrollbar(
                     },
                 ),
         ) {
+            // TalkBack's thumb is only the line's 12 dp at the end, so touch exploration reaches the rows' ⋮ beside it.
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .width(12.dp)
+                    .fillMaxHeight()
+                    .semantics {
+                        contentDescription = name
+                        if (text != null) stateDescription = text
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    },
+            )
             val width by animateDpAsState(if (dragging) 8.dp else 4.dp, tween(Tokens.motionShortMillis), label = "thumb width")
             val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(Tokens.motionShortMillis), label = "thumb fade")
             Box(

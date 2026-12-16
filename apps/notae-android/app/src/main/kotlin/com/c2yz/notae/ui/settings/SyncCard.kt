@@ -10,10 +10,12 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
@@ -138,7 +140,7 @@ private fun SyncOff(error: SyncError?, actions: SyncActions) {
     }
 }
 
-/** "On", the server and how the last round went, on accent-soft; the whole card is the switch that turns sync off. */
+/** "On", the server and how the last round went, on accent-soft; its switch turns sync off (the caller asks first). */
 @Composable
 private fun OnCard(sync: SyncInfo, turnOff: () -> Unit) {
     val c = NotaeTheme.colors
@@ -150,9 +152,7 @@ private fun OnCard(sync: SyncInfo, turnOff: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(c.accentSoft)
-            .semantics { contentDescription = label }
-            .toggleable(true, role = Role.Switch) { if (!it) turnOff() }
-            .padding(horizontal = ROW_INSET, vertical = 16.dp),
+            .padding(start = ROW_INSET, top = 16.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -161,7 +161,16 @@ private fun OnCard(sync: SyncInfo, turnOff: () -> Unit) {
             sync.server?.let { Text(it, color = c.onAccentSoft, fontSize = 14.sp) }
             Text(status, color = if (!sync.running && error != null) c.error else c.onAccentSoft, fontSize = 14.sp)
         }
-        NotaeSwitch(true)
+        Box(
+            Modifier
+                .semantics { contentDescription = label }
+                .toggleable(true, role = Role.Switch) { if (!it) turnOff() }
+                .heightIn(min = 48.dp)
+                .padding(start = 8.dp, end = ROW_INSET),
+            contentAlignment = Alignment.Center,
+        ) {
+            NotaeSwitch(true)
+        }
     }
 }
 
@@ -278,7 +287,7 @@ private fun ago(ms: Long): String {
 internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     val c = NotaeTheme.colors
     val title = stringResource(R.string.sync_delete_title)
-    NotaeDialog(title, onDismiss = onCancel) {
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.sync_delete_body), color = c.muted, fontSize = 15.sp)
@@ -287,12 +296,26 @@ internal fun SyncDeleteDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     }
 }
 
+/** "Turn off sync?" before the switch turns it off, as it forgets the code: Cancel, or Turn off in red. */
+@Composable
+internal fun SyncTurnOffDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val c = NotaeTheme.colors
+    val title = stringResource(R.string.sync_turn_off_title)
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.sync_turn_off_body), color = c.muted, fontSize = 15.sp)
+        }
+        DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.sync_turn_off_confirm), onConfirm, destructive = true)
+    }
+}
+
 /** Asks before joining the chain of a scanned code, naming its [server]: a code from someone else syncs with them. */
 @Composable
 fun SyncJoinScannedDialog(server: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val c = NotaeTheme.colors
     val title = stringResource(R.string.sync_scan_confirm_title)
-    NotaeDialog(title, onDismiss = onCancel) {
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.sync_scan_confirm_body, server), color = c.muted, fontSize = 15.sp)

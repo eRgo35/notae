@@ -10,6 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -142,7 +149,7 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
  * Keyed by the selection id, or a note's item id. [entries] sorted by number can be split into [sections], each under a
  * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to, or [byTitle] its label is
  * the title's first letter. A [cropped] grid (the phone's Normal layout) shows the top half of each page; otherwise the
- * whole page (Relaxed).
+ * whole page (Relaxed). A wider window's chrome fixes the columns ([fixedColumns]); otherwise they follow the width.
  */
 @Composable
 internal fun ScoreGrid(
@@ -160,6 +167,7 @@ internal fun ScoreGrid(
     byTitle: Boolean = false,
     picked: Set<String>? = null,
     onLongPress: ((ScoreRowData) -> Unit)? = null,
+    fixedColumns: Int? = null,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
@@ -171,7 +179,7 @@ internal fun ScoreGrid(
             val inset = if (narrow) 12.dp else 20.dp
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
-            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
+            val columns = fixedColumns ?: gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
             // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
             val visible = if (phone) Dp.Infinity else maxHeight - inset
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
@@ -436,8 +444,8 @@ internal fun ScoreCard(
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
-    // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
-    val more = windowWidthClass() != WidthClass.COMPACT
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -502,6 +510,8 @@ internal fun ScoreRow(
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val compact = windowWidthClass() == WidthClass.COMPACT
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -514,8 +524,8 @@ internal fun ScoreRow(
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
             .scoreClick(row, source, onOpen, selected, checked, onLongPress)
-            // Large text grows the row, never touching its edges; a phone's row ends at its star or check circle.
-            .padding(start = 14.dp, top = 8.dp, end = if (compact) 14.dp else 8.dp, bottom = 8.dp),
+            // Large text grows the row, never touching its edges; without a ⋮ the row ends at its star or check circle.
+            .padding(start = 14.dp, top = 8.dp, end = if (more) 8.dp else 14.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -534,8 +544,7 @@ internal fun ScoreRow(
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
         checked?.let { CheckCircle(it) }
-        // A phone has no ⋮: a long press selects the score, and the selection's bar holds its actions.
-        if (!compact) {
+        if (more) {
             Box {
                 MoreActions(row.title, onMore)
                 menu()
@@ -586,9 +595,28 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
 }
 
 /**
+ * The library's taps on its scores where a tap shows a score's details instead of opening it (a tablet, #163): a second
+ * tap within the double-tap timeout of the last one opens the score the first tap showed ([open]), whichever tile is
+ * under the finger by then (the grid reflows as the details pane opens). Held by the library, not by each tile.
+ */
+internal class ScoreTaps(val open: (ScoreRowData) -> Unit) {
+    /** The score the last tap showed, and when that tap ended. */
+    var lastRow: ScoreRowData? = null
+    var lastUp = Long.MIN_VALUE / 2
+
+    /** The tap ending now, while its click runs: when it went down and came up. Null for a click without one. */
+    var armedDown: Long? = null
+    var armedUp = Long.MIN_VALUE / 2
+}
+
+/** The library's [ScoreTaps] on a tablet; null (a phone, picking scores) leaves the tap alone. */
+internal val LocalScoreTaps = compositionLocalOf<ScoreTaps?> { null }
+
+/**
  * The card or row's own target: named "N. title" as in 0.3.0 (with ", Favorite" on a favorite and ", Just opened" on the
  * set's item opened last), read
- * with its composer line, and opening the PDF. A piece missing from the library has nothing to open, so it is not
+ * with its composer line, and opening the PDF (on a tablet showing its details, a double tap opening it:
+ * [ScoreTaps]). A piece missing from the library has nothing to open, so it is not
  * clickable. The score shown beside the list is marked selected.
  */
 @Composable
@@ -604,8 +632,42 @@ private fun Modifier.scoreClick(
     // The star is only drawn, so the name says it.
     val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
     val label = if (row.justOpened) stringResource(R.string.score_label_just_opened, name) else name
-    val opens = stringResource(R.string.score_opens)
-    return semantics {
+    val taps = LocalScoreTaps.current.takeIf { checked == null }
+    val opens = stringResource(if (taps != null) R.string.score_shows_details else R.string.score_opens)
+    // A tap acts at once (on a tablet it shows the details); a second tap within the double-tap timeout opens the score
+    // instead. The taps' times are read as they pass, so the first tap never waits to see whether a second follows.
+    val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val watch = if (taps == null) Modifier else Modifier.pointerInput(taps, timeout) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // Null when the touch is cancelled or turns into a scroll: then it is no tap at all.
+            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+            // The click, if this up makes one, runs in the main pass: it reads the tap's times. By the final pass it has
+            // had its turn, so a click after that (a key, TalkBack) is not taken for this tap, nor is a tap that only
+            // stopped a fling (no click).
+            taps.armedDown = down.uptimeMillis
+            taps.armedUp = up.uptimeMillis
+            awaitPointerEvent(PointerEventPass.Final)
+            taps.armedDown = null
+        }
+    }
+    val click: () -> Unit = if (taps == null) onOpen else {
+        {
+            val down = taps.armedDown
+            taps.armedDown = null
+            val first = taps.lastRow?.takeIf { down != null && down - taps.lastUp <= timeout }
+            if (first != null) {
+                // A third tap starts over rather than opening again.
+                taps.lastRow = null
+                taps.open(first)
+            } else {
+                taps.lastRow = row.takeIf { down != null }
+                taps.lastUp = taps.armedUp
+                onOpen()
+            }
+        }
+    }
+    return then(watch).semantics {
         contentDescription = label
         // While selecting, whether the score is picked; otherwise whether it shows beside the list.
         if (checked != null) this.selected = checked else if (selected) this.selected = true
@@ -618,7 +680,7 @@ private fun Modifier.scoreClick(
             role = if (checked == null) Role.Button else Role.Checkbox,
             onLongClickLabel = onLongPress?.let { stringResource(R.string.selection_select) },
             onLongClick = onLongPress,
-            onClick = onOpen,
+            onClick = click,
         )
 }
 
@@ -701,7 +763,7 @@ internal fun PositionBadge(position: UInt, modifier: Modifier = Modifier) {
 
 /** "Just opened" on an accent pill as tall as the position badge; TalkBack reads it in the item's name instead. */
 @Composable
-private fun JustOpenedChip(modifier: Modifier = Modifier) {
+internal fun JustOpenedChip(modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     Box(modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(c.accent).padding(horizontal = 10.dp), Alignment.Center) {
         Text(

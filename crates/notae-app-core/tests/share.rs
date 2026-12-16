@@ -113,7 +113,13 @@ fn parse_export_tells_backup_from_shared_set() {
     let (store, id, rows) = sunday();
     let set = store.get(&id).expect("set");
 
-    let backup = export_json(&Favorites::default(), &store, &ScoreNotes::default(), &[]);
+    let backup = export_json(
+        &Favorites::default(),
+        &store,
+        &ScoreNotes::default(),
+        &[],
+        &[],
+    );
     assert!(matches!(parse_import(&backup), Ok(ImportFile::Backup(_))));
 
     let Ok(ImportFile::Set(shared)) = parse_import(&share_json(set, &rows, true, None)) else {
@@ -617,4 +623,40 @@ fn shared_drawings_for_items_not_in_the_set_are_dropped() {
         panic!("a shared set");
     };
     assert!(shared.overlays.is_empty());
+}
+
+#[test]
+fn shared_set_carries_shown_marks_per_item() {
+    use notae_app_core::data_files::FsDataFiles;
+    use notae_app_core::overlays::OverlayStore;
+    use notae_app_core::share::shown_overlays;
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let overlays = OverlayStore::new(std::sync::Arc::new(
+        FsDataFiles::new(dir.path().to_path_buf()).expect("data files"),
+    ));
+    let (mut store, id, _) = sunday();
+    // A third piece, whose score has no marks at all.
+    store.add_piece(&id, piece('c', "Sanctus.pdf"), 6);
+    let set = store.get(&id).expect("set").clone();
+    let pieces: Vec<String> = set
+        .items
+        .iter()
+        .filter(|item| matches!(item.kind, ItemKind::Piece(_)))
+        .map(|item| item.id.clone())
+        .collect();
+    let (gloria, alleluia) = (pieces[0].clone(), pieces[1].clone());
+    // Gloria has marks of its own in this set and on its score; Alleluia only on its score.
+    overlays
+        .put(&id, &gloria, &drawing(0.1))
+        .expect("item marks");
+    overlays
+        .put_score(&key('a'), "Gloria.pdf", &drawing(0.2))
+        .expect("score marks");
+    overlays
+        .put_score(&key('b'), "mass/Alleluia.pdf", &drawing(0.3))
+        .expect("score marks");
+
+    let mut expected = vec![(gloria, drawing(0.1)), (alleluia, drawing(0.3))];
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(shown_overlays(&set, &overlays), expected);
 }

@@ -169,7 +169,25 @@ class ReorderTest {
         compose.onNodeWithText("Share").assertExists()
         compose.onNodeWithText("Sort by number").performClick()
 
-        assertEquals(listOf<Action>(Action.SortSet("palm", ScoreSort.NUMBER)), actions)
+        // It asks first, as the set's hand-made order is replaced: Cancel keeps it.
+        compose.onNodeWithText("Replace this set's order?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Replace this set's order?").assertDoesNotExist()
+        assertEquals(emptyList<Action>(), actions)
+
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Sort by title").performClick()
+        compose.onNodeWithText("Sort").performClick()
+        assertEquals(listOf<Action>(Action.SortSet("palm", ScoreSort.TITLE)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun phone_set_row_marks_the_score_just_opened() {
+        show(Fixture.justOpened())
+
+        compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertExists()
+        compose.onNodeWithContentDescription("1. Ave Maria, Just opened").assertDoesNotExist()
     }
 
     @Test

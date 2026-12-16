@@ -1,12 +1,14 @@
 package com.c2yz.notae.nav
 
-import com.c2yz.notae.ui.components.HeightClass
 import com.c2yz.notae.ui.components.backProgress
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.BackClaims
 import com.c2yz.notae.ui.components.LocalBackClaims
 import com.c2yz.notae.ui.components.AnimatedOverlay
+import com.c2yz.notae.ui.components.AnimatedPresence
+import com.c2yz.notae.ui.components.closed
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -38,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -62,12 +65,11 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.ui.components.windowHeightClass
+import com.c2yz.notae.core.SyncPhase
+import com.c2yz.notae.ui.details.DetailsPages
 import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.details.DetailsSheetOverlay
 import com.c2yz.notae.ui.details.sheetSelection
-import com.c2yz.notae.ui.components.WidthClass
-import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.MetadataEditor
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.search.SearchScreen
@@ -78,6 +80,7 @@ import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.settings.SyncActions
+import com.c2yz.notae.ui.setup.Tour
 import com.c2yz.notae.ui.setup.WelcomeScreen
 import com.c2yz.notae.ui.setup.ZipImportStatus
 import com.c2yz.notae.ui.setup.ZipImports
@@ -104,33 +107,39 @@ fun NotaeNavDisplay(
     syncActions: SyncActions = SyncActions.None,
     syncWords: () -> String? = { null },
     syncQr: () -> QrMatrix? = { null },
+    // The details pane's pages (#160); MainActivity opens them from the library, the default shows the first page only.
+    detailsPages: DetailsPages? = null,
 ) {
-    // Spec goal 11: a phone shows the details as a sheet over the screen below, not as a screen of their own.
-    val phone = windowWidthClass() == WidthClass.COMPACT
-    val backStack = backStackFor(snapshot, detailsAsSheet = phone)
+    // Spec goal 11 and #163: a phone, a tablet under two panes and a short window show the details as a sheet over the
+    // screen below; from two panes they are the pane beside the library.
+    val asSheet = windowDetailsAsSheet()
+    val backStack = backStackFor(snapshot, detailsAsSheet = asSheet)
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
     val claims = remember { BackClaims() }
-    BoxWithConstraints(modifier.shellFrame()) {
-        // R37: two panes from 840 dp (a tablet in landscape), Details alone below that (portrait) and in short
-        // windows (a phone on its side), where two panes would leave neither room for its content.
-        // The height is the window's, as the chrome's (windowChrome): this box's shrinks with the keyboard, which would
-        // drop the library pane behind an editor while it is typed in.
-        val twoPane = maxWidth >= TWO_PANE_MIN_WIDTH && windowHeightClass() == HeightClass.REGULAR
+    Box(modifier.shellFrame()) {
+        // #160: two panes from TWO_PANE_WIDTH on a window that is not short, the same rule the library's grid follows
+        // (windowDetailsAsSheet). The window's size, not this box's: it shrinks with the keyboard, which would drop the
+        // library pane behind an editor while it is typed in.
+        val twoPane = !asSheet
         val strategy = remember(twoPane) { ListDetailSceneStrategy(twoPane) }
         // The details beside a list leave the banner and the PDF error to the list's pane, which shows them once.
         val besideList = twoPane && isListRoute(backStack.getOrNull(backStack.size - 2))
         // Navigation 3 remembers the entries until the back stack changes, so they read the newest snapshot from
         // here instead of keeping the one they were built with (a banner, a star or new rows change no key).
-        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip, syncActions, syncWords, syncQr))
+        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip, syncActions, syncWords, syncQr, detailsPages))
         val order = rememberUpdatedState(snapshot.sections.map { it.key } + snapshot.composers.map { it.key })
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val dropPixels = with(LocalDensity.current) { DROP.roundToPx() }
         val motion = remember(rtl, dropPixels) { ScreenMotion(rtl, order, dropPixels) }
         // A screen claims Back while it has something of its own to close (a ⋮ sheet, a note editor).
+        // The first-run tour (#164), over the library only: Settings' "Show the tour" leaves it for the way back there.
+        // While it is up, what lies under it is gone for TalkBack, the keyboard and touch.
+        val touring = snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null
+        val under = if (touring) Modifier.closed() else Modifier
         CompositionLocalProvider(LocalBackClaims provides claims) {
             NavDisplay(
                 backStack = backStack,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(under),
                 onBack = onBack,
                 sceneStrategies = listOf(strategy),
                 transitionSpec = { motion.forward(initialState, targetState) },
@@ -157,12 +166,19 @@ fun NotaeNavDisplay(
         )
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
-            // Under the dialogs it opens (Edit details, Add to set), with its own back handling.
-            DetailsSheetOverlay(sheetSelection(snapshot, phone), snapshot, onAction)
-            AnimatedOverlay(snapshot.metadataEditor) { MetadataEditor(it, onAction) }
-            SetOverlays(snapshot, onAction)
-            AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
+            Box(under) {
+                // Under the dialogs it opens (Edit details, Add to set), with its own back handling.
+                DetailsSheetOverlay(sheetSelection(snapshot, asSheet), snapshot, onAction)
+                AnimatedOverlay(snapshot.metadataEditor) { MetadataEditor(it, onAction) }
+                SetOverlays(snapshot, onAction)
+                AnimatedOverlay(snapshot.importConfirmation) { ImportConfirmationDialog(it, onAction) }
+            }
         }
+        AnimatedPresence(
+            Unit.takeIf { touring },
+            fadeIn(NotaeMotion.medium()),
+            fadeOut(NotaeMotion.short()),
+        ) { Tour(onFinish = { onAction(Action.TourFinished) }) }
         // A ZIP import's question, progress or failure, over every screen and every other overlay.
         ZipImportStatus(zip)
     }
@@ -175,6 +191,8 @@ fun NotaeNavDisplay(
 @Composable
 internal fun Modifier.shellFrame(): Modifier =
     background(NotaeTheme.colors.background).windowInsetsPadding(WindowInsets.safeDrawing)
+
+internal const val LIST_PANE_TAG = "list-pane"
 
 private const val DETAILS_CONTENT_KEY = "details"
 private const val VIEWER_CONTENT_KEY = "viewer"
@@ -301,9 +319,6 @@ private fun rootEntry(scene: Scene<*>): NavEntry<*>? = scene.previousEntries.fir
 /** The library section a [Route.Library] entry shows, which orders the sections for [lateral]. */
 internal data object SectionKey : NavMetadataKey<String>
 
-/** R37: the M3 expanded width, which a 1280×800 tablet reaches in landscape and not in portrait. */
-private val TWO_PANE_MIN_WIDTH = 840.dp
-
 private val ABOUT = AboutInfo(version = BuildConfig.VERSION_NAME, build = BuildConfig.BUILD_IDENTITY)
 
 /** What the entries show: the newest snapshot, how to act on it, and the stack it makes. */
@@ -317,6 +332,7 @@ private data class Shown(
     val syncActions: SyncActions = SyncActions.None,
     val syncWords: () -> String? = { null },
     val syncQr: () -> QrMatrix? = { null },
+    val detailsPages: DetailsPages? = null,
 )
 
 /**
@@ -344,7 +360,15 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
         val it = shownFor(key, shown)
         val setup = (it.snapshot.screen as? Screen.Setup)?.setup
         if (setup != null) {
-            WelcomeScreen(setup, it.snapshot.importAvailable, it.onAction, importStatus = it.snapshot.settings.importStatus, zip = it.zip)
+            WelcomeScreen(
+                setup,
+                it.snapshot.importAvailable,
+                it.onAction,
+                importStatus = it.snapshot.settings.importStatus,
+                zip = it.zip,
+                syncOn = it.snapshot.sync.phase != SyncPhase.OFF,
+                joinSync = it.syncActions.scan,
+            )
         }
     }
     // The set view is the library screen inside the set (0.3.0 drew it in the same chrome).
@@ -360,7 +384,7 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     // content in place, and the details slide between the scores themselves.
     is Route.Details -> NavEntry(key, contentKey = DETAILS_CONTENT_KEY, metadata = metadata { put(DetailPane, true) }) {
         val it = shownFor(key, shown)
-        ScreenFrame(motion) { DetailsScreen(it.snapshot, it.onAction, besideList = it.besideList) }
+        ScreenFrame(motion) { DetailsScreen(it.snapshot, it.onAction, besideList = it.besideList, pages = it.detailsPages) }
     }
     Route.Search -> NavEntry(key, metadata = metadata { put(SearchPage, true) }) {
         val it = shownFor(key, shown)
@@ -406,7 +430,7 @@ private data object SearchPage : NavMetadataKey<Boolean>
  * Library (or a set) and Details side by side on a wide window, as the details pane the app had beside the library
  * before 0.2.0 (`ScoreList` + `ScoreDetails`): when the details are on top of a list. A list on top is
  * the same scene without its detail pane, so the details open and close beside the library without moving it, and
- * the library keeps its state and focus. Below [TWO_PANE_MIN_WIDTH], and over Search or Settings, the details stay a
+ * the library keeps its state and focus. Below two panes ([detailsAsSheet]) the details are a sheet, and over Search or Settings they stay a
  * screen of their own.
  */
 private class ListDetailSceneStrategy(private val twoPane: Boolean) : SceneStrategy<NavKey> {
@@ -422,9 +446,8 @@ private class ListDetailSceneStrategy(private val twoPane: Boolean) : SceneStrat
 
 /**
  * Keyed by the list, so choosing another score, or opening and closing the details, changes the detail pane, not the
- * scene. The geometry is 0.3.0's split pane at 1280 dp: the library side ends where its 400 dp companion list did
- * (16 + 288 + 16 + 400 = 720 dp), and the details card keeps 0.3.0's 528 dp (`details-width`, window − 752) inside the
- * details' own 16 dp margins. On a narrower window the library keeps the same share of the width.
+ * scene. The library takes 38 % of the width (two columns) and the details 62 % (#160, T2); without details the library
+ * has the whole width, with no placeholder in the pane's place.
  */
 private class ListDetailScene(
     private val list: NavEntry<NavKey>,
@@ -435,8 +458,8 @@ private class ListDetailScene(
     override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail)
     override val content: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Only the detail pane moves: it slides in from the end of the line, full width, as a deeper screen's
-            // content does, and Back slides it out again; another score chosen keeps the pane where it is.
+            // Only the detail pane moves: it slides in from the end of the line, full width, over Medium, and Back slides it
+            // out again; another score chosen keeps the pane where it is.
             val pane = updateTransition(detail != null, label = "detail pane")
             // The details last shown, which the pane keeps drawing while it slides away.
             val last = remember { LastDetail() }
@@ -444,17 +467,19 @@ private class ListDetailScene(
             val end = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
             // The list takes its layout for where the change goes as it starts, opening or closing, and the pane slides
             // over it. Not animated: a grid re-flowing its columns at each step of a moving width loses its place.
-            val sideWidth = minOf(LIST_PANE_WIDTH, maxWidth * LIST_SHARE)
+            val sideWidth = maxWidth * LIST_SHARE
             val listWidth = if (pane.targetState) sideWidth else maxWidth
             val paneWidth = maxWidth - sideWidth
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.width(listWidth).fillMaxHeight()) { list.Content() }
+                Box(Modifier.testTag(LIST_PANE_TAG).width(listWidth).fillMaxHeight()) {
+                    CompositionLocalProvider(LocalBesidePane provides pane.targetState) { list.Content() }
+                }
                 if (pane.currentState || pane.targetState) {
                     Box(Modifier.align(Alignment.TopEnd).width(paneWidth).fillMaxHeight().clipToBounds()) {
                         pane.AnimatedVisibility(
                             visible = { it },
-                            enter = slideInHorizontally(NotaeMotion.long()) { it * end },
-                            exit = slideOutHorizontally(NotaeMotion.long()) { it * end },
+                            enter = slideInHorizontally(NotaeMotion.medium()) { it * end },
+                            exit = slideOutHorizontally(NotaeMotion.medium()) { it * end },
                         ) {
                             last.entry?.Content()
                         }
@@ -472,10 +497,16 @@ private class ListDetailScene(
     override fun hashCode(): Int = (list.hashCode() * 31 + detail.hashCode()) * 31 + previousEntries.hashCode()
 
     private companion object {
-        val LIST_PANE_WIDTH = 720.dp
-        const val LIST_SHARE = 720f / 1280f
+        const val LIST_SHARE = 0.38f
     }
 }
+
+/**
+ * Whether the list is drawn beside the details pane, as the scene lays it out: the library sizes its grid and folds its
+ * menu by it, so they change in the same frame as the list's width even while the scene catches up with a new
+ * selection. Null outside the scene, where the library goes by the selection and [windowDetailsAsSheet].
+ */
+internal val LocalBesidePane = compositionLocalOf<Boolean?> { null }
 
 /** Not state: a new detail always comes with a recomposition. */
 private class LastDetail(var entry: NavEntry<NavKey>? = null)

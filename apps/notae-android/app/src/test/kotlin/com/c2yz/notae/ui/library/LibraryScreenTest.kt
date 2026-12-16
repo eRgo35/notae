@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
@@ -69,6 +71,7 @@ import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -200,68 +203,88 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_TAG).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Switch to list view").performClick()
-        assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.LIST)), actions)
+        // The header's layout button offers all three layouts, as Settings does, the current one ticked.
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNodeWithText("Relaxed").performClick()
+        assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.RELAXED)), actions)
 
         shown = Fixture.library().withView(LibraryView.LIST)
         compose.waitForIdle()
 
         compose.onNodeWithTag(LIST_TAG).assertIsDisplayed()
         compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Switch to grid view").performClick()
+        compose.onNodeWithContentDescription("Layout, Compact").performClick()
+        compose.onNodeWithText("Normal").performClick()
         assertEquals(LibraryView.GRID, (actions.last() as Action.SetLibraryView).view)
         compose.assertAllClickablesLabelled()
     }
 
     @Test
-    fun overflow_sheet_offers_favorite_and_add_to_set() {
-        val library = Fixture.library()
+    fun normal_crops_the_pages_on_a_tablet_too() {
+        fun firstCardHeight(view: LibraryView): Float {
+            shown = Fixture.library().withView(view)
+            compose.waitForIdle()
+            val card = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)))[0].getBoundsInRoot()
+            return (card.bottom - card.top).value
+        }
+        show(Fixture.library().withView(LibraryView.RELAXED))
+        val relaxed = firstCardHeight(LibraryView.RELAXED)
+        val normal = firstCardHeight(LibraryView.GRID)
+        assertTrue("Normal $normal is shorter than Relaxed $relaxed", normal < relaxed * 0.8f)
+    }
+
+    @Test
+    fun selection_bar_offers_favorite_add_to_set_and_details() {
+        // Outside a set a tablet's tiles have no ⋮: a long press picks the score and the bar holds its actions (Edit
+        // details is in the details pane).
+        val library = Fixture.library().copy(setCards = Fixture.setCards)
         val aveMaria = library.rows.first { it.title == "Ave Maria" }
         val agnus = library.rows.first { it.title == "Agnus Dei" }
         show(library)
+        compose.onAllNodesWithContentDescription("More actions", substring = true).assertCountEquals(0)
 
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onNodeWithText("Remove from favorites").assertIsDisplayed()
-        compose.onNodeWithText("Open score").assertIsDisplayed()
-        compose.onNodeWithText("Score details").assertIsDisplayed()
-        compose.onNodeWithText("Edit details").assertIsDisplayed()
-        compose.onNodeWithText("Remove from set").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").performTouchInput { longClick() }
+        compose.onNodeWithText("Unfavorite").assertIsDisplayed()
         compose.assertAllClickablesLabelled()
-        compose.onNodeWithText("Add to set…").performClick()
+        compose.onNodeWithText("Add to set").performClick()
+        compose.onNodeWithText("Niedziela Palmowa").performClick()
+        assertEquals(listOf<Action>(Action.AddScoresToSet("palm", listOf(aveMaria.noteKey))), actions)
 
-        assertEquals(listOf<Action>(Action.AddToSet(aveMaria.noteKey)), actions)
-        compose.onNodeWithText("Add to set…").assertDoesNotExist()
-
-        compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
-        compose.onNodeWithText("Add to favorites").performClick()
-
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithText("Favorite").performClick()
         assertEquals(Action.ToggleFavorite(agnus.noteKey), actions.last())
-        compose.onNodeWithText("Add to favorites").assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithText("Details").performClick()
+        assertEquals(Action.SelectScore(agnus.selectionId), actions.last())
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
     }
 
     @Test
     fun tablet_score_menu_drops_down_at_its_button() {
-        show(Fixture.library())
+        // Inside a set, where a tablet's tiles keep their ⋮ (a long press there reorders).
+        show(Fixture.palmSunday())
 
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
 
         // A menu anchored at the ⋮, not the bottom sheet, with the sheet's actions in the sheet's order.
         compose.onNode(isPopup()).assertExists()
         val items = compose.onAllNodes(hasClickAction() and hasAnyAncestor(isPopup())).fetchSemanticsNodes()
             .map { node -> node.config[SemanticsProperties.Text].joinToString() }
-        assertEquals(listOf("Open score", "Remove from favorites", "Add to set…", "Score details", "Edit details"), items)
+        assertEquals(listOf("Open score", "Add to favorites", "Add to set…", "Score details", "Edit details", "Set note", "Remove from set"), items)
         compose.onNodeWithText("Score details").performClick()
 
-        assertEquals(Action.SelectScore(Fixture.library().rows.first { it.title == "Ave Maria" }.selectionId), actions.last())
+        assertEquals(Action.SelectScore("item-2"), actions.last())
         compose.onNode(isPopup()).assertDoesNotExist()
     }
 
     @Test
     fun hidden_scrollbar_lets_the_top_row_menu_open() {
-        // The idle scrollbar's track sits over the ⋮ of the first list row; hidden, it must not take the tap.
-        show(Fixture.library().withView(LibraryView.LIST))
+        // The idle scrollbar's track sits over the ⋮ of the first list row; hidden, it must not take the tap. Inside a
+        // set, where a tablet's rows keep their ⋮.
+        show(Fixture.palmSunday().withView(LibraryView.LIST))
 
-        compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
+        compose.onAllNodesWithContentDescription("More actions for Ave Maria")[0].performClick()
 
         compose.onNodeWithText("Open score").assertIsDisplayed()
     }
@@ -379,7 +402,7 @@ class LibraryScreenTest {
             val area = compose.onNodeWithTag(tag).getBoundsInRoot()
             val advent = heading("Adwent").getBoundsInRoot()
             assertTrue("$view: across the whole width: $advent in $area", advent.width > area.width * 0.9f)
-            val score = compose.onNodeWithContentDescription("More actions for Title 101").getBoundsInRoot()
+            val score = compose.onNodeWithContentDescription("Title 101").getBoundsInRoot()
             assertTrue("$view: above its scores: $advent, $score", advent.bottom <= score.top)
             scroll(tag, "Boże Narodzenie")
             heading("Boże Narodzenie").assertIsDisplayed()
@@ -468,6 +491,21 @@ class LibraryScreenTest {
         assertEquals(listOf<Action>(Action.SetScoreSort(ScoreSort.TITLE)), actions)
     }
 
+    /** A wider window has the phone's filter row: the chosen section and the sort show on its chips, which change them. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-xhdpi")
+    fun a_wide_window_shows_the_chosen_section_and_sort_in_the_filter_row() {
+        show(sectioned.copy(librarySection = 1u, layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE)))
+
+        compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed().performClick()
+        compose.onNodeWithText("All sections").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).performClick()
+        compose.onNodeWithText("Number").performClick()
+
+        assertEquals(listOf(Action.SelectLibrarySection(null), Action.SetScoreSort(ScoreSort.NUMBER)), actions)
+    }
+
     /** Sorted by title, or narrowed to one section, the rows no longer follow the sections: no headings over them. */
     @Test
     fun noHeadingsWithTitleSortOrAChosenSection() {
@@ -532,7 +570,7 @@ class LibraryScreenTest {
         dragThumb(LIST_TAG, 1000.dp)
 
         // The thumb's end is the list's end: the last of 65 items, not the 60th.
-        compose.onNodeWithContentDescription("More actions for Title 511").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Title 511").assertIsDisplayed()
         thumb.performTouchInput { up() }
 
         // A heading at the top stands for its first score.
@@ -628,7 +666,7 @@ class LibraryScreenTest {
         compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
         // The composers stay behind the filter, not beside the sections.
-        compose.onNodeWithText("Bach").assertDoesNotExist()
+        compose.onNode(hasText("Bach") and hasAnyAncestor(hasTestTag(RAIL_TAG))).assertDoesNotExist()
         compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
 
@@ -636,14 +674,15 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun tapping_a_card_opens_the_pdf() {
+    fun tapping_a_card_shows_its_details() {
+        // #163: on a tablet a tap shows the score in the details; a double tap opens it (ListDetailTest).
         val library = Fixture.library()
         val agnus = library.rows.first()
         show(library)
 
         compose.onNodeWithContentDescription("Agnus Dei").performClick()
 
-        assertEquals(listOf<Action>(Action.OpenPdf(agnus.relativePath, agnus.noteKey, null)), actions)
+        assertEquals(listOf<Action>(Action.SelectScore(agnus.selectionId)), actions)
     }
 
     @Test
@@ -933,7 +972,19 @@ class LibraryScreenTest {
     private val problems = all.copy(banner = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(20u, 0u, 0u, 0u, 0u, 0u, false, 3u))), rescanEnabled = false)
     private val running = all.copy(banner = Fixture.running, rescanEnabled = false)
     private val pdfError = all.copy(pdfOpenError = PdfOpenError.NoCompatibleViewer)
-    private val openSheet = { compose.onNodeWithContentDescription("More actions for Ave Maria").performClick(); Unit }
+    private val openSheet = { compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick(); Unit }
+
+    /** T3: three scores picked, the side menu folded to the rail, the actions at the foot beside it. */
+    private val pickThree = {
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        listOf("Alleluja", "Ave Maria, Favorite").forEach { compose.onNodeWithContentDescription(it).performClick() }
+    }
+
+    @Test fun shot_selection_landscape_light() = shot("library-selection", all, landscape = true, dark = false, before = pickThree)
+
+    @Test fun shot_selection_landscape_dark() = shot("library-selection", all, landscape = true, dark = true, before = pickThree)
+
+    @Test fun shot_selection_portrait_light() = shot("library-selection", all, landscape = false, dark = false, before = pickThree)
 
     @Test fun shot_all_grid_landscape_light() = shot("library-all-grid", all, landscape = true, dark = false)
 
@@ -1005,9 +1056,9 @@ class LibraryScreenTest {
 
     @Test fun shot_empty_sets_dark() = shot("library-empty-sets", emptySets, landscape = true, dark = true)
 
-    @Test fun shot_score_menu_light() = shot("sheet-score-menu", all, landscape = true, dark = false, before = openSheet)
+    @Test fun shot_score_menu_light() = shot("sheet-score-menu", Fixture.palmSunday(), landscape = true, dark = false, before = openSheet)
 
-    @Test fun shot_score_menu_dark() = shot("sheet-score-menu", all, landscape = true, dark = true, before = openSheet)
+    @Test fun shot_score_menu_dark() = shot("sheet-score-menu", Fixture.palmSunday(), landscape = true, dark = true, before = openSheet)
 
     @Test fun shot_banner_running_light() = shot("banner-running", running, landscape = true, dark = false)
 

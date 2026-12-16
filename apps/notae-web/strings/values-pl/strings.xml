@@ -48,4 +48,8 @@
     <string name="web_viewer_two_pages">Dwie strony</string>
     <string name="web_viewer_go_to_page">Przejdź do strony %1$d</string>
     <string name="web_settings_back">Wróć do ustawień</string>
+    <string name="web_draw_set_only">Tylko w tym zestawie</string>
+    <string name="web_draw_set_only_off_question">Użyć tu rysunków z utworu?</string>
+    <string name="web_draw_set_only_off_text">Własne rysunki tego zestawu zostaną usunięte.</string>
+    <string name="web_draw_set_only_off_confirm">Użyj rysunków z utworu</string>
 </resources>

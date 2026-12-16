@@ -1,8 +1,9 @@
 <script lang="ts">
   // The score viewer (ViewerScreen.kt and PageArea.kt): a bar with Back, the title, where the reader
-  // is, the View menu, on a set's piece Show or Hide drawings and Draw, Notes, the set's Previous and
-  // Next piece, and Library; in drawing mode the drawing tools under it (Drawing.kt `DrawToolBar`).
-  // A drawing is saved as each change ends, so a page hidden, reloaded or closed keeps it (Android
+  // is, the View menu, Show or Hide drawings and Draw, Notes, the set's Previous and Next piece, and
+  // Library; in drawing mode the drawing tools under it (Drawing.kt `DrawToolBar`), with "In this set
+  // only" on a set's piece. Marks belong to the score and show wherever it opens; with In this set only
+  // on, the set item keeps its own. A drawing is saved as each change ends, so a page hidden, reloaded or closed keeps it (Android
   // saves when drawing mode ends, the piece changes, the viewer closes and on ON_STOP).
   // under it the pages, turned a row at a time (one page or a pair) or scrolled. Arrow keys, Page
   // Up/Down and a tap on the outer third of either side turn; in a set, turning past the last page
@@ -29,7 +30,13 @@
   } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { duration, motion } from '../lib/motion';
-  import { DrawSession, type DrawTool } from '../lib/drawing';
+  import {
+    DrawSession,
+    drawTarget,
+    saveAction,
+    type DrawTarget,
+    type DrawTool,
+  } from '../lib/drawing';
   import { openScore, pageSizes } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import {
@@ -332,8 +339,8 @@
     ['text', 'draw_text', 'text'],
   ];
 
-  /** Drawing mode on a set's piece: the session, the set item it saves to, and what it last saved. */
-  type Drawing = { draw: DrawSession; setId: string; itemId: string; saved: Overlay };
+  /** Drawing mode: the session, where it saves (the score, or the set item's own), and what it last saved. */
+  type Drawing = { draw: DrawSession; target: DrawTarget; saved: Overlay };
   let drawing = $state.raw<Drawing | null>(null);
   /** Counts the session's changes, which are not reactive themselves. */
   let drawn = $state(0);
@@ -347,14 +354,19 @@
   let textValue = $state('');
   let deleting = $state.raw<{ page: number; index: number } | null>(null);
   const stylusSeen = $derived(layout.stylus_seen || stylusReported);
+  /** Opened from a set: drawing has In this set only. */
   const onPiece = $derived(viewer.set_id !== null && viewer.row.item_id !== null);
-  /** The drawings last sent for a set item, kept until a snapshot brings them. */
-  let sent = $state.raw<{ setId: string; itemId: string; overlay: Overlay } | null>(null);
+  /** Asking before In this set only goes off. */
+  let leavingSetOnly = $state(false);
+  /** In this set only went off: drawing goes on on the score once a snapshot shows the score's marks. */
+  let resumeOnScore = $state(false);
+  /** The drawings last sent, and where (a [DrawTarget] as JSON), kept until a snapshot brings them. */
+  let sent = $state.raw<{ target: string; overlay: Overlay } | null>(null);
+  /** Where the snapshot's drawings are from. */
+  const shownTarget = $derived(JSON.stringify(drawTarget(viewer, viewer.overlay_set_only)));
   /** The piece's drawings: what was last sent for it until the core's snapshot has it, then the snapshot's. */
   const saved = $derived(
-    sent !== null && sent.setId === viewer.set_id && sent.itemId === viewer.row.item_id
-      ? sent.overlay
-      : viewer.overlay,
+    sent !== null && sent.target === shownTarget ? sent.overlay : viewer.overlay,
   );
   $effect(() => {
     if (sent === null || saved === viewer.overlay) return;
@@ -376,9 +388,7 @@
     void drawn;
     return drawing?.draw.tool ?? 'pen';
   });
-  const layered = $derived(
-    onPiece && (drawing !== null || (showDrawings && (saved?.pages.length ?? 0) > 0)),
-  );
+  const layered = $derived(drawing !== null || (showDrawings && (saved?.pages.length ?? 0) > 0));
 
   /**
    * Sends the session's drawings to the core when they changed since it last did. Called after every change: a page
@@ -390,8 +400,8 @@
     const overlay = session.draw.committed();
     if (overlay === session.saved) return;
     session.saved = overlay;
-    sent = { setId: session.setId, itemId: session.itemId, overlay };
-    send({ type: 'SaveOverlay', set_id: session.setId, item_id: session.itemId, overlay });
+    sent = { target: JSON.stringify(session.target), overlay };
+    send(saveAction(session.target, overlay));
   }
 
   function finishDrawing(): void {
@@ -405,13 +415,45 @@
       if (lines !== null) cue = { text: t('viewer_lines_draw_on_pdf') };
       linesOn = false;
     }
+    showDrawings = true;
+    const draw = new DrawSession(saved, viewer.row.note_key);
+    drawing = {
+      draw,
+      target: drawTarget(viewer, viewer.overlay_set_only),
+      saved: draw.committed(),
+    };
+  }
+
+  /**
+   * In this set only: on, the core copies the score's marks to the set item and later strokes go there; off (after
+   * the confirmation), it deletes the item's own marks, and drawing goes on on the score's once a snapshot has them.
+   */
+  function setSetOnly(on: boolean): void {
     const { set_id } = viewer;
     const { item_id, note_key } = viewer.row;
-    if (set_id === null || item_id === null) return;
-    showDrawings = true;
-    const draw = new DrawSession(saved, note_key);
-    drawing = { draw, setId: set_id, itemId: item_id, saved: draw.committed() };
+    if (drawing === null || set_id === null || item_id === null) return;
+    save(drawing);
+    send({ type: 'SetOverlaySetOnly', set_id, item_id, set_only: on });
+    if (on) {
+      // Each place has its own undo: the item starts from the score's marks, which the core copies.
+      const draw = new DrawSession(drawing.draw.committed(), note_key);
+      const target = drawTarget(viewer, true);
+      drawing = { draw, target, saved: draw.committed() };
+      sent = { target: JSON.stringify(target), overlay: draw.committed() };
+    } else {
+      sent = null;
+      drawing = null;
+      resumeOnScore = true;
+    }
   }
+
+  $effect(() => {
+    if (resumeOnScore && !viewer.overlay_set_only)
+      untrack(() => {
+        resumeOnScore = false;
+        startDrawing();
+      });
+  });
 
   /** Runs [change] on the session, draws its result and saves it. */
   function change(change: (draw: DrawSession) => void): void {
@@ -435,6 +477,8 @@
         save(drawing);
         drawing = null;
         notesOpen = false;
+        leavingSetOnly = false;
+        resumeOnScore = false;
       });
   });
 
@@ -826,7 +870,7 @@
     >
       <Icon name="view" />
     </button>
-    {#if onPiece && drawing === null && lines === null && (saved?.pages.length ?? 0) > 0}
+    {#if drawing === null && lines === null && (saved?.pages.length ?? 0) > 0}
       <button
         type="button"
         class="icon"
@@ -837,17 +881,15 @@
         <Icon name="highlighter" />
       </button>
     {/if}
-    {#if onPiece}
-      <button
-        type="button"
-        class="icon"
-        aria-label={t('viewer_draw')}
-        aria-pressed={drawing !== null}
-        onclick={() => (drawing === null ? startDrawing() : finishDrawing())}
-      >
-        <Icon name="draw" />
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="icon"
+      aria-label={t('viewer_draw')}
+      aria-pressed={drawing !== null}
+      onclick={() => (drawing === null ? startDrawing() : finishDrawing())}
+    >
+      <Icon name="draw" />
+    </button>
     <button
       type="button"
       class="icon"
@@ -923,10 +965,29 @@
       >
         <Icon name="delete" />
       </button>
+      {#if onPiece}
+        <label class="switch">
+          {t('web_draw_set_only')}
+          <input
+            type="checkbox"
+            role="switch"
+            checked={'set_id' in drawing.target}
+            onchange={(event) => {
+              if (event.currentTarget.checked) {
+                setSetOnly(true);
+              } else {
+                // Stays on until the confirmation.
+                event.currentTarget.checked = true;
+                leavingSetOnly = true;
+              }
+            }}
+          />
+        </label>
+      {/if}
       <button type="button" class="primary" onclick={finishDrawing}>{t('draw_done')}</button>
     </div>
   {/if}
-  {#if viewer.content_changed && onPiece}
+  {#if viewer.content_changed}
     <p class="changed" role="alert">{t('viewer_content_changed')}</p>
   {/if}
 
@@ -1216,6 +1277,29 @@
       }}
     >
       {t('draw_clear')}
+    </button>
+  </div>
+</Modal>
+
+<Modal
+  open={leavingSetOnly}
+  title={t('web_draw_set_only_off_question')}
+  onClose={() => (leavingSetOnly = false)}
+>
+  <p class="message">{t('web_draw_set_only_off_text')}</p>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (leavingSetOnly = false)}>
+      {t('set_cancel')}
+    </button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        leavingSetOnly = false;
+        setSetOnly(false);
+      }}
+    >
+      {t('web_draw_set_only_off_confirm')}
     </button>
   </div>
 </Modal>

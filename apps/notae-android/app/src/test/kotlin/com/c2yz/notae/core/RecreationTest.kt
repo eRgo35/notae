@@ -90,6 +90,65 @@ class RecreationTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() {
+        var scenario = ActivityScenario.launch(MainActivity::class.java)
+        val model = scenario.viewModel()
+        model.libraryRootPicked("Scores", tree)
+        model.await("the library") { it.screen == Screen.Library }
+        while (model.back()) Unit
+        model.dispatch(Action.Rescan)
+        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val piece = library.rows.first().selectionId
+        model.dispatch(Action.SelectScore(piece))
+        model.awaitActions()
+        assertEquals(piece, model.snapshot.value.selection?.row?.selectionId)
+
+        // A configuration change keeps the open sheet.
+        scenario.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(piece, scenario.viewModel().snapshot.value.selection?.row?.selectionId)
+
+        // Process death: the saved selection comes back with the rows, and the phone closes it.
+        scenario.close()
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        val restarted = scenario.viewModel()
+        val restored = restarted.await("the restored rows without the sheet") {
+            it.screen == Screen.Library && it.rows.isNotEmpty() && it.selection == null
+        }
+        assertEquals(null, restored.selection)
+        scenario.close()
+    }
+
+    /** Only a selection the process starts with is closed: one chosen afterwards, here from search, keeps its sheet. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun a_phone_keeps_a_search_result_chosen_after_a_cold_start() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val model = scenario.viewModel()
+        model.libraryRootPicked("Scores", tree)
+        model.await("the library") { it.screen == Screen.Library }
+        while (model.back()) Unit
+        model.dispatch(Action.Rescan)
+        val library = model.await("the scanned rows") { it.banner.message is StatusMessage.Finished && it.rows.isNotEmpty() }
+        val row = library.rows.first()
+
+        model.dispatch(Action.OpenSearch)
+        model.dispatch(Action.SearchResultChosen(row.noteKey))
+        model.awaitActions()
+        model.await("the chosen result") { it.selection != null }
+        // Time for the activity to answer the snapshot, as it would a restored one.
+        repeat(10) {
+            shadowOf(Looper.getMainLooper()).idle()
+            model.awaitActions()
+        }
+
+        assertEquals(row.selectionId, model.snapshot.value.selection?.row?.selectionId)
+        while (model.back()) Unit
+        scenario.close()
+    }
+
+    @Test
     fun back_on_the_bare_library_keeps_the_activity() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         val model = scenario.viewModel()

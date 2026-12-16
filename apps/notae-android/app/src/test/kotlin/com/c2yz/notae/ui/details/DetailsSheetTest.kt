@@ -31,6 +31,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** On a phone a score's details are a sheet over the library (spec goal 11, #155); a tablet keeps the details screen. */
+/** On a phone, and on a tablet under two panes (#163), a score's details are a sheet over the library; two panes keep the pane. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xhdpi")
@@ -156,6 +157,18 @@ class DetailsSheetTest {
     }
 
     @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun portrait_tablet_sheet_is_capped_and_centred() {
+        show(aveMaria())
+
+        val bounds = compose.onNode(sheet).fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        assertTrue("at most 640 dp wide: ${bounds.width / density}", bounds.width / density <= 640f + 0.5f)
+        assertEquals("centred", 400f, bounds.center.x / density, 1f)
+        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun a_small_phone_shows_the_whole_open_label() = assertOpenLabelWhole("Open score")
 
@@ -170,13 +183,19 @@ class DetailsSheetTest {
         assertFalse("$label is cut short", layout.first().isLineEllipsized(0))
     }
 
-    private fun shot(dark: Boolean) {
-        RuntimeEnvironment.setQualifiers("+w412dp-h915dp-xhdpi")
+    private fun shot(dark: Boolean, tablet: Boolean = false) {
+        RuntimeEnvironment.setQualifiers(if (tablet) "+w800dp-h1280dp-xhdpi" else "+w412dp-h915dp-xhdpi")
         show(aveMaria(), dark)
-        compose.onRoot().captureRoboImage("src/test/screenshots/details-sheet-phone-${if (dark) "dark" else "light"}.png")
+        val device = if (tablet) "tablet-portrait" else "phone"
+        compose.onRoot().captureRoboImage("src/test/screenshots/details-sheet-$device-${if (dark) "dark" else "light"}.png")
     }
 
     @Test fun shot_phone_light() = shot(dark = false)
 
     @Test fun shot_phone_dark() = shot(dark = true)
+
+    /** #163, T9b: a portrait tablet's sheet, at most 640 dp wide and centred over the library. */
+    @Test fun shot_tablet_portrait_light() = shot(dark = false, tablet = true)
+
+    @Test fun shot_tablet_portrait_dark() = shot(dark = true, tablet = true)
 }

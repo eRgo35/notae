@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -45,6 +46,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasContentDescription
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,8 +102,8 @@ class ScrollbarTest {
             }
             val steps = (listOf(value) + values).zipWithNext { from, to -> from - to }
             assertTrue("$name, $moves moves: only up: $value, $values", steps.all { it >= 0f } && values.last() < value)
-            // An item is 500 here: never more than a row of four and a heading at once.
-            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 5 * 500f })
+            // An item is 500 here: never more than a row of five (a tablet's landscape grid) and a heading at once.
+            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 6 * 500f })
             thumb.performTouchInput { up() }
         }
     }
@@ -116,12 +118,17 @@ class ScrollbarTest {
 
     private fun moreActions(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("More actions for $title"))
 
+    /** A score's own target, named after its title (", Favorite" may follow): outside a set a tablet's tiles have no ⋮. */
+    private fun score(title: String) = SemanticsMatcher("score $title") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == title || it.startsWith("$title, ") } == true
+    }
+
     private fun library(view: LibraryView, tag: String) {
         // Full rows of four in the grid, and short last rows.
         for (sizes in listOf(listOf(12, 12, 12, 12, 12), listOf(13, 11, 14, 10, 13), listOf(5, 5, 5, 5, 5))) {
             for (headings in listOf(true, false)) {
                 val snapshot = library(sizes, headings).withView(view)
-                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), moreActions("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
+                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), score("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
             }
         }
     }
@@ -224,6 +231,21 @@ class ScrollbarTest {
             assertTrue("$name: $track inside $window", track.right <= window.right)
             assertTrue("$name: thumb $track below the content's top $items", track.top >= items.top - 0.5.dp)
         }
+    }
+
+    /** TalkBack's thumb is the thin line's margin, not the 48 dp track, so touch exploration finds the rows' ⋮ under it. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun the_thumbs_node_stays_clear_of_the_rows_buttons() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        show("set") { LibraryScreen(set, {}) }
+
+        val track = thumb.getBoundsInRoot()
+        assertTrue("the thumb's node is ${track.right - track.left} wide", track.right - track.left <= 12.dp)
+        val more = compose.onAllNodes(hasContentDescription("More actions", substring = true)).fetchSemanticsNodes()
+            .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+        assertTrue("the ⋮ end at $more, the thumb starts at ${track.left}", track.left >= more - 0.5.dp)
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */

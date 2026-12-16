@@ -1,5 +1,7 @@
 package com.c2yz.notae.ui.library
 
+import androidx.compose.ui.semantics.Role
+
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -41,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The library in a short window (a phone on its side): the slim rail, no side panel, composers behind a filter. */
+/** The library in a short window (a phone on its side): the slim rail, no side panel, the filter row. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w640dp-h360dp-xhdpi")
@@ -68,7 +70,8 @@ class SlimLayoutTest {
         compose.onNodeWithTag(SLIM_RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
         compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
-        compose.onNodeWithText("All composers").assertDoesNotExist()
+        // The phone's filter row under the title, as on every wider window.
+        compose.onNodeWithTag(FILTER_ROW_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -98,10 +101,10 @@ class SlimLayoutTest {
     }
 
     @Test
-    fun filter_opens_the_composer_sheet() {
+    fun composer_chip_opens_the_composer_sheet() {
         show(Fixture.library())
 
-        compose.onNodeWithTag(FILTER_TAG).performClick()
+        compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
         compose.onNode(hasText("Composers") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
         compose.onNodeWithText("Bach").performClick()
 
@@ -124,7 +127,7 @@ class SlimLayoutTest {
                     .build(),
             )
         }
-        compose.onNodeWithTag(FILTER_TAG).performClick()
+        compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
         compose.waitForIdle()
 
         // The scrim (its tap closes the sheet) runs under the status bar, the navigation bar and the cutout.
@@ -158,7 +161,8 @@ class SlimLayoutTest {
         compose.waitForIdle()
 
         compose.onNodeWithTag(SLIM_RAIL_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Bach").assertIsDisplayed()
+        // The sheet's row; the six columns behind it show Pange lingua's card with Bach under it too.
+        compose.onNode(hasText("Bach") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).assertIsDisplayed()
     }
 
     @Test

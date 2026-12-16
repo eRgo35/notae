@@ -17,6 +17,22 @@
     <string name="setup_reconnect_folder">Połącz ponownie folder</string>
     <string name="setup_pick_hint">Wybierz folder w pamięci urządzenia lub na karcie SD.</string>
     <string name="setup_import">Importuj z poprzedniego Notae</string>
+    <string name="setup_tagline">Twoje nuty w należytym porządku.</string>
+    <string name="setup_sources">Gdzie są Twoje nuty?</string>
+    <string name="setup_source_folder_hint">Wybierz folder z plikami PDF; Notae sam go ponownie skanuje</string>
+    <string name="setup_source_zip_hint">Jednorazowe rozpakowanie pliku ZIP</string>
+    <string name="setup_already">Używasz już Notae?</string>
+    <string name="setup_join_sync">Dołącz do synchronizacji</string>
+    <string name="setup_join_sync_hint">Zeskanuj kod z innego urządzenia: zestawy, ulubione, notatki i ustawienia przejdą z nim</string>
+    <string name="setup_restore">Przywróć kopię zapasową</string>
+    <string name="setup_restore_hint">Z pliku .ntz wyeksportowanego przez Notae</string>
+    <string name="setup_link_title">Biblioteka z linku</string>
+    <string name="setup_link_body">Wklej adres pliku ZIP albo otwórz Notae z kodu QR biblioteki.</string>
+    <string name="setup_link_back">Wróć do powitania</string>
+    <string name="setup_link_keep_hint">Sprawdzaj link w poszukiwaniu nowych nut</string>
+    <string name="setup_sync_offer">Synchronizować też z innymi urządzeniami?</string>
+    <string name="setup_sync_offer_body">Zestawy, ulubione, notatki i ustawienia pójdą za Tobą. Możesz to włączyć później w Ustawieniach.</string>
+    <string name="setup_not_now">Nie teraz</string>
     <string name="zip_import">Importuj nuty z pliku ZIP</string>
     <string name="zip_choose">Wybierz plik ZIP</string>
     <string name="zip_from_link">Z linku</string>
@@ -106,6 +122,8 @@
     <string name="sort_by_choice">Sortuj według, %1$s</string>
     <string name="sort_number">Numer</string>
     <string name="sort_title">Tytuł</string>
+    <string name="filter_clear">Wyczyść: %1$s</string>
+    <string name="sort_by_title">Według tytułu</string>
     <string name="library_layout">Układ</string>
     <string name="library_layout_choice">Układ, %1$s</string>
     <string name="layout_compact">Kompaktowy</string>
@@ -127,6 +145,7 @@
     <string name="library_empty_composer_detail">W bibliotece nie ma utworów tego kompozytora.</string>
     <string name="score_more_actions">Więcej działań dla: %1$s</string>
     <string name="score_opens">Otwiera nuty</string>
+    <string name="score_shows_details">Pokazuje szczegóły</string>
     <string name="score_missing">Brak w bibliotece</string>
     <string name="score_actions_dialog">Okno działań dla utworu</string>
     <string name="score_open">Otwórz nuty</string>
@@ -193,6 +212,9 @@
     <string name="details_position_label">Utwór %1$s</string>
     <string name="details_previous">Poprzedni utwór</string>
     <string name="details_next">Następny utwór</string>
+    <string name="details_previous_page">Poprzednia strona</string>
+    <string name="details_next_page">Następna strona</string>
+    <string name="details_page_failed">Nie udało się pokazać tej strony</string>
     <string name="details_number">Nr %1$s</string>
     <string name="details_title">Tytuł</string>
     <string name="details_composer">Kompozytor</string>
@@ -304,6 +326,10 @@
     <string name="sync_delete_title">Usunąć zsynchronizowane dane?</string>
     <string name="sync_delete_body">Dane znikną z serwera dla wszystkich Twoich urządzeń. Kopie na urządzeniach zostaną. Synchronizacja wyłączy się tutaj.</string>
     <string name="sync_delete_confirm">Usuń</string>
+    <string name="sync_turn_off_title">Wyłączyć synchronizację?</string>
+    <string name="sync_turn_off_body">To urządzenie zapomni swój 24-wyrazowy kod. Twoje dane zostają tutaj. Aby znów synchronizować, potrzebny będzie kod z innego urządzenia.</string>
+    <string name="sync_turn_off_confirm">Wyłącz</string>
+    <string name="sync_set_up">Skonfiguruj synchronizację</string>
     <string name="sync_error_address">Podaj adres zaczynający się od https://</string>
     <string name="sync_error_code">Kod nie został przyjęty. Sprawdź, czy ma wszystkie 24 słowa w dobrej kolejności.</string>
     <string name="sync_error_no_chain">Na tym serwerze nie ma danych synchronizacji dla tego kodu</string>
@@ -321,6 +347,8 @@
     </plurals>
     <string name="sync_scan_title">Skanuj kod QR</string>
     <string name="sync_scan_back">Wróć do ustawień</string>
+    <string name="settings_page_back">Wstecz</string>
+    <string name="sync_scan_back_welcome">Wróć do powitania</string>
     <string name="sync_scan_hint">Skieruj aparat na kod QR na drugim urządzeniu</string>
     <string name="sync_camera_denied">Brak dostępu do aparatu. Wpisz słowa kodu.</string>
     <string name="sync_qr_not_notae">To nie jest kod synchronizacji Notae</string>
@@ -362,6 +390,10 @@
     <string name="set_options">Opcje zestawu</string>
     <string name="set_sort_number">Sortuj według numeru</string>
     <string name="set_sort_title">Sortuj według tytułu</string>
+    <string name="set_sort_confirm_title">Zastąpić kolejność w tym zestawie?</string>
+    <string name="set_sort_confirm_body">Kolejność ułożona ręcznie zostanie zastąpiona. Tego nie można cofnąć.</string>
+    <string name="set_sort_confirm">Sortuj</string>
+    <string name="share_scores_failed">Nie udało się udostępnić nut</string>
     <!-- The Sets screen's sort chip and its menu. -->
     <string name="sets_sort_edited">Ostatnio edytowane</string>
     <string name="sets_sort_name">Nazwa</string>
@@ -508,6 +540,9 @@
     <string name="draw_add">Dodaj</string>
     <string name="draw_delete_text_question">Usunąć ten tekst?</string>
     <string name="draw_delete">Usuń</string>
+    <string name="draw_set_only">Tylko w tym zestawie</string>
+    <string name="draw_set_only_off_question">Użyć tu rysunków z utworu? Własne rysunki tego zestawu zostaną usunięte.</string>
+    <string name="draw_set_only_off">Użyj rysunków utworu</string>
     <plurals name="selection_count">
         <item quantity="one">Zaznaczono: %d</item>
         <item quantity="few">Zaznaczono: %d</item>
@@ -562,13 +597,16 @@
     <string name="sync_add_device_hint">Zeskanuj ten kod w Notae na drugim urządzeniu.</string>
     <string name="sync_delete_short">Usuń z serwera</string>
     <string name="tour_library_title">Twoja biblioteka</string>
-    <string name="tour_library_body">Twoje nuty, pogrupowane według działów i kompozytorów. Wyszukiwarka znajdzie utwór po tytule, numerze lub kompozytorze.</string>
+    <string name="tour_library_body">Twoje nuty, pogrupowane według działów i kompozytorów. Wyszukiwarka znajdzie utwór po tytule, numerze lub kompozytorze.</string>
     <string name="tour_select_title">Przytrzymaj, aby zaznaczyć</string>
-    <string name="tour_select_body">Przytrzymaj nuty, aby je zaznaczyć, i dotykaj kolejnych. Zaznaczone dodasz do zestawu, udostępnisz lub oznaczysz jako ulubione.</string>
+    <string name="tour_select_body">Przytrzymaj nuty, aby je zaznaczyć, i dotykaj kolejnych. Zaznaczone dodasz do zestawu, udostępnisz lub oznaczysz jako ulubione.</string>
     <string name="tour_sets_title">Zestawy</string>
-    <string name="tour_sets_body">Zestaw to program nabożeństwa lub koncertu. Dodaj nuty, notatki i datę, a potem ułóż je w kolejności.</string>
+    <string name="tour_sets_body">Zestaw to program nabożeństwa lub koncertu. Dodaj nuty, notatki i datę, a potem ułóż je w kolejności.</string>
     <string name="tour_reading_title">Czytanie</string>
     <string name="tour_reading_body">Dotknij brzegu strony, aby ją przewrócić. Widok „Linia po linii” pokazuje zapis nutowy po jednej linii.</string>
     <string name="tour_skip">Pomiń</string>
+    <string name="tour_back">Wstecz</string>
+    <string name="tour_next">Dalej</string>
+    <string name="tour_position">Karta %1$d z %2$d</string>
     <string name="settings_show_tour">Pokaż przewodnik</string>
 </resources>

@@ -720,6 +720,21 @@ class LineByLineTest {
         switch.assertIsOff()
     }
 
+    /** #161: drawing works on any score's PDF, but the lines stay without it: Draw shows the PDF. */
+    @Test
+    fun line_by_line_still_has_no_draw() {
+        show(Fixture.viewer().withNotes())
+        toggle()
+        assertLines()
+        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNodeWithTag("drawings-0").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertPdf(1)
+        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
+    }
+
     /** #137: the cue is a raised card in the app's colours, so it reads on the white page in light and dark. */
     @Test
     fun theDrawCueReadsOnTheWhitePage() {
@@ -747,7 +762,7 @@ class LineByLineTest {
         toggle()
 
         assertLines()
-        assertEquals(2, actions.filterIsInstance<Action.SaveOverlay>().single().overlay.pages.single().strokes.size)
+        assertEquals(2, actions.filterIsInstance<Action.SaveScoreOverlay>().single().overlay.pages.single().strokes.size)
         compose.onNodeWithText("Done").assertDoesNotExist()
         compose.onNodeWithContentDescription("Hide drawings").assertDoesNotExist()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()

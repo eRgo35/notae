@@ -4,6 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
+/**
+ * From this window width (and a window that is not short) a tablet shows two panes side by side: the library and the
+ * details (#160), Settings' list and a page. Below it the details are a sheet.
+ */
+val TWO_PANE_WIDTH = 960.dp
+
 /** The window's width class, as Material 3 names them: a phone, a small tablet or a phone on its side, a tablet. */
 enum class WidthClass { COMPACT, MEDIUM, EXPANDED }
 

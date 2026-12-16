@@ -868,3 +868,80 @@ fn a_shown_code_decodes_from_its_qr() {
     assert_eq!(payload.server, SERVER);
     assert_eq!(Some(payload.words), a.core.sync_words());
 }
+
+impl Device {
+    fn draw_on_score(&self, n: usize, strokes: usize) {
+        let stroke = Stroke {
+            tool: Tool::Pen,
+            color: 0xFF00_0000,
+            width: 0.003,
+            points: vec![0.1, 0.2, 0.3, 0.4],
+        };
+        self.act(Action::SaveScoreOverlay {
+            note_key: self.key(n),
+            overlay: Overlay {
+                content_key: self.key(n),
+                pages: vec![PageOverlay {
+                    page: 0,
+                    strokes: vec![stroke; strokes],
+                    texts: Vec::new(),
+                }],
+                modified: 0,
+            },
+        });
+    }
+
+    /// The strokes the viewer shows on score `n` opened from the library.
+    fn score_strokes(&self, n: usize) -> usize {
+        let row = self
+            .rows()
+            .into_iter()
+            .find(|row| row.note_key == self.key(n))
+            .expect("the score is in the library");
+        self.act(Action::OpenPdf {
+            relative_path: row.relative_path,
+            note_key: row.note_key,
+            item_id: None,
+        });
+        let strokes = self
+            .snapshot()
+            .viewer
+            .expect("the viewer is open")
+            .overlay
+            .map_or(0, |overlay| {
+                overlay.pages.iter().map(|page| page.strokes.len()).sum()
+            });
+        self.act(Action::CloseViewer);
+        strokes
+    }
+}
+
+#[test]
+fn score_marks_follow_the_score_to_another_device() {
+    let mut store = server();
+    let (a, b) = (Device::new(2), Device::new(2));
+    pair(&a, &b, &mut store);
+
+    a.effects();
+    a.draw_on_score(1, 2);
+    assert!(
+        a.effects().contains(&Effect::SyncSoon),
+        "a score mark is a change to sync"
+    );
+    sync(&a, &mut store);
+    sync(&b, &mut store);
+    assert_eq!(b.score_strokes(1), 2);
+    assert!(b.drawing_files().is_empty(), "no set item got the marks");
+
+    tick();
+    b.draw_on_score(1, 3);
+    sync(&b, &mut store);
+    sync(&a, &mut store);
+    assert_eq!(a.score_strokes(1), 3, "the newer marks win");
+
+    tick();
+    a.draw_on_score(1, 0);
+    sync(&a, &mut store);
+    sync(&b, &mut store);
+    assert_eq!(b.score_strokes(1), 0, "erasing them all is a tombstone");
+}

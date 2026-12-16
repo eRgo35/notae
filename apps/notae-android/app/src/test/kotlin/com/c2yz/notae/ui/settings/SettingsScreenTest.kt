@@ -1,15 +1,18 @@
 package com.c2yz.notae.ui.settings
 
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -63,6 +66,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,8 +133,22 @@ class SettingsScreenTest {
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
         assertEquals("in order: $order\n$tops", tops.sorted(), tops)
         compose.onNodeWithText("20 scores", useUnmergedTree = true).assertExists()
-        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertIsOff()
+        // Off, the switch is a button to the Sync page.
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertDoesNotExist()
         compose.onNodeWithText("Version 0.5.0", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun general_show_tour_dispatches() {
+        show(settings())
+
+        val tour = compose.scrollListTo("Show the tour")
+        val about = compose.onNodeWithText("About Notae", useUnmergedTree = true).getBoundsInRoot().top
+        val general = compose.onNodeWithText("General", useUnmergedTree = true).getBoundsInRoot().top
+        assertTrue(tour.getBoundsInRoot().top in general..about)
+        open("Show the tour")
+
+        assertEquals(listOf<Action>(Action.ShowTour), actions)
     }
 
     @Test
@@ -330,7 +348,7 @@ class SettingsScreenTest {
         }
         // The back arrow and Escape do the same on a page.
         open("Library")
-        compose.onNodeWithContentDescription("Back to settings").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Opening scores").assertIsDisplayed()
         open("Library")
         compose.onRoot().performKeyInput { pressKey(Key.Escape) }
@@ -467,14 +485,85 @@ class SettingsScreenTest {
             NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, syncActions = sync) } }
         }
         compose.onNodeWithText("On · Last synced 5 minutes ago", useUnmergedTree = true).assertExists()
+        // Turning sync off asks first: Cancel keeps it.
         compose.onNode(hasContentDescription("Sync") and isToggleable()).assertIsOn().performClick()
+        compose.onNodeWithText("Turn off sync?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Turn off sync?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls)
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off").performClick()
         assertEquals(listOf("turnOff"), calls)
 
-        // Off, the switch leads to the page that creates or joins.
+        // Off, the row is a button to the page that creates or joins, and says so.
         shown = settings()
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).assertDoesNotExist()
+        val setUp = compose.onNodeWithContentDescription("Sync")
+        assertEquals("Set up sync", setUp.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        setUp.performClick()
         compose.onNodeWithText("Create code").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_sync_page_switch_asks_before_turning_sync_off() {
+        val calls = mutableListOf<String>()
+        val sync = SyncActions.None.copy(turnOff = { calls += "turnOff" })
+        shown = syncOn()
+        compose.setContent { NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, syncActions = sync) } } }
+        compose.scrollListTo("Sync").performClick()
+        compose.waitForIdle()
+
+        // Only the switch turns it off; the card's text does nothing.
+        compose.onNodeWithText("On").performClick()
+        compose.onNodeWithText("Turn off sync?").assertDoesNotExist()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off").performClick()
+        assertEquals(listOf("turnOff"), calls)
+    }
+
+    @Test
+    fun the_turn_off_sync_question_survives_a_recreation() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { NotaeTheme { SettingsScreen(syncOn(), {}, ABOUT) } }
+        compose.scrollListTo("Sync").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Sync") and isToggleable()).performClick()
+        compose.onNodeWithText("Turn off sync?").assertExists()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithText("Turn off sync?").assertExists()
+    }
+
+    @Test
+    fun an_unfinished_source_choice_is_not_kept() {
+        show(settings())
+        open("Library")
+        compose.onNode(hasText("Link") and isSelectable()).performClick().assertIsSelected()
+        back()
+        open("Library")
+
+        compose.onNode(hasText("Folder on this device") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("Change").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_chosen_sources_options_start_at_its_text() {
+        show(settings())
+        open("Library")
+
+        val title = compose.onNodeWithText("Folder on this device", useUnmergedTree = true).getBoundsInRoot().left
+        val name = compose.onNodeWithText("NotaeRef", useUnmergedTree = true).getBoundsInRoot().left
+        assertEquals(title.value, name.value, 0.5f)
+    }
+
+    @Test
+    fun segmented_controls_name_their_group() {
+        show(settings())
+
+        compose.onNodeWithContentDescription("Opening scores").assertExists()
+        compose.onNodeWithContentDescription("Layout").assertExists()
     }
 
     // Large text and Polish.
@@ -513,6 +602,13 @@ class SettingsScreenTest {
                 assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ' || label[end - 1] == ' ')
             }
         }
+        // One label size across the page: Kompaktowy does not shrink its control alone.
+        val sizes = listOf("Notae", "Kompaktowy").map { label ->
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            layout.first().layoutInput.style.fontSize
+        }
+        assertEquals(sizes[0], sizes[1])
         compose.onRoot().captureRoboImage("src/test/screenshots/settings-fs13-phone-pl.png")
     }
 
@@ -527,14 +623,124 @@ class SettingsScreenTest {
         assertEquals(12f, (window.right - card.right).value, 0.5f)
     }
 
+    // A tablet: the list of six entries on the left, the chosen page on the right (#162).
+
+    /** The list's entry [title], chosen or not: its row is selectable, the page's title beside it is not. */
+    private fun entry(title: String) = compose.onNode(hasText(title) and isSelectable())
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun expanded_settings_shows_list_and_page() {
+        show(settings())
+
+        val entries = listOf(
+            "Library" to "Folder · NotaeRef",
+            "Sync" to "Off",
+            "Opening scores" to "Notae · Automatic",
+            "Library view" to "Normal",
+            "General" to "System default · Sets and favorites",
+            "About Notae" to "Version 0.5.0",
+        )
+        val tops = entries.map { (title, value) ->
+            entry(title).assertIsDisplayed().assert(hasText(value))
+            entry(title).getBoundsInRoot().top.value
+        }
+        assertEquals("in order: $entries\n$tops", tops.sorted(), tops)
+        // Library is chosen first, its page beside the list.
+        entry("Library").assertIsSelected()
+        val page = compose.onNode(hasText("Library") and isHeading()).assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the page is right of the list", page.left > entry("Library").getBoundsInRoot().right)
+        compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
+        // The settings themselves are on their pages, not in the list.
+        compose.onNodeWithText("White page").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun choosing_entry_swaps_right_pane() {
+        show(settings())
+
+        entry("About Notae").performClick()
+        compose.waitForIdle()
+        entry("About Notae").assertIsSelected()
+        compose.onNode(hasText("About Notae") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("abc1234").assertIsDisplayed()
+        compose.onNodeWithText("Where the scores come from").assertDoesNotExist()
+
+        entry("Opening scores").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("White page").assertIsDisplayed()
+        compose.onNodeWithText("abc1234").assertDoesNotExist()
+        // The list stays: no route is pushed, nothing goes to the core.
+        entry("Library").assertIsDisplayed()
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun back_closes_settings_from_two_panes() {
+        var left = 0
+        shown = settings()
+        compose.setContent {
+            val owner = LocalOnBackPressedDispatcherOwner.current
+            dispatcher = owner?.onBackPressedDispatcher
+            // The shell's Back, which leaves Settings; registered first, so Settings' own handler goes before it.
+            remember { object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { left++ } }.also { dispatcher?.addCallback(it) } }
+            NotaeTheme { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT) } }
+        }
+        compose.waitForIdle()
+        entry("Sync").performClick()
+        compose.waitForIdle()
+
+        back()
+        assertEquals(1, left)
+        // A page under a page still goes back to its parent first: Library status to Library.
+        entry("Library").performClick()
+        compose.onNodeWithText("Library status").performClick()
+        compose.waitForIdle()
+        back()
+        assertEquals(1, left)
+        compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
+        back()
+        assertEquals(2, left)
+        // Escape leaves too, from any entry.
+        entry("Sync").performClick()
+        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        assertEquals(listOf<Action>(Action.CloseSettings), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-xhdpi")
+    fun medium_window_keeps_sub_screens() {
+        show(settings())
+
+        // The phone's main page of cards, and its pages one at a time.
+        compose.onNodeWithText("White page").assertIsDisplayed()
+        compose.onNode(isSelectable() and hasText("Library")).assertDoesNotExist()
+        open("Sync")
+        compose.onNodeWithText("White page").assertDoesNotExist()
+        back()
+        compose.onNodeWithText("White page").assertIsDisplayed()
+    }
+
     // Screenshots (app/src/test/screenshots).
 
-    private fun shot(name: String, snapshot: Snapshot, phone: Boolean, dark: Boolean, zip: ZipImports = ZipImports.None, page: List<String> = emptyList()) {
+    private fun shot(
+        name: String,
+        snapshot: Snapshot,
+        phone: Boolean,
+        dark: Boolean,
+        zip: ZipImports = ZipImports.None,
+        page: List<String> = emptyList(),
+        then: () -> Unit = {},
+    ) {
         RuntimeEnvironment.setQualifiers(if (phone) "+w384dp-h832dp-xhdpi" else "+w1280dp-h800dp-xhdpi")
         shown = snapshot
         compose.setContent { NotaeTheme(dark = dark) { shown?.let { SettingsScreen(it, { action -> actions += action }, ABOUT, zip = zip) } } }
         compose.waitForIdle()
         page.forEach { open(it) }
+        then()
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("src/test/screenshots/$name-${if (phone) "phone" else "tablet"}-${if (dark) "dark" else "light"}.png")
     }
 
@@ -543,6 +749,16 @@ class SettingsScreenTest {
     @Test fun shot_main_phone_dark() = shot("settings", settings(), phone = true, dark = true)
 
     @Test fun shot_main_tablet_light() = shot("settings", syncOn(), phone = false, dark = false, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    /** T5: the list and the Library page of a link, dark. */
+    @Test fun shot_library_tablet_dark() = shot("settings-library", syncOn(), phone = false, dark = true, zip = linkZip(LinkResult.UP_TO_DATE))
+
+    /** T6: the Sync page chosen, and the small Turn off sync question at the bottom, light. */
+    @Test fun shot_sync_turn_off_tablet_light() = shot("settings-sync-turn-off", syncOn(), phone = false, dark = false) {
+        entry("Sync").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasContentDescription("Sync") and isToggleable())[1].performClick()
+    }
 
     @Test fun shot_library_link_phone_light() = shot("settings-library", settings(), phone = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE), page = listOf("Library"))
 

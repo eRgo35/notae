@@ -7,10 +7,14 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.c2yz.notae.R
 import com.c2yz.notae.core.PdfOpenError
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Opens a library PDF in the user's viewer, as 0.3.0 did (`v0.3.0:apps/notae-android/src/android/pdf_intent.rs`):
@@ -100,3 +104,21 @@ fun pdfShareIntent(documents: List<Uri>): Intent {
 }
 
 private const val PDF = "application/pdf"
+
+/**
+ * Finds each of [relativePaths] with [find] (off the main thread) and opens the share chooser for them: the selection
+ * bar's Share. False when nothing was shared, as no file was found or finding one failed, so the caller can say so.
+ */
+suspend fun shareScores(activity: Activity, relativePaths: List<String>, find: (String) -> Uri): Boolean {
+    val documents = try {
+        withContext(Dispatchers.IO) { relativePaths.map(find) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w("PdfOpener", "sharing the scores failed", error)
+        return false
+    }
+    if (documents.isEmpty()) return false
+    activity.startActivity(Intent.createChooser(pdfShareIntent(documents), null))
+    return true
+}

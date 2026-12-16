@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,7 +25,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -56,6 +61,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.c2yz.notae.core.LibraryView
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,9 +101,19 @@ class ListDetailSceneTest {
         )
     }
 
+    /** [snapshot] with a score note long enough that the details' body scrolls beside the page. */
+    private fun tall(snapshot: Snapshot): Snapshot =
+        snapshot.copy(selection = snapshot.selection!!.copy(row = snapshot.selection!!.row.copy(scoreNote = List(40) { "Line ${it + 1}" }.joinToString("\n"))))
+
+    private val sheet = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Score details")
+
     private val rows: List<Row> = Fixture.rows
     private val libraryTitle = hasText("All scores") and isHeading()
     private val ave = rows.indexOfFirst { it.title == "Ave Maria" }
+
+    /** Inside a set, where a tablet's tiles keep their ⋮ (outside one a long press picks): Kyrie eleison, item 2. */
+    private val palm = Fixture.palmSunday()
+    private val kyrie = 1
 
     @Test
     fun the_keyboard_keeps_both_panes() {
@@ -180,28 +196,28 @@ class ListDetailSceneTest {
 
     @Test
     @Config(qualifiers = "w915dp-h412dp-xhdpi")
-    fun short_wide_window_opens_details_alone() {
+    fun short_wide_window_shows_details_as_a_sheet() {
+        // #163: a short window has no two panes; the details are a sheet over the library.
         show(selecting(ave))
 
-        compose.onNodeWithTag(DETAILS_BODY_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
+        compose.onNode(sheet).assertExists()
+        compose.onNodeWithTag(DETAILS_BODY_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
-    fun narrow_window_shows_details_alone() {
+    fun narrow_window_shows_details_as_a_sheet() {
+        // #163: under two panes (a portrait tablet) the details are a sheet over the library, not a screen.
         show(selecting(ave))
 
+        compose.onNode(sheet).assertExists()
         compose.onNodeWithText("Open score").assertIsDisplayed()
-        compose.onNode(libraryTitle).assertDoesNotExist()
-        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
-        // Full width: the details card starts at the window's own margin.
-        val back = compose.onNodeWithContentDescription("Back to library").fetchSemanticsNode().boundsInRoot
-        assertTrue("details start at the left edge: $back", back.left < 100f)
+        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_new_snapshot_reaches_the_shown_screen() {
         // Navigation 3 remembers the entries until the back stack changes; a star toggled on the same details must
         // still show.
@@ -216,14 +232,14 @@ class ListDetailSceneTest {
 
     @Test
     fun choosing_another_score_updates_the_detail_pane_in_place() {
-        show(selecting(ave))
+        show(tall(selecting(ave)))
         compose.onNodeWithTag(DETAILS_BODY_TAG).performTouchInput { swipeUp() }
         compose.waitForIdle()
         val scrolled = detailsScroll()
         assertTrue("the details body scrolled", scrolled > 0f)
 
         // The core answers SelectScore (from the ⋮ sheet, a key or Next) with the next selection.
-        snapshot = selecting(ave + 1)
+        snapshot = tall(selecting(ave + 1))
         compose.waitForIdle()
 
         compose.onNodeWithText("${ave + 2} of ${rows.size}").assertIsDisplayed()
@@ -237,8 +253,10 @@ class ListDetailSceneTest {
 
     @Test
     fun back_in_two_panes_clears_selection_and_keeps_library() {
-        // The core's back() with details open clears the selection.
-        show(selecting(ave)) {
+        // The core's back() with details open clears the selection. Whole pages (Relaxed), as the tablet's grid was before
+        // Normal cropped them there too: the scroll this compares is the grid's estimate, which the card height sets.
+        val library = Fixture.library()
+        show(selecting(ave, library.copy(layout = library.layout.copy(libraryView = LibraryView.RELAXED)))) {
             backs++
             snapshot = snapshot.copy(selection = null)
         }
@@ -247,6 +265,7 @@ class ListDetailSceneTest {
         compose.onNode(libraryTitle).assertIsDisplayed()
         val scrolled = gridScroll()
         assertTrue("the grid scrolled", scrolled > 0f)
+        val first = firstVisibleScore()
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -255,7 +274,10 @@ class ListDetailSceneTest {
         assertEquals(emptyList<Action>(), actions)
         compose.onNodeWithText("Open score").assertDoesNotExist()
         compose.onNode(libraryTitle).assertIsDisplayed()
-        assertEquals(scrolled, gridScroll(), 0.5f)
+        // The grid keeps its place rather than going back to the top: the score that led it beside the pane is still in
+        // view. Its columns change from two to five, so the raw scroll is not the same.
+        assertTrue("the grid stays scrolled", gridScroll() > 0f)
+        assertScoreInView(first)
         // The library holds the keys again: Ctrl K opens search with nothing clicked.
         compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
@@ -263,8 +285,8 @@ class ListDetailSceneTest {
 
     @Test
     fun keys_step_again_after_an_overlay_closes_beside_the_library() {
-        val next = Action.SelectScore(rows[ave + 1].selectionId)
-        show(selecting(ave))
+        val next = Action.SelectScore(palm.rows[kyrie + 1].selectionId)
+        show(selecting(kyrie, palm))
 
         // The metadata editor opens over both panes and closes again.
         val editing = snapshot
@@ -275,8 +297,9 @@ class ListDetailSceneTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf<Action>(next), actions)
 
-        // The library's own ⋮ menu opens at the ⋮ in its pane, and Escape closes it.
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        // The library's own ⋮ menu (a set's: elsewhere a long press picks instead) opens at the ⋮ in its pane, and
+        // Escape closes it.
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         compose.onNode(isPopup()).assertExists()
         libraryRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
@@ -310,10 +333,10 @@ class ListDetailSceneTest {
 
     @Test
     fun escape_closes_the_sheet_beside_the_details_not_the_details() {
-        show(selecting(ave))
+        show(selecting(kyrie, palm))
         enterTouchMode()
 
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         // The menu's Edit details, beside the details' own.
         compose.onAllNodesWithText("Edit details").assertCountEquals(2)
         libraryRoot().performKeyInput { pressKey(Key.Escape) }
@@ -327,9 +350,9 @@ class ListDetailSceneTest {
     fun a_keyboard_opened_sheet_beside_the_details_focuses_its_first_action() {
         // Opened with Enter, as with a keyboard, so the window is not in touch mode: the library takes focus when the
         // sheet opens (for Escape in touch mode), and the sheet's first action must still win it.
-        show(selecting(ave))
+        show(selecting(kyrie, palm))
         setTouchMode(false)
-        compose.onNodeWithContentDescription("More actions for Ave Maria").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").requestFocus().performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertFalse(compose.activity.window.decorView.isInTouchMode)
         // The details have an Open score button too, in the right pane; the sheet sits over the library on the left.
@@ -343,7 +366,7 @@ class ListDetailSceneTest {
      * into Back and closes; Compose's test input reaches only Compose, so Escape goes to the library, which closes the
      * menu as it closes a sheet.
      */
-    private fun libraryRoot() = compose.onNode(isRoot() and hasAnyDescendant(hasContentDescription("More actions for Ave Maria")))
+    private fun libraryRoot() = compose.onNode(isRoot() and hasAnyDescendant(hasContentDescription("More actions for Kyrie eleison")))
 
     /** A tablet is in touch mode, where the sheet's actions cannot take the focus. */
     private fun enterTouchMode() = setTouchMode(true)
@@ -368,6 +391,30 @@ class ListDetailSceneTest {
 
     private fun detailsScroll(): Float =
         compose.onNodeWithTag(DETAILS_BODY_TAG).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    /** The cards in the score grid, without their ⋮. */
+    private fun gridCards() =
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)) and !hasContentDescription("More actions", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+
+    /** The first score wholly in the grid's view: the top row's first card. */
+    private fun firstVisibleScore(): String {
+        val grid = compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().boundsInRoot
+        return gridCards()
+            .filter { it.boundsInRoot.top >= grid.top - 0.5f && it.boundsInRoot.bottom <= grid.bottom + 0.5f }
+            .minWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
+            .config[SemanticsProperties.ContentDescription].first()
+    }
+
+    /** The card of [score] lies within the grid's view. */
+    private fun assertScoreInView(score: String) {
+        val grid = compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().boundsInRoot
+        val card = gridCards().firstOrNull { it.config[SemanticsProperties.ContentDescription].first() == score }
+        assertTrue("$score is composed in the grid", card != null)
+        val bounds = card!!.boundsInRoot
+        assertTrue("$score at $bounds is in the grid's view $grid", bounds.bottom > grid.top + 0.5f && bounds.top < grid.bottom - 0.5f)
+    }
 
     private fun gridScroll(): Float =
         compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()

@@ -26,7 +26,7 @@ The domain terms Notae's code, docs and issues use. Use these words; avoid the s
 - **Text note**: a free-text row placed between scores in a set.
 - **Score note**: the user's own note on a score, shown wherever the score opens. Private: never shared with others.
 - **Set note**: a note on one occurrence of a score in a set, shown after the score note when the score is opened from that set. A score that appears twice in a set has two set notes.
-- **Drawing**: the user's marks (pen, highlighter, text) on the pages of one occurrence of a score in a set, kept apart from the PDF and drawn over it. _Avoid:_ annotation (for the PDF format's own annotations), edit.
+- **Drawing**: the user's marks (pen, highlighter, text) on the pages of a score, kept apart from the PDF and drawn over it. They belong to the score and show wherever it opens, in the library or in any set; a set item with **In this set only** has its own marks instead, which show only there (every drawing made before 0.23.0 is of this kind). _Avoid:_ annotation (for the PDF format's own annotations), edit.
 - **Viewer**: Notae's own screen for reading a score's pages. The alternative, chosen in Settings, is the system's default app. _Avoid:_ preview (the thumbnail and details layout).
 - **Recent**: the scores opened most recently.
 - **Web app**: Notae in a browser, installable as a PWA at `app.notae.c2yz.com`. The same Rust core as Android runs in a Worker; data stays in that browser. _Avoid:_ website, online version.

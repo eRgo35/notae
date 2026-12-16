@@ -1,6 +1,8 @@
 package com.c2yz.notae.ui.library
 
 import com.c2yz.notae.ui.components.ClaimBack
+import com.c2yz.notae.ui.components.DialogButtons
+import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.AnimatedPresence
 import androidx.compose.ui.unit.Velocity
@@ -41,6 +43,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -55,10 +58,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,11 +75,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.Layout
@@ -95,6 +100,7 @@ import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.ui.components.ActionSheet
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.IconButton
@@ -127,9 +133,6 @@ private const val COMPOSER_PREFIX = "composer:"
 /** The slim rail of a short window. */
 internal const val SLIM_RAIL_TAG = "slimRail"
 
-/** The slim layout's composer filter, which opens the composer sheet. */
-internal const val FILTER_TAG = "filter"
-
 /**
  * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
  * the scores scroll, the toolbar (Back to sets inside a set, Search, and ⋮: Settings, or the set's own menu inside a set),
@@ -157,9 +160,11 @@ internal fun CompactLibrary(
         val collapse = remember(range) { TitleCollapse(range, { folded }, { folded = it }) }
         val fraction = if (range == 0f) 1f else folded / range
         var filterSheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
+        // The sort the set's ⋮ asked for, waiting for the user to confirm it replaces the set's order.
+        var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection)
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
@@ -203,6 +208,34 @@ internal fun CompactLibrary(
         ) { (label, icon, action) -> Fab(stringResource(label), painterResource(icon)) { onAction(action) } }
         ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
         FilterSheetOverlay(filterSheet, snapshot, onAction) { filterSheet = null }
+        SetSortConfirm(sortSet.takeIf { inSet }, { sortSet = null }) { by ->
+            sortSet = null
+            onAction(Action.SortSet(snapshot.sectionKey.removePrefix(SET_PREFIX), by))
+        }
+    }
+}
+
+/**
+ * "Replace this set's order?" before Sort by number or by title, as the set's hand-made order cannot be had back: Cancel,
+ * or Sort. At the bottom on a phone, as every confirmation; Back cancels it.
+ */
+@Composable
+private fun SetSortConfirm(by: ScoreSort?, onCancel: () -> Unit, onConfirm: (ScoreSort) -> Unit) {
+    val backState = rememberNavigationEventState(NavigationEventInfo.None)
+    NavigationBackHandler(state = backState, isBackEnabled = by != null, onBackCompleted = onCancel)
+    ClaimBack(by != null)
+    CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
+        AnimatedOverlay(by) { sort ->
+            val c = NotaeTheme.colors
+            val title = stringResource(R.string.set_sort_confirm_title)
+            NotaeDialog(title, onDismiss = onCancel) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.set_sort_confirm_body), color = c.muted, fontSize = 15.sp)
+                }
+                DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.set_sort_confirm), { onConfirm(sort) })
+            }
+        }
     }
 }
 
@@ -243,92 +276,11 @@ internal fun ComposerSheetOverlay(open: Boolean, snapshot: Snapshot, onAction: (
     }
 }
 
-/**
- * The library in a short window (a phone on its side, height under 480 dp): an icon-only rail with the sections and
- * Settings that fits 360 dp, the header, and the composers behind a filter button that opens the composer sheet
- * instead of a row of chips. Never the side panel, at any width.
- */
-@Composable
-internal fun SlimLibrary(
-    snapshot: Snapshot,
-    onAction: (Action) -> Unit,
-    header: @Composable () -> Unit,
-    inSet: Boolean,
-    composerSheet: Boolean,
-    onComposerSheet: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            NavRail(snapshot, onAction, Modifier.width(72.dp).fillMaxHeight().testTag(SLIM_RAIL_TAG).screenBar("rail"), slim = true)
-            Column(
-                Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, end = 16.dp, bottom = 8.dp),
-                verticalArrangement = collapsingGaps(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { header() }
-                    if (showsComposers(snapshot, inSet)) {
-                        IconButton(
-                            stringResource(R.string.library_composers),
-                            painterResource(R.drawable.ic_filter),
-                            { onComposerSheet(true) },
-                            Modifier.testTag(FILTER_TAG),
-                        )
-                    }
-                }
-                OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-                PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
-                content()
-            }
-        }
-        ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
-    }
-}
-
-/**
- * The library on a small tablet or a phone on its side: a navigation rail with the sections and Settings, then the
- * tablet's header (without the side-panel toggle) and the composer filter, which opens the composer sheet.
- */
-@Composable
-internal fun MediumLibrary(
-    snapshot: Snapshot,
-    onAction: (Action) -> Unit,
-    header: @Composable () -> Unit,
-    inSet: Boolean,
-    composerSheet: Boolean,
-    onComposerSheet: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Box(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxSize()) {
-        NavRail(snapshot, onAction, Modifier.width(RAIL_WIDTH).fillMaxHeight().screenBar("rail"))
-        Column(
-            Modifier.weight(1f).fillMaxHeight().padding(top = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = collapsingGaps(12.dp),
-        ) {
-            header()
-            if (showsComposers(snapshot, inSet)) {
-                Box(Modifier.screenBar("composers")) { ComposerChip(composerName(snapshot), { onComposerSheet(true) }) }
-            }
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-            PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
-            content()
-        }
-    }
-    ComposerSheetOverlay(composerSheet, snapshot, onAction, onComposerSheet)
-    }
-}
-
 /** The navigation rail's width, on a small tablet and beside the details on a tablet. */
 internal val RAIL_WIDTH = 88.dp
 
-/** The composer filter shows on All scores and on a composer's scores, when the library has composers. */
-internal fun showsComposers(snapshot: Snapshot, inSet: Boolean): Boolean =
-    !inSet && snapshot.composers.isNotEmpty() && (snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith(COMPOSER_PREFIX))
-
-@Composable
-internal fun composerName(snapshot: Snapshot): String =
-    snapshot.composers.firstOrNull { it.key == snapshot.sectionKey }?.name ?: stringResource(R.string.all_composers)
+/** The slim rail's width, in a short window. */
+internal val SLIM_RAIL_WIDTH = 72.dp
 
 /** A bottom bar or rail section is selected for its own section; All scores also for a composer's, Sets inside a set. */
 internal fun navSelected(key: String, current: String): Boolean =
@@ -380,8 +332,8 @@ private const val TOOLBAR_TITLE_SP = 20f
 
 /**
  * One UI's large title over the phone's toolbar, as one title that moves and shrinks from the [large] space above the
- * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle fades out
- * as it goes. The toolbar: Back to sets inside a set; Search, and ⋮ (the set's own inside a set).
+ * toolbar (its subtitle under it) into the toolbar's row as the list scrolls ([fraction] 0 to 1); the subtitle moves with
+ * it, always under it, and fades out on the way, so text never draws over text. The toolbar: Back to sets inside a set; Search, and ⋮ (the set's own inside a set).
  */
 @Composable
 private fun TitleBar(
@@ -392,19 +344,18 @@ private fun TitleBar(
     large: Dp,
     fraction: Float,
     selection: SelectionChrome?,
+    onSortSet: (ScoreSort) -> Unit,
 ) {
     val c = NotaeTheme.colors
     val title: @Composable () -> Unit = {
-        Text(
+        LargeTitle(
             // While selecting, "N selected" takes the title's place.
             selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
-            Modifier.screenFade().semantics { heading() },
-            color = c.foreground,
+            selecting = selection != null,
             fontSize = LARGE_TITLE_SP.sp,
-            fontWeight = FontWeight.SemiBold,
-            // Two lines while there is room; one, ellipsized, once it rests in the toolbar.
-            maxLines = if (fraction >= 1f) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
+            Modifier.screenFade(),
+            // Up to two lines, the same in the toolbar, so the text never snaps from two lines to one as it lands there.
+            maxLines = 2,
             lineHeight = 40.sp,
         )
     }
@@ -435,7 +386,7 @@ private fun TitleBar(
             Box(Modifier.screenBar("more")) {
                 if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
-                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction)
+                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction, onSortSet)
                 } else {
                     OverflowMenu(onAction)
                 }
@@ -470,14 +421,45 @@ private fun TitleBar(
         layout(width, constraints.maxHeight) {
             back?.placeRelative(edge, top + (bar - back.height) / 2)
             actions.placeRelative(width - edge - actions.width, top + (bar - actions.height) / 2)
-            under.placeRelativeWithLayer(largeX, captionY) { alpha = (1f - fraction * 1.6f).coerceIn(0f, 1f) }
-            text.placeRelativeWithLayer((largeX + (barX - largeX) * fraction).toInt(), (largeY + (barY - largeY) * fraction).toInt()) {
+            val titleX = (largeX + (barX - largeX) * fraction).toInt()
+            val titleY = (largeY + (barY - largeY) * fraction).toInt()
+            // Under the title wherever it is, gone by halfway.
+            under.placeRelativeWithLayer(titleX, (titleY + text.height * scale).toInt() + 4.dp.roundToPx()) { alpha = (1f - fraction * 2f).coerceIn(0f, 1f) }
+            text.placeRelativeWithLayer(titleX, titleY) {
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
             }
         }
     }
+}
+
+/**
+ * The library's large title, on a phone and on wider windows: the section's name, or "N selected" while [selecting],
+ * which TalkBack says as it changes; a heading, on up to [maxLines] lines.
+ */
+@Composable
+internal fun LargeTitle(
+    text: String,
+    selecting: Boolean,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+) {
+    Text(
+        text,
+        modifier.semantics {
+            heading()
+            if (selecting) liveRegion = LiveRegionMode.Polite
+        },
+        color = NotaeTheme.colors.foreground,
+        fontSize = fontSize,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = lineHeight,
+    )
 }
 
 /** ⋮: Settings. Scan library lives in Settings › Library, and the layout behind the filter row's button. */
@@ -527,12 +509,19 @@ internal fun ComposerChip(name: String, onClick: () -> Unit) =
     DropChip(name, stringResource(R.string.choose_composer, name), selected = false, onClick = onClick)
 
 /**
- * A filter chip: a pill with the [label] shown and a chevron, read as [description], opening its sheet; the field fill
- * while pressed, as [com.c2yz.notae.ui.components.Chip]. A [selected] chip (a filter that narrows the scores) is
- * accent-soft.
+ * A filter chip: a pill with the [label] shown (up to [maxLabelWidth], then ellipsized) and its [icon] (a chevron, or ✕
+ * for a chip that clears its filter), read as [description]; the field fill while pressed, as
+ * [com.c2yz.notae.ui.components.Chip]. A [selected] chip (a filter that narrows the scores) is accent-soft.
  */
 @Composable
-internal fun DropChip(label: String, description: String, selected: Boolean, onClick: () -> Unit) {
+internal fun DropChip(
+    label: String,
+    description: String,
+    selected: Boolean,
+    icon: Int = R.drawable.ic_chevron_down,
+    maxLabelWidth: Dp = Dp.Unspecified,
+    onClick: () -> Unit,
+) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -559,8 +548,16 @@ internal fun DropChip(label: String, description: String, selected: Boolean, onC
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, Modifier.clearAndSetSemantics { }, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp), tint = if (selected) c.onAccentSoft else c.muted)
+            Text(
+                label,
+                Modifier.widthIn(max = maxLabelWidth).clearAndSetSemantics { },
+                color = ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (selected) c.onAccentSoft else c.muted)
         }
     }
 }
@@ -650,12 +647,17 @@ private fun DoneBar(onAction: (Action) -> Unit) {
 }
 
 /**
- * The sections down the side, with Settings at the foot, for a window between a phone's and a tablet's. A [slim] rail
+ * The sections down the side, with Settings at the foot, on every window wider than a phone's; ☰ at its head unfolds
+ * the side menu ([onUnfold]) where it can show. A [slim] rail
  * (a short window) shows icons only, each read as its label, in 56 dp rows: 4 × 56 + 3 × 4 + 16 + 48 = 300 dp of 360.
  */
 @Composable
-internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false) {
+internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false, onUnfold: (() -> Unit)? = null) {
     Column(modifier.padding(vertical = if (slim) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // ☰ on a tablet's rail, where the side menu can unfold (T9).
+        onUnfold?.let {
+            IconButton(stringResource(R.string.library_show_sidebar), painterResource(R.drawable.ic_menu), it, Modifier.padding(bottom = 8.dp).screenBar("sidebarToggle"))
+        }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->
                 NavItem(

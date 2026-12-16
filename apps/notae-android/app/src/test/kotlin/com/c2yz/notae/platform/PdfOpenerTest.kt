@@ -109,4 +109,20 @@ class PdfOpenerTest {
     private companion object {
         const val DOCUMENTS = "com.c2yz.notae.test.shared.documents"
     }
+
+    @Test
+    fun sharing_scores_says_whether_anything_was_shared() = kotlinx.coroutines.runBlocking {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val shadow = org.robolectric.Shadows.shadowOf(activity)
+        val pdf = Uri.parse("content://scores/Ave.pdf")
+
+        assertTrue(shareScores(activity, listOf("Ave.pdf")) { pdf })
+        assertEquals(Intent.ACTION_CHOOSER, shadow.nextStartedActivity.action)
+
+        // A file the library no longer has, or nothing found: nothing is shared, and the caller says so.
+        org.junit.Assert.assertFalse(shareScores(activity, listOf("Gone.pdf")) { throw java.io.FileNotFoundException(it) })
+        org.junit.Assert.assertFalse(shareScores(activity, emptyList()) { pdf })
+        assertEquals(null, shadow.nextStartedActivity)
+    }
+
 }

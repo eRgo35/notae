@@ -14,5 +14,7 @@ pub use engine::{
     SyncOutcome, SyncPhase, SyncTrigger,
 };
 pub use qr::{QrMatrix, QrPayload, parse_payload, payload, qr_decode, qr_encode};
-pub use records::{Applied, Changed, LocalRecord, SETTINGS_KEY, SyncStores, data_hash};
+pub use records::{
+    Applied, Changed, LocalRecord, SCORE_DRAWING_PREFIX, SETTINGS_KEY, SyncStores, data_hash,
+};
 pub use state::{Seen, SyncKinds, SyncState, Tombstone};
