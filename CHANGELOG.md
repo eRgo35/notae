@@ -33,6 +33,7 @@ Notae 0.22.0 redesigns the Android app on phones and tablets and brings the same
 - Bottom sheets always slide in; scrollbars are inset and do not jump.
 - Drawing: lines not yet saved stay where they were drawn when In this set only is switched.
 - Web app in Safari: the library kept under Search and the viewer is hidden from assistive technology.
+- Web app: a search typed just before Search closed no longer filters the library behind it.
 
 ## [0.21.0] - 2026-12-15
 
