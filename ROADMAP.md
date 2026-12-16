@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-2 of 8 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+2 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
@@ -59,6 +59,8 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#174](https://github.com/eRgo35/notae/issues/174) test(web): the tour test reloads before the core has stored the finished tour
 - [ ] [#175](https://github.com/eRgo35/notae/issues/175) test(web): WebKit sync.spec ascannedcodejoinsonceconfirmed is flaky
 - [ ] [#176](https://github.com/eRgo35/notae/issues/176) Verification: motion filmstrips, web phone and tablet profiles, medium-width window
+- [ ] [#177](https://github.com/eRgo35/notae/issues/177) Web: a first visit on a slow phone shows only "Loading library…" for seconds
+- [ ] [#178](https://github.com/eRgo35/notae/issues/178) Web: the welcome screen's source rows don't react to the mouse
 
 ## Later
 
