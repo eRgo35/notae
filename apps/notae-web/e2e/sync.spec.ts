@@ -20,6 +20,7 @@ const button = (page: Page, name: string) => card(page).getByRole('button', { na
 
 async function openSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^Sync/ }).click();
   await expect(card(page)).toBeVisible();
 }
 

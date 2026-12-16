@@ -17,7 +17,10 @@ const serviceWorkerReady = (page: Page) =>
 /** The canvases that hold a drawn page. */
 const drawn = (page: Page) =>
   page.evaluate(
-    () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
+    () =>
+      [...document.querySelectorAll('.area canvas:not(.cover)')].filter(
+        (canvas) => (canvas as HTMLCanvasElement).width > 0,
+      ).length,
   );
 
 test('the manifest makes the app installable', async ({ page, request }) => {
@@ -78,6 +81,7 @@ test('Settings opens the license notices the build ships', async ({ page, reques
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^About Notae/ }).click();
   await page.getByRole('button', { name: 'Open-source licenses' }).click();
   await expect(page.getByRole('heading', { name: 'Open-source licenses' })).toBeVisible();
   await expect(page.locator('pre', { hasText: 'svelte' }).first()).toBeAttached();

@@ -1,0 +1,94 @@
+/**
+ * The app's motion, the same as Android's NotaeMotion (ui/theme/Motion.kt) and the W4 motion spec (#166), in
+ * milliseconds and pixels: [short] for state changes, [medium] for things that move (a sheet, a pane, the rail),
+ * [long] for a whole screen; a screen change fades the old screen out in [fadeOut] and the new one in over [fadeIn]
+ * with a [shift] slide. look.css has the same numbers as CSS custom properties.
+ */
+export const motion = {
+  short: 120,
+  medium: 220,
+  long: 300,
+  fadeOut: 90,
+  fadeIn: 220,
+  shift: 24,
+} as const;
+
+/** The system asks for less motion. */
+export function reducedMotion(): boolean {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** How long a movement of [ms] takes: none at all when the system asks for less motion. */
+export function duration(ms: number): number {
+  return reducedMotion() ? 0 : ms;
+}
+
+/** The screen changes started: only the last one clears the direction it left on the page. */
+let changes = 0;
+
+/**
+ * Shows another screen with [update], which must change the page before it returns: a shared-axis change, deeper
+ * ([direction] 'forward') or back, with a view transition where the browser has them and look.css's fade in where it
+ * does not. Resolves once the page has changed.
+ */
+export function screenChange(update: () => void, direction: 'forward' | 'back'): Promise<void> {
+  const root = document.documentElement;
+  const change = ++changes;
+  root.dataset.screenChange = direction;
+  const done = () => {
+    if (change === changes) delete root.dataset.screenChange;
+  };
+  if (typeof document.startViewTransition === 'function') {
+    const transition = document.startViewTransition(update);
+    transition.finished.then(done, done);
+    // A transition the browser skips still runs [update].
+    return transition.updateCallbackDone;
+  }
+  update();
+  // The class the fallback animates by is the direction itself; it goes once the screen is in.
+  setTimeout(done, motion.fadeIn);
+  return Promise.resolve();
+}
+
+/**
+ * Where each of [elements] in the window is now, for glide(). [elements] are in the order they go down the page (a
+ * list, or a grid row by row): the first in the window is found by halving, and only those in it are measured, so a
+ * library of thousands costs as much as one screen of it (#166).
+ */
+export function places(elements: ArrayLike<Element>): Map<Element, DOMRect> {
+  const shown = new Map<Element, DOMRect>();
+  let [low, high] = [0, elements.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (elements[middle]!.getBoundingClientRect().bottom > 0) high = middle;
+    else low = middle + 1;
+  }
+  for (let i = low; i < elements.length; i++) {
+    const box = elements[i]!.getBoundingClientRect();
+    if (box.top >= window.innerHeight) break;
+    shown.set(elements[i]!, box);
+  }
+  return shown;
+}
+
+/**
+ * FLIP: each element of [from] that the page moved since places() took it, within the window, is put back where it
+ * was and glides to its new place over Medium, emphasized; transforms only, nothing laid out again. One moved out of
+ * the window is there at once: gliding out, a `content-visibility: auto` element would be drawn again every frame. With
+ * less motion all are there at once.
+ */
+export function glide(from: Map<Element, DOMRect>): void {
+  const ms = duration(motion.medium);
+  if (ms === 0) return;
+  for (const [element, was] of from) {
+    if (!element.isConnected) continue;
+    const now = element.getBoundingClientRect();
+    if (now.bottom <= 0 || now.top >= window.innerHeight) continue;
+    const [dx, dy] = [was.left - now.left, was.top - now.top];
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+      duration: ms,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    });
+  }
+}

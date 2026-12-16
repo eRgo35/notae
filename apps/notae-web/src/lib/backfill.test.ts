@@ -3,9 +3,7 @@ import samplesUrl from '../../../../docs/store/notae-samples.zip?url';
 import { readDirectory, readEntry } from '../worker/zip';
 import { runBackfill, type BackfillDeps } from './backfill';
 import type { Backfill } from './core/types';
-import { openPdf, pageText, setupPdfjs } from './pdf';
-
-setupPdfjs();
+import { openPdf, pageText } from './pdf';
 
 const k = 'a'.repeat(64);
 const PATH = '04 - Silent Night.pdf';

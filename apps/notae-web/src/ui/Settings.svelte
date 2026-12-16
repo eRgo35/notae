@@ -1,29 +1,29 @@
 <script lang="ts">
-  // Settings (SettingsScreen.kt): Back and the title, the banner, then cards: the library (its
-  // name; Change opens the Library sheet, which holds the ZIP and the link), Open scores in with the
-  // Native notation switch, Sync, Language, Sets and
-  // favorites (Export sets, Import sets and how each went), storage on this device (use, whether the
-  // browser keeps it, Keep data, and on an iPhone or iPad the install hint), library maintenance
-  // (counts, the last scan, Scan library) and About (privacy policy, licenses).
-  import type { Action, OpenScoresIn, Snapshot, SyncError } from '../lib/core/types';
-  import { importErrorText } from '../lib/format';
-  import { t, type Language } from '../lib/i18n';
+  // Settings as list and detail (W3, SettingsScreen.kt): the six entries with their value lines on the left, the
+  // chosen page on the right, the first chosen when Settings opens. A narrow window shows the list, then the chosen
+  // page alone with its own Back to the list.
+  import { flushSync } from 'svelte';
+  import type { Action, Snapshot, SyncError } from '../lib/core/types';
+  import { syncStatusText } from '../lib/format';
+  import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
-  import {
-    formatBytes,
-    keepData,
-    needsInstall,
-    storageState,
-    type StorageState,
-  } from '../lib/storage';
+  import { keepData, needsInstall, storageState, type StorageState } from '../lib/storage';
   import Banner from './Banner.svelte';
   import Icon from './Icon.svelte';
-  import SyncCard, { type SyncHost } from './SyncCard.svelte';
+  import SettingsPages, {
+    LANGUAGES,
+    opening,
+    OPENINGS,
+    VIEWS,
+    type LibraryHost,
+    type SettingsPage,
+  } from './SettingsPages.svelte';
+  import type { SyncHost } from './SyncCard.svelte';
 
   let {
     snapshot,
     send,
-    onLibrary,
+    library,
     syncHost,
     syncRefused,
     storage = storageState,
@@ -32,7 +32,7 @@
   }: {
     snapshot: Snapshot;
     send: (action: Action) => void;
-    onLibrary: () => void;
+    library: LibraryHost;
     syncHost: SyncHost;
     /** Why the last Create or Join of sync did not begin. */
     syncRefused: SyncError | null;
@@ -42,21 +42,100 @@
     install?: boolean;
   } = $props();
 
-  const settings = $derived(snapshot.settings);
-  const scan = $derived(settings.latest_scan);
+  const ENTRIES: [SettingsPage, StringKey][] = [
+    ['library', 'settings_library'],
+    ['sync', 'settings_sync'],
+    ['opening', 'settings_opening_scores'],
+    ['view', 'settings_library_view'],
+    ['general', 'settings_general'],
+    ['about', 'settings_about'],
+  ];
+
+  // List and page side by side from 960 px, as the library's details pane.
+  const wideQuery = matchMedia('(min-width: 960px)');
+  let wide = $state(wideQuery.matches);
+  $effect(() => {
+    const changed = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', changed);
+    return () => wideQuery.removeEventListener('change', changed);
+  });
+
+  /** The page chosen in the list; a wide window shows the first until another is chosen. */
+  let chosen = $state<SettingsPage | null>(null);
+  const page = $derived(wide ? (chosen ?? 'library') : chosen);
   let kept = $state<StorageState | null>(null);
   let region = $state<HTMLElement>();
 
-  const CHOICES: [OpenScoresIn, StringKey][] = [
-    ['Notae', 'settings_open_in_notae'],
-    ['SystemApp', 'settings_open_in_system'],
-  ];
+  function value(entry: SettingsPage): string {
+    switch (entry) {
+      case 'library': {
+        const link = library.link;
+        if (link !== null) {
+          return t(
+            'settings_pair',
+            t('settings_source_link'),
+            link.url.replace(/^[a-z]+:\/\//i, ''),
+          );
+        }
+        // A ZIP and a folder are both copied in once, and which it was is not kept: say where it is.
+        const name = snapshot.settings.library_name ?? '';
+        return name === ''
+          ? t('web_storage_stored')
+          : t('settings_pair', t('web_storage_stored'), name);
+      }
+      case 'sync':
+        return snapshot.sync.phase === 'Off'
+          ? t('sync_off')
+          : t('settings_pair', t('sync_on'), syncStatusText(snapshot.sync));
+      case 'opening':
+        return t(OPENINGS[opening(snapshot.layout)]!);
+      case 'view': {
+        const view = VIEWS.find(([v]) => v === snapshot.layout.library_view);
+        return view === undefined ? '' : t(view[1]);
+      }
+      case 'general': {
+        const language = LANGUAGES.find(([tag]) => tag === snapshot.language) ?? LANGUAGES[0]!;
+        return t(language[1]);
+      }
+      case 'about':
+        return t('settings_version_value', __NOTAE_VERSION__);
+    }
+  }
 
-  const LANGUAGES: ['' | Language, StringKey][] = [
-    ['', 'settings_language_system'],
-    ['en', 'settings_language_english'],
-    ['pl', 'settings_language_polish'],
-  ];
+  let list = $state<HTMLElement>();
+  let pageBack = $state<HTMLButtonElement>();
+
+  /** Opens [entry]'s page; on a narrow window, where the list goes, the keyboard goes into the page. */
+  function choose(entry: SettingsPage): void {
+    chosen = entry;
+    if (wide) return;
+    flushSync();
+    pageBack?.focus();
+  }
+
+  /** Closes a narrow window's page, and the keyboard goes back to its entry in the list. */
+  function closePage(): void {
+    const was = chosen;
+    chosen = null;
+    flushSync();
+    list?.querySelector<HTMLElement>(`[data-entry="${was}"]`)?.focus();
+  }
+
+  /**
+   * The app's Back (the browser's Back and Escape): a narrow window's page goes back to the list, and true says
+   * it did. Otherwise false, and the app closes Settings.
+   */
+  export function back(): boolean {
+    if (wide || chosen === null) return false;
+    closePage();
+    return true;
+  }
+
+  /** Escape on a narrow window's page goes back to the list, not out of Settings. */
+  function keyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]') !== null) return;
+    if (back()) event.preventDefault();
+  }
 
   async function refresh(): Promise<void> {
     kept = await storage();
@@ -75,173 +154,75 @@
   $effect(() => region?.focus());
 </script>
 
-<main class="settings" tabindex="-1" bind:this={region}>
-  <header class="bar">
-    <button
-      type="button"
-      class="icon"
-      aria-label={t('details_back')}
-      onclick={() => send({ type: 'CloseSettings' })}
-    >
-      <Icon name="back" />
-    </button>
-    <h1>{t('screen_settings')}</h1>
-  </header>
-  <Banner banner={snapshot.banner} {send} />
-
-  <section aria-labelledby="settings-library">
-    <h2 id="settings-library">{t('web_library')}</h2>
-    <div class="line">
-      <span class="grow">{settings.library_name ?? ''}</span>
-      <button type="button" class="tonal" onclick={onLibrary}>{t('settings_change')}</button>
-    </div>
-  </section>
-
-  <section aria-labelledby="settings-open">
-    <h2 id="settings-open">{t('settings_open_scores_in')}</h2>
-    <div role="radiogroup" aria-labelledby="settings-open">
-      {#each CHOICES as [choice, label] (choice)}
-        <label class="line choice">
-          <input
-            type="radio"
-            name="open-scores-in"
-            checked={snapshot.layout.open_scores_in === choice}
-            onchange={() => send({ type: 'SetOpenScoresIn', choice })}
-          />
-          <span class="grow">{t(label)}</span>
-        </label>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<main class="settings" class:wide tabindex="-1" bind:this={region} onkeydown={keyDown}>
+  <div class="banner"><Banner banner={snapshot.banner} {send} /></div>
+  {#if page === null || wide}
+    <nav class="list" aria-labelledby="settings-title" bind:this={list}>
+      <header class="bar">
+        <button
+          type="button"
+          class="icon"
+          aria-label={t('details_back')}
+          onclick={() => send({ type: 'CloseSettings' })}
+        >
+          <Icon name="back" />
+        </button>
+        <h1 id="settings-title">{t('screen_settings')}</h1>
+      </header>
+      {#each ENTRIES as [entry, label] (entry)}
+        <button
+          type="button"
+          class="entry"
+          data-entry={entry}
+          aria-current={page === entry ? 'page' : undefined}
+          onclick={() => choose(entry)}
+        >
+          <span class="name">{t(label)}</span>
+          <span class="value">{value(entry)}</span>
+        </button>
       {/each}
-    </div>
-    <label class="line choice">
-      <span class="grow">{t('settings_native_notation')}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-describedby="settings-native-hint"
-        checked={snapshot.layout.native_notation}
-        onchange={(event) => send({ type: 'SetNativeNotation', on: event.currentTarget.checked })}
+    </nav>
+  {/if}
+  {#if page !== null}
+    <section class="page" aria-labelledby="settings-page-title">
+      <header class="bar">
+        {#if !wide}
+          <button
+            type="button"
+            class="icon"
+            aria-label={t('web_settings_back')}
+            bind:this={pageBack}
+            onclick={closePage}
+          >
+            <Icon name="back" />
+          </button>
+        {/if}
+        <h2 id="settings-page-title">
+          {t(ENTRIES.find(([entry]) => entry === page)![1])}
+        </h2>
+      </header>
+      <SettingsPages
+        {page}
+        {snapshot}
+        {send}
+        {library}
+        {syncHost}
+        {syncRefused}
+        {kept}
+        {install}
+        onKeep={keepNow}
       />
-    </label>
-    <p id="settings-native-hint" class="muted small">{t('settings_native_notation_hint')}</p>
-  </section>
-
-  <SyncCard sync={snapshot.sync} refused={syncRefused} host={syncHost} />
-
-  <section aria-labelledby="settings-language">
-    <h2 id="settings-language">{t('settings_language')}</h2>
-    <div role="radiogroup" aria-labelledby="settings-language">
-      {#each LANGUAGES as [tag, label] (tag)}
-        <label class="line choice">
-          <input
-            type="radio"
-            name="language"
-            checked={snapshot.language === tag}
-            onchange={() => send({ type: 'SetLanguage', tag, chosen: true })}
-          />
-          <span class="grow">{t(label)}</span>
-        </label>
-      {/each}
-    </div>
-  </section>
-
-  <section aria-labelledby="settings-sets">
-    <h2 id="settings-sets">{t('settings_sets')}</h2>
-    <div class="buttons">
-      <button type="button" class="tonal" onclick={() => send({ type: 'ExportSets' })}>
-        <Icon name="share" />{t('settings_export')}
-      </button>
-      <button type="button" class="tonal" onclick={() => send({ type: 'ImportRequested' })}>
-        <Icon name="add" />{t('settings_import')}
-      </button>
-    </div>
-    {#if settings.export !== null}
-      <p class:error={settings.export.type === 'Failed'} role="status">
-        {settings.export.type === 'Exported'
-          ? t('settings_exported')
-          : t('settings_export_failed', settings.export.detail)}
-      </p>
-    {/if}
-    {#if settings.import_status !== null}
-      <p class:error={settings.import_status.type === 'Failed'} role="status">
-        {settings.import_status.type === 'Imported'
-          ? t('settings_imported')
-          : t('settings_import_failed', importErrorText(settings.import_status.error))}
-      </p>
-    {/if}
-  </section>
-
-  <section aria-labelledby="settings-storage">
-    <h2 id="settings-storage">{t('web_storage')}</h2>
-    {#if install}
-      <p class="hint" role="note">{t('web_install_hint')}</p>
-    {/if}
-    {#if kept !== null}
-      <p>{t('web_storage_used', formatBytes(kept.usage), formatBytes(kept.quota))}</p>
-      <p class="muted">{t(kept.persisted ? 'web_storage_kept' : 'web_storage_not_kept')}</p>
-      {#if !kept.persisted}
-        <div class="buttons">
-          <button type="button" class="tonal" onclick={keepNow}>{t('web_storage_keep')}</button>
-        </div>
-      {/if}
-    {/if}
-  </section>
-
-  <section aria-labelledby="settings-maintenance">
-    <h2 id="settings-maintenance">{t('settings_maintenance')}</h2>
-    <dl>
-      <dt>{t('settings_indexed')}</dt>
-      <dd>{settings.indexed_count}</dd>
-      <dt>{t('settings_no_text')}</dt>
-      <dd>{settings.no_text_count}</dd>
-      <dt>{t('settings_last_scan')}</dt>
-      <dd>
-        {scan === null
-          ? t('settings_no_scan')
-          : t('settings_scan_summary', scan.added, scan.updated, scan.moved, scan.deleted)}
-      </dd>
-      {#if scan !== null && scan.conflicts > 0}
-        <dt>{t('settings_conflicts')}</dt>
-        <dd>{scan.conflicts}</dd>
-      {/if}
-      {#if scan !== null && scan.failures > 0}
-        <dt>{t('settings_failures')}</dt>
-        <dd>{scan.failures}</dd>
-      {/if}
-    </dl>
-    {#if settings.no_text_count > 0}
-      <p class="muted small">{t('settings_no_text_hint')}</p>
-    {/if}
-    <div class="buttons">
-      <button
-        type="button"
-        class="tonal"
-        disabled={!snapshot.rescan_enabled}
-        onclick={() => send({ type: 'Rescan' })}
-      >
-        {t('library_scan')}
-      </button>
-    </div>
-  </section>
-
-  <section aria-labelledby="settings-about">
-    <h2 id="settings-about">{t('settings_about')}</h2>
-    <p class="muted">{t('settings_local_note')}</p>
-    <p class="muted">{t('settings_version')} {__NOTAE_VERSION__}</p>
-    <div class="buttons">
-      <button type="button" class="text" onclick={() => send({ type: 'OpenPrivacyPolicy' })}>
-        {t('settings_privacy_policy')}
-      </button>
-      <button type="button" class="text" onclick={() => send({ type: 'OpenLicenses' })}>
-        {t('settings_licenses')}
-      </button>
-    </div>
-  </section>
+    </section>
+  {/if}
 </main>
 
 <style>
   .settings {
     box-sizing: border-box;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     gap: var(--space-m);
     max-width: 45rem;
     min-height: 100dvh;
@@ -249,71 +230,94 @@
     padding: var(--space-s) var(--space-m) var(--space-l);
     outline: none;
   }
+  .settings.wide {
+    grid-template-columns: 280px minmax(0, 1fr);
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+  .banner:empty {
+    display: none;
+  }
+  .wide .banner {
+    grid-column: 1 / -1;
+  }
   h1 {
     margin: 0;
     font-size: var(--text-l);
   }
-  section {
-    display: grid;
-    gap: var(--space-s);
-    padding: var(--space-m) var(--space-l);
-    border-radius: var(--radius);
-    background: var(--surface);
-  }
   h2 {
     margin: 0;
-    color: var(--accent);
-    font-size: 1rem;
+    font-size: var(--text-l);
+    font-weight: 650;
   }
-  p {
-    margin: 0;
+  .list {
+    display: grid;
+    align-content: start;
+    gap: 2px;
   }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-m);
-    min-height: 48px;
+  .wide .list {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow: auto;
+    box-sizing: border-box;
+    padding: var(--space-s) var(--space-s) var(--space-l);
+    border-right: 1px solid var(--line);
   }
-  .grow {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .list .bar {
+    margin-bottom: var(--space-s);
   }
-  .choice {
+  .entry {
+    display: grid;
+    gap: 2px;
+    min-height: 56px;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 24px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
     cursor: pointer;
   }
-  .choice input[type='radio'] {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    accent-color: var(--accent);
+  /* The narrow list is a card of rows, as on a phone. */
+  .settings:not(.wide) .entry {
+    border-radius: 0;
+    background: var(--surface);
   }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-s);
+  .settings:not(.wide) .entry:nth-child(2) {
+    border-radius: var(--radius) var(--radius) 0 0;
   }
-  .hint {
-    padding: var(--space-s) var(--space-m);
-    border-radius: var(--radius);
+  .settings:not(.wide) .entry:last-child {
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .settings:not(.wide) .entry + .entry {
+    border-top: 1px solid var(--line);
+  }
+  .entry[aria-current='page'] {
     background: var(--accent-soft);
+    font-weight: 600;
   }
-  dl {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: var(--space-s) var(--space-m);
-    margin: 0;
-  }
-  dd {
-    margin: 0;
-    text-align: end;
-  }
-  .small {
+  .value {
+    overflow: hidden;
+    color: var(--text-muted);
     font-size: var(--text-s);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
+  .page {
+    display: grid;
+    align-content: start;
+    gap: var(--space-s);
+    min-width: 0;
+  }
+  .wide .page {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: calc(680px + 2 * 40px);
+    padding: var(--space-m) 40px var(--space-l);
   }
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Library sheet: the library's name, the link it is kept up to date from (how the last check
   // went, Check now, Stop updating), a ZIP or link to replace it with, and Scan library.
-  import { agoText } from '../lib/format';
+  import { linkStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { LinkStatus } from '../lib/protocol';
   import TransferProgress from './TransferProgress.svelte';
@@ -42,23 +42,6 @@
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   });
-
-  function statusText(status: LinkStatus): string {
-    switch (status.result) {
-      case 'checking':
-        return t(status.read > 0 ? 'link_downloading_update' : 'link_checking');
-      case 'up_to_date':
-        return t('link_up_to_date', agoText(status.checkedAt));
-      case 'updated':
-        return t('link_updated', agoText(status.checkedAt));
-      case 'waiting':
-        return t('link_waiting');
-      case 'offline':
-        return t('link_check_offline');
-      case 'failed':
-        return t('link_check_failed');
-    }
-  }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="library-sheet-title" onclose={onClose}>
@@ -71,7 +54,7 @@
         class="status"
         role="status"
       >
-        {statusText(link)}
+        {linkStatusText(link)}
       </p>
       {#if link.result === 'checking' && link.read > 0}
         <TransferProgress read={link.read} total={link.total} />

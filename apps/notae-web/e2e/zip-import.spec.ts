@@ -11,16 +11,18 @@ test('a ZIP file becomes the library and survives a reload', async ({ page }) =>
   await expect(page.getByRole('listitem')).toHaveCount(12);
 });
 
-test('the Welcome screen speaks of a ZIP or .ntz file, and of a folder only where the browser can open one', async ({
+test('the Welcome screen offers a link, a ZIP or .ntz file, and a folder only where the browser can open one', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome to Notae' })).toBeVisible();
-  await expect(page.getByText('Import it from a ZIP or .ntz file.')).toBeVisible();
-  await expect(page.getByText('Notae keeps a copy in this browser.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Link/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Restore a backup.*\.ntz/ })).toBeVisible();
   const picker = await page.evaluate(() => 'showDirectoryPicker' in window);
-  await expect(page.getByText(/folder/i)).toHaveCount(picker ? 1 : 0);
-  if (picker) await expect(page.getByRole('button', { name: 'Choose score folder' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Folder on this computer/ })).toHaveCount(
+    picker ? 1 : 0,
+  );
 });
 
 test('a text file is refused with the Android message', async ({ page }) => {
@@ -32,7 +34,7 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
 });
 
 test('a failed import offers another file', async ({ page }) => {
@@ -130,7 +132,7 @@ test('a folder without PDFs, or one the browser cannot open, says so about the f
     (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker =
       async () => empty;
   });
-  await page.getByRole('button', { name: 'Choose score folder' }).click();
+  await page.getByRole('button', { name: /^Folder on this computer/ }).click();
   await expect(page.getByText('There are no PDFs in this folder.')).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
 
@@ -140,6 +142,6 @@ test('a folder without PDFs, or one the browser cannot open, says so about the f
         throw new DOMException('refused', 'SecurityError');
       };
   });
-  await page.getByRole('button', { name: 'Choose score folder' }).click();
+  await page.getByRole('button', { name: /^Folder on this computer/ }).click();
   await expect(page.getByText(/^The folder could not be read: /)).toBeVisible();
 });

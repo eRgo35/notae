@@ -21,6 +21,34 @@
     }
   }
 
+  /** What each watched thumbnail does once it comes near the window. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- callbacks, not state anything shows
+  const watched = new Map<Element, () => void>();
+  let observer: IntersectionObserver | null = null;
+
+  /** Calls [near] once [box] comes within 200 px of the window; one observer for every thumbnail (#166). */
+  function whenNear(box: Element, near: () => void): () => void {
+    observer ??= new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const call = watched.get(entry.target);
+          if (!entry.isIntersecting || call === undefined) continue;
+          stopWatching(entry.target);
+          call();
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    watched.set(box, near);
+    observer.observe(box);
+    return () => stopWatching(box);
+  }
+
+  function stopWatching(box: Element): void {
+    watched.delete(box);
+    observer?.unobserve(box);
+  }
+
   function load(name: string): Promise<string | null> {
     let url = urls.get(name);
     if (url === undefined) {
@@ -46,18 +74,23 @@
   let near = $state(false);
   let src = $state<string | null>(null);
 
+  /** The picture shows once decoded, so the tile does not draw it half-decoded (W4). */
+  function shown(image: HTMLImageElement): () => void {
+    let live = true;
+    void image
+      .decode()
+      .catch(() => {})
+      .then(() => {
+        if (live) image.classList.add('decoded');
+      });
+    return () => {
+      live = false;
+    };
+  }
+
   $effect(() => {
     if (box === undefined) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        near = true;
-        observer.disconnect();
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(box);
-    return () => observer.disconnect();
+    return whenNear(box, () => (near = true));
   });
 
   $effect(() => {
@@ -74,7 +107,7 @@
 </script>
 
 <span class="thumb" bind:this={box}>
-  {#if src !== null}<img {src} alt="" />{/if}
+  {#key src}{#if src !== null}<img {src} alt="" {@attach shown} />{/if}{/key}
 </span>
 
 <style>
@@ -89,5 +122,9 @@
     height: 100%;
     object-fit: cover;
     object-position: top;
+    opacity: 0;
+  }
+  img:global(.decoded) {
+    opacity: 1;
   }
 </style>

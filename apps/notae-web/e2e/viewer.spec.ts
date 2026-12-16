@@ -31,16 +31,19 @@ function pdfOfPages(count: number): Uint8Array {
   return new TextEncoder().encode(pdf);
 }
 
-/** The canvases that hold a drawn page. */
+/** The canvases that hold a drawn page: the pages' own, not their thumbnails or a big page's preview cover. */
 const drawn = (page: Page) =>
   page.evaluate(
-    () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
+    () =>
+      [...document.querySelectorAll('.area canvas:not(.cover)')].filter(
+        (canvas) => (canvas as HTMLCanvasElement).width > 0,
+      ).length,
   );
 
 /** The number in the PDF of the one page on screen, by where pdfOfPages drew its box; null with no box drawn. */
 const shownPage = (page: Page) =>
   page.evaluate(() => {
-    const canvas = document.querySelector('canvas');
+    const canvas = document.querySelector<HTMLCanvasElement>('.area canvas');
     if (canvas === null || canvas.width === 0) return null;
     const { width, height } = canvas;
     const column = canvas.getContext('2d')?.getImageData(width >> 1, 0, 1, height).data ?? [];
@@ -75,7 +78,10 @@ async function recordPdf(page: Page): Promise<void> {
       }
     };
     new MutationObserver((records) => {
-      counts.sized += records.filter((r) => r.target instanceof HTMLCanvasElement).length;
+      // The pages' canvases, not the thumbnails beside them.
+      counts.sized += records.filter(
+        (r) => r.target instanceof HTMLCanvasElement && r.target.closest('.area') !== null,
+      ).length;
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['width'] });
   });
 }
@@ -379,7 +385,7 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   const second = page.getByRole('img', { name: 'Line 2 of 5' });
   await expect(second).toBeVisible();
   // A score with no versions names none, and lines are not counted.
-  await expect(page.locator('.bar p')).toHaveCount(0);
+  await expect(page.locator('.viewer .bar p')).toHaveCount(0);
   await expect.poll(() => drawn(page)).toBe(5);
   // 520 points wide and 76 high, across the window.
   const box = await second.boundingBox();
@@ -429,8 +435,11 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  // Settings once the library is in: the import ending shows the library, over Settings opened before it.
+  await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Settings' }).click();
-  const native = page.getByRole('switch', { name: 'Native notation' });
+  await page.getByRole('button', { name: /^Opening scores/ }).click();
+  const native = page.getByRole('radio', { name: 'Line by line' });
   await native.click();
   await expect(native).toBeChecked();
   await page.getByRole('button', { name: 'Back' }).click();

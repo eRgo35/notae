@@ -23,6 +23,23 @@
     <string name="web_storage_keep">Keep data</string>
     <string name="web_folder_error_no_pdfs">There are no PDFs in this folder.</string>
     <string name="web_folder_error_unreadable">The folder could not be read: %1$s</string>
+    <!-- The details pane's page buttons (#157). -->
+    <string name="web_previous_page">Previous page</string>
+    <string name="web_next_page">Next page</string>
+    <!-- An open set's button that opens its first piece (T4, #157). -->
+    <string name="web_set_start">Start</string>
+    <!-- The welcome and the Library page on the web (W3, #157); the rest of the welcome and the tour use Android's
+         setup_* and tour_* keys. -->
+    <string name="web_source_folder_title">Folder on this computer</string>
+    <string name="web_source_folder_hint">Copy a folder of PDFs into this browser</string>
+    <string name="web_storage_stored">Stored in this browser</string>
+    <string name="web_viewer_pages">Pages</string>
+    <string name="web_viewer_zoom_in">Zoom in</string>
+    <string name="web_viewer_zoom_out">Zoom out</string>
+    <string name="web_viewer_fit">Fit</string>
+    <string name="web_viewer_two_pages">Two pages</string>
+    <string name="web_viewer_go_to_page">Go to page %1$d</string>
+    <string name="web_settings_back">Back to settings</string>
     <string name="web_draw_set_only">In this set only</string>
     <string name="web_draw_set_only_off_question">Use the score’s marks here?</string>
     <string name="web_draw_set_only_off_text">This set’s own marks are removed.</string>

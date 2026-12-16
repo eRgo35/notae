@@ -14,7 +14,8 @@
   // width (the View menu's switch, for each score at first as the Native notation setting has it,
   // off for a piece with hand drawings, and Draw turns it off: drawings belong to the PDF's pages);
   // when its file cannot be opened the PDF stays. Back and Escape close the viewer through the core
-  // (installBack).
+  // (installBack). On a wide window (W2) the pages' thumbnails stand beside them and the bar has Zoom, Fit, Two
+  // pages and Line by line; a turn slides the new pages in (W4).
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -28,6 +29,7 @@
     ViewerScale,
   } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import { duration, motion } from '../lib/motion';
   import {
     DrawSession,
     drawTarget,
@@ -54,7 +56,8 @@
   import LinePages from './LinePages.svelte';
   import Modal from './Modal.svelte';
   import NoteBlocks from './NoteBlocks.svelte';
-  import PageCanvas from './PageCanvas.svelte';
+  import PageCanvas, { drawSlots } from './PageCanvas.svelte';
+  import Thumb from './Thumb.svelte';
 
   let {
     viewer,
@@ -80,6 +83,13 @@
   const ARROW_STEP = 40;
   const SPACE_STEP = 0.875;
 
+  /** From this window width the pages have their thumbnails beside them and the bar its look buttons (W2). */
+  const WIDE_FROM = 960;
+  /** A page thumbnail's width, in CSS pixels. */
+  const THUMB_WIDTH = 84;
+  /** The thumbnails draw two at a time, after the first page: they never crowd the page being read (#166). */
+  const thumbSlot = drawSlots(2);
+
   /** How long the cue stays, as on Android. */
   const CUE_MILLIS = 1800;
 
@@ -100,6 +110,8 @@
   let areaHeight = $state(0);
   let scrollWidth = $state(0);
   let region = $state<HTMLElement>();
+  let areaBox = $state<HTMLElement>();
+  let stripBox = $state<HTMLElement>();
   let scroller = $state<HTMLElement>();
   let menu = $state<HTMLDialogElement>();
   let viewButton = $state<HTMLButtonElement>();
@@ -503,7 +515,40 @@
     const next = row + by;
     const target = rows[next];
     if (target === undefined) beyond(by);
-    else page = target[0] ?? 0;
+    else {
+      turnedBy = by;
+      page = target[0] ?? 0;
+    }
+  }
+
+  /** The way the last turn went, for the row it shows to slide in from (slideIn); 0 for none. */
+  let turnedBy = 0;
+
+  /** A row of pages shown by a turn slides in from the side it comes from, transform and opacity only (W4). */
+  function slideIn(element: HTMLElement): void {
+    const by = turnedBy;
+    turnedBy = 0;
+    const ms = duration(motion.medium);
+    if (by === 0 || ms === 0) return;
+    element.animate(
+      [
+        { transform: `translateX(${Math.sign(by) * motion.shift}px)`, opacity: 0 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: ms, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+  }
+
+  /** Shows page [index] of the part shown, from its thumbnail: the row it is in, turned to or scrolled to. */
+  function jump(index: number): void {
+    const to = rows.findIndex((r) => r.includes(index));
+    if (to < 0) return;
+    if (look.scroll) {
+      scroller?.scrollTo({ top: rowElement(to)?.offsetTop ?? 0 });
+      return;
+    }
+    turnedBy = to - row;
+    page = rows[to]?.[0] ?? 0;
   }
 
   /** The row element [index] in the scroll. */
@@ -540,12 +585,33 @@
     list.scrollTop = (list.children[at] as HTMLElement | undefined)?.offsetTop ?? 0;
   }
 
+  /** A tap at [x] across the pages' area turns on its outer thirds; none before the pages are in. */
+  function tapAt(x: number, width: number): void {
+    if (drawing !== null || !loaded || rows.length === 0) return;
+    if (x < width / 3) turn(-1);
+    else if (x > (width * 2) / 3) turn(1);
+  }
+
   function tapped(event: MouseEvent): void {
-    if (drawing !== null) return;
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    tapAt(event.clientX - box.left, box.width);
+  }
+
+  /**
+   * While the screen changes (a view transition, motion.ts screenChange), the browser gives every tap to the page's
+   * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands. Only then, only a
+   * single click (not the second of a double), and only on the pages: its place is the one in the sliding picture of
+   * the new screen, so within the slide's shift off their side it counts at their edge, and further out not at all.
+   */
+  function rootTapped(event: MouseEvent): void {
+    if (event.target !== document.documentElement || !areaBox) return;
+    if (document.documentElement.dataset.screenChange === undefined || event.detail > 1) return;
+    if (document.querySelector('dialog[open]') !== null) return;
+    const box = areaBox.getBoundingClientRect();
+    if (event.clientY < box.top || event.clientY > box.bottom) return;
     const x = event.clientX - box.left;
-    if (x < box.width / 3) turn(-1);
-    else if (x > (box.width * 2) / 3) turn(1);
+    if (x < -motion.shift || x > box.width + motion.shift) return;
+    tapAt(Math.min(Math.max(x, 0), box.width), box.width);
   }
 
   function keyDown(event: KeyboardEvent): void {
@@ -603,13 +669,73 @@
 
   // Only this menu changes the look. Its own copy, not the snapshot's: a second choice made before
   // the core answers the first would send the old values back.
-  let stored = untrack(() => ({
-    l: layout.viewer_layout,
-    p: layout.viewer_pages,
-    s: layout.viewer_scale,
-  }));
+  let stored = $state.raw(
+    untrack(() => ({
+      l: layout.viewer_layout,
+      p: layout.viewer_pages,
+      s: layout.viewer_scale,
+    })),
+  );
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
+
+  /** The percent a fitted page is shown at: the size the page has on screen against its printed size. */
+  function fittedPercent(): number {
+    const points = sizes[pdfIndex(page)] ?? { w: 595, h: 842 };
+    return (sizeOf(page).w / ((points.w / 72) * 96)) * 100;
+  }
+
+  /** The bar's Zoom in and Zoom out: the next of the View menu's percentages from the size shown now. */
+  function zoom(by: 1 | -1): void {
+    const next = zoomTo(by);
+    if (next !== undefined) pick(stored.l, stored.p, { type: 'Percent', value: next });
+  }
+  function zoomTo(by: 1 | -1): number | undefined {
+    const now = stored.s.type === 'Percent' ? stored.s.value : fittedPercent();
+    return by > 0 ? PERCENTS.find((p) => p > now) : PERCENTS.findLast((p) => p < now);
+  }
+
+  /** The line view on or off, from the bar or the View menu; drawing ends as it comes on. */
+  function setLines(on: boolean): void {
+    menu?.close();
+    linesOn = on;
+    if (on) finishDrawing();
+  }
+
+  const wide = $derived(innerWidth >= WIDE_FROM);
+  /** The pages of the part shown, by index, for the thumbnails. */
+  const pageIndexes = $derived(Array.from({ length: count }, (_, index) => index));
+  /** A page of the piece was drawn: the thumbnails wait for it. Each piece and version starts afresh. */
+  let firstDrawn = $derived.by(() => {
+    void pieceKey;
+    return false;
+  });
+  /** The thumbnails show on a wide window beside the pages of a score of several, not beside lines. */
+  const stripShown = $derived(
+    wide && loaded && !failed && lines === null && count > 1 && shownKey === pieceKey && firstDrawn,
+  );
+  /** The pages on screen, marked in the thumbnails. */
+  const onScreen = $derived(rows[row] ?? []);
+
+  /** The thumbnail of page [index], [THUMB_WIDTH] wide. */
+  function thumbSize(index: number): { w: number; h: number } {
+    const points = sizes[pdfIndex(index)] ?? { w: 595, h: 842 };
+    return { w: THUMB_WIDTH, h: Math.round((THUMB_WIDTH * points.h) / points.w) };
+  }
+
+  // The thumbnails keep the page being read in view.
+  $effect(() => {
+    const box = stripBox;
+    const first = onScreen[0];
+    // Null once the thumbnails are gone.
+    if (!box || first === undefined) return;
+    const thumb = box.children[first] as HTMLElement | undefined;
+    if (thumb === undefined) return;
+    const top = thumb.offsetTop - GAP;
+    const bottom = thumb.offsetTop + thumb.offsetHeight + GAP;
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+  });
 
   /** The name of the version on screen, null when there is only the whole score. */
   const version = $derived(
@@ -635,6 +761,7 @@
 </script>
 
 <svelte:window bind:innerWidth bind:innerHeight onkeydown={keyDown} />
+<svelte:document onclick={rootTapped} />
 
 {#snippet layer(index: number, size: { w: number; h: number })}
   <DrawLayer
@@ -680,6 +807,59 @@
       <h1>{viewer.row.title}</h1>
       {#if where !== ''}<p class="muted">{where}</p>{/if}
     </div>
+    {#if wide && loaded && !failed}
+      <!-- The look at hand on a wide window (W2); the View menu has all of it. -->
+      {#if lines === null}
+        <div class="zoom">
+          <button
+            type="button"
+            class="icon"
+            aria-label={t('web_viewer_zoom_out')}
+            disabled={zoomTo(-1) === undefined}
+            onclick={() => zoom(-1)}
+          >
+            <Icon name="zoom-out" />
+          </button>
+          <button
+            type="button"
+            class="fit"
+            onclick={() => pick(stored.l, stored.p, { type: 'FitPage' })}
+          >
+            {look.scale.type === 'Percent'
+              ? t('viewer_view_percent', look.scale.value)
+              : t('web_viewer_fit')}
+          </button>
+          <button
+            type="button"
+            class="icon"
+            aria-label={t('web_viewer_zoom_in')}
+            disabled={zoomTo(1) === undefined}
+            onclick={() => zoom(1)}
+          >
+            <Icon name="zoom-in" />
+          </button>
+        </div>
+        <button
+          type="button"
+          class="look"
+          aria-pressed={look.twoPages}
+          onclick={() => pick(stored.l, look.twoPages ? 'One' : 'Two', stored.s)}
+        >
+          <Icon name="two-pages" />{t('web_viewer_two_pages')}
+        </button>
+      {/if}
+      {#if linesPath !== null}
+        <button
+          type="button"
+          class="look"
+          aria-pressed={linesOn}
+          onclick={() => setLines(!linesOn)}
+        >
+          <Icon name="lines" />{t('viewer_view_lines')}
+        </button>
+      {/if}
+      <span class="divider"></span>
+    {/if}
     <button
       type="button"
       class="icon"
@@ -811,37 +991,96 @@
     <p class="changed" role="alert">{t('viewer_content_changed')}</p>
   {/if}
 
-  <!-- Taps on the outer thirds turn the pages; the keyboard turns and scrolls them (keyDown). -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="area" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onclick={tapped}>
-    {#if failed}
-      <p class="error" role="alert">{t('web_viewer_cannot_open')}</p>
-    {:else if loaded && opened !== null && shownKey === pieceKey && areaWidth > 0}
+  <div class="body">
+    {#if stripShown && opened !== null}
       {@const doc = opened.doc}
-      {#if lines !== null}
-        <LinePages
-          bind:this={linePages}
-          doc={lines.doc}
-          sizes={lines.sizes}
-          start={startLine(lines)}
-          fill={linesFit.fill}
-          across={linesFit.across}
-          white={layout.white_paper}
-          onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
-          onBeyond={beyond}
-        />
-      {:else if look.scroll}
-        {#key `${shownKey}|${look.twoPages}`}
-          <div
-            class="scroll"
-            bind:this={scroller}
-            bind:clientWidth={scrollWidth}
-            onscroll={scrolled}
-            {@attach scrollToPage}
+      <!-- The pages as thumbnails, those on screen marked; one shows its page (W2). -->
+      <nav class="strip" aria-label={t('web_viewer_pages')} bind:this={stripBox}>
+        {#each pageIndexes as index (index)}
+          {@const size = thumbSize(index)}
+          <button
+            type="button"
+            aria-label={t('web_viewer_go_to_page', index + 1)}
+            aria-current={onScreen.includes(index) ? 'page' : undefined}
+            onclick={() => jump(index)}
           >
-            {#each rows as pages (pages[0])}
-              <div class="row">
-                {#each pages as index (index)}
+            <PageCanvas
+              {doc}
+              number={pdfIndex(index) + 1}
+              w={size.w}
+              h={size.h}
+              lazy
+              root={stripBox}
+              slot={thumbSlot}
+            />
+            <span aria-hidden="true">{index + 1}</span>
+          </button>
+        {/each}
+      </nav>
+    {/if}
+    <!-- Taps on the outer thirds turn the pages; the keyboard turns and scrolls them (keyDown). -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
+      class="area"
+      bind:this={areaBox}
+      bind:clientWidth={areaWidth}
+      bind:clientHeight={areaHeight}
+      onclick={tapped}
+    >
+      {#if failed}
+        <p class="error" role="alert">{t('web_viewer_cannot_open')}</p>
+      {:else if !loaded && viewer.row.thumbnail !== null}
+        <!-- While the PDF opens, its kept first-page picture (#166). -->
+        <div class="first"><Thumb name={viewer.row.thumbnail} /></div>
+      {:else if loaded && opened !== null && shownKey === pieceKey && areaWidth > 0}
+        {@const doc = opened.doc}
+        {#if lines !== null}
+          <LinePages
+            bind:this={linePages}
+            doc={lines.doc}
+            sizes={lines.sizes}
+            start={startLine(lines)}
+            fill={linesFit.fill}
+            across={linesFit.across}
+            white={layout.white_paper}
+            onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
+            onBeyond={beyond}
+          />
+        {:else if look.scroll}
+          {#key `${shownKey}|${look.twoPages}`}
+            <div
+              class="scroll"
+              bind:this={scroller}
+              bind:clientWidth={scrollWidth}
+              onscroll={scrolled}
+              {@attach scrollToPage}
+            >
+              {#each rows as pages (pages[0])}
+                <div class="row">
+                  {#each pages as index (index)}
+                    {@const size = sizeOf(index)}
+                    <PageCanvas
+                      {doc}
+                      number={pdfIndex(index) + 1}
+                      w={size.w}
+                      h={size.h}
+                      label={t('viewer_page_description', index + 1, count)}
+                      lazy
+                      root={scroller}
+                      onDrawn={() => (firstDrawn = true)}
+                    >
+                      {#if layered}{@render layer(pdfIndex(index), size)}{/if}
+                    </PageCanvas>
+                  {/each}
+                </div>
+              {/each}
+            </div>
+          {/key}
+        {:else}
+          <div class="turned">
+            {#key row}
+              <div class="row" {@attach slideIn}>
+                {#each rows[row] ?? [] as index (index)}
                   {@const size = sizeOf(index)}
                   <PageCanvas
                     {doc}
@@ -849,38 +1088,20 @@
                     w={size.w}
                     h={size.h}
                     label={t('viewer_page_description', index + 1, count)}
-                    lazy
-                    root={scroller}
+                    onDrawn={() => (firstDrawn = true)}
                   >
                     {#if layered}{@render layer(pdfIndex(index), size)}{/if}
                   </PageCanvas>
                 {/each}
               </div>
-            {/each}
+            {/key}
           </div>
-        {/key}
-      {:else}
-        <div class="turned">
-          <div class="row">
-            {#each rows[row] ?? [] as index (index)}
-              {@const size = sizeOf(index)}
-              <PageCanvas
-                {doc}
-                number={pdfIndex(index) + 1}
-                w={size.w}
-                h={size.h}
-                label={t('viewer_page_description', index + 1, count)}
-              >
-                {#if layered}{@render layer(pdfIndex(index), size)}{/if}
-              </PageCanvas>
-            {/each}
-          </div>
-        </div>
+        {/if}
       {/if}
-    {/if}
-    <p class="cue" role="status">
-      {#key cue}{#if cue !== null}<span>{cue.text}</span>{/if}{/key}
-    </p>
+      <p class="cue" role="status">
+        {#key cue}{#if cue !== null}<span>{cue.text}</span>{/if}{/key}
+      </p>
+    </div>
   </div>
 </main>
 
@@ -930,11 +1151,7 @@
         type="checkbox"
         role="switch"
         checked={linesOn}
-        onchange={(event) => {
-          menu?.close();
-          linesOn = event.currentTarget.checked;
-          if (linesOn) finishDrawing();
-        }}
+        onchange={(event) => setLines(event.currentTarget.checked)}
       />
     </label>
     {#if linesOn}
@@ -1195,11 +1412,99 @@
     color: var(--text-muted);
     cursor: default;
   }
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
   .area {
     position: relative;
     flex: 1;
-    min-height: 0;
+    min-width: 0;
     background: var(--field);
+  }
+  .strip {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-s);
+    width: 120px;
+    flex: none;
+    box-sizing: border-box;
+    padding: var(--space-m) 0;
+    overflow-y: auto;
+    border-inline-end: 1px solid var(--line);
+  }
+  .strip button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs);
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-s);
+    cursor: pointer;
+  }
+  .strip button[aria-current='page'] {
+    outline: 2px solid var(--accent);
+    color: var(--accent);
+  }
+  .zoom {
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+    background: var(--field);
+  }
+  .zoom .fit {
+    min-width: 52px;
+    min-height: 40px;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .look {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 40px;
+    padding: 0 var(--space-m);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .look :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+  .look[aria-pressed='true'] {
+    border-color: var(--accent-soft);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .divider {
+    width: 1px;
+    height: 24px;
+    margin: 0 var(--space-xs);
+    background: var(--line);
+  }
+  .first {
+    position: absolute;
+    inset: var(--space-m);
+  }
+  .first :global(img) {
+    object-fit: contain;
+    object-position: center;
   }
   .area > .error {
     padding: var(--space-l);
