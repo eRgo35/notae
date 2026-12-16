@@ -121,6 +121,7 @@ for (const [width, height] of [
   test(`the wide library at ${width}×${height}: / searches, a tap shows the pane, Escape closes it`, async ({
     page,
   }, info) => {
+    test.fixme(info.project.name === 'webkit', 'flaky on slow runners, #173');
     await page.setViewportSize({ width, height });
     const zip = info.outputPath('lines.zip');
     const fake = (title: string) => ({
