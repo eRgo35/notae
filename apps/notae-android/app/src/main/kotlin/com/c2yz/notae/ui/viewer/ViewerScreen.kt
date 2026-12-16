@@ -280,17 +280,20 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val itemId = viewer.row.itemId
     // Marks go on the score, or on the set item while it is "In this set only" (as the switch is when they are saved).
     val setOnly by rememberUpdatedState(viewer.overlaySetOnly)
+    // Switched on, until the core's snapshot says so: a quick Done or Next then still saves to the item, not the score.
+    var pendingSetOnly by remember(piece) { mutableStateOf(false) }
     val noteKey = viewer.row.noteKey
     val save = { drawn: DrawSession? ->
         if (drawn != null && drawn.changed) {
             onAction(
-                if (setOnly && setId != null && itemId != null) Action.SaveOverlay(setId, itemId, drawn.overlay())
+                if ((setOnly || pendingSetOnly) && setId != null && itemId != null) Action.SaveOverlay(setId, itemId, drawn.overlay())
                 else Action.SaveScoreOverlay(noteKey, drawn.overlay()),
             )
         }
     }
     // The switch moved the marks (the item's own copy, or the score's again): drawing goes on over the marks now shown.
     LaunchedEffect(viewer.overlaySetOnly) {
+        if (viewer.overlaySetOnly) pendingSetOnly = false
         val old = session ?: return@LaunchedEffect
         session = DrawSession(viewer.overlay, noteKey).also { it.tool = old.tool }
     }
@@ -298,6 +301,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val switchSetOnly = { on: Boolean ->
         if (setId != null && itemId != null) {
             if (on) {
+                pendingSetOnly = true
                 onAction(Action.SaveOverlay(setId, itemId, session?.overlay() ?: viewer.overlay ?: Overlay(noteKey, emptyList())))
             } else {
                 leavingSetOnly = true
@@ -565,6 +569,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         if (leavingSetOnly) {
             ConfirmDrawingDialog(stringResource(R.string.draw_set_only_off_question), stringResource(R.string.draw_set_only_off), { leavingSetOnly = false }) {
                 leavingSetOnly = false
+                pendingSetOnly = false
                 if (setId != null && itemId != null) onAction(Action.SetOverlaySetOnly(setId, itemId, false))
             }
         }
