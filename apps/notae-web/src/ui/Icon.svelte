@@ -47,7 +47,8 @@
       | 'zoom-in'
       | 'zoom-out'
       | 'two-pages'
-      | 'lines';
+      | 'lines'
+      | 'eye-off';
   } = $props();
 </script>
 
@@ -138,6 +139,10 @@
     <path d="m5 15 7-7 7 7" />
   {:else if name === 'down'}
     <path d="m5 9 7 7 7-7" />
+  {:else if name === 'eye-off'}
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+    <path d="m4 4 16 16" />
   {:else if name === 'highlighter'}
     <path d="m9 15-3 3 1.5 1.5H11l1-1M9 15l8.5-8.5 3 3L12 18" />
   {:else if name === 'eraser'}
