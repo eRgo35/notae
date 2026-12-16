@@ -958,6 +958,20 @@ test('#168: a root tap with no screen change, or a second click of a double, doe
   }
 });
 
+test('#168: a root tap while the viewer is closing (a change back) does not turn the page', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  const { area, y } = middleOf();
+  document.documentElement.dataset.screenChange = 'back';
+  try {
+    rootClick(area.right - 10, y);
+    await settled();
+    await onPage(1);
+  } finally {
+    delete document.documentElement.dataset.screenChange;
+  }
+});
+
 test('#168: a root tap before the PDF has opened sends nothing, even in a set', async () => {
   let open = () => {};
   hold = () => new Promise<void>((resolve) => (open = resolve));

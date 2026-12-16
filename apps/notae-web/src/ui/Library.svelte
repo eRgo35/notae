@@ -152,6 +152,19 @@
   }
 
   let root = $state<HTMLElement>();
+  let setView = $state<SetView>();
+
+  /**
+   * The app's Back (Escape, the browser's Back), before the core's: a set row's drag ends, or the picking does; true
+   * says one did. Not under another screen or the tour, where the library keeps its picks.
+   */
+  export function back(): boolean {
+    if (root === undefined || root.closest('[inert]') !== null) return false;
+    if (setView?.back() === true) return true;
+    if (!selecting) return false;
+    setPicks([]);
+    return true;
+  }
 
   /** Select in the details (the keyboard's way in): picking starts with the score, and the keyboard is in the bar. */
   function selectFromDetails(row: Row): void {
@@ -355,14 +368,61 @@
       item_id: row.item_id,
     });
 
+  /** How soon a second click opens the score the first one chose. */
+  const DOUBLE_TAP_MS = 500;
+  /** The score the last single tap chose, and when. */
+  let lastTap: { id: string; at: number } | null = null;
+
+  function tapped(row: Row): void {
+    lastTap = { id: row.selection_id, at: performance.now() };
+    send({ type: 'SelectScore', selection_id: row.selection_id });
+  }
+
+  /**
+   * A double tap opens the score its first tap chose, wherever the second lands: the details that tap showed (the
+   * narrow window's sheet and its scrim, the wide one's pane and fewer columns) are under the pointer by then. Taken
+   * here before it reaches them.
+   */
+  function clickCapture(event: MouseEvent): void {
+    const tap = lastTap;
+    doubled = false;
+    if (event.detail < 2 || tap === null) return;
+    lastTap = null;
+    if (performance.now() - tap.at > DOUBLE_TAP_MS || selecting) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const row = snapshot.rows.find((other) => other.selection_id === tap.id);
+    if (row === undefined) return;
+    event.stopPropagation();
+    event.preventDefault();
+    doubled = true;
+    openScore(row);
+  }
+
+  /** The score opened from a double tap: its dblclick, wherever it lands (the details' page), opens nothing more. */
+  let doubled = false;
+  function dblclickCapture(event: MouseEvent): void {
+    if (!doubled) return;
+    doubled = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
+  /** The score last scrolled into view, and in which list: once each, not again as more of the list is drawn. */
+  let scrolledTo: { id: string; list: HTMLElement | undefined } | null = null;
   $effect(() => {
+    // A long section comes in parts: a score past the first is scrolled to once its part is drawn.
+    void drawnRows;
     if (selectedId !== null) {
       lastSelected = selectedId;
+      const list = rows;
+      if (scrolledTo?.id === selectedId && scrolledTo.list === list) return;
       // Beside the details the grid has fewer columns: the score moves, and stays in view.
-      rows
-        ?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
+      const tile = list?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`);
+      if (tile === null || tile === undefined) return;
+      tile.scrollIntoView({ block: 'nearest' });
+      scrolledTo = { id: selectedId, list };
     } else if (lastSelected !== null) {
+      scrolledTo = null;
       // Closed by Select, the keyboard stays in the selection's bar.
       if (!untrack(() => selecting))
         rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();
@@ -382,6 +442,8 @@
   style:--bar-end={paneOpen ? 'var(--wide-details)' : null}
   onpointerdowncapture={press}
   onkeydowncapture={press}
+  onclickcapture={clickCapture}
+  ondblclickcapture={dblclickCapture}
 >
   {#if wide}
     <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
@@ -484,6 +546,7 @@
     <Banner banner={snapshot.banner} {send} />
     {#if setId !== null}
       <SetView
+        bind:this={setView}
         {setId}
         entries={snapshot.set_entries}
         reordering={snapshot.reordering}
@@ -555,8 +618,7 @@
     {row}
     {view}
     selected={selection?.row.selection_id === row.selection_id}
-    onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
-    onOpen={() => openScore(row)}
+    onSelect={() => tapped(row)}
     picked={selecting ? picks.has(row.selection_id) : null}
     onPick={pickable ? (how) => pick(row, how) : undefined}
   />

@@ -63,6 +63,10 @@ async function watchTransitions(page: Page): Promise<void> {
 async function imported(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  // The scan's end, not its first "0 scores": on a busy machine it takes more than expect's 5 s (#167).
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.locator('.groups li')).toHaveCount(12);
 }
 
@@ -158,4 +162,21 @@ test.describe('large title (W4)', () => {
     expect(await titleScaleAt(page, 24)).toBe(1);
     expect(await titleScaleAt(page, 48)).toBe(1);
   });
+});
+
+test('a pressed button darkens at once and keeps its own shadow (#166)', async ({ page }) => {
+  await imported(page);
+  // A button with a shadow of its own, as a raised one would have.
+  await page.addStyleTag({ content: '.search-field { box-shadow: 0 1px 2px rgb(255, 0, 0); }' });
+  const field = page.locator('.search-field');
+  const box = (await field.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const pressed = await field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { shadow: style.boxShadow, image: style.backgroundImage };
+  });
+  await page.mouse.up();
+  expect(pressed.shadow).toBe('rgb(255, 0, 0) 0px 1px 2px 0px');
+  expect(pressed.image).toContain('gradient');
 });

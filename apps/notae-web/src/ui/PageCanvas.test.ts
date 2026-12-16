@@ -107,3 +107,25 @@ test('a sharp render that fails takes the preview cover away', async () => {
   expect(preview!.width).toBe(0);
   expect(getComputedStyle(preview!).display).toBe('none');
 });
+
+test('a page that fails to draw says so, for the thumbnails not to wait for it', async () => {
+  const widths: number[] = [];
+  let failed = 0;
+  const broken = Promise.reject(new Error('broken page'));
+  broken.catch(() => {});
+  const finish = [Promise.resolve(), broken];
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(PageCanvas, {
+    target,
+    props: {
+      doc: fakeDoc(widths, finish),
+      number: 1,
+      w: 600,
+      h: 800,
+      label: 'page',
+      onFailed: () => failed++,
+    },
+  });
+  await until(() => failed > 0);
+  expect(failed).toBe(1);
+});

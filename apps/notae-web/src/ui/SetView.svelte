@@ -91,6 +91,13 @@
     if (drag !== null) drag.dy = event.clientY - drag.startY;
   }
 
+  /** The app's Back (Escape, the browser's Back) during a drag ends it, the row back in its place: true says it did. */
+  export function back(): boolean {
+    if (drag === null) return false;
+    drag = null;
+    return true;
+  }
+
   function dragEnd(event: PointerEvent) {
     if (drag === null) return;
     const { id, from, pitch } = drag;
@@ -99,15 +106,6 @@
     if (index !== from) send({ type: 'MoveSetItemTo', item_id: id, index });
   }
 </script>
-
-<svelte:window
-  onkeydown={(event) => {
-    if (drag !== null && event.key === 'Escape') {
-      event.preventDefault();
-      drag = null;
-    }
-  }}
-/>
 
 {#if entries.length === 0}
   <div class="empty">

@@ -324,7 +324,8 @@ test('click_shows_details_pane_at_1440', async () => {
     `[data-selection-id="${row.selection_id}"]`,
   )!;
   tile.click();
-  tile.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  // The second click of a double: decided at the library's root, for the score the first one chose.
+  tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
   expect(sent).toEqual([
     { type: 'SelectScore', selection_id: row.selection_id },
     {

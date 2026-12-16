@@ -566,3 +566,32 @@ test('the keyboard scrolls the pages and the lines without a click on them', asy
   await expect(page.getByRole('img', { name: 'Line 1 of 5' })).toBeVisible();
   await scrolls();
 });
+
+// Each a score that the first click's details move, or cover, at that width.
+for (const [width, height, title] of [
+  [375, 740, 'Lobe den Herren'],
+  [1280, 800, 'Silent Night'],
+] as const) {
+  test(`a double click opens that score at ${width} px, though the first click shows its details`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+    await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole('listitem')).toHaveCount(12);
+    const tile = page.locator('.groups li .row').filter({ hasText: title });
+    await tile.scrollIntoViewIfNeeded();
+    const box = (await tile.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // As a hand does it, within a double click's half second: the details come between the two clicks, and the
+    // scores have moved for them (their glide lasts 220 ms).
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(300);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(page.locator('main.viewer h1')).toHaveText(title);
+  });
+}

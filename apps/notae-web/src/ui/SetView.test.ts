@@ -69,7 +69,7 @@ test('a drag dropped at its start sends nothing', () => {
   expect(sent).toEqual([]);
 });
 
-test('Escape puts the row back and sends nothing', () => {
+test("the app's Back (Escape) puts the row back and sends nothing", () => {
   const sent: Action[] = [];
   const target = render(sent);
   const grip = handle(target, 'A');
@@ -78,11 +78,13 @@ test('Escape puts the row back and sends nothing', () => {
   grip.dispatchEvent(pointer('pointermove', 300));
   flushSync();
   expect(row.style.transform).not.toBe('');
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect((shown as unknown as { back(): boolean }).back()).toBe(true);
   flushSync();
   expect(row.style.transform).toBe('');
   grip.dispatchEvent(pointer('pointerup', 300));
   expect(sent).toEqual([]);
+  // No drag: the core goes back.
+  expect((shown as unknown as { back(): boolean }).back()).toBe(false);
 });
 
 test('a cancelled pointer puts the row back and sends nothing', () => {

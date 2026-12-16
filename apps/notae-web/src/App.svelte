@@ -62,6 +62,7 @@
   /** Stops the browser's Back from going to the core. */
   let uninstallBack: (() => void) | null = null;
   let settingsView = $state<Settings>();
+  let libraryView = $state<Library>();
   /** The generation folder under `notae-library/` the library's files are in. */
   let libraryDir = $state<string | null>(null);
   /** Stops the back-fill that runs, if any. */
@@ -90,8 +91,11 @@
     block = null;
     client = CoreClient.start(onMessage);
     const started = client;
-    // A narrow Settings page goes back to the list before Settings closes.
-    uninstallBack = installBack(async () => settingsView?.back() === true || started.back());
+    // A narrow Settings page goes back to the list before Settings closes; a drag or the picking in the library ends
+    // before the core goes back a section, or out of the app.
+    uninstallBack = installBack(
+      async () => settingsView?.back() === true || libraryView?.back() === true || started.back(),
+    );
     setThumbnailReader((name) => started.readData(name));
     started.send({ type: 'syncForeground' });
   }
@@ -191,14 +195,16 @@
       return;
     }
     arriving = next;
-    void screenChange(() => {
+    screenChange(() => {
       const shown = arriving;
       arriving = null;
       if (shown === null) return;
       show(shown);
       // The transition captures the new screen once this returns: Svelte puts it in the page now.
       flushSync();
-    }, direction);
+    }, direction).catch((error: unknown) =>
+      console.warn('notae: the screen change failed:', error),
+    );
   }
 
   function show(next: Snapshot): void {
@@ -431,10 +437,18 @@
   }
 
   // Before the screens change, so the page is still the library's; after, the library is shown and put back.
+  /** What had the keyboard in the library as it went away (a score, Start, the Settings button), to give it back. */
+  let opener: HTMLElement | null = null;
+
   $effect.pre(() => {
     if (libraryShown) return;
     placeOfLibrary = window.scrollY;
     libraryAway = true;
+    const active = document.activeElement;
+    opener =
+      active instanceof HTMLElement && untrack(() => keptBox)?.contains(active) === true
+        ? active
+        : null;
   });
 
   $effect(() => {
@@ -442,11 +456,12 @@
     libraryAway = false;
     if (placeOfLibrary !== 0) window.scrollTo(0, placeOfLibrary);
     placeOfLibrary = 0;
-    // The screen that had the keyboard is gone: open details get it back, as when they opened.
-    if (document.activeElement === document.body)
-      untrack(() => keptBox)
-        ?.querySelector<HTMLElement>('section.details')
-        ?.focus();
+    // The screen that had the keyboard is gone: open details get it back, as when they opened; else what opened it.
+    const from = opener;
+    opener = null;
+    if (document.activeElement !== document.body) return;
+    const details = untrack(() => keptBox)?.querySelector<HTMLElement>('section.details');
+    (details ?? (from?.isConnected === true ? from : null))?.focus();
   });
 
   $effect.pre(() => {
@@ -573,6 +588,7 @@
       inert={!libraryShown || tourShown}
     >
       <Library
+        bind:this={libraryView}
         snapshot={library}
         send={dispatch}
         onLibrary={() => (librarySheet = true)}

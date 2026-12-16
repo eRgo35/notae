@@ -127,14 +127,16 @@ test('Ctrl-click and ⌘-click start and extend a selection, Shift-click picks a
   expect(sent.filter((a) => a.type === 'SelectScore')).toEqual([]);
 });
 
-test('escape_leaves_selection', () => {
+test("escape_leaves_selection: the app's Back ends the picking", () => {
   const { tile, count } = show();
   click(tile(0), { ctrlKey: true });
   expect(count()).toBe('1 selected');
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect((shown as unknown as { back(): boolean }).back()).toBe(true);
   flushSync();
   expect(count()).toBeNull();
   expect(tile(0).hasAttribute('aria-pressed')).toBe(false);
+  // Not picking: the core goes back.
+  expect((shown as unknown as { back(): boolean }).back()).toBe(false);
 });
 
 test('All picks every score shown, and again none', () => {
@@ -227,7 +229,7 @@ test('when picking ends, the keyboard goes back to the last picked score', () =>
   const { tile, button } = show();
   click(tile(1), { ctrlKey: true });
   click(tile(2), { ctrlKey: true });
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect((shown as unknown as { back(): boolean }).back()).toBe(true);
   flushSync();
   expect(document.activeElement).toBe(tile(2));
   click(tile(3), { ctrlKey: true });
