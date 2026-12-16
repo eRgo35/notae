@@ -406,4 +406,35 @@ class SelectionTest {
         back()
         assertEquals(1, backs)
     }
+
+    @Test
+    fun share_is_held_back_above_the_limit_and_says_why() {
+        var shared = 0
+        var canShare by mutableStateOf(false)
+        compose.setContent {
+            NotaeTheme {
+                SelectionActions(
+                    allFavorite = false,
+                    canAddToSet = true,
+                    single = false,
+                    canShare = canShare,
+                    onFavorite = {},
+                    onAddToSet = {},
+                    onShare = { shared++ },
+                    onDetails = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Share").performClick()
+        assertEquals("too many picks share nothing", 0, shared)
+        assertEquals(
+            "You can share up to $SHARE_MAX scores at a time",
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast(),
+        )
+
+        canShare = true
+        compose.onNodeWithText("Share").performClick()
+        assertEquals(1, shared)
+    }
 }

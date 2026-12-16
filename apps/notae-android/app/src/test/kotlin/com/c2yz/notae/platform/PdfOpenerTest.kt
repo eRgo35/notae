@@ -125,4 +125,18 @@ class PdfOpenerTest {
         assertEquals(null, shadow.nextStartedActivity)
     }
 
+    /** An activity whose share chooser cannot start, as when the intent is past the Binder limit. */
+    class TooLargeActivity : ComponentActivity() {
+        override fun startActivity(intent: Intent?) {
+            throw RuntimeException("Failure from system", android.os.TransactionTooLargeException())
+        }
+    }
+
+    @Test
+    fun sharing_too_many_scores_says_so_instead_of_crashing() = kotlinx.coroutines.runBlocking {
+        val activity = Robolectric.buildActivity(TooLargeActivity::class.java).setup().get()
+        val pdf = Uri.parse("content://scores/Ave.pdf")
+
+        org.junit.Assert.assertFalse(shareScores(activity, List(1000) { "Score $it.pdf" }) { pdf })
+    }
 }

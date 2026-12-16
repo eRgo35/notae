@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.library
 
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +100,9 @@ class SelectionState(initial: Set<String> = emptySet()) {
         val Saver: Saver<SelectionState, Any> = listSaver({ it.ids.toList() }, { SelectionState(it.toSet()) })
     }
 }
+
+/** The most scores Share sends at once: each rides twice in one intent, and about a thousand pass the Binder limit. */
+internal const val SHARE_MAX = 100
 
 /**
  * What the chrome shows while selecting: [count] in the top bar with the All checkbox ([allSelected], [onAll]), and the
@@ -158,13 +164,15 @@ internal fun CheckCircle(checked: Boolean, modifier: Modifier = Modifier) {
 /**
  * The action bar while selecting (in place of a phone's bottom navigation, beside a tablet's rail): Favorite (Unfavorite
  * when every picked score is one already), Add to set, Share and Details, which needs exactly one score; on a tablet
- * Details shows it in the pane.
+ * Details shows it in the pane. Share is held back above [SHARE_MAX] picks ([canShare] false): it looks dimmed, and a tap
+ * says why instead of sharing.
  */
 @Composable
 internal fun SelectionActions(
     allFavorite: Boolean,
     canAddToSet: Boolean,
     single: Boolean,
+    canShare: Boolean,
     onFavorite: () -> Unit,
     onAddToSet: () -> Unit,
     onShare: () -> Unit,
@@ -182,15 +190,33 @@ internal fun SelectionActions(
                 item,
             )
             BarAction(stringResource(R.string.selection_add_to_set), painterResource(R.drawable.ic_folder), onAddToSet, item, enabled = canAddToSet)
-            BarAction(stringResource(R.string.selection_share), painterResource(R.drawable.ic_share), onShare, item)
+            val context = LocalContext.current
+            val tooMany = stringResource(R.string.selection_share_too_many, SHARE_MAX)
+            BarAction(
+                stringResource(R.string.selection_share),
+                painterResource(R.drawable.ic_share),
+                if (canShare) onShare else ({ Toast.makeText(context, tooMany, Toast.LENGTH_LONG).show() }),
+                item.semantics { if (!canShare) stateDescription = tooMany },
+                dimmed = !canShare,
+            )
             BarAction(stringResource(R.string.selection_details), painterResource(R.drawable.ic_info), onDetails, item, enabled = single)
         }
     }
 }
 
-/** One action of [SelectionActions]: an icon over a short label, dimmed when not [enabled]. */
+/**
+ * One action of [SelectionActions]: an icon over a short label, dimmed when not [enabled], or when [dimmed] (still
+ * tappable, to say why it cannot act).
+ */
 @Composable
-private fun BarAction(label: String, icon: Painter, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true) {
+private fun BarAction(
+    label: String,
+    icon: Painter,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    dimmed: Boolean = false,
+) {
     val c = NotaeTheme.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -201,7 +227,7 @@ private fun BarAction(label: String, icon: Painter, onClick: () -> Unit, modifie
             .clip(RoundedCornerShape(16.dp))
             .background(fill)
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.38f)
+            .alpha(if (enabled && !dimmed) 1f else 0.38f)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

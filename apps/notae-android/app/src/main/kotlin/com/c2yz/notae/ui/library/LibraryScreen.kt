@@ -348,6 +348,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                     allFavorite = allFavorite,
                     canAddToSet = snapshot.setCards.isNotEmpty(),
                     single = picked.size == 1,
+                    canShare = picked.size <= SHARE_MAX,
                     // Favorite makes every picked score a favorite; when all are already, it takes them out instead.
                     onFavorite = {
                         picked.filter { allFavorite || !it.favorite }.map { it.noteKey }.distinct().forEach { onAction(Action.ToggleFavorite(it)) }

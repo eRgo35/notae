@@ -557,6 +557,7 @@
     <string name="selection_unfavorite">Usuń z ulubionych</string>
     <string name="selection_add_to_set">Dodaj do zestawu</string>
     <string name="selection_share">Udostępnij</string>
+    <string name="selection_share_too_many">Naraz możesz udostępnić najwyżej %1$d nut</string>
     <string name="selection_details">Szczegóły</string>
     <string name="settings_library">Biblioteka</string>
     <string name="settings_source_folder">Folder</string>
