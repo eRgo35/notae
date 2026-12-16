@@ -43,4 +43,5 @@
     <string name="web_tour_back">Back</string>
     <string name="web_tour_next">Next</string>
     <string name="web_tour_position">Card %1$d of %2$d</string>
+    <string name="web_settings_back">Back to settings</string>
 </resources>

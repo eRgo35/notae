@@ -2,6 +2,7 @@
   // Settings as list and detail (W3, SettingsScreen.kt): the six entries with their value lines on the left, the
   // chosen page on the right, the first chosen when Settings opens. A narrow window shows the list, then the chosen
   // page alone with its own Back to the list.
+  import { flushSync } from 'svelte';
   import type { Action, Snapshot, SyncError } from '../lib/core/types';
   import { syncStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -69,10 +70,18 @@
     switch (entry) {
       case 'library': {
         const link = library.link;
+        if (link !== null) {
+          return t(
+            'settings_pair',
+            t('settings_source_link'),
+            link.url.replace(/^[a-z]+:\/\//i, ''),
+          );
+        }
+        // A ZIP and a folder are both copied in once, and which it was is not kept: say where it is.
         const name = snapshot.settings.library_name ?? '';
-        return link !== null
-          ? t('settings_pair', t('settings_source_link'), link.url.replace(/^[a-z]+:\/\//i, ''))
-          : t('settings_pair', t('settings_source_zip'), name);
+        return name === ''
+          ? t('web_storage_stored')
+          : t('settings_pair', t('web_storage_stored'), name);
       }
       case 'sync':
         return snapshot.sync.phase === 'Off'
@@ -93,16 +102,39 @@
     }
   }
 
+  let list = $state<HTMLElement>();
+  let pageBack = $state<HTMLButtonElement>();
+
+  /** Opens [entry]'s page; on a narrow window, where the list goes, the keyboard goes into the page. */
   function choose(entry: SettingsPage): void {
     chosen = entry;
+    if (wide) return;
+    flushSync();
+    pageBack?.focus();
+  }
+
+  /** Closes a narrow window's page, and the keyboard goes back to its entry in the list. */
+  function closePage(): void {
+    const was = chosen;
+    chosen = null;
+    flushSync();
+    list?.querySelector<HTMLElement>(`[data-entry="${was}"]`)?.focus();
+  }
+
+  /**
+   * The app's Back (the browser's Back and Escape): a narrow window's page goes back to the list, and true says
+   * it did. Otherwise false, and the app closes Settings.
+   */
+  export function back(): boolean {
+    if (wide || chosen === null) return false;
+    closePage();
+    return true;
   }
 
   /** Escape on a narrow window's page goes back to the list, not out of Settings. */
   function keyDown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || wide || chosen === null) return;
-    if (document.querySelector('dialog[open]') !== null) return;
-    event.preventDefault();
-    chosen = null;
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]') !== null) return;
+    if (back()) event.preventDefault();
   }
 
   async function refresh(): Promise<void> {
@@ -126,7 +158,7 @@
 <main class="settings" class:wide tabindex="-1" bind:this={region} onkeydown={keyDown}>
   <div class="banner"><Banner banner={snapshot.banner} {send} /></div>
   {#if page === null || wide}
-    <nav class="list" aria-labelledby="settings-title">
+    <nav class="list" aria-labelledby="settings-title" bind:this={list}>
       <header class="bar">
         <button
           type="button"
@@ -142,6 +174,7 @@
         <button
           type="button"
           class="entry"
+          data-entry={entry}
           aria-current={page === entry ? 'page' : undefined}
           onclick={() => choose(entry)}
         >
@@ -158,8 +191,9 @@
           <button
             type="button"
             class="icon"
-            aria-label={t('sync_scan_back')}
-            onclick={() => (chosen = null)}
+            aria-label={t('web_settings_back')}
+            bind:this={pageBack}
+            onclick={closePage}
           >
             <Icon name="back" />
           </button>

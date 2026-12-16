@@ -48,3 +48,42 @@ test('the tour comes once over a new library, and General shows it again', async
   await expect(tour).toHaveAccessibleName('Your library');
   await expect(page.locator('.groups li')).toHaveCount(12);
 });
+
+test.describe('on a narrow window', () => {
+  test.use({ viewport: { width: 700, height: 900 } });
+
+  test('Escape after a click on a page goes back to the list, then out of Settings', async ({
+    page,
+  }) => {
+    await imported(page);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: /^Sync/ }).click();
+    const back = page.getByRole('button', { name: 'Back to settings' });
+    await expect(back).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(back).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Sync/ })).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.groups li')).toHaveCount(12);
+  });
+
+  test("the browser's Back on a page goes back to the list, then out of Settings", async ({
+    page,
+  }) => {
+    await imported(page);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: /^General/ }).click();
+    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'General' })).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^General/ })).toBeFocused();
+
+    await page.goBack();
+    await expect(page.locator('.groups li')).toHaveCount(12);
+  });
+});

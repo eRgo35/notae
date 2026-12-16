@@ -70,8 +70,30 @@ test('tour_four_cards_skip_finishes', () => {
   escape(dialog);
   expect(sent).toEqual([{ type: 'TourFinished' }]);
 
+  // The tour finishes once, however many ways it is asked to.
   button(dialog, 'Skip').click();
-  expect(sent).toEqual([{ type: 'TourFinished' }, { type: 'TourFinished' }]);
+  expect(sent).toEqual([{ type: 'TourFinished' }]);
+});
+
+test('a double Skip finishes the tour once', () => {
+  const sent: Action[] = [];
+  const dialog = render(sent);
+  button(dialog, 'Skip').click();
+  button(dialog, 'Skip').click();
+  dialog.close();
+  expect(sent).toEqual([{ type: 'TourFinished' }]);
+});
+
+test('Back to the first card keeps the keyboard on Next', () => {
+  const dialog = render([]);
+  button(dialog, 'Next').click();
+  flushSync();
+  const back = button(dialog, 'Back');
+  back.focus();
+  back.click();
+  flushSync();
+  expect(back.disabled).toBe(true);
+  expect(document.activeElement).toBe(button(dialog, 'Next'));
 });
 
 test('Next on the last card finishes the tour', () => {

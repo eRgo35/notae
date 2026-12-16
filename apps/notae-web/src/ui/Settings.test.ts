@@ -127,10 +127,45 @@ test('a narrow window shows the list, then the chosen page with its own Back', a
   await open(target, 'General');
   expect(target.querySelector('nav.list')).toBeNull();
   expect(pageTitle(target)).toBe('General');
-  target.querySelector<HTMLButtonElement>(`button[aria-label="${t('sync_scan_back')}"]`)!.click();
+  // The keyboard goes into the page, and back to its entry when the page closes.
+  const back = target.querySelector<HTMLButtonElement>(
+    `button[aria-label="${t('web_settings_back')}"]`,
+  )!;
+  expect(document.activeElement).toBe(back);
+  back.click();
   flushSync();
+  await tick();
   expect(target.querySelector('.page')).toBeNull();
   expect(target.querySelector('nav.list')).not.toBeNull();
+  expect(document.activeElement).toBe(entry(target, 'General'));
+});
+
+test('Escape after a click on a narrow page goes back to the list', async () => {
+  const target = await render([], snapshot, { width: 700 });
+  await open(target, 'Sync');
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  );
+  flushSync();
+  await tick();
+  expect(target.querySelector('.page')).toBeNull();
+  expect(document.activeElement).toBe(entry(target, 'Sync'));
+});
+
+test('back() closes a narrow page first, and leaves the rest to the app', async () => {
+  const target = await render([], snapshot, { width: 700 });
+  const settings = shown as { back: () => boolean };
+  expect(settings.back()).toBe(false);
+  await open(target, 'About Notae');
+  expect(settings.back()).toBe(true);
+  flushSync();
+  expect(target.querySelector('.page')).toBeNull();
+  expect(settings.back()).toBe(false);
+});
+
+test('a wide window leaves back() to the app', async () => {
+  await render([], snapshot);
+  expect((shown as { back: () => boolean }).back()).toBe(false);
 });
 
 test('library_page_shows_only_chosen_source', async () => {
@@ -156,18 +191,37 @@ test('library_page_shows_only_chosen_source', async () => {
   zip.click();
   flushSync();
   expect(button(target, t('link_check_now'))).toBeUndefined();
+  expect(zip.checked).toBe(false);
+  expect(checked?.checked).toBe(true);
   button(target, t('zip_choose')).click();
   expect(kept).toEqual(['check', 'zip']);
 });
 
-test('without a link the library is a ZIP, and Link offers its address field', async () => {
+test('without a link the library is stored in this browser, and Link offers its address field', async () => {
   const target = await render([], snapshot);
+  // A ZIP and a folder are both copied in once: which one it was is not known, so no source is checked.
+  expect(entry(target, 'Library').querySelector('.value')?.textContent).toBe(
+    'Stored in this browser · Samples',
+  );
   const radios = [...target.querySelectorAll<HTMLInputElement>('.page input[type=radio]')];
-  expect(radios.find((radio) => radio.checked)?.labels?.[0]?.textContent).toContain('ZIP file');
+  expect(radios.some((radio) => radio.checked)).toBe(false);
   expect(target.querySelector('.page input[inputmode=url]')).toBeNull();
-  radios.find((radio) => radio.labels?.[0]?.textContent?.includes('Link'))!.click();
+  // Picking a source shows its options; the radio is checked only once the library changes.
+  const linkRadio = radios.find((radio) => radio.labels?.[0]?.textContent?.includes('Link'))!;
+  linkRadio.click();
   flushSync();
   expect(target.querySelector('.page input[inputmode=url]')).not.toBeNull();
+  expect(radios.some((radio) => radio.checked)).toBe(false);
+});
+
+test('a library without a name shows no empty name', async () => {
+  const target = await render([], {
+    ...snapshot,
+    settings: { ...snapshot.settings, library_name: null },
+  });
+  expect(entry(target, 'Library').querySelector('.value')?.textContent).toBe(
+    'Stored in this browser',
+  );
 });
 
 test('storage_line_shows_usage', async () => {
