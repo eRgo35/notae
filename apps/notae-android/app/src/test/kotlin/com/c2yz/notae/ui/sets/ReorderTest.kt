@@ -34,6 +34,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.nav.LocalInDetailPane
+import androidx.compose.runtime.CompositionLocalProvider
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SetEntry
@@ -141,6 +143,31 @@ class ReorderTest {
         // Two rows down, and the long press neither opened the score nor started a selection.
         assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
         compose.onNodeWithText("1 selected").assertDoesNotExist()
+    }
+
+    @Test
+    fun tablet_set_reorders_by_long_press_drag() {
+        // T4: beside the list of sets, the set's rows move by press and drag in place, without entering reorder mode.
+        shown = Fixture.palmSunday()
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme { CompositionLocalProvider(LocalInDetailPane provides true) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
+        }
+        compose.assertAllClickablesLabelled()
+        compose.assertClickTargetsAtLeast48dp(density)
+        val row = with(density) { 80.dp.toPx() }
+        val kyrie = compose.onNodeWithContentDescription("2. Kyrie eleison")
+
+        kyrie.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row))
+        }
+        assertEquals(emptyList<Action>(), actions)
+        kyrie.performTouchInput { up() }
+
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
     }
 
     @Test

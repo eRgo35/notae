@@ -81,9 +81,10 @@ private val ROW_HEIGHT = 80.dp
  * or text note (tinted) with a drag handle, up, down and remove. Up and down are the dependable path for TalkBack and keyboards; the handle
  * drags a row by whole rows and sends one [Action.MoveSetItemTo] when it is dropped.
  *
- * A phone shows every set this way, on the plain background: a row has the handle, a small cover, the title and its
+ * Outside [reordering] every set shows this way ([DragSetRow]): a row has the handle, a small cover, the title and its
  * number, and its ⋮ ([onMore], [onNoteMore]); a tap opens the score ([onOpen]) and a long press drags the row as the
- * handle does. TalkBack moves a row with its actions instead of the arrows.
+ * handle does. TalkBack moves a row with its actions instead of the arrows. A phone shows the rows on the plain
+ * background and has no reorder mode; a tablet (T4) shows them in a card, with each piece's place in the set.
  */
 @Composable
 internal fun ReorderList(
@@ -93,8 +94,13 @@ internal fun ReorderList(
     onOpen: (com.c2yz.notae.core.Row) -> Unit = {},
     onMore: (com.c2yz.notae.core.Row) -> Unit = {},
     onNoteMore: (SetEntry.Note) -> Unit = {},
+    reordering: Boolean = true,
+    // A tablet's ⋮ drops its actions down at the ⋮ itself, as the tiles' do.
+    menu: @Composable (com.c2yz.notae.core.Row) -> Unit = {},
 ) {
     val phone = windowWidthClass() == WidthClass.COMPACT
+    // Rows a long press drags; a tablet's reorder mode has the arrows and remove instead.
+    val pressRows = phone || !reordering
     val act by rememberUpdatedState(onAction)
     val current by rememberUpdatedState(entries)
     // The row under the finger and how far it has moved; only the drop reaches the core.
@@ -208,8 +214,8 @@ internal fun ReorderList(
                     .animateItem(placementSpec = if (moving) null else NotaeMotion.medium())
                     .zIndex(if (moving) 1f else 0f)
                     .graphicsLayer { translationY = if (dragged || held) offset else 0f }
-                if (phone) {
-                    PhoneSetRow(entry, index == 0, index == entries.lastIndex, onAction, handle, longPress, onOpen, onMore, onNoteMore, dragged, placed)
+                if (pressRows) {
+                    DragSetRow(entry, index == 0, index == entries.lastIndex, onAction, handle, longPress, onOpen, onMore, onNoteMore, dragged, numbered = !phone, menu = menu, modifier = placed)
                     return@itemsIndexed
                 }
                 ReorderRow(
@@ -370,13 +376,13 @@ private fun ReorderRow(
 }
 
 /**
- * A set's row on a phone: the handle, a small cover (or a note's glyph), the title and its number (or the note's text),
- * and the ⋮. A piece opens on a tap; a long press anywhere on the row drags it ([longPress]), and the handle drags it at
+ * A set's row: the handle, on a tablet the item's place in the set ([numbered]), a small cover (or a note's glyph), the
+ * title and its number (or the note's text), and the ⋮. A piece opens on a tap; a long press anywhere on the row drags it ([longPress]), and the handle drags it at
  * once. TalkBack moves the row up and down with its actions. The score just opened is on accent-soft with its chip, so
  * the place in the set is easy to find again.
  */
 @Composable
-private fun PhoneSetRow(
+private fun DragSetRow(
     entry: SetEntry,
     first: Boolean,
     last: Boolean,
@@ -387,6 +393,8 @@ private fun PhoneSetRow(
     onMore: (com.c2yz.notae.core.Row) -> Unit,
     onNoteMore: (SetEntry.Note) -> Unit,
     dragged: Boolean,
+    numbered: Boolean,
+    menu: @Composable (com.c2yz.notae.core.Row) -> Unit,
     modifier: Modifier,
 ) {
     val c = NotaeTheme.colors
@@ -431,6 +439,12 @@ private fun PhoneSetRow(
         Box(Modifier.handle().size(48.dp).semantics { contentDescription = drag }, Alignment.Center) {
             Icon(painterResource(R.drawable.ic_grip_vertical), null, Modifier.size(24.dp), tint = c.muted)
         }
+        if (numbered) {
+            when (entry) {
+                is SetEntry.Piece -> entry.row.position
+                is SetEntry.Note -> entry.position
+            }?.let { PositionBadge(it, Modifier.clearAndSetSemantics { }) }
+        }
         when (entry) {
             is SetEntry.Piece -> {
                 val row = entry.row
@@ -450,7 +464,10 @@ private fun PhoneSetRow(
                     ScoreSubtitle(row, 14, selected = justOpened)
                 }
                 if (justOpened) JustOpenedChip()
-                MoreActions(title, { onMore(row) })
+                Box {
+                    MoreActions(title, { onMore(row) })
+                    menu(row)
+                }
             }
             is SetEntry.Note -> {
                 NoteTile(36.dp, 48.dp)

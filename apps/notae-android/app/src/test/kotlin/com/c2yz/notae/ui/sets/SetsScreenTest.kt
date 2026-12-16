@@ -20,6 +20,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -505,6 +507,31 @@ class SetsScreenTest {
         compose.onNodeWithText("Add").performClick()
 
         assertEquals(listOf(Action.SelectSection("sets"), Action.OpenAddPicker), actions)
+    }
+
+    @Test
+    fun start_opens_first_piece() {
+        show(Fixture.palmSunday())
+
+        compose.onNodeWithText("Start").performClick()
+
+        val first = Fixture.palmRows.first()
+        assertEquals(listOf<Action>(Action.OpenPdf(first.relativePath, first.noteKey, "item-1")), actions)
+    }
+
+    @Test
+    fun new_set_extended_button_in_list_pane() {
+        show(Fixture.sets())
+
+        // T4: an extended New set button at the foot of the sets' pane, at its end, labelled; not in the header.
+        val pane = compose.onNodeWithTag(SETS_TAG).getBoundsInRoot()
+        val button = compose.onNode(hasText("New set") and hasClickAction()).getBoundsInRoot()
+        assertTrue("inside the pane", button.left >= pane.left && button.right <= pane.right && button.bottom <= pane.bottom)
+        assertTrue("at its bottom end", pane.right - button.right < 40.dp && pane.bottom - button.bottom < 40.dp)
+        compose.onAllNodesWithText("New set").assertCountEquals(1)
+        compose.onNode(hasText("New set") and hasClickAction()).performClick()
+
+        assertEquals(listOf<Action>(Action.NewSet), actions)
     }
 
     @Test

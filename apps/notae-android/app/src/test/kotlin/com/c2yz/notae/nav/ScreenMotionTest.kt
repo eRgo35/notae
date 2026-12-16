@@ -247,8 +247,9 @@ class ScreenMotionTest {
         assertTrue("Settings are gone", bounds(libraryFolder).isEmpty())
     }
 
+    // Upright, where a set is a screen of its own; on two panes it opens beside the sets (T4, ListDetailTest).
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun back_from_a_set_runs_the_push_in_reverse() {
         show(Fixture.palmSunday())
         val piecesAtRest = bounds(grid).single()
@@ -327,8 +328,9 @@ class ScreenMotionTest {
         assertTrue("Search draws over the library as it rises: $drawn", drawn > 100)
     }
 
+    // Upright, where a set is a screen of its own.
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun the_back_key_closes_a_set_in_reverse() {
         show(Fixture.palmSunday())
         val piecesAtRest = bounds(grid).single()
@@ -467,25 +469,25 @@ class ScreenMotionTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_bar_only_the_coming_screen_has_shows_only_in_the_second_half() {
-        show(Fixture.library())
-        val newSet = hasText("New set")
+        show(Fixture.sets())
+        val start = hasText("Start")
 
-        // About 70 ms in: the going screen's bars show, and Sets' New set pill not yet.
-        steps(2, Fixture.sets())
-        val pill = bounds(newSet).single()
+        // About 70 ms in: the going screen's bars show, and the set's Start pill not yet.
+        steps(2, Fixture.palmSunday())
+        val pill = bounds(start).single()
         val early = blueness(pill)
         // About 250 ms in: the pill fading in, part of the way.
         steps(5)
         val late = blueness(pill)
         finish()
         val atRest = blueness(pill)
-        assertTrue("New set does not show in the first half of the change: $early", early < FAINT)
-        assertTrue("New set fades in over the second half: $early, $late, $atRest", late > FAINT && late < atRest - FAINT)
+        assertTrue("Start does not show in the first half of the change: $early", early < FAINT)
+        assertTrue("Start fades in over the second half: $early, $late, $atRest", late > FAINT && late < atRest - FAINT)
     }
 
-    /** How blue the bluest pixel inside [area] is (the New set pill's accent, opaque or fading): blue less red, 0 to 1. */
+    /** How blue the bluest pixel inside [area] is (the Start pill's accent, opaque or fading): blue less red, 0 to 1. */
     private fun blueness(area: Rect): Float {
         // Drawn on the spot: a capture that waits for the next frame would wait for the paused clock.
         val pixels = compose.activity.window.decorView.drawToBitmap()

@@ -115,6 +115,7 @@ import com.c2yz.notae.ui.sets.SetsPane
 import com.c2yz.notae.ui.sets.setSubtitle
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.nav.LocalBesidePane
+import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.nav.windowDetailsAsSheet
 
 internal const val SET_PREFIX = "set:"
@@ -188,6 +189,8 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     var setMenuFor by remember { mutableStateOf<String?>(null) }
     val menuSet = setMenuFor?.let { id -> snapshot.setCards.firstOrNull { it.id == id } }
     val inSet = snapshot.sectionKey.startsWith(SET_PREFIX)
+    // T4: the open set beside the list of sets, which has the rail and the way back.
+    val inPane = inSet && LocalInDetailPane.current
     // Inside a set, its pieces and text notes in set order; elsewhere the section's scores.
     val entries = remember(inSet, snapshot.rows, snapshot.setEntries) {
         if (inSet) snapshot.setEntries else snapshot.rows.map { SetEntry.Piece(it) }
@@ -329,6 +332,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                     picks.toggle(row.selectionId)
                 }),
                 columns = columns,
+                inPane = inPane,
             )
         }
         val selectionChrome = if (!selecting) null else {
@@ -379,6 +383,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 wide = expanded,
                 inSet = inSet,
                 reordering = reordering,
+                inPane = inPane,
                 onComposerSheet = { composerSheet = it },
                 selection = selectionChrome,
                 content = content,
@@ -478,6 +483,7 @@ private fun LargeLibrary(
     wide: Boolean,
     inSet: Boolean,
     reordering: Boolean,
+    inPane: Boolean,
     onComposerSheet: (Boolean) -> Unit,
     selection: SelectionChrome?,
     content: @Composable ColumnScope.() -> Unit,
@@ -499,7 +505,7 @@ private fun LargeLibrary(
         }
         val railGoing by remember { derivedStateOf { railTime.value > 0.5f } }
         val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        if (!sidebar || railGoing) {
+        if (!inPane && (!sidebar || railGoing)) {
             NavRail(
                 snapshot,
                 onAction,
@@ -513,7 +519,7 @@ private fun LargeLibrary(
                 onUnfold = if (canUnfold) ({ onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = false)) }) else null,
             )
         }
-        if (panel.currentState || panel.targetState) {
+        if (!inPane && (panel.currentState || panel.targetState)) {
             SidePanel(
                 snapshot,
                 onAction,
@@ -531,7 +537,7 @@ private fun LargeLibrary(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (sidebar) PANEL_SPAN else railSpan, end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
+                .padding(start = if (inPane) 0.dp else if (sidebar) PANEL_SPAN else railSpan, end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
                 .graphicsLayer { translationX = (shown - if (sidebar) 1f else 0f) * (PANEL_SPAN - railSpan).toPx() * toEnd },
             verticalArrangement = collapsingGaps(if (slim) 8.dp else 12.dp),
         ) {
@@ -542,15 +548,18 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, reordering, filters, selection) }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, filters, selection) }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, reordering, filters, selection)
+                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, filters, selection)
                 if (filters) filterRow(Modifier)
             }
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-            PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
+            // Beside the list of sets, the list shows them once.
+            if (!inPane) {
+                OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
+                PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
+            }
             content()
             // While selecting, the selection's actions at the foot, beside the rail.
             selection?.let { Box(Modifier.screenBar("selectionBar")) { it.actions() } }
@@ -572,6 +581,7 @@ private fun Header(
     portrait: Boolean,
     expanded: Boolean,
     inSet: Boolean,
+    inPane: Boolean,
     reordering: Boolean,
     filters: Boolean,
     selection: SelectionChrome?,
@@ -590,6 +600,13 @@ private fun Header(
     val leading = buildList {
         if (selection != null) {
             add(HeaderItem("selectAll", priority = 9, pinned = true, { SelectAll(selection.allSelected, selection.onAll) }))
+        } else if (inPane) {
+            // Beside the list of sets (T4) the set closes, leaving the list its whole width.
+            add(
+                HeaderItem("setClose", priority = 9, pinned = true, {
+                    IconButton(stringResource(R.string.set_close), painterResource(R.drawable.ic_close), { onAction(Action.SelectSection("sets")) }, Modifier.screenBar("setClose"))
+                }),
+            )
         } else if (inSet) {
             add(
                 HeaderItem("setBack", priority = 9, pinned = true, {
@@ -599,14 +616,17 @@ private fun Header(
         }
     }
     val trailing = if (selection != null) emptyList() else buildList {
-        add(
-            HeaderItem("search", priority = 9, pinned = true, {
-                IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
-            }),
-        )
+        // Beside the list of sets, the list's own Search serves both.
+        if (!inPane) {
+            add(
+                HeaderItem("search", priority = 9, pinned = true, {
+                    IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
+                }),
+            )
+        }
         // The layout choice sits in the filter row where there is one. Reorder mode always shows the list; the saved
-        // choice comes back with Done.
-        if (!reordering && !filters) {
+        // choice comes back with Done. Beside the list of sets a set is always rows (T4), so there is no choice.
+        if (!reordering && !filters && !inPane) {
             add(
                 HeaderItem("view", priority = 2, pinned = false, {
                     LayoutButton(view, Modifier.screenBar("view")) { onAction(Action.SetLibraryView(it)) }
@@ -631,12 +651,7 @@ private fun Header(
                     },
                 )
             }
-            val label = stringResource(R.string.library_new_set)
-            add(
-                HeaderItem("newSet", priority = 5, pinned = false, {
-                    PillButton(label, { onAction(Action.NewSet) }, Modifier.screenBar("newSet"), icon = painterResource(R.drawable.ic_add), primary = true)
-                }) { choose -> MenuItem(label, painterResource(R.drawable.ic_add), { choose(Action.NewSet) }) },
-            )
+            // New set is the extended button at the foot of the sets (SetsPane, T4).
         }
         if (reordering) {
             val label = stringResource(R.string.picker_done)
@@ -668,8 +683,17 @@ private fun Header(
             val label = stringResource(R.string.set_add)
             add(
                 HeaderItem("add", priority = 5, pinned = false, {
-                    PillButton(label, { onAction(Action.OpenAddPicker) }, Modifier.screenBar("add"), icon = painterResource(R.drawable.ic_add), primary = true)
+                    PillButton(label, { onAction(Action.OpenAddPicker) }, Modifier.screenBar("add"), icon = painterResource(R.drawable.ic_add), tonal = true)
                 }) { choose -> MenuItem(label, painterResource(R.drawable.ic_add), { choose(Action.OpenAddPicker) }) },
+            )
+            // T4: Start opens the set's first piece; the set's one accent action, kept the longest.
+            val first = firstPiece(snapshot)
+            val start = stringResource(R.string.set_start)
+            val open = { row: com.c2yz.notae.core.Row -> Action.OpenPdf(row.relativePath, row.noteKey, row.itemId) }
+            add(
+                HeaderItem("start", priority = 6, pinned = false, {
+                    PillButton(start, { first?.let { onAction(open(it)) } }, Modifier.screenBar("start"), icon = painterResource(R.drawable.ic_play), primary = true, enabled = first != null)
+                }) { choose -> MenuItem(start, painterResource(R.drawable.ic_play), { first?.let { choose(open(it)) } }, enabled = first != null) },
             )
         }
     }
@@ -755,6 +779,7 @@ private fun ColumnScope.Content(
     picks: Set<String>?,
     onPick: ((com.c2yz.notae.core.Row) -> Unit)?,
     columns: Int?,
+    inPane: Boolean,
 ) {
     val area = Modifier.fillMaxSize()
     val openPdf = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
@@ -790,8 +815,9 @@ private fun ColumnScope.Content(
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
         entries.isEmpty() -> ContentMode.EMPTY
-        // A phone shows a set as rows that a long press drags, whatever the layout; there is no reorder mode to enter.
-        reordering || (phone && snapshot.sectionKey.startsWith(SET_PREFIX)) -> ContentMode.REORDER
+        // A phone, and a tablet beside the list of sets (T4), show a set as rows that a long press drags, whatever the
+        // layout; a tablet's reorder mode adds the arrows and remove for keyboards.
+        reordering || ((phone || inPane) && snapshot.sectionKey.startsWith(SET_PREFIX)) -> ContentMode.REORDER
         list -> ContentMode.LIST
         else -> ContentMode.GRID
     }
@@ -804,8 +830,8 @@ private fun ColumnScope.Content(
         CompositionLocalProvider(LocalScoreTaps provides taps.takeIf { tablet && picks == null }) {
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)
-                ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore)
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }))
+                ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore, reordering = reordering, menu = menu)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
                 ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
             }
@@ -814,6 +840,10 @@ private fun ColumnScope.Content(
 }
 
 private enum class ContentMode { EMPTY, SETS, REORDER, LIST, GRID }
+
+/** The piece Start opens: the set's first that is not missing. */
+internal fun firstPiece(snapshot: Snapshot): com.c2yz.notae.core.Row? =
+    snapshot.setEntries.firstNotNullOfOrNull { entry -> (entry as? SetEntry.Piece)?.row?.takeUnless { it.missing } }
 
 /** What the library's content area shows: the [mode], and on the empty card whether a scan is [scanning]. */
 private data class Shown(val mode: ContentMode, val scanning: Boolean)

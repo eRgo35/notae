@@ -63,6 +63,9 @@ import com.c2yz.notae.BuildConfig
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Subtitle
+import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.core.QrMatrix
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.SyncPhase
@@ -345,8 +348,10 @@ private fun shownFor(key: NavKey, shown: State<Shown>): Shown {
     val held = remember { Held(shown.value) }
     val stack = shown.value.stack
     val top = stack.lastOrNull()
+    // The list beside the details, and on two panes ([Shown.besideList]) the list of sets beside the open set (T4).
+    val below = stack.getOrNull(stack.size - 2) == key
     val visible = key == top || (key is Route.Details && top is Route.Details) ||
-        (top is Route.Details && stack.getOrNull(stack.size - 2) == key)
+        (top is Route.Details && below) || (top is Route.Set && shown.value.besideList && below)
     if (visible) held.value = shown.value
     return held.value
 }
@@ -376,9 +381,13 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     is Route.Library, is Route.Set -> NavEntry(key, metadata = metadata {
         if (isListRoute(key)) put(ListPane, true)
         if (key is Route.Library) put(SectionKey, key.section)
+        if (key == SETS) put(SetsList, true)
+        if (key is Route.Set) put(SetPane, true)
     }) {
         val (snapshot, onAction) = shownFor(key, shown)
-        ScreenFrame(motion) { LibraryScreen(snapshot, onAction) }
+        // Under an open set the snapshot is the set's; the list of sets beside it (T4) shows the sets instead.
+        val shownSnapshot = if (key == SETS) snapshot.asSetsList() else snapshot
+        ScreenFrame(motion) { LibraryScreen(shownSnapshot, onAction) }
     }
     // One content key for every score: previous and next (and another score chosen in the list beside it) swap the
     // content in place, and the details slide between the scores themselves.
@@ -419,6 +428,31 @@ private fun placeholder(key: NavKey, @StringRes name: Int) =
 
 private fun isListRoute(key: NavKey?): Boolean = key is Route.Library || key is Route.Set
 
+private val SETS = Route.Library("sets")
+
+/**
+ * The list of sets as the Sets section shows it, from a snapshot taken inside a set: the core sends the set cards in
+ * every section. It keeps the banner and the PDF error, which the set beside it leaves to it, as the details do.
+ */
+private fun Snapshot.asSetsList(): Snapshot {
+    if (!sectionKey.startsWith(SET_PREFIX)) return this
+    return copy(
+        sectionKey = "sets",
+        title = SectionTitle.Sets,
+        subtitle = Subtitle.Sets(setCards.size.toUInt()),
+        selection = null,
+        setNotes = null,
+        setEntries = emptyList(),
+        reordering = false,
+    )
+}
+
+/** The list of sets, which on two panes stands beside the open set (T4). */
+private data object SetsList : NavMetadataKey<Boolean>
+
+/** An open set, shown beside the list of sets on two panes (T4). */
+private data object SetPane : NavMetadataKey<Boolean>
+
 private data object ListPane : NavMetadataKey<Boolean>
 
 private data object DetailPane : NavMetadataKey<Boolean>
@@ -437,6 +471,11 @@ private class ListDetailSceneStrategy(private val twoPane: Boolean) : SceneStrat
     override fun SceneStrategyScope<NavKey>.calculateScene(entries: List<NavEntry<NavKey>>): Scene<NavKey>? {
         if (!twoPane) return null
         val top = entries.lastOrNull() ?: return null
+        // T4: the open set is the detail beside the list of sets.
+        val below = entries.getOrNull(entries.size - 2)
+        if (SetPane in top.metadata && below != null && SetsList in below.metadata) {
+            return ListDetailScene(below, top, previousEntries = entries.dropLast(1))
+        }
         if (ListPane in top.metadata) return ListDetailScene(top, detail = null, previousEntries = entries.dropLast(1))
         if (DetailPane !in top.metadata) return null
         val list = entries.getOrNull(entries.size - 2)?.takeIf { ListPane in it.metadata } ?: return null
@@ -481,7 +520,7 @@ private class ListDetailScene(
                             enter = slideInHorizontally(NotaeMotion.medium()) { it * end },
                             exit = slideOutHorizontally(NotaeMotion.medium()) { it * end },
                         ) {
-                            last.entry?.Content()
+                            CompositionLocalProvider(LocalInDetailPane provides true) { last.entry?.Content() }
                         }
                     }
                 }
@@ -507,6 +546,9 @@ private class ListDetailScene(
  * selection. Null outside the scene, where the library goes by the selection and [windowDetailsAsSheet].
  */
 internal val LocalBesidePane = compositionLocalOf<Boolean?> { null }
+
+/** Whether a screen is drawn in the detail pane beside a list: an open set has no rail nor Back to sets there (T4). */
+internal val LocalInDetailPane = compositionLocalOf { false }
 
 /** Not state: a new detail always comes with a recomposition. */
 private class LastDetail(var entry: NavEntry<NavKey>? = null)

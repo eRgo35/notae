@@ -124,7 +124,8 @@ class LayoutMatrixScreenshotTest(private val state: String, private val window: 
         private val STATES: Map<String, () -> Snapshot> = linkedMapOf(
             "library-grid" to { Fixture.library() },
             "library-list" to { Fixture.library().let { it.copy(layout = it.layout.copy(libraryView = LibraryView.LIST)) } },
-            "set-grid" to { Fixture.palmSunday() },
+            // The core sends the sets in every section; on two panes they show beside the set (T4).
+            "set-grid" to { Fixture.palmSunday().copy(setCards = Fixture.setCards) },
             "sets" to { Fixture.sets() },
             "details-library" to { selecting(Fixture.library(), 2) },
             "details-set" to { selecting(Fixture.palmSunday(), 1) },

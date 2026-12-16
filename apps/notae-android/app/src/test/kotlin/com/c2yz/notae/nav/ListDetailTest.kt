@@ -242,4 +242,31 @@ class ListDetailTest {
         assertEquals(rows[ave].selectionId, snapshot.selection?.row?.selectionId)
         assertEquals(emptyList<Action>(), actions)
     }
+
+    /** Inside Niedziela Palmowa, with the sets the core always sends. */
+    private fun palm(): Snapshot = Fixture.palmSunday().copy(setCards = Fixture.setCards)
+
+    @Test
+    fun tablet_set_opens_beside_sets_list() {
+        show(palm())
+
+        // T4: the sets on the left at 38 %, the open set on the right at 62 %.
+        assertEquals("the sets take 38 % of 1280 dp", 486.4f, widthDp(LIST_PANE_TAG), 1f)
+        compose.onNodeWithContentDescription("Pusty zestaw").assertIsDisplayed()
+        compose.onNodeWithText("Start").assertIsDisplayed()
+        compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()
+        // The set needs no way back to a list that is already beside it.
+        compose.onNodeWithContentDescription("Back to sets").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun portrait_set_is_its_own_screen() {
+        show(palm())
+
+        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pusty zestaw").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
+        compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()
+    }
 }

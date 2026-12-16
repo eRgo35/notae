@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -81,6 +82,7 @@ import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
+import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.SheetAction
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.toCount
@@ -102,15 +104,32 @@ internal const val SETS_TAG = "sets"
 /** The sets' orders, as the sort chip's menu lists them. */
 internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
 
-/** 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. */
+/**
+ * 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. On a tablet ([onNew])
+ * an extended New set button floats at the card's bottom end (T4), and the last sets scroll up clear of it; a phone has
+ * its own floating button.
+ */
 @Composable
-internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> Unit, onMore: (SetCard) -> Unit, modifier: Modifier = Modifier) {
+internal fun SetsPane(
+    cards: List<SetCard>,
+    list: Boolean,
+    onOpen: (SetCard) -> Unit,
+    onMore: (SetCard) -> Unit,
+    modifier: Modifier = Modifier,
+    onNew: (() -> Unit)? = null,
+) {
+    // The extended button's height and its margins: the foot the sets leave free under it.
+    val newRoom = if (onNew != null) NEW_SET_CLEARANCE else 0.dp
     NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
             val state = rememberLazyListState()
             // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
-            LazyColumn(Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp), state = state) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp),
+                state = state,
+                contentPadding = PaddingValues(bottom = newRoom),
+            ) {
                 items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, { onOpen(card) }, { onMore(card) }) } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
@@ -119,7 +138,7 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
             // 0.85 times as tall as wide plus 88 dp for the text.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
             // A phone's floating New set button covers the grid's foot: the last row scrolls up clear of it.
-            val bottom = if (phone) FAB_CLEARANCE else 20.dp
+            val bottom = if (phone) FAB_CLEARANCE else 20.dp + newRoom
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val narrow = maxWidth < NARROW_GRID
                 val inset = if (narrow) 12.dp else 20.dp
@@ -148,8 +167,23 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                 GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
             }
         }
+        onNew?.let { new ->
+            PillButton(
+                stringResource(R.string.library_new_set),
+                new,
+                Modifier.align(Alignment.BottomEnd).padding(NEW_SET_MARGIN).shadow(6.dp, RoundedCornerShape(26.dp)),
+                icon = painterResource(R.drawable.ic_add),
+                primary = true,
+            )
+        }
     }
 }
+
+/** The extended New set button's margin from the card's edges. */
+private val NEW_SET_MARGIN = 16.dp
+
+/** What the sets leave free under the extended New set button: its height and its margins. */
+private val NEW_SET_CLEARANCE = 52.dp + NEW_SET_MARGIN * 2
 
 /**
  * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
