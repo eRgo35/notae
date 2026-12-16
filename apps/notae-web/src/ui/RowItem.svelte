@@ -1,6 +1,7 @@
 <script lang="ts">
   // One score in the library, as a line (Compact), a card with the top half of its first page (Normal) or with the
-  // whole page (Relaxed): its number, title and composer. A tap selects it, a double tap opens it. Where scores can be
+  // whole page (Relaxed): its number, title and composer. A tap selects it; a double tap opens it, which the library
+  // decides (Library.svelte), as the details the first tap shows move the scores under the second. Where scores can be
   // picked ([onPick]), a press held 500 ms (mouse or touch) or a Ctrl-click or ⌘-click picks it and a Shift-click picks
   // the range up to it; while picking ([picked] not null) it shows a check circle and a tap picks it or puts it back.
   import type { LibraryView, Row } from '../lib/core/types';
@@ -13,7 +14,6 @@
     view,
     selected,
     onSelect,
-    onOpen,
     picked = null,
     onPick,
   }: {
@@ -21,7 +21,6 @@
     view: LibraryView;
     selected: boolean;
     onSelect: () => void;
-    onOpen?: () => void;
     /** Whether it is picked while picking; null when not picking. */
     picked?: boolean | null;
     onPick?: (how: 'toggle' | 'range') => void;
@@ -89,9 +88,6 @@
   aria-current={selected ? 'true' : undefined}
   aria-pressed={picked === null ? undefined : picked}
   onclick={clicked}
-  ondblclick={() => {
-    if (picked === null) onOpen?.();
-  }}
   onpointerdown={pressStart}
   onpointermove={pressMove}
   onpointerup={pressEnd}

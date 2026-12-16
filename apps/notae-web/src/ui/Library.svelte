@@ -368,6 +368,45 @@
       item_id: row.item_id,
     });
 
+  /** How soon a second click opens the score the first one chose. */
+  const DOUBLE_TAP_MS = 500;
+  /** The score the last single tap chose, and when. */
+  let lastTap: { id: string; at: number } | null = null;
+
+  function tapped(row: Row): void {
+    lastTap = { id: row.selection_id, at: performance.now() };
+    send({ type: 'SelectScore', selection_id: row.selection_id });
+  }
+
+  /**
+   * A double tap opens the score its first tap chose, wherever the second lands: the details that tap showed (the
+   * narrow window's sheet and its scrim, the wide one's pane and fewer columns) are under the pointer by then. Taken
+   * here before it reaches them.
+   */
+  function clickCapture(event: MouseEvent): void {
+    const tap = lastTap;
+    doubled = false;
+    if (event.detail < 2 || tap === null) return;
+    lastTap = null;
+    if (performance.now() - tap.at > DOUBLE_TAP_MS || selecting) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const row = snapshot.rows.find((other) => other.selection_id === tap.id);
+    if (row === undefined) return;
+    event.stopPropagation();
+    event.preventDefault();
+    doubled = true;
+    openScore(row);
+  }
+
+  /** The score opened from a double tap: its dblclick, wherever it lands (the details' page), opens nothing more. */
+  let doubled = false;
+  function dblclickCapture(event: MouseEvent): void {
+    if (!doubled) return;
+    doubled = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
   $effect(() => {
     if (selectedId !== null) {
       lastSelected = selectedId;
@@ -395,6 +434,8 @@
   style:--bar-end={paneOpen ? 'var(--wide-details)' : null}
   onpointerdowncapture={press}
   onkeydowncapture={press}
+  onclickcapture={clickCapture}
+  ondblclickcapture={dblclickCapture}
 >
   {#if wide}
     <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
@@ -569,8 +610,7 @@
     {row}
     {view}
     selected={selection?.row.selection_id === row.selection_id}
-    onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
-    onOpen={() => openScore(row)}
+    onSelect={() => tapped(row)}
     picked={selecting ? picks.has(row.selection_id) : null}
     onPick={pickable ? (how) => pick(row, how) : undefined}
   />
