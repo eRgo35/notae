@@ -16,7 +16,13 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: 'perf.spec.ts' },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: 'perf.spec.ts' },
     // WebKit gets a persistent context, which has OPFS (e2e/fixtures.ts).
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: 'perf.spec.ts' },
+    // GitHub's slow runners make some WebKit tests flaky (#171, #173, #175): two retries there, none locally.
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testIgnore: 'perf.spec.ts',
+      retries: process.env.CI ? 2 : 0,
+    },
     // The stutter limits (#166) time long tasks, so they run once the other browsers' tests are done, not
     // beside them on a busy machine.
     {
