@@ -705,7 +705,9 @@
   const wide = $derived(innerWidth >= WIDE_FROM);
   /** The pages of the part shown, by index, for the thumbnails. */
   const pageIndexes = $derived(Array.from({ length: count }, (_, index) => index));
-  /** A page of the piece was drawn: the thumbnails wait for it. Each piece and version starts afresh. */
+  /**
+   * A page of the piece was drawn, or failed to: the thumbnails wait for it. Each piece and version starts afresh.
+   */
   let firstDrawn = $derived.by(() => {
     void pieceKey;
     return false;
@@ -1068,6 +1070,7 @@
                       lazy
                       root={scroller}
                       onDrawn={() => (firstDrawn = true)}
+                      onFailed={() => (firstDrawn = true)}
                     >
                       {#if layered}{@render layer(pdfIndex(index), size)}{/if}
                     </PageCanvas>
@@ -1089,6 +1092,7 @@
                     h={size.h}
                     label={t('viewer_page_description', index + 1, count)}
                     onDrawn={() => (firstDrawn = true)}
+                    onFailed={() => (firstDrawn = true)}
                   >
                     {#if layered}{@render layer(pdfIndex(index), size)}{/if}
                   </PageCanvas>

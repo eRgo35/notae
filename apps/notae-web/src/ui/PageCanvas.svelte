@@ -45,6 +45,7 @@
     ink,
     slot,
     onDrawn,
+    onFailed,
     children,
   }: {
     doc: PDFDocumentProxy;
@@ -63,6 +64,8 @@
     slot?: () => Promise<() => void>;
     /** Called each time the page is drawn sharp. */
     onDrawn?: () => void;
+    /** Called when the page could not be drawn, not when it stopped (the page left, or the score closed). */
+    onFailed?: () => void;
     /** What lies over the page: its drawings. */
     children?: Snippet;
   } = $props();
@@ -112,7 +115,7 @@
     const from = pdf;
     const at = pageNumber;
     const colour = ink;
-    const [take, drawnSharp] = untrack(() => [slot, onDrawn]);
+    const [take, drawnSharp, notDrawn] = untrack(() => [slot, onDrawn, onFailed]);
     let stopped = false;
     let release: (() => void) | undefined;
     let page: PDFPageProxy | null = null;
@@ -170,6 +173,7 @@
       })
       .catch(() => {
         // Cancelled, or the score closed under the render: the page shows blank, without the preview's cover.
+        if (!stopped) notDrawn?.();
         if (over !== undefined) {
           over.hidden = true;
           over.width = 0;
