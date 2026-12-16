@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -170,6 +172,24 @@ class TabletLayoutTest {
         assertEquals(Action.SetSidebarCollapsed(portrait = true, collapsed = true), actions.last())
         compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+    }
+
+    /** The menu's Polish "Wszystkie utwory" is whole, at 1.0 and 1.3: it wraps rather than ends in "…" (device check #5). */
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun polish_menu_label_is_whole() = menuLabelWhole()
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun polish_menu_label_is_whole_in_large_text() = menuLabelWhole()
+
+    private fun menuLabelWhole() {
+        show(library)
+        val label = compose.onNode(hasText("Wszystkie utwory") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG)), useUnmergedTree = true)
+        val layout = mutableListOf<TextLayoutResult>()
+        label.assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        val text = layout.first()
+        assertFalse("the label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.hasVisualOverflow)
     }
 
     /** Upright beside the unfolded menu in Polish, the layout button stays in the filter row, not scrolled off it (device check #4). */
