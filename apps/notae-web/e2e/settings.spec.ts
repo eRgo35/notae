@@ -91,3 +91,14 @@ test.describe('on a narrow window', () => {
     await expect(page.locator('.groups li')).toHaveCount(12);
   });
 });
+
+test('the keyboard goes back to the Settings button when Settings closes', async ({ page }) => {
+  await imported(page);
+  const opener = page.getByRole('navigation').getByRole('button', { name: 'Settings' });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/^Version \d+\.\d+\.\d+$/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.groups li')).toHaveCount(12);
+  await expect(opener).toBeFocused();
+});

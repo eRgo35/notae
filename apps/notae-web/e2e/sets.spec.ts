@@ -545,3 +545,20 @@ test('Escape during a set row drag ends the drag and stays in the set', async ({
   await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
   await expect(rows.first()).toContainText(firstTitle);
 });
+
+test("the keyboard goes back to a set's Start when its score closes", async ({ page }) => {
+  await imported(page);
+  await newSet(page, 'Keys');
+  await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
+  await page.getByRole('toolbar').getByRole('button', { name: 'Add to set' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Keys/ }).click();
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: /^Keys/ }).first().click();
+  const start = page.getByRole('button', { name: 'Start' });
+  await start.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main.viewer')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main.viewer')).toBeHidden();
+  await expect(start).toBeFocused();
+});

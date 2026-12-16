@@ -437,10 +437,18 @@
   }
 
   // Before the screens change, so the page is still the library's; after, the library is shown and put back.
+  /** What had the keyboard in the library as it went away (a score, Start, the Settings button), to give it back. */
+  let opener: HTMLElement | null = null;
+
   $effect.pre(() => {
     if (libraryShown) return;
     placeOfLibrary = window.scrollY;
     libraryAway = true;
+    const active = document.activeElement;
+    opener =
+      active instanceof HTMLElement && untrack(() => keptBox)?.contains(active) === true
+        ? active
+        : null;
   });
 
   $effect(() => {
@@ -448,11 +456,12 @@
     libraryAway = false;
     if (placeOfLibrary !== 0) window.scrollTo(0, placeOfLibrary);
     placeOfLibrary = 0;
-    // The screen that had the keyboard is gone: open details get it back, as when they opened.
-    if (document.activeElement === document.body)
-      untrack(() => keptBox)
-        ?.querySelector<HTMLElement>('section.details')
-        ?.focus();
+    // The screen that had the keyboard is gone: open details get it back, as when they opened; else what opened it.
+    const from = opener;
+    opener = null;
+    if (document.activeElement !== document.body) return;
+    const details = untrack(() => keptBox)?.querySelector<HTMLElement>('section.details');
+    (details ?? (from?.isConnected === true ? from : null))?.focus();
   });
 
   $effect.pre(() => {
