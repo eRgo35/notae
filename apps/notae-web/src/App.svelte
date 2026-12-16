@@ -20,6 +20,7 @@
   import Search from './ui/Search.svelte';
   import Settings from './ui/Settings.svelte';
   import Setup from './ui/Setup.svelte';
+  import Tour from './ui/Tour.svelte';
   import { keepThumbnails, setThumbnailReader } from './ui/Thumb.svelte';
   import TransferProgress from './ui/TransferProgress.svelte';
   import UpdatePrompt from './ui/UpdatePrompt.svelte';
@@ -38,6 +39,8 @@
   const libraryShown = $derived(snapshot?.screen.type === 'Library' && snapshot.viewer === null);
   /** The ZIP import in progress, why the last one failed, or what its package lacked. */
   let importState = $state<ImportState | null>(null);
+  /** The first-run tour, over the library only, once an import's dialog is gone. */
+  const tourShown = $derived(libraryShown && snapshot?.show_tour === true && importState === null);
   /** The running or last import came from a folder, so its failures speak of a folder. */
   let fromFolder = $state(false);
   let importDialog = $state<HTMLDialogElement>();
@@ -202,7 +205,8 @@
     if (library === null && next.screen.type === 'Library') warmPdfjs();
     library = keptLibrary(library, next);
     chooseLanguage(next.language);
-    if (next.sync.phase !== 'Off' || next.screen.type !== 'Settings') syncRefused = null;
+    const syncShown = next.screen.type === 'Settings' || next.screen.type === 'Setup';
+    if (next.sync.phase !== 'Off' || !syncShown) syncRefused = null;
     keepThumbnails(thumbnailNames([next, library]));
   }
 
@@ -546,16 +550,26 @@
 {:else if snapshot === null || snapshot.screen.type === 'Loading'}
   <Loading />
 {:else if snapshot.screen.type === 'Setup'}
-  <Setup
-    setup={snapshot.screen.setup}
-    onChoose={chooseZip}
-    onFolder={folderChosen}
-    onFolderFailed={folderFailed}
-    onDownload={downloadLink}
-  />
+  {#if client !== null}
+    <Setup
+      setup={snapshot.screen.setup}
+      sync={snapshot.sync}
+      {syncRefused}
+      syncHost={client}
+      onChoose={chooseZip}
+      onFolder={folderChosen}
+      onFolderFailed={folderFailed}
+      onDownload={downloadLink}
+    />
+  {/if}
 {:else}
   {#if library !== null}
-    <div class="kept" bind:this={keptBox} class:away={!libraryShown} inert={!libraryShown}>
+    <div
+      class="kept"
+      bind:this={keptBox}
+      class:away={!libraryShown}
+      inert={!libraryShown || tourShown}
+    >
       <Library
         snapshot={library}
         send={dispatch}
@@ -581,10 +595,21 @@
     <Settings
       {snapshot}
       send={dispatch}
-      onLibrary={() => (librarySheet = true)}
+      library={{
+        link,
+        check: () => client?.send({ type: 'checkLink', manual: true }),
+        stop: () => client?.send({ type: 'stopLink' }),
+        chooseZip,
+        folder: folderChosen,
+        folderFailed,
+        download: downloadLink,
+      }}
       syncHost={client}
       {syncRefused}
     />
+  {/if}
+  {#if tourShown}
+    <Tour send={dispatch} />
   {/if}
 {/if}
 {#if block === null && (snapshot?.screen.type === 'Library' || snapshot?.screen.type === 'Search' || snapshot?.screen.type === 'Settings')}

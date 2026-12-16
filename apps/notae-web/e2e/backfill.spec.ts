@@ -87,6 +87,7 @@ test('a rescan and a link update each end with a back-fill list', async ({ page 
   await put(SAMPLES);
   await countBackfills(page);
   await page.goto('/');
+  await page.getByRole('button', { name: /^Link/ }).click();
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
   await page.getByRole('button', { name: 'Download' }).click();
   await expect(page.getByRole('listitem')).toHaveCount(12);

@@ -39,7 +39,11 @@
       | 'panel-left-open'
       | 'drag'
       | 'play'
-      | 'info';
+      | 'info'
+      | 'folder'
+      | 'link'
+      | 'archive'
+      | 'sync';
   } = $props();
 </script>
 
@@ -145,6 +149,19 @@
   {:else if name === 'info'}
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 11v5.5M12 7.5v.5" />
+  {:else if name === 'folder'}
+    <path
+      d="M3.5 7.5v10a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5V9A1.5 1.5 0 0 0 19 7.5h-7L10 5H5a1.5 1.5 0 0 0-1.5 1.5Z"
+    />
+  {:else if name === 'link'}
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  {:else if name === 'archive'}
+    <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
+    <path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4" />
+  {:else if name === 'sync'}
+    <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
+    <path d="M17.5 3v4h-4M6.5 21v-4h4" />
   {:else if name === 'list'}
     <path d="M4 6h16M4 12h16M4 18h16" />
   {:else}

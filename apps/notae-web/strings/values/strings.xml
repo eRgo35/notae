@@ -28,4 +28,19 @@
     <string name="web_next_page">Next page</string>
     <!-- An open set's button that opens its first piece (T4, #157). -->
     <string name="web_set_start">Start</string>
+    <!-- The welcome, the Library page and the tour (W3, T7, #157, #164). Android's setup_* and tour_* twins
+         come with the phone redesign and A6; these keep their own names so the two files never share one. -->
+    <string name="web_welcome_tagline">Your sheet music, in good order.</string>
+    <string name="web_welcome_sources">Where are your scores?</string>
+    <string name="web_source_folder_title">Folder on this computer</string>
+    <string name="web_source_folder_hint">Copy a folder of PDFs into this browser</string>
+    <string name="web_welcome_already">Already use Notae?</string>
+    <string name="web_welcome_join_sync">Join sync</string>
+    <string name="web_welcome_join_sync_hint">Use the code from your other device: sets, favorites, notes and settings come along</string>
+    <string name="web_welcome_restore">Restore a backup</string>
+    <string name="web_welcome_restore_hint">From an .ntz file exported by Notae</string>
+    <string name="web_storage_stored">Stored in this browser</string>
+    <string name="web_tour_back">Back</string>
+    <string name="web_tour_next">Next</string>
+    <string name="web_tour_position">Card %1$d of %2$d</string>
 </resources>

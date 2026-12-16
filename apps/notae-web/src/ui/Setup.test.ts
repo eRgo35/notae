@@ -1,5 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
+import golden from '../lib/core/golden-library.json';
+import type { SyncInfo } from '../lib/core/types';
 import { setLanguage, t } from '../lib/i18n';
 import Setup from './Setup.svelte';
 
@@ -8,6 +10,7 @@ let shown: ReturnType<typeof mount> | null = null;
 function render(
   onFolder: (folder: FileSystemDirectoryHandle) => void = () => {},
   onFolderFailed: (error: unknown) => void = () => {},
+  onChoose: () => void = () => {},
 ): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
@@ -15,7 +18,15 @@ function render(
     target,
     props: {
       setup: { type: 'Unconfigured' },
-      onChoose: () => {},
+      sync: golden.sync as SyncInfo,
+      syncRefused: null,
+      syncHost: {
+        send: () => {},
+        syncWords: async () => null,
+        syncQr: async () => null,
+        decodeQr: async () => null,
+      },
+      onChoose,
       onFolder,
       onFolderFailed,
       onDownload: () => {},
@@ -25,10 +36,13 @@ function render(
   return target;
 }
 
-const folderButton = (target: HTMLElement) =>
+/** The card or button whose title is [name]. */
+const card = (target: HTMLElement, name: string) =>
   [...target.querySelectorAll('button')].find(
-    (b) => b.textContent?.trim() === t('setup_choose_folder'),
+    (b) => b.querySelector('.name')?.textContent?.trim() === name,
   );
+
+const folderButton = (target: HTMLElement) => card(target, t('web_source_folder_title'));
 
 afterEach(() => {
   if (shown !== null) void unmount(shown);
@@ -86,4 +100,38 @@ test('a picker failure other than a cancel is reported', async () => {
     ),
   )!.click();
   await vi.waitFor(() => expect(failed).toEqual([failure]));
+});
+
+test('welcome_three_sources_and_join_restore', async () => {
+  vi.stubGlobal('showDirectoryPicker', vi.fn());
+  const chosen: string[] = [];
+  const target = render(
+    () => {},
+    () => {},
+    () => chosen.push('file'),
+  );
+  expect(target.querySelector('h1')?.textContent).toBe('Welcome to Notae');
+  const sources = target.querySelector('[aria-labelledby=welcome-sources]')!;
+  expect(
+    [...sources.querySelectorAll('button .name')].map((name) => name.textContent?.trim()),
+  ).toEqual(['Folder on this computer', 'Link', 'ZIP file']);
+  const already = target.querySelector('[aria-labelledby=welcome-already]')!;
+  expect(
+    [...already.querySelectorAll('button .name')].map((name) => name.textContent?.trim()),
+  ).toEqual(['Join sync', 'Restore a backup']);
+
+  // Link opens its address field; the ZIP file and a backup (.ntz) take the file chooser.
+  expect(target.querySelector('input[inputmode=url]')).toBeNull();
+  card(target, 'Link')!.click();
+  flushSync();
+  expect(target.querySelector('input[inputmode=url]')).not.toBeNull();
+  card(target, 'ZIP file')!.click();
+  card(target, 'Restore a backup')!.click();
+  expect(chosen).toEqual(['file', 'file']);
+
+  // Join sync shows sync's own card in a dialog.
+  card(target, 'Join sync')!.click();
+  flushSync();
+  const dialog = target.querySelector<HTMLDialogElement>('dialog[open]');
+  expect(dialog?.textContent).toContain(t('sync_join'));
 });

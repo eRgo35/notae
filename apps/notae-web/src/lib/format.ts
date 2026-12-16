@@ -12,7 +12,9 @@ import type {
   StatusMessage,
   Subtitle,
   SyncError,
+  SyncInfo,
 } from './core/types';
+import type { LinkStatus } from './protocol';
 import { language, t, tp } from './i18n';
 import type { StringKey } from './strings.gen';
 
@@ -257,5 +259,32 @@ export function syncErrorText(error: SyncError): string {
       return t('sync_error_storage');
     case 'TooLarge':
       return tp('sync_error_too_large', error.records);
+  }
+}
+
+/** How sync's last round went: running, its failure, or when it last succeeded (SyncCard.kt syncStatus). */
+export function syncStatusText(sync: SyncInfo): string {
+  if (sync.running) return t('sync_running');
+  if (sync.last_error !== null) return syncErrorText(sync.last_error);
+  return sync.last_success_ms === null
+    ? t('sync_never')
+    : t('sync_last', agoText(sync.last_success_ms));
+}
+
+/** How the link's last check went. */
+export function linkStatusText(status: LinkStatus): string {
+  switch (status.result) {
+    case 'checking':
+      return t(status.read > 0 ? 'link_downloading_update' : 'link_checking');
+    case 'up_to_date':
+      return t('link_up_to_date', agoText(status.checkedAt));
+    case 'updated':
+      return t('link_updated', agoText(status.checkedAt));
+    case 'waiting':
+      return t('link_waiting');
+    case 'offline':
+      return t('link_check_offline');
+    case 'failed':
+      return t('link_check_failed');
   }
 }

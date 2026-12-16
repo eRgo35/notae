@@ -430,7 +430,8 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await page.getByRole('button', { name: 'Settings' }).click();
-  const native = page.getByRole('switch', { name: 'Native notation' });
+  await page.getByRole('button', { name: /^Opening scores/ }).click();
+  const native = page.getByRole('radio', { name: 'Line by line' });
   await native.click();
   await expect(native).toBeChecked();
   await page.getByRole('button', { name: 'Back' }).click();

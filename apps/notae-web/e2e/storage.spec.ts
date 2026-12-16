@@ -6,7 +6,7 @@ import { SAMPLES_PATH } from './samples';
 // first bytes of its slot.
 test('the core keeps its data files in the OPFS pool', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
   const pooled = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const pool = await root.getDirectoryHandle('.opfs-sahpool');
@@ -52,7 +52,7 @@ test('a start removes what an interrupted import or update left', async ({ page 
 test('a start waits for a page that still holds the files', async ({ context }) => {
   const holder = await context.newPage();
   await holder.goto('/');
-  await expect(holder.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  await expect(holder.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
   // As after a quick reload: the page is gone, but a Worker still holds a file of the pool.
   await holder.goto('/third-party-licenses.txt');
   await holder.evaluate(async () => {
@@ -88,5 +88,5 @@ test('a start waits for a page that still holds the files', async ({ context }) 
   // Long enough for the first tries to fail.
   await page.waitForTimeout(1000);
   await holder.evaluate(() => (window as unknown as { release(): void }).release());
-  await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
 });

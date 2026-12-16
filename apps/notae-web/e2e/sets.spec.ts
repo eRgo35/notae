@@ -81,6 +81,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: /^General/ }).click();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export sets' }).click();
   const file = await downloaded;
@@ -98,6 +99,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.getByText('No sets yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^General/ }).click();
   // The picker opens in the click itself: Safari opens none after a round trip to the Worker.
   await page.evaluate(() => {
     const click = HTMLInputElement.prototype.click;

@@ -78,6 +78,7 @@ test('Settings opens the license notices the build ships', async ({ page, reques
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^About Notae/ }).click();
   await page.getByRole('button', { name: 'Open-source licenses' }).click();
   await expect(page.getByRole('heading', { name: 'Open-source licenses' })).toBeVisible();
   await expect(page.locator('pre', { hasText: 'svelte' }).first()).toBeAttached();
