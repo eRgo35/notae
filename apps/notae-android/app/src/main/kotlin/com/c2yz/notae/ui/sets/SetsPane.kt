@@ -69,6 +69,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
@@ -142,7 +144,7 @@ internal fun SetsPane(
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
         } else {
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
-            // 0.85 times as tall as wide plus 88 dp for the text.
+            // 0.85 times as tall as wide plus room for the text: 88 dp at the default font size, growing with the font.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
             // A phone's floating New set button covers the grid's foot: the last row scrolls up clear of it.
             val bottom = if (phone) FAB_CLEARANCE else 20.dp + newRoom
@@ -153,7 +155,10 @@ internal fun SetsPane(
                 val inner = maxWidth - inset * 2
                 // A short window scrolls rather than narrowing the cards below their minimum: a set name needs the width.
                 val minCell = if (narrow) 140.dp else 200.dp
-                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone, minShortCell = minCell)
+                // A narrow cell's name takes two lines; every card keeps room for both, so a row's cards line up.
+                val nameLines = if (narrow) 2 else 1
+                val text = with(density) { setCardText(nameLines) }
+                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, text, phone, minShortCell = minCell)
                 val state = rememberLazyGridState()
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {
@@ -166,7 +171,7 @@ internal fun SetsPane(
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         items(cards, key = { it.id }) { card ->
-                            SetFolderCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, 88.dp))
+                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, text))
                         }
                     }
                 }
@@ -193,6 +198,15 @@ internal fun SetsPane(
 /** The extended New set button's margin from the card's edges. */
 private val NEW_SET_MARGIN = 16.dp
 
+/**
+ * The room under a set card's cover for its [nameLines] of name, its date and its edit time: 88 dp for one line at the
+ * default font size, and as much more as those lines (16, 14 and 13 sp, each about 1.2 times its size tall) grow. Each
+ * size is converted on its own, as Android scales small text more than large.
+ */
+private fun Density.setCardText(nameLines: Int): Dp {
+    val lines = 16.sp.toDp() * nameLines + 14.sp.toDp() + 13.sp.toDp()
+    return 88.dp + (lines - (16 + 14 + 13).dp) * 1.2f
+}
 
 /**
  * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
@@ -234,7 +248,7 @@ internal fun setsSortName(sort: SetsSort): String = stringResource(
 
 /** 0.3.0's `SetFolderCard`, now a [ScoreStack] on accent-soft with the count badge, then name, date and edit time. */
 @Composable
-private fun SetFolderCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -261,7 +275,7 @@ private fun SetFolderCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMo
                 }
             }
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = nameLines, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
                 Text(setDate(card.date), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

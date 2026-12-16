@@ -71,6 +71,7 @@ import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.near
+import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -533,6 +534,27 @@ class SetsScreenTest {
         val button = compose.onNode(hasText("New set") and hasClickAction()).getBoundsInRoot()
         val last = compose.onNodeWithContentDescription("Zestaw 12").getBoundsInRoot()
         assertTrue("the last set ${last.bottom} clears the button ${button.top}", last.bottom + 16.dp <= button.top)
+    }
+
+    /**
+     * At large text the narrow two-column grid beside an open set keeps two lines for every name, with the date and
+     * edit time under them, and a row's cards line up at the same height.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun narrow_set_grid_at_large_text_fits_two_name_lines() {
+        // On two panes the sets show beside the open set (T4).
+        compose.setContent { NotaeTheme { NotaeNavDisplay(Fixture.palmSunday().copy(setCards = Fixture.setCards), onAction = { actions += it }, onBack = {}) } }
+
+        val first = compose.onNodeWithContentDescription(Fixture.setCards[0].name).getBoundsInRoot()
+        val second = compose.onNodeWithContentDescription(Fixture.setCards[1].name).getBoundsInRoot()
+        assertEquals("one row", first.top.value, second.top.value, 1f)
+        assertEquals("one height", (first.bottom - first.top).value, (second.bottom - second.top).value, 1f)
+        val width = first.right - first.left
+        val text = (first.bottom - first.top) - width * 0.85f
+        // Two 16 sp name lines, 14 sp and 13 sp lines (about 1.17 times their size each) at 1.3, plus 22 dp of padding.
+        val needed = ((16 * 2 + 14 + 13) * 1.17f * 1.3f + 22).dp
+        assertTrue("text room $text holds $needed", text >= needed)
     }
 
     @Test
