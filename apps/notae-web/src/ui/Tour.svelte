@@ -29,7 +29,7 @@
   let nextButton = $state<HTMLButtonElement>();
   let finished = false;
   const card = $derived(CARDS[index]!);
-  const position = $derived(t('web_tour_position', index + 1, CARDS.length));
+  const position = $derived(t('tour_position', index + 1, CARDS.length));
 
   $effect(() => {
     if (dialog !== undefined && !dialog.open) dialog.showModal();
@@ -141,10 +141,10 @@
   </div>
   <div class="bottom">
     <button type="button" class="pill" disabled={index === 0} onclick={back}>
-      {t('web_tour_back')}
+      {t('tour_back')}
     </button>
     <button type="button" class="pill primary" bind:this={nextButton} onclick={next}>
-      {t('web_tour_next')}
+      {t('tour_next')}
     </button>
   </div>
   <p class="sr" aria-live="polite">{t(card.title)}. {position}</p>

@@ -64,7 +64,7 @@
       <p class="message">{t('setup_reconnect_body', setup.folder)}</p>
     {:else}
       <h1>{t('setup_welcome_title')}</h1>
-      <p class="message">{t('web_welcome_tagline')}</p>
+      <p class="message">{t('setup_tagline')}</p>
     {/if}
   </div>
   <div class="choices">
@@ -76,7 +76,7 @@
       <p class="error" role="alert">{setupErrorText(setup.error)}</p>
     {/if}
     <section aria-labelledby="welcome-sources">
-      <h2 id="welcome-sources">{t('web_welcome_sources')}</h2>
+      <h2 id="welcome-sources">{t('setup_sources')}</h2>
       {#if folders}
         {@render card('folder', 'web_source_folder_title', 'web_source_folder_hint', () =>
           pickFolder(onFolder, onFolderFailed),
@@ -95,23 +95,18 @@
       {@render card('archive', 'settings_source_zip_title', 'settings_source_zip_hint', onChoose)}
     </section>
     <section aria-labelledby="welcome-already">
-      <h2 id="welcome-already">{t('web_welcome_already')}</h2>
+      <h2 id="welcome-already">{t('setup_already')}</h2>
       <div class="pair">
         {#if sync.phase === 'Off'}
-          {@render card(
-            'sync',
-            'web_welcome_join_sync',
-            'web_welcome_join_sync_hint',
-            () => (joining = true),
-          )}
+          {@render card('sync', 'setup_join_sync', 'setup_join_sync_hint', () => (joining = true))}
         {/if}
-        {@render card('recent', 'web_welcome_restore', 'web_welcome_restore_hint', onChoose)}
+        {@render card('recent', 'setup_restore', 'setup_restore_hint', onChoose)}
       </div>
     </section>
   </div>
 </main>
 
-<Modal open={joining} title={t('web_welcome_join_sync')} onClose={() => (joining = false)}>
+<Modal open={joining} title={t('setup_join_sync')} onClose={() => (joining = false)}>
   <SyncCard {sync} refused={syncRefused} host={syncHost} />
   <div class="actions">
     <button type="button" class="text" onclick={() => (joining = false)}>{t('dismiss')}</button>

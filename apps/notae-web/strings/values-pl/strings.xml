@@ -27,20 +27,10 @@
     <string name="web_next_page">Następna strona</string>
     <!-- An open set's button that opens its first piece (T4, #157). -->
     <string name="web_set_start">Rozpocznij</string>
-    <!-- The welcome, the Library page and the tour (W3, T7, #157, #164). -->
-    <string name="web_welcome_tagline">Twoje nuty w należytym porządku.</string>
-    <string name="web_welcome_sources">Gdzie są Twoje nuty?</string>
+    <!-- The welcome and the Library page on the web (W3, #157). -->
     <string name="web_source_folder_title">Folder na tym komputerze</string>
     <string name="web_source_folder_hint">Skopiuj folder z plikami PDF do tej przeglądarki</string>
-    <string name="web_welcome_already">Używasz już Notae?</string>
-    <string name="web_welcome_join_sync">Dołącz do synchronizacji</string>
-    <string name="web_welcome_join_sync_hint">Użyj kodu z innego urządzenia: zestawy, ulubione, notatki i ustawienia przejdą z nim</string>
-    <string name="web_welcome_restore">Przywróć kopię zapasową</string>
-    <string name="web_welcome_restore_hint">Z pliku .ntz wyeksportowanego przez Notae</string>
     <string name="web_storage_stored">Zapisane w tej przeglądarce</string>
-    <string name="web_tour_back">Wstecz</string>
-    <string name="web_tour_next">Dalej</string>
-    <string name="web_tour_position">Karta %1$d z %2$d</string>
     <string name="web_viewer_pages">Strony</string>
     <string name="web_viewer_zoom_in">Powiększ</string>
     <string name="web_viewer_zoom_out">Pomniejsz</string>
