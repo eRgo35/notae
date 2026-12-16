@@ -9,6 +9,10 @@ const OTHER_CODE = `${'abandon '.repeat(23)}art`;
 async function imported(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  // The scan's end, not its first "0 scores": on a busy machine it takes more than expect's 5 s (#167).
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.locator('.groups li')).toHaveCount(12);
 }
 
