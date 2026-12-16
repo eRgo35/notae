@@ -70,7 +70,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * back returns here) and a ZIP file (its chooser). "Already use Notae?" offers Join sync ([joinSync], the QR scan; not
  * while [syncOn]) and Restore a backup ([Action.ImportRequested], only when [importAvailable]); [importStatus] is its
  * outcome. A recovering library has its folder to reconnect: it offers only Reconnect folder, no other source, which
- * would replace it, and no other way in.
+ * would replace it, and no other way in. A tablet shows the source cards and "Already use Notae?" side by side.
  */
 @Composable
 fun WelcomeScreen(
@@ -121,16 +121,24 @@ private fun Welcome(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val narrow = maxWidth < 420.dp
         val short = windowHeightClass() == HeightClass.COMPACT
-        val margin = if (windowWidthClass() == WidthClass.COMPACT) 12.dp else 16.dp
+        val tablet = windowWidthClass() != WidthClass.COMPACT
+        val margin = if (tablet) 16.dp else 12.dp
         val top = ((maxHeight - 640.dp) / 6).coerceAtLeast(16.dp).coerceAtMost(64.dp)
+        val already = recovery == null && (!syncOn || importAvailable)
+        // A tablet puts "Already use Notae?" beside the source cards (#164, T7); a phone keeps one column, and so does a
+        // window under 720 dp, where two columns would wrap the cards' titles.
+        val columns = tablet && maxWidth >= 720.dp && already
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                // Two columns stand in the middle of the window, as the board shows them.
+                .heightIn(min = if (columns) maxHeight else 0.dp)
                 .padding(start = margin, end = margin, top = top, bottom = 24.dp),
+            verticalArrangement = if (columns) Arrangement.Center else Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.widthIn(max = if (columns) 1040.dp else 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(if (recovery != null) R.string.setup_reconnect_title else R.string.setup_welcome_title),
@@ -156,32 +164,54 @@ private fun Welcome(
                         Modifier.padding(top = 8.dp).fillMaxWidth(),
                         primary = true,
                     )
+                } else if (columns) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Sources(onAction, zip, openLink) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Already(importAvailable, onAction, syncOn, joinSync)
+                            importStatus?.let { ImportOutcome(it) }
+                        }
+                    }
                 } else {
-                    GroupLabel(stringResource(R.string.setup_sources))
-                    SettingsCard {
-                        SourceRow(R.drawable.ic_folder, R.string.settings_source_folder_title, R.string.setup_source_folder_hint) {
-                            onAction(Action.PickLibraryRoot)
-                        }
-                    }
-                    SettingsCard { SourceRow(R.drawable.ic_link, R.string.settings_source_link_title, R.string.settings_source_link_hint, openLink) }
-                    SettingsCard { SourceRow(R.drawable.ic_archive, R.string.settings_source_zip_title, R.string.setup_source_zip_hint, zip.choose) }
+                    Sources(onAction, zip, openLink)
+                    if (already) Already(importAvailable, onAction, syncOn, joinSync)
                 }
-                if (recovery == null && (!syncOn || importAvailable)) {
-                    GroupLabel(stringResource(R.string.setup_already))
-                    SettingsCard {
-                        if (!syncOn) SourceRow(R.drawable.ic_scan, R.string.setup_join_sync, R.string.setup_join_sync_hint, joinSync)
-                        if (!syncOn && importAvailable) RowDivider()
-                        if (importAvailable) {
-                            SourceRow(R.drawable.ic_document, R.string.setup_restore, R.string.setup_restore_hint) { onAction(Action.ImportRequested) }
-                        }
-                    }
-                }
-                importStatus?.let {
-                    Text(importStatusText(it), Modifier.padding(horizontal = ROW_INSET), color = c.muted, fontSize = 14.sp)
-                }
+                if (!columns) importStatus?.let { ImportOutcome(it) }
             }
         }
     }
+}
+
+/** "Where are your scores?" and the three source cards: a folder, a link (its page) and a ZIP file (its chooser). */
+@Composable
+private fun Sources(onAction: (Action) -> Unit, zip: ZipImports, openLink: () -> Unit) {
+    GroupLabel(stringResource(R.string.setup_sources))
+    SettingsCard {
+        SourceRow(R.drawable.ic_folder, R.string.settings_source_folder_title, R.string.setup_source_folder_hint) {
+            onAction(Action.PickLibraryRoot)
+        }
+    }
+    SettingsCard { SourceRow(R.drawable.ic_link, R.string.settings_source_link_title, R.string.settings_source_link_hint, openLink) }
+    SettingsCard { SourceRow(R.drawable.ic_archive, R.string.settings_source_zip_title, R.string.setup_source_zip_hint, zip.choose) }
+}
+
+/** "Already use Notae?": Join sync (not while sync is on) and Restore a backup (when available). */
+@Composable
+private fun Already(importAvailable: Boolean, onAction: (Action) -> Unit, syncOn: Boolean, joinSync: () -> Unit) {
+    GroupLabel(stringResource(R.string.setup_already))
+    SettingsCard {
+        if (!syncOn) SourceRow(R.drawable.ic_scan, R.string.setup_join_sync, R.string.setup_join_sync_hint, joinSync)
+        if (!syncOn && importAvailable) RowDivider()
+        if (importAvailable) {
+            SourceRow(R.drawable.ic_document, R.string.setup_restore, R.string.setup_restore_hint) { onAction(Action.ImportRequested) }
+        }
+    }
+}
+
+/** What Restore a backup did. */
+@Composable
+private fun ImportOutcome(status: ImportStatus) {
+    Text(importStatusText(status), Modifier.padding(horizontal = ROW_INSET), color = NotaeTheme.colors.muted, fontSize = 14.sp)
 }
 
 /** A source or a way in: its icon in a circle, the title with a line under it, then a ›. */

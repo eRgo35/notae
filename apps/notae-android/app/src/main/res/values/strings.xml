@@ -596,5 +596,8 @@
     <string name="tour_reading_title">Reading</string>
     <string name="tour_reading_body">Tap the edge of a page to turn it. Use Line by line to read notation one line at a time.</string>
     <string name="tour_skip">Skip</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_position">Card %1$d of %2$d</string>
     <string name="settings_show_tour">Show the tour</string>
 </resources>
