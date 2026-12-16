@@ -218,6 +218,8 @@ test('back from a score opened near the top keeps the place, and no score glides
   await page.locator('[data-selection-id]').filter({ hasText: 'Lines' }).click();
   const open = page.getByRole('button', { name: 'Open score' });
   await expect(open).toBeVisible();
+  // Lines has five pages: their row comes in once the PDF is read, and moves Open score down.
+  await expect(page.getByText('Page 1 of 5')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 200));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
 
