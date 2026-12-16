@@ -315,7 +315,7 @@ private fun LazyListScope.mainItems(
             RowDivider()
             SetsRow(snapshot.settings, onAction)
             RowDivider()
-            PageRow(stringResource(R.string.settings_show_tour), null) { onAction(Action.ShowTour) }
+            ShowTourRow(onAction)
             RowDivider()
             PageRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version_value, about.version)) { open(SettingsPage.ABOUT) }
         }
@@ -499,13 +499,24 @@ private val ENTRY_INSET = 12.dp
 /** The list's share of the two panes' width. */
 private const val LIST_SHARE = 0.38f
 
-/** General on its own page: Language, then Sets and favorites. */
+/** General on its own page: Language, Sets and favorites, then Show the tour. */
 @Composable
 private fun GeneralCard(settings: SettingsInfo, onAction: (Action) -> Unit) {
     SettingsCard {
         LanguageRow(onAction)
         RowDivider()
         SetsRow(settings, onAction)
+        RowDivider()
+        ShowTourRow(onAction)
+    }
+}
+
+/** The tour shows over the library, so Settings closes as it starts. */
+@Composable
+private fun ShowTourRow(onAction: (Action) -> Unit) {
+    PageRow(stringResource(R.string.settings_show_tour), null) {
+        onAction(Action.ShowTour)
+        onAction(Action.CloseSettings)
     }
 }
 
