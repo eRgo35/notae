@@ -14,6 +14,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -143,6 +146,25 @@ class TourTest {
         compose.onNodeWithText("Skip").assertInsideWindow(compose)
         compose.onNodeWithText("Next").assertInsideWindow(compose)
         compose.onNodeWithText("Back").assertInsideWindow(compose)
+    }
+
+    /** A phone on its side: every card's picture and dots sit between Skip and the Back/Next row (device check #6). */
+    @Test
+    @Config(qualifiers = "pl-w800dp-h360dp-xhdpi")
+    fun phone_on_its_side_fits_each_card() {
+        show()
+
+        repeat(4) { card ->
+            val skip = compose.onNodeWithText("Pomiń").getBoundsInRoot()
+            val back = compose.onNodeWithText("Wstecz").getBoundsInRoot()
+            val picture = compose.onNodeWithTag(TOUR_PICTURE_TAG).getBoundsInRoot()
+            val dots = compose.onNodeWithContentDescription("Karta ${card + 1} z\u00A04").getBoundsInRoot()
+            for ((name, part) in listOf("picture" to picture, "dots" to dots)) {
+                assertTrue("card ${card + 1}: the $name $part above Back $back", part.bottom <= back.top)
+                assertTrue("card ${card + 1}: the $name $part below Skip $skip", part.top >= skip.bottom)
+            }
+            if (card < 3) click("Dalej")
+        }
     }
 
     // In the shell: over the library while the core asks for it, and its end is the core's TourFinished.
