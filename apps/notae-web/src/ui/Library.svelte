@@ -672,8 +672,10 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  /* One column as wide as the list's room, never as wide as its widest row: nothing sizes the page (W1). */
   .list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--space-m);
     min-width: 0;

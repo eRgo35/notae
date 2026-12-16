@@ -156,6 +156,11 @@
     font-size: var(--text-s);
     text-align: start;
     cursor: pointer;
+    /* Folded, the faded names stay in the row past its end, clipped: the icon keeps its size. */
+    overflow: hidden;
+  }
+  .item > :global(svg) {
+    flex: none;
   }
   .head .item {
     width: auto;
@@ -178,6 +183,7 @@
     white-space: nowrap;
   }
   .count {
+    flex: none;
     color: var(--text-muted);
     font-size: 0.75rem;
   }

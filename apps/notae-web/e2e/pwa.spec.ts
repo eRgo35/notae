@@ -90,3 +90,13 @@ test('Settings opens the license notices the build ships', async ({ page, reques
     expect(notices).toContain(name);
   }
 });
+
+test('the page names its icon, so the browser asks for no /favicon.ico', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  const href = await page.locator('link[rel=icon]').getAttribute('href');
+  expect(href).not.toBeNull();
+  expect((await request.get(href!)).ok()).toBe(true);
+});

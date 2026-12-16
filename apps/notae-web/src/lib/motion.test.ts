@@ -139,3 +139,30 @@ test('places_measures_only_the_window', () => {
   window.scrollTo(0, 0);
   document.body.replaceChildren();
 });
+
+test('a view transition the browser aborts leaves no promise unhandled', async () => {
+  const aborted = () =>
+    Promise.reject(new DOMException('Transition was aborted', 'InvalidStateError'));
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    value: (update: () => void) => {
+      update();
+      return { ready: aborted(), finished: aborted(), updateCallbackDone: Promise.resolve() };
+    },
+  });
+  const unhandled: unknown[] = [];
+  const listen = (event: PromiseRejectionEvent) => {
+    event.preventDefault();
+    unhandled.push(event.reason);
+  };
+  window.addEventListener('unhandledrejection', listen);
+  try {
+    const changed = vi.fn();
+    await screenChange(changed, 'forward');
+    expect(changed).toHaveBeenCalledOnce();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(unhandled).toEqual([]);
+  } finally {
+    window.removeEventListener('unhandledrejection', listen);
+  }
+});

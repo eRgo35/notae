@@ -229,6 +229,10 @@ test('drawings show over the page and can be hidden', async () => {
   show(viewerOf({ overlay }));
   await vi.waitFor(() => expect(document.querySelector('svg.layer polyline')).not.toBeNull());
   expect(document.querySelector('svg.layer text')?.textContent).toBe('breathe');
+  // Not Draw's pencil beside it: an eye, struck through.
+  const glyph = (name: string) => button(name).querySelector('svg')!.innerHTML;
+  expect(glyph('Hide drawings')).not.toBe(glyph('Draw'));
+  expect(button('Hide drawings').querySelector('svg circle')).not.toBeNull();
   button('Hide drawings').click();
   flushSync();
   expect(layer()).toBeNull();

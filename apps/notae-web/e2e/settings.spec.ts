@@ -34,7 +34,7 @@ test('the tour comes once over a new library, and General shows it again', async
   await expect(page.locator('.kept')).toHaveAttribute('inert', '');
 
   await tour.getByRole('button', { name: 'Next' }).click();
-  await expect(tour).toHaveAccessibleName('Press and hold to select');
+  await expect(tour).toHaveAccessibleName('Select several');
   await page.keyboard.press('Escape');
   await expect(tour).toHaveAccessibleName('Your library');
   await tour.getByRole('button', { name: 'Skip' }).click();
@@ -51,6 +51,38 @@ test('the tour comes once over a new library, and General shows it again', async
   await page.getByRole('button', { name: 'Show the tour' }).click();
   await expect(tour).toHaveAccessibleName('Your library');
   await expect(page.locator('.groups li')).toHaveCount(12);
+});
+
+test('the tour closes on its last card at once, before the core has answered', async ({ page }) => {
+  // The core hears of the finished tour only 4 s later.
+  await page.addInitScript(() => {
+    const real = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker['postMessage']>
+    ) {
+      const m = args[0] as { type?: string; action?: { type?: string } };
+      if (m?.type === 'dispatch' && m.action?.type === 'TourFinished') {
+        setTimeout(() => real.apply(this, args), 4000);
+        return;
+      }
+      real.apply(this, args);
+    } as Worker['postMessage'];
+  });
+  await keepTour(page);
+  await imported(page);
+  const tour = page.getByRole('dialog');
+  for (let i = 0; i < 3; i++) await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour.getByRole('button', { name: 'Next' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Next' }).click();
+  await expect(tour).toBeHidden({ timeout: 1500 });
+  await expect(page.locator('.kept')).not.toHaveAttribute('inert');
+  // Once the core has it, the tour stays gone.
+  await page.waitForTimeout(4500);
+  await expect(tour).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.groups li')).toHaveCount(12);
+  await expect(tour).toBeHidden();
 });
 
 test.describe('on a narrow window', () => {

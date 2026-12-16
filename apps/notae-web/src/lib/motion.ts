@@ -41,6 +41,9 @@ export function screenChange(update: () => void, direction: 'forward' | 'back'):
     root.dataset.screenChange = direction;
     const transition = document.startViewTransition(update);
     transition.finished.then(done, done);
+    // A transition the browser aborts (the window resized under it, another one started) rejects these; the change
+    // still happens, without the animation.
+    transition.ready.catch(() => {});
     // A transition the browser skips still runs [update].
     return transition.updateCallbackDone;
   }

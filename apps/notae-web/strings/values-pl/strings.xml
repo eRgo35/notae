@@ -42,4 +42,7 @@
     <string name="web_draw_set_only_off_question">Użyć tu rysunków z utworu?</string>
     <string name="web_draw_set_only_off_text">Własne rysunki tego zestawu zostaną usunięte.</string>
     <string name="web_draw_set_only_off_confirm">Użyj rysunków z utworu</string>
+    <string name="web_tour_select_title">Zaznaczanie kilku</string>
+    <string name="web_tour_select_body">Wybierz „Zaznacz” w szczegółach utworu, a potem kolejne nuty. Zaznaczone dodasz do zestawu, udostępnisz lub oznaczysz jako ulubione.</string>
+    <string name="web_tour_reading_body">Przewracaj strony na ich brzegu lub strzałkami. Widok „Linia po linii” pokazuje zapis nutowy po jednej linii.</string>
 </resources>

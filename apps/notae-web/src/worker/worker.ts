@@ -20,6 +20,7 @@ import {
   patchLibrary,
   repairPatch,
   SIDECAR_FILE,
+  staleGenerations,
   unpackSources,
   unpackZip,
   type Manifest,
@@ -104,8 +105,9 @@ async function installStorage(): Promise<void> {
 }
 
 /**
- * Removes what a replaced or interrupted import or update left in the library folder: generation folders other than
- * [keep], a downloaded ZIP and a patch. A [keep] that names no generation (a damaged manifest) removes nothing.
+ * Removes what a replaced or interrupted import or update left in the library folder: the generation folders that are
+ * certainly not the library [keep] (staleGenerations: with no library on record the newest stays), a downloaded ZIP and
+ * a patch. A [keep] that names no generation (a damaged manifest) removes nothing.
  */
 async function removeLeftovers(keep: string | null): Promise<void> {
   if (keep !== null && !isGeneration(keep)) {
@@ -113,9 +115,10 @@ async function removeLeftovers(keep: string | null): Promise<void> {
     return;
   }
   const library = await opfsDir('notae-library');
-  for (const name of await library.list('')) {
-    const old = isGeneration(name) && name !== keep;
-    if (old || name === DOWNLOAD_FILE || name === PATCH_DIR) await library.remove(name);
+  const names = await library.list('');
+  const stale = new Set(staleGenerations(names, keep));
+  for (const name of names) {
+    if (stale.has(name) || name === DOWNLOAD_FILE || name === PATCH_DIR) await library.remove(name);
   }
 }
 
