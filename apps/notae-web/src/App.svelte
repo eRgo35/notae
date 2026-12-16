@@ -586,6 +586,7 @@
       bind:this={keptBox}
       class:away={!libraryShown}
       inert={!libraryShown || tourShown}
+      aria-hidden={libraryShown ? undefined : 'true'}
     >
       <Library
         bind:this={libraryView}
@@ -741,7 +742,8 @@
 </dialog>
 
 <style>
-  /* The library under another screen: kept, but neither drawn nor laid out, and out of the page's height. */
+  /* The library under another screen: kept, but neither drawn nor laid out, and out of the page's height. Safari still
+     counts what is in it as visible (checkVisibility()), so it is aria-hidden as well as inert. */
   .kept.away {
     content-visibility: hidden;
   }
