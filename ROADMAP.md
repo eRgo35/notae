@@ -51,35 +51,35 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Phone UI redesign after the maintainer's video review (One UI)
 
-0 of 31 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
+22 of 31 done ([milestone](https://github.com/eRgo35/notae/milestone/23)).
 
+- [x] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
+- [x] [#141](https://github.com/eRgo35/notae/issues/141) Collapsing title: the large title should move into the toolbar, not crossfade
+- [x] [#142](https://github.com/eRgo35/notae/issues/142) Long press opens an item's actions everywhere
+- [x] [#143](https://github.com/eRgo35/notae/issues/143) Bottom sheets: always slide in, and drag up and down by the handle
+- [x] [#144](https://github.com/eRgo35/notae/issues/144) Sets: the New set button and the card margins do not line up
+- [x] [#145](https://github.com/eRgo35/notae/issues/145) Sets: sort and search within the sets
+- [x] [#147](https://github.com/eRgo35/notae/issues/147) Library layout setting: compact (list), normal, relaxed
+- [x] [#148](https://github.com/eRgo35/notae/issues/148) Library menu: drop Scan library and make the list/grid switch easy to reach
+- [x] [#149](https://github.com/eRgo35/notae/issues/149) Scrollbars: inset correctly and do not jump
+- [x] [#150](https://github.com/eRgo35/notae/issues/150) Settings: redesign the screen with a logical structure
+- [x] [#151](https://github.com/eRgo35/notae/issues/151) Settings: the library source is one choice of folder, link or ZIP
+- [x] [#152](https://github.com/eRgo35/notae/issues/152) Settings: Open scores in as a three-way switch, with the viewer defaults
+- [x] [#153](https://github.com/eRgo35/notae/issues/153) Set view: a nicer background behind the covers
+- [x] [#154](https://github.com/eRgo35/notae/issues/154) Set: reorder by long press and drag; sort in the menu
+- [x] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
+- [x] [#156](https://github.com/eRgo35/notae/issues/156) Welcome screen: choose the library source and join sync
+- [x] [#159](https://github.com/eRgo35/notae/issues/159) Tablet: bring the phone redesign to the large screen
+- [x] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
+- [x] [#161](https://github.com/eRgo35/notae/issues/161) Viewer: research drawing and notes on scores with a finger or pen
+- [x] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
+- [x] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
+- [x] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
+- [x] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
 - [ ] [#139](https://github.com/eRgo35/notae/issues/139) Phone UI redesign after the maintainer's video review
-- [ ] [#140](https://github.com/eRgo35/notae/issues/140) Library: filter by section and other common filters, not only by composer
-- [ ] [#141](https://github.com/eRgo35/notae/issues/141) Collapsing title: the large title should move into the toolbar, not crossfade
-- [ ] [#142](https://github.com/eRgo35/notae/issues/142) Long press opens an item's actions everywhere
-- [ ] [#143](https://github.com/eRgo35/notae/issues/143) Bottom sheets: always slide in, and drag up and down by the handle
-- [ ] [#144](https://github.com/eRgo35/notae/issues/144) Sets: the New set button and the card margins do not line up
-- [ ] [#145](https://github.com/eRgo35/notae/issues/145) Sets: sort and search within the sets
 - [ ] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
-- [ ] [#147](https://github.com/eRgo35/notae/issues/147) Library layout setting: compact (list), normal, relaxed
-- [ ] [#148](https://github.com/eRgo35/notae/issues/148) Library menu: drop Scan library and make the list/grid switch easy to reach
-- [ ] [#149](https://github.com/eRgo35/notae/issues/149) Scrollbars: inset correctly and do not jump
-- [ ] [#150](https://github.com/eRgo35/notae/issues/150) Settings: redesign the screen with a logical structure
-- [ ] [#151](https://github.com/eRgo35/notae/issues/151) Settings: the library source is one choice of folder, link or ZIP
-- [ ] [#152](https://github.com/eRgo35/notae/issues/152) Settings: Open scores in as a three-way switch, with the viewer defaults
-- [ ] [#153](https://github.com/eRgo35/notae/issues/153) Set view: a nicer background behind the covers
-- [ ] [#154](https://github.com/eRgo35/notae/issues/154) Set: reorder by long press and drag; sort in the menu
-- [ ] [#155](https://github.com/eRgo35/notae/issues/155) Score details: rethink or remove the screen
-- [ ] [#156](https://github.com/eRgo35/notae/issues/156) Welcome screen: choose the library source and join sync
 - [ ] [#157](https://github.com/eRgo35/notae/issues/157) Web: adopt the v0.22.0 phone redesign
 - [ ] [#158](https://github.com/eRgo35/notae/issues/158) Tablet UI redesign after the maintainer's video review
-- [ ] [#159](https://github.com/eRgo35/notae/issues/159) Tablet: bring the phone redesign to the large screen
-- [ ] [#160](https://github.com/eRgo35/notae/issues/160) Tablet landscape: library and details panes have wrong proportions
-- [ ] [#161](https://github.com/eRgo35/notae/issues/161) Viewer: research drawing and notes on scores with a finger or pen
-- [ ] [#162](https://github.com/eRgo35/notae/issues/162) Tablet: Settings as list and detail
-- [ ] [#163](https://github.com/eRgo35/notae/issues/163) Tablet: preview a score in a pane without opening it
-- [ ] [#164](https://github.com/eRgo35/notae/issues/164) First-run tour: short intro screens
-- [ ] [#165](https://github.com/eRgo35/notae/issues/165) Tablet: side menu that folds into a rail
 - [ ] [#166](https://github.com/eRgo35/notae/issues/166) Web: smooth transitions, no stutter
 - [ ] [#167](https://github.com/eRgo35/notae/issues/167) Web: library shows 0 scores right after a ZIP import (flaky e2e)
 - [ ] [#168](https://github.com/eRgo35/notae/issues/168) Web: tapping the right third doesn't turn the page at 375 px (viewer.spec.ts:167)
