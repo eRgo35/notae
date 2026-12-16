@@ -1,7 +1,7 @@
-// Drawing on a set's piece, as Drawing.kt: the tools, where a pointer goes, and one drawing session
-// with undo and redo over every change. Coordinates and widths are fractions of the page (0–1), so
+// Drawing on a score, as Drawing.kt: the tools, where a pointer goes, where the marks go, and one
+// drawing session with undo and redo over every change. Coordinates and widths are fractions of the page (0–1), so
 // they survive zoom and another window size, and an overlay drawn on Android shows the same here.
-import type { Overlay, PageOverlay, Stroke } from './core/types';
+import type { Action, Overlay, PageOverlay, Stroke, Viewer } from './core/types';
 
 export type DrawTool = 'pen' | 'red_pen' | 'highlighter' | 'eraser' | 'text';
 
@@ -30,6 +30,26 @@ export function routeTouch(
   if (type === 'eraser') return 'erase';
   if (type === 'pen' || type === 'mouse') return 'draw';
   return stylusSeen || pointers > 1 ? 'move_page' : 'draw';
+}
+
+/** Where marks go: the score, which shows them wherever it opens, or a set item's own ("In this set only"). */
+export type DrawTarget = { note_key: string } | { set_id: string; item_id: string };
+
+/** Where marks drawn in [viewer] go: the set item's own when [setOnly] and it is one, else the score's. */
+export function drawTarget(
+  viewer: Pick<Viewer, 'set_id'> & { row: Pick<Viewer['row'], 'note_key' | 'item_id'> },
+  setOnly: boolean,
+): DrawTarget {
+  const { set_id } = viewer;
+  const { item_id, note_key } = viewer.row;
+  return setOnly && set_id !== null && item_id !== null ? { set_id, item_id } : { note_key };
+}
+
+/** The action that saves [overlay] as every mark on [target]. */
+export function saveAction(target: DrawTarget, overlay: Overlay): Action {
+  return 'note_key' in target
+    ? { type: 'SaveScoreOverlay', note_key: target.note_key, overlay }
+    : { type: 'SaveOverlay', set_id: target.set_id, item_id: target.item_id, overlay };
 }
 
 /** An ARGB colour as CSS. */
@@ -73,7 +93,7 @@ export function touches(stroke: Stroke, x: number, y: number): boolean {
 const same = (a: Overlay, b: Overlay) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * One drawing session on a set item's overlay: the chosen tool, the line being drawn, and undo/redo over every change.
+ * One drawing session on a score's or a set item's overlay: the chosen tool, the line being drawn, and undo/redo over every change.
  * Each change makes a new overlay; [overlay] is the current one, which the viewer saves when the session [changed].
  */
 export class DrawSession {
