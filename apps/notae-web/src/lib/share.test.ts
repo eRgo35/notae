@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Effect } from './core/types';
-import { exportFile, shareSet } from './share';
+import { exportFile, shareScores, shareSet } from './share';
 
 const effect: Effect & { type: 'ShareSet' } = {
   type: 'ShareSet',
@@ -53,4 +53,34 @@ test('the export file has the suggested name', async () => {
   const file = exportFile({ type: 'WriteExport', suggested_name: 'notae-sets.json', json: '{}' });
   expect(file.name).toBe('notae-sets.json');
   expect(await file.text()).toBe('{}');
+});
+
+const scores: Effect & { type: 'ShareScores' } = {
+  type: 'ShareScores',
+  uri: 'notae-library',
+  relative_paths: ['Advent/Rorate.pdf', 'Gaudete.pdf'],
+};
+const read = async (path: string) => new File([path], path.split('/').pop()!);
+
+test('the picked scores go to the share sheet as PDF files', async () => {
+  const shared: ShareData[] = [];
+  const saved: File[] = [];
+  const how = await shareScores(
+    scores,
+    read,
+    { canShare: () => true, share: async (data) => void shared.push(data!) },
+    (file) => saved.push(file),
+  );
+  expect(how).toBe('shared');
+  expect(shared[0]!.files!.map((file) => [file.name, file.type])).toEqual([
+    ['Rorate.pdf', 'application/pdf'],
+    ['Gaudete.pdf', 'application/pdf'],
+  ]);
+  expect(saved).toEqual([]);
+});
+
+test('without file sharing the picked scores are downloaded', async () => {
+  const saved: File[] = [];
+  expect(await shareScores(scores, read, {}, (file) => saved.push(file))).toBe('downloaded');
+  expect(saved.map((file) => file.name)).toEqual(['Rorate.pdf', 'Gaudete.pdf']);
 });

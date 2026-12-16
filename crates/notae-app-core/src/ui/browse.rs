@@ -4,13 +4,14 @@
 
 use std::collections::BTreeMap;
 
-use notae_domain::Layout;
+use notae_domain::{Layout, Section};
 
 use crate::favorites::PieceRef;
 use crate::sets::{ItemKind, Set, SetItem, SetStore};
 use crate::share::file_stem;
 use crate::text::{Edited, PositionOf, RowStatus, SectionTitle, SetSubtitle};
 use crate::ui::search::SearchRow;
+use crate::ui_prefs::{ScoreSort, SetsSort};
 
 /// One entry of the library side panel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -268,6 +269,56 @@ pub fn section_rows(
     }
 }
 
+/// Narrows `rows` of All or a composer to the numbers of `range` (a section of the library's
+/// layout), then orders them by `sort`. By number they keep their order, which is the
+/// sections' ([`section_rows`]); by title they are compared in Unicode lower case and stably,
+/// whatever their section. Other sections' rows are returned as they are.
+#[must_use]
+pub fn narrow_rows(
+    mut rows: Vec<SearchRow>,
+    section: &LibrarySection,
+    range: Option<&Section>,
+    sort: ScoreSort,
+) -> Vec<SearchRow> {
+    if !matches!(section, LibrarySection::All | LibrarySection::Composer(_)) {
+        return rows;
+    }
+    if let Some(range) = range {
+        rows.retain(|row| {
+            row.id
+                .as_deref()
+                .and_then(|id| id.parse::<u32>().ok())
+                .is_some_and(|number| (range.from..=range.to).contains(&number))
+        });
+    }
+    if sort == ScoreSort::Title {
+        rows.sort_by_cached_key(|row| title_key(&row.title));
+    }
+    rows
+}
+
+/// A key that sorts titles and names ignoring case, in Polish alphabet order: each of ą ć ę ł
+/// ń ó ś ź ż comes right after its base letter (ź before ż), not after z.
+#[must_use]
+pub fn title_key(title: &str) -> Vec<(char, u8)> {
+    title
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'ą' => ('a', 1),
+            'ć' => ('c', 1),
+            'ę' => ('e', 1),
+            'ł' => ('l', 1),
+            'ń' => ('n', 1),
+            'ó' => ('o', 1),
+            'ś' => ('s', 1),
+            'ź' => ('z', 1),
+            'ż' => ('z', 2),
+            other => (other, 0),
+        })
+        .collect()
+}
+
 /// One item of a set, numbered from 1 across pieces and notes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[allow(clippy::large_enum_variant)] // A short list built per redraw; boxing the row buys nothing.
@@ -453,10 +504,10 @@ pub struct SetCard {
 /// How many pieces a set card previews.
 const CARD_PREVIEWS: usize = 3;
 
-/// The folder cards of the Sets section, most recently edited first. `now` is Unix seconds.
+/// The folder cards of the Sets section, in the order `sort` gives. `now` is Unix seconds.
 #[must_use]
-pub fn set_cards(sets: &SetStore, now: u64) -> Vec<SetCard> {
-    sets.sets_by_modified()
+pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
+    sets.sets_by(sort)
         .into_iter()
         .map(|set| SetCard {
             id: set.id.clone(),

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,10 +20,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,26 +33,27 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
-import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.ScanSummary
-import com.c2yz.notae.core.Selection
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
-import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
-import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
+import com.c2yz.notae.core.SectionTitle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,15 +76,13 @@ class PhoneLayoutTest {
     private var shown by mutableStateOf<Snapshot?>(null)
     private var dark by mutableStateOf(false)
 
-    private fun show(snapshot: Snapshot, details: Boolean = false) {
+    private fun show(snapshot: Snapshot) {
         shown = snapshot
         var density = Density(1f)
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme(dark = dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         compose.assertAllClickablesLabelled()
@@ -116,7 +117,7 @@ class PhoneLayoutTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun a_card_keeps_its_full_height_while_the_title_folds() {
-        show(Fixture.library())
+        show(Fixture.library().withView(LibraryView.RELAXED))
         val card = { compose.onNodeWithContentDescription("Agnus Dei").fetchSemanticsNode().size }
         val grid = compose.onNodeWithTag(GRID_TAG)
         val start = grid.getBoundsInRoot().top
@@ -131,20 +132,20 @@ class PhoneLayoutTest {
         assertEquals(before, card())
     }
 
-    /** In a set the scrollbar ends above the floating button, so neither its thumb nor the bubble goes under it. */
+    /** In a set the scrollbar ends above the floating button, so its thumb never goes under it. */
     @Test
-    fun the_scroll_bubble_clears_the_floating_button() {
-        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}") }
+    fun the_set_scrollbar_clears_the_floating_button() {
+        val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}", itemId = "item-$it") }
         show(Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
-        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
+        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
         val thumb = compose.onNodeWithContentDescription("Scroll position")
         thumb.performTouchInput { down(center) }
         repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
         compose.waitForIdle()
 
-        val button = compose.onNodeWithText("Add").getBoundsInRoot().top
-        val bubble = compose.onNodeWithTag(SCROLL_BUBBLE_TAG).getBoundsInRoot().bottom
-        assertTrue("the bubble ends at $bubble, the button starts at $button", bubble <= button)
+        val button = compose.onNodeWithContentDescription("Add").getBoundsInRoot().top
+        val end = thumb.getBoundsInRoot().bottom
+        assertTrue("the thumb ends at $end, the button starts at $button", end <= button)
     }
 
     @Test
@@ -155,31 +156,119 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun overflow_menu_holds_scan_view_and_settings() {
+    fun menu_has_no_scan_or_view_items() {
         show(Fixture.library().withView(LibraryView.GRID))
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
 
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Scan library").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Switch to list view").performClick()
-        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Scan library").assertDoesNotExist()
+        compose.onNodeWithText("Switch to list view").assertDoesNotExist()
+        compose.onNodeWithText("Switch to grid view").assertDoesNotExist()
         compose.onNodeWithText("Settings").performClick()
 
-        assertEquals(
-            listOf(Action.Rescan, Action.SetLibraryView(LibraryView.LIST), Action.OpenSettings),
-            actions,
-        )
+        assertEquals(listOf<Action>(Action.OpenSettings), actions)
+    }
+
+    /** Mid-fold the subtitle stays under the title as it moves, so text never draws over text. */
+    @Test
+    fun the_subtitle_never_crosses_the_title_while_it_folds() {
+        show(Fixture.library())
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        grid.performTouchInput { down(center) }
+        repeat(12) {
+            grid.performTouchInput { moveBy(Offset(0f, -15.dp.toPx())) }
+            compose.waitForIdle()
+            val title = compose.onNodeWithText("All scores").getBoundsInRoot()
+            val caption = compose.onNodeWithText("20 scores", substring = true, useUnmergedTree = true).getBoundsInRoot()
+            assertTrue("step $it: the subtitle $caption is under the title $title", caption.top >= title.bottom - 1.dp)
+        }
+        grid.performTouchInput { up() }
+    }
+
+    /** A two-line name keeps its two lines into the toolbar instead of snapping to one at the end. */
+    @Test
+    fun a_two_line_title_keeps_its_lines_while_it_folds() {
+        val name = "Uroczystość Zesłania Ducha Świętego wieczór"
+        show(Fixture.palmSunday().copy(title = SectionTitle.Set(name)).withView(LibraryView.LIST))
+        fun lines(): Int {
+            val layout = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(name).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            return layout.first().lineCount
+        }
+        assertEquals(2, lines())
+        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 400.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+        assertEquals(2, lines())
+    }
+
+    /** One title node: in the large-title space at the top, in the toolbar row once the list has scrolled. */
+    @Test
+    fun title_moves_into_toolbar() {
+        show(Fixture.library())
+        val title = { compose.onAllNodesWithText("All scores").also { it.assertCountEquals(1) }.onLast().getBoundsInRoot() }
+        val search = { compose.onNodeWithContentDescription("Search").getBoundsInRoot() }
+        assertTrue("above the toolbar at the top: ${title()}, ${search()}", title().bottom <= search().top)
+
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        // Halfway, slowly: whatever it rests at, there is still one title.
+        grid.performTouchInput { swipe(center, center - Offset(0f, 90.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+        title()
+        grid.performTouchInput { swipe(center, center - Offset(0f, 320.dp.toPx()), 1_000) }
+        compose.waitForIdle()
+
+        val folded = title()
+        val bar = search()
+        val middle = (folded.top + folded.bottom) / 2
+        assertTrue("in the toolbar row: $folded, $bar", middle > bar.top && middle < bar.bottom)
+        assertTrue("before the toolbar's buttons", folded.right <= bar.left)
     }
 
     @Test
-    fun score_menu_stays_a_bottom_sheet_on_a_phone() {
+    fun filter_row_shows_section_composer_sort_layout() {
+        show(Fixture.sectioned())
+        compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
+        // The layout button scrolls with the chips, after them.
+        compose.onNodeWithContentDescription("Layout, Normal").performScrollTo().assertIsDisplayed()
+
+        shown = Fixture.sectioned().copy(librarySection = 1u, layout = Fixture.layout.copy(scoreSort = ScoreSort.TITLE, libraryView = LibraryView.LIST))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed()
+        // Past the long section's chip, the row scrolls to it.
+        compose.onNodeWithContentDescription("Sort by, Title").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Layout, Compact").performScrollTo().assertIsDisplayed()
+
+        shown = Fixture.library()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose section", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun layout_button_chooses_compact_normal_or_relaxed() {
         show(Fixture.library())
 
-        compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNode(hasText("Normal") and radio).assertIsSelected()
+        compose.onNode(hasText("Relaxed") and radio).performClick()
+        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNode(hasText("Compact") and radio).performClick()
 
-        compose.onNodeWithText("Open score").assertIsDisplayed()
-        compose.onNode(isPopup()).assertDoesNotExist()
+        assertEquals(listOf(Action.SetLibraryView(LibraryView.RELAXED), Action.SetLibraryView(LibraryView.LIST)), actions)
+    }
+
+    /** A set has its own order: no filters there, nor on Recent and Favorites. */
+    @Test
+    fun filters_only_on_all_scores_and_a_composer() {
+        show(Fixture.library().copy(sectionKey = "composer:bach"))
+        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
+        for (snapshot in listOf(Fixture.palmSunday(), Fixture.library().copy(sectionKey = "recent"))) {
+            shown = snapshot
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
+        }
     }
 
     @Test
@@ -197,18 +286,19 @@ class PhoneLayoutTest {
     @Test
     fun floating_button_makes_a_set_or_adds_to_one() {
         show(Fixture.sets())
-        compose.onNodeWithText("New set").performClick()
+        compose.onNodeWithContentDescription("New set").performClick()
 
         shown = Fixture.palmSunday()
         compose.waitForIdle()
-        compose.onNodeWithText("Add").performClick()
-        compose.onNodeWithContentDescription("Reorder").performClick()
-        compose.onNodeWithContentDescription("Share").performClick()
+        compose.onNodeWithContentDescription("Add").performClick()
+        // Share is in the set's ⋮, where Reorder was: a long press drags a row instead.
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Share").performClick()
         compose.onNodeWithText("Share set with notes").performClick()
         compose.onNodeWithContentDescription("Back to sets").performClick()
 
         assertEquals(
-            listOf(Action.NewSet, Action.OpenAddPicker, Action.ReorderStarted, Action.ShareSet("palm", true, false), Action.SelectSection("sets")),
+            listOf(Action.NewSet, Action.OpenAddPicker, Action.ShareSet("palm", true, false), Action.SelectSection("sets")),
             actions,
         )
     }
@@ -219,10 +309,12 @@ class PhoneLayoutTest {
     fun the_last_set_clears_the_floating_button() {
         show(Fixture.sets())
         compose.onNode(hasScrollAction()).performScrollToIndex(2)
+        // Under the sort chip the grid is shorter: the rest of the way to the end.
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
         val card = compose.onNodeWithContentDescription(Fixture.FRIDAY_NAME).getBoundsInRoot()
-        val button = compose.onNodeWithText("New set").getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("New set").getBoundsInRoot()
         assertTrue("the card ends at ${card.bottom}, the button starts at ${button.top}", card.bottom <= button.top)
     }
 
@@ -243,8 +335,8 @@ class PhoneLayoutTest {
         compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         compose.waitForIdle()
 
-        val last = compose.onAllNodesWithContentDescription("More actions for Alleluja").onLast().getBoundsInRoot()
-        val button = compose.onNodeWithText("Add").getBoundsInRoot()
+        val last = compose.onAllNodes(hasContentDescription("Alleluja", substring = true)).onLast().getBoundsInRoot()
+        val button = compose.onNodeWithContentDescription("Add").getBoundsInRoot()
         assertTrue("$view: the item ends at ${last.bottom}, the button starts at ${button.top}", last.bottom <= button.top)
     }
 
@@ -252,13 +344,14 @@ class PhoneLayoutTest {
     fun empty_sets_and_an_empty_set_leave_the_action_to_the_floating_button() {
         show(Fixture.sets().copy(setCards = emptyList()))
         compose.onNodeWithText("No sets yet").assertIsDisplayed()
-        compose.onAllNodesWithText("New set").assertCountEquals(1)
+        compose.onAllNodesWithText("New set").assertCountEquals(0)
+        compose.onNodeWithContentDescription("New set").assertIsDisplayed()
 
         shown = Fixture.library().copy(sectionKey = "set:0123", rows = emptyList(), setEntries = emptyList())
         compose.waitForIdle()
         compose.onNodeWithText("This set is empty").assertIsDisplayed()
         compose.onNodeWithText("Add pieces").assertDoesNotExist()
-        compose.onNodeWithText("Add").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Add").assertIsDisplayed()
     }
 
     @Test
@@ -273,40 +366,14 @@ class PhoneLayoutTest {
         assertEquals(listOf<Action>(Action.ReorderFinished), actions)
     }
 
-    @Test
-    fun details_step_and_open_from_the_bottom_bar() {
-        show(details(), details = true)
-
-        compose.onNodeWithText("Open score").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Next score").performClick()
-        compose.onNodeWithContentDescription("Previous score").performClick()
-        compose.onNodeWithText("Edit details").performClick()
-        compose.onNodeWithText("Add to set…").performClick()
-
-        val row = details().selection!!.row
-        assertTrue(actions[0] is Action.OpenPdf)
-        assertEquals(
-            listOf(Action.SelectScore("key-3"), Action.SelectScore("key-1"), Action.EditMetadata(row.noteKey), Action.AddToSet(row.noteKey)),
-            actions.drop(1),
-        )
-    }
-
-    private fun details(): Snapshot {
-        val library = Fixture.library()
-        val row = library.rows[2]
-        return library.copy(selection = Selection(row, previous = "key-1", next = "key-3", position = PositionOf(3u, 20u)))
-    }
-
     // Screenshots (app/src/test/screenshots) of the phone layouts.
 
-    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, details: Boolean = false, before: () -> Unit = {}) {
+    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, before: () -> Unit = {}) {
         this.dark = dark
         shown = snapshot
         compose.setContent {
             NotaeTheme(dark = this.dark) {
-                shown?.let {
-                    if (details) DetailsScreen(it, { action -> actions += action }) else LibraryScreen(it, { action -> actions += action })
-                }
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
             }
         }
         before()
@@ -316,9 +383,31 @@ class PhoneLayoutTest {
 
     private fun Snapshot.withView(view: LibraryView) = copy(layout = layout.copy(libraryView = view))
 
+    /** Selection mode (#142): Agnus Dei and Ave Maria (a favorite) picked by a long press and a tap. */
+    private fun selecting(view: LibraryView = LibraryView.GRID): Pair<Snapshot, () -> Unit> =
+        Fixture.library().withView(view).copy(setCards = Fixture.setCards) to {
+            compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+            compose.onNodeWithContentDescription("Ave Maria, Favorite").performClick()
+        }
+
+    @Test fun shot_selection_light() = selecting().let { (snapshot, pick) -> shot("selection", snapshot, dark = false, before = pick) }
+
+    @Test fun shot_selection_dark() = selecting().let { (snapshot, pick) -> shot("selection", snapshot, dark = true, before = pick) }
+
+    @Test fun shot_selection_list_light() = selecting(LibraryView.LIST).let { (snapshot, pick) -> shot("selection-list", snapshot, dark = false, before = pick) }
+
+    @Test
+    @Config(qualifiers = "pl-w384dp-h832dp-xhdpi")
+    fun shot_selection_pl_light() = shot("selection-pl", selecting().first, dark = false) {
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Ave Maria, ulubiony").performClick()
+    }
+
     @Test fun shot_library_grid_light() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = false)
 
     @Test fun shot_library_grid_dark() = shot("library-grid", Fixture.library().withView(LibraryView.GRID), dark = true)
+
+    @Test fun shot_library_relaxed_light() = shot("library-relaxed", Fixture.library().withView(LibraryView.RELAXED), dark = false)
 
     @Test fun shot_library_list_light() = shot("library-list", Fixture.library().withView(LibraryView.LIST), dark = false)
 
@@ -334,6 +423,30 @@ class PhoneLayoutTest {
         val thumb = compose.onNodeWithContentDescription("Pozycja przewijania")
         thumb.performTouchInput { down(center) }
         repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 5.dp.toPx())) } }
+    }
+
+    /** Polish, large text, a long section and a composer chosen: the chips scroll in one row instead of wrapping. */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun shot_filters_polish_large_text_light() = shot(
+        "filters-pl-fs13",
+        longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u).withView(LibraryView.GRID),
+        dark = false,
+    ) {
+        val row = compose.onNodeWithTag(FILTER_ROW_TAG).getBoundsInRoot()
+        assertTrue("one row of chips: $row", row.bottom - row.top <= 56.dp)
+    }
+
+    /** The layout button scrolls with the chips instead of sitting over the last one, and a long section is capped. */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun the_chip_row_scrolls_whole_and_caps_a_long_section() {
+        show(longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u))
+
+        val inRow = hasAnyAncestor(hasScrollAction() and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG)))
+        compose.onNode(hasContentDescription("Układ", substring = true) and inRow).assertExists()
+        val chip = compose.onNodeWithContentDescription("Wybierz dział", substring = true).getBoundsInRoot()
+        assertTrue("the section chip is capped: ${chip.right - chip.left}", chip.right - chip.left <= 240.dp)
     }
 
     private val longSections = Fixture.sectioned("Okres Adwentu i Niepokalane Poczęcie", "Okres Narodzenia Pańskiego i Objawienie").withView(LibraryView.LIST)
@@ -353,22 +466,19 @@ class PhoneLayoutTest {
         this.dark = dark
         shown = Fixture.palmSunday()
         compose.setContent { NotaeTheme(dark = this.dark) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
-        compose.onNodeWithContentDescription("Share").performClick()
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Share").performClick()
         compose.waitForIdle()
         captureScreenRoboImage("src/test/screenshots/phone-set-share-${if (dark) "dark" else "light"}.png")
     }
-
-    @Test fun shot_details_light() = shot("details", details(), dark = false, details = true)
-
-    @Test fun shot_details_dark() = shot("details", details(), dark = true, details = true)
 
     // The banner on the narrowest phone, where its buttons go under the text.
 
     private val failedBanner = Banner(StatusMessage.Failed(Failure.EnumerationFailed("detail")), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)
     private val noChanges = Fixture.done.copy(message = StatusMessage.Finished(ScanSummary(0u, 0u, 0u, 0u, 0u, 0u, false, 0u)))
 
-    /** Columns of the grid: the distinct places of the shown cards' ⋮ (cards out of view have empty bounds). */
-    private fun gridColumnCount(): Int = compose.onAllNodes(hasContentDescription("More actions for", substring = true))
+    /** Columns of the grid: the distinct places of the shown cards (cards out of view have empty bounds). */
+    private fun gridColumnCount(): Int = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)))
         .fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width > 0f }.map { it.left }.distinct().size
 
     /** A phone at a small screen zoom (#97): two readable columns with the banner above the grid, and without it. */

@@ -126,6 +126,26 @@ fn pump_core_opens_and_scans_a_library_on_the_calling_thread() {
 }
 
 #[test]
+fn library_handle_names_the_open_library() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let listener = Arc::new(RecordingListener::default());
+    let files = Arc::new(FsDataFiles::new(dir.path().to_path_buf()).expect("data files"));
+    let core = pump_core(
+        files,
+        &dir.path().join("index.sqlite"),
+        &platform,
+        &listener,
+    );
+    assert_eq!(core.library_handle(), None);
+
+    core.library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    pump_to_idle(&core);
+
+    assert_eq!(core.library_handle().as_deref(), Some(ROOT));
+}
+
+#[test]
 fn pump_core_does_nothing_until_pumped() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);

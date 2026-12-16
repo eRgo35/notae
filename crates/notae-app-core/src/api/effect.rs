@@ -55,6 +55,14 @@ pub enum Effect {
         /// The set as a plain-text list.
         text: String,
     },
+    /// Send the scores' PDFs through the share sheet. Nothing is reported back.
+    ShareScores {
+        /// The library root's handle (the SAF tree URI) the PDFs are under, as in
+        /// [`Effect::OpenPdf`].
+        uri: String,
+        /// Each PDF's path below the root.
+        relative_paths: Vec<String>,
+    },
     /// Synced data changed here while sync is on: start a
     /// [`SyncTrigger::LocalChange`](crate::sync::SyncTrigger::LocalChange) round after the
     /// debounce, unless a round runs.

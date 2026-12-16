@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.sets
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -35,10 +36,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
+import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
@@ -119,6 +122,99 @@ class ReorderTest {
         compose.runOnIdle { up.action() }
 
         assertEquals(listOf<Action>(Action.MoveSetItem("item-2", -1)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun phone_set_view_reorders_by_long_press_drag() {
+        show(Fixture.palmSunday())
+        val row = with(density) { 80.dp.toPx() }
+        val kyrie = compose.onNodeWithContentDescription("2. Kyrie eleison")
+
+        kyrie.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row))
+        }
+        assertEquals(emptyList<Action>(), actions)
+        kyrie.performTouchInput { up() }
+
+        // Two rows down, and the long press neither opened the score nor started a selection.
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+        compose.onNodeWithText("1 selected").assertDoesNotExist()
+    }
+
+    @Test
+    fun tablet_set_reorders_by_long_press_drag() {
+        // T4: beside the list of sets, the set's rows move by press and drag in place, without entering reorder mode.
+        shown = Fixture.palmSunday()
+        compose.setContent {
+            density = LocalDensity.current
+            NotaeTheme { CompositionLocalProvider(LocalInDetailPane provides true) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
+        }
+        compose.assertAllClickablesLabelled()
+        compose.assertClickTargetsAtLeast48dp(density)
+        val row = with(density) { 80.dp.toPx() }
+        val kyrie = compose.onNodeWithContentDescription("2. Kyrie eleison")
+
+        kyrie.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row))
+        }
+        assertEquals(emptyList<Action>(), actions)
+        kyrie.performTouchInput { up() }
+
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun phone_set_has_no_reorder_mode_button() {
+        show(Fixture.palmSunday())
+
+        compose.onNodeWithTag(REORDER_TAG).assertExists()
+        compose.onNodeWithContentDescription("Reorder").assertDoesNotExist()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        // A tap still opens the score, and its ⋮ the score's sheet with Remove from set.
+        compose.onNodeWithContentDescription("2. Kyrie eleison").performClick()
+        assertEquals(Action.OpenPdf::class, actions.single()::class)
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
+        compose.onNodeWithText("Remove from set").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun set_menu_sort_by_number_dispatches_sort_set() {
+        show(Fixture.palmSunday())
+
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Sort by title").assertExists()
+        compose.onNodeWithText("Edit set").assertExists()
+        compose.onNodeWithText("Share").assertExists()
+        compose.onNodeWithText("Sort by number").performClick()
+
+        // It asks first, as the set's hand-made order is replaced: Cancel keeps it.
+        compose.onNodeWithText("Replace this set's order?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Replace this set's order?").assertDoesNotExist()
+        assertEquals(emptyList<Action>(), actions)
+
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Sort by title").performClick()
+        compose.onNodeWithText("Sort").performClick()
+        assertEquals(listOf<Action>(Action.SortSet("palm", ScoreSort.TITLE)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun phone_set_row_marks_the_score_just_opened() {
+        show(Fixture.justOpened())
+
+        compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertExists()
+        compose.onNodeWithContentDescription("1. Ave Maria, Just opened").assertDoesNotExist()
     }
 
     @Test

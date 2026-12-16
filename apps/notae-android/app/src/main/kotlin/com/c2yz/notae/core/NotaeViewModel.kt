@@ -86,6 +86,21 @@ class NotaeViewModel internal constructor(
     constructor(app: Application) : this(app, Dispatchers.IO)
 
     private val flow = AtomicReference<MutableStateFlow<Snapshot>?>(null)
+
+    /** Whether a snapshot with rows has come yet; the first one says which selection this process started with. */
+    private val started = AtomicBoolean(false)
+    private val restored = MutableStateFlow<String?>(null)
+
+    /**
+     * The selection the core brought back from before this process (process death, a force stop), until
+     * [restoredSelectionHandled]: the first snapshot with rows holds it, as a selection needs its row. Any selection made
+     * afterwards, by whatever action, is not one. A phone, which shows the selection as the details sheet, closes it.
+     */
+    val restoredSelection: StateFlow<String?> = restored.asStateFlow()
+
+    fun restoredSelectionHandled() {
+        restored.value = null
+    }
     private val pendingEffects = Channel<Effect>(Channel.UNLIMITED)
     private val core = NotaeCore(app.filesDir.also(::repairZipLibrary).path, SafLibrary(app), Listener())
 
@@ -468,6 +483,12 @@ class NotaeViewModel internal constructor(
     /** The sync code as a QR matrix while sync is on, for the card. */
     fun syncQr(): QrMatrix? = core.syncQr()
 
+    /** The open library's handle (its tree URI, or the unpacked ZIP's folder), null with none open. */
+    fun libraryHandle(): String? = core.libraryHandle()
+
+    /** Whether the open library was unpacked from a ZIP or a link into Notae's storage, not read from a folder. */
+    fun zipLibraryOpen(): Boolean = core.libraryHandle() == zipLibraryHandle(getApplication<Application>().filesDir)
+
     /** Finds a Notae sync QR code in a grey camera frame; called on the camera's thread. */
     fun syncDecodeQr(gray: ByteArray, width: Int, height: Int): QrPayload? =
         core.syncDecodeQr(gray, width.toUInt(), height.toUInt())
@@ -596,6 +617,8 @@ class NotaeViewModel internal constructor(
     }
 
     private fun offer(next: Snapshot) {
+        // Before the flow shows it, so the activity never sees the restored selection without knowing it is one.
+        if (next.rows.isNotEmpty() && started.compareAndSet(false, true)) restored.value = next.selection?.row?.selectionId
         flow.get()?.update { shown -> if (next.revision > shown.revision) next else shown }
     }
 

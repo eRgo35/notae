@@ -6,12 +6,24 @@ import com.c2yz.notae.core.RowStatus
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetupScreen
+import com.c2yz.notae.ui.components.HeightClass
+import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.library.Fixture
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** One assertion per row of the back stack table in the design spec (§4.4). */
 class BackStackTest {
+
+    @Test
+    fun details_are_a_sheet_below_two_panes() {
+        // A phone, a portrait tablet, a window just under two panes, two panes, and a wide but short window.
+        assertEquals(true, detailsAsSheet(WidthClass.COMPACT, 360, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.MEDIUM, 800, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 959, HeightClass.REGULAR))
+        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 960, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 1280, HeightClass.COMPACT))
+    }
 
     @Test
     fun back_stack_for_each_screen() {
@@ -67,6 +79,27 @@ class BackStackTest {
         // Search alone once the details close, and the library once Search does.
         assertEquals(listOf(Route.Library("all"), Route.Search), backStackFor(overSearch.copy(selection = null, detailsOverSearch = false)))
         assertEquals(listOf(Route.Library("all")), backStackFor(Fixture.base.copy(screen = Screen.Library, sectionKey = "all")))
+    }
+
+    @Test
+    fun a_phone_draws_the_details_as_a_sheet_not_a_route() {
+        // Spec goal 11: on a phone the selection is a sheet over the screen below, so no route stands for it.
+        val base = Fixture.base
+        assertEquals(
+            listOf(Route.Library("all")),
+            backStackFor(base.copy(screen = Screen.Library, sectionKey = "all", selection = selection("score")), detailsAsSheet = true),
+        )
+        assertEquals(
+            listOf(Route.Library("all"), Route.Search),
+            backStackFor(base.copy(screen = Screen.Search, sectionKey = "all", selection = selection("score"), detailsOverSearch = true), detailsAsSheet = true),
+        )
+        assertEquals(
+            listOf(Route.Library("all"), Route.Viewer("score", null)),
+            backStackFor(
+                base.copy(screen = Screen.Library, sectionKey = "all", selection = selection("score"), viewer = Fixture.viewer(selection("score").row)),
+                detailsAsSheet = true,
+            ),
+        )
     }
 
     @Test

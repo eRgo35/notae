@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import android.Manifest
+import android.content.pm.ProviderInfo
+import android.provider.DocumentsContract
 import org.robolectric.Robolectric
 import androidx.activity.ComponentActivity
 import java.io.File
@@ -49,5 +52,91 @@ class PdfOpenerTest {
         assertEquals("content", uri.scheme)
         assertEquals("${activity.packageName}.files", uri.authority)
         assertTrue(activity.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.isNotEmpty())
+    }
+
+    @Test
+    fun a_folder_library_pdf_is_found_as_its_readable_document_uri() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val info = ProviderInfo().apply {
+            authority = DOCUMENTS
+            exported = true
+            grantUriPermissions = true
+            readPermission = Manifest.permission.MANAGE_DOCUMENTS
+            writePermission = Manifest.permission.MANAGE_DOCUMENTS
+        }
+        val provider = Robolectric.buildContentProvider(FakeDocumentsProvider::class.java).create(info).get()
+        val pdf = File(activity.cacheDir, "ave.pdf").apply { writeText("%PDF-1.4") }
+        provider.add("root", FakeDocument("Nutki", directory = true))
+        provider.add("Nutki", FakeDocument("001 - Ave.pdf", pdf))
+        val tree = DocumentsContract.buildTreeDocumentUri(DOCUMENTS, "root").toString()
+
+        val uri = PdfOpener(activity).find(tree, "Nutki/001 - Ave.pdf")
+
+        assertEquals("content", uri.scheme)
+        assertEquals(DOCUMENTS, uri.authority)
+        assertTrue(activity.contentResolver.openInputStream(uri)!!.use { it.readBytes() }.isNotEmpty())
+    }
+
+    @Test
+    fun one_score_is_shared_as_a_single_pdf_stream() {
+        val document = Uri.parse("content://com.example.documents/document/a.pdf")
+
+        val intent = pdfShareIntent(listOf(document))
+
+        assertEquals(Intent.ACTION_SEND, intent.action)
+        assertEquals("application/pdf", intent.type)
+        @Suppress("DEPRECATION")
+        assertEquals(document, intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, intent.flags)
+    }
+
+    @Test
+    fun several_scores_are_shared_as_multiple_pdf_streams() {
+        val documents = listOf(
+            Uri.parse("content://com.example.documents/document/a.pdf"),
+            Uri.parse("content://com.example.documents/document/b.pdf"),
+        )
+
+        val intent = pdfShareIntent(documents)
+
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
+        assertEquals("application/pdf", intent.type)
+        @Suppress("DEPRECATION")
+        assertEquals(documents, intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, intent.flags)
+    }
+
+    private companion object {
+        const val DOCUMENTS = "com.c2yz.notae.test.shared.documents"
+    }
+
+    @Test
+    fun sharing_scores_says_whether_anything_was_shared() = kotlinx.coroutines.runBlocking {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val shadow = org.robolectric.Shadows.shadowOf(activity)
+        val pdf = Uri.parse("content://scores/Ave.pdf")
+
+        assertTrue(shareScores(activity, listOf("Ave.pdf")) { pdf })
+        assertEquals(Intent.ACTION_CHOOSER, shadow.nextStartedActivity.action)
+
+        // A file the library no longer has, or nothing found: nothing is shared, and the caller says so.
+        org.junit.Assert.assertFalse(shareScores(activity, listOf("Gone.pdf")) { throw java.io.FileNotFoundException(it) })
+        org.junit.Assert.assertFalse(shareScores(activity, emptyList()) { pdf })
+        assertEquals(null, shadow.nextStartedActivity)
+    }
+
+    /** An activity whose share chooser cannot start, as when the intent is past the Binder limit. */
+    class TooLargeActivity : ComponentActivity() {
+        override fun startActivity(intent: Intent?) {
+            throw RuntimeException("Failure from system", android.os.TransactionTooLargeException())
+        }
+    }
+
+    @Test
+    fun sharing_too_many_scores_says_so_instead_of_crashing() = kotlinx.coroutines.runBlocking {
+        val activity = Robolectric.buildActivity(TooLargeActivity::class.java).setup().get()
+        val pdf = Uri.parse("content://scores/Ave.pdf")
+
+        org.junit.Assert.assertFalse(shareScores(activity, List(1000) { "Score $it.pdf" }) { pdf })
     }
 }

@@ -22,7 +22,8 @@ use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
+    ViewerScale,
 };
 
 /// Everything Kotlin needs to draw the app.
@@ -75,6 +76,9 @@ pub struct Snapshot {
     pub layout: LayoutPrefs,
     /// The open library's sections and scrollbar step, when its package gives a layout.
     pub library_layout: Option<LibraryLayout>,
+    /// Index into [`LibraryLayout::sections`] of the section All and a composer's scores are
+    /// narrowed to; `None` when every score shows, also when the layout lacks the chosen one.
+    pub library_section: Option<u32>,
     /// Reorder mode is on in the open set: Kotlin shows its items as a list with move
     /// controls, whatever [`LayoutPrefs::library_view`] says.
     pub reordering: bool,
@@ -102,6 +106,9 @@ pub struct Snapshot {
     pub language: String,
     /// Where sync stands, for the Sync card.
     pub sync: SyncInfo,
+    /// The first-run tour is due: a library is open and the tour was not shown.
+    #[uniffi(default = false)]
+    pub show_tour: bool,
 }
 
 /// The screen on display. The details screen is [`Snapshot::selection`] over the library.
@@ -305,6 +312,10 @@ pub struct Row {
     pub score_note: Option<String>,
     /// The set note on this occurrence of the piece; `None` outside a set.
     pub set_note: Option<String>,
+    /// How many versions the viewer offers of the score (the sidecar's, or its old page sets
+    /// as Chant and Modern); 0 when it shows the PDF's pages as they are.
+    #[uniffi(default = 0)]
+    pub versions: u32,
 }
 
 /// Where a metadata value came from ([`notae_domain::MetadataOrigin`]).
@@ -692,8 +703,11 @@ pub struct Viewer {
     pub set_position: Option<PositionOf>,
     /// Show "Scores now open in Notae. Change it in Settings."
     pub show_hint: bool,
-    /// The drawings on this set item.
+    /// The drawings shown: the set item's own ("In this set only"), else the score's, which
+    /// show wherever it opens.
     pub overlay: Option<Overlay>,
+    /// The drawings are the set item's own: the drawing toolbar's "In this set only" is on.
+    pub overlay_set_only: bool,
     /// The drawings were made on a different version of the PDF.
     pub content_changed: bool,
     /// The page where the score's modern notation starts, as the sidecar gave it; not checked
@@ -752,6 +766,15 @@ pub enum VersionName {
         /// The name.
         name: String,
     },
+}
+
+/// How many versions [`viewer_versions`] makes, without building them for every row.
+fn version_count(versions: Option<&[Version]>, sets: Option<&notae_domain::PageSets>) -> u32 {
+    match (versions, sets) {
+        (Some(versions), _) => count(versions.len()),
+        (None, Some(_)) => 2,
+        (None, None) => 0,
+    }
 }
 
 /// The versions the viewer offers of a score: its own, or else its old page sets.
@@ -863,8 +886,12 @@ pub struct LibrarySection {
 /// The saved layout choices.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
 pub struct LayoutPrefs {
-    /// Grid or list, for every section.
+    /// Grid, list or relaxed grid, for every section.
     pub library_view: LibraryView,
+    /// How All and a composer's scores are ordered.
+    pub score_sort: ScoreSort,
+    /// How the Sets section orders its cards ([`Snapshot::set_cards`]).
+    pub sets_sort: SetsSort,
     /// The sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// The sidebar is collapsed in landscape.
@@ -1029,7 +1056,11 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         browse::LibrarySection::Set(id) if !on_search => model.sets().get(id),
         _ => None,
     };
-    let set_cards = browse::set_cards(model.sets(), crate::clock::unix_now());
+    let set_cards = browse::set_cards(
+        model.sets(),
+        model.ui_prefs().sets_sort,
+        crate::clock::unix_now(),
+    );
     let library_keys = model.library_keys();
     let subtitle = if let Some(set) = open_set {
         let subtitle = browse::set_subtitle(set);
@@ -1117,7 +1148,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .zip(model.library_root_handle())
             .map(|(row, uri)| {
                 let place = model.viewer_place();
-                let overlay = model.viewer_overlay();
+                let (overlay, overlay_set_only) = model.viewer_overlay();
                 let modern_from_page = row.modern_from_page;
                 let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
                 let notes = row
@@ -1143,6 +1174,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                         .as_ref()
                         .is_some_and(|overlay| overlay.content_key != row.note_key),
                     overlay,
+                    overlay_set_only,
                     row,
                     modern_from_page,
                     versions,
@@ -1184,6 +1216,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         },
         layout: LayoutPrefs {
             library_view: prefs.library_view,
+            score_sort: prefs.score_sort,
+            sets_sort: prefs.sets_sort,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,
             sidebar_collapsed_landscape: prefs.sidebar_collapsed_landscape,
             open_scores_in: prefs.open_scores_in,
@@ -1196,6 +1230,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             white_paper: prefs.white_paper,
         },
         library_layout: model.library_layout().map(Into::into),
+        library_section: model.library_section(),
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),
         remove_item: model
@@ -1255,6 +1290,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             .and_then(|file| import_confirmation(model, file)),
         language: model.ui_prefs().language.clone(),
         sync: extras.sync.clone(),
+        show_tour: !prefs.tour_shown
+            && !matches!(screen(model), Screen::Loading | Screen::Setup { .. }),
     }
 }
 
@@ -1370,7 +1407,9 @@ impl<'a> RowLookup<'a> {
     fn row(&self, row: SearchRow) -> Row {
         let model = self.model;
         let thumbnail = self.thumbnail_for(&row.note_key, row.missing);
+        let versions = version_count(row.versions.as_deref(), row.page_sets.as_ref());
         Row {
+            versions,
             score_note: self
                 .score_notes
                 .get(row.note_key.as_str())

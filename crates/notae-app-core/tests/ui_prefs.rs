@@ -6,7 +6,8 @@ use notae_app_core::ui::UiModel;
 use notae_app_core::ui::browse::LibrarySection;
 use notae_app_core::ui::search::SearchRow;
 use notae_app_core::ui_prefs::{
-    LibraryView, OpenScoresIn, UiPrefs, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, UiPrefs, VersionChoice, ViewerLayout,
+    ViewerPages, ViewerScale,
 };
 
 #[test]
@@ -54,7 +55,7 @@ fn whitespace_and_crlf_are_tolerated_and_last_valid_entry_wins() {
 
 #[test]
 fn text_round_trips_every_combination() {
-    for view in [LibraryView::Grid, LibraryView::List] {
+    for view in [LibraryView::Grid, LibraryView::List, LibraryView::Relaxed] {
         for portrait in [false, true] {
             for landscape in [false, true] {
                 let prefs = UiPrefs {
@@ -67,6 +68,65 @@ fn text_round_trips_every_combination() {
             }
         }
     }
+}
+
+#[test]
+fn score_sort_library_section_and_relaxed_view_round_trip() {
+    let prefs = UiPrefs::from_text("score_sort=title\nlibrary_section=1\nlibrary_view=relaxed\n");
+    assert_eq!(prefs.score_sort, ScoreSort::Title);
+    assert_eq!(prefs.library_section, Some(1));
+    assert_eq!(prefs.library_view, LibraryView::Relaxed);
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+
+    let defaults = UiPrefs::default();
+    assert_eq!(defaults.score_sort, ScoreSort::Number);
+    assert_eq!(defaults.library_section, None);
+    assert_eq!(UiPrefs::from_text(&defaults.to_text()), defaults);
+
+    let unknown = UiPrefs::from_text("score_sort=composer\nlibrary_section=first\n");
+    assert_eq!(unknown.score_sort, ScoreSort::Number);
+    assert_eq!(unknown.library_section, None);
+}
+
+#[test]
+fn sets_sort_round_trips() {
+    let prefs = UiPrefs::from_text("sets_sort=name\n");
+    assert_eq!(prefs.sets_sort, SetsSort::Name);
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+    let dated = UiPrefs::from_text("sets_sort=date\n");
+    assert_eq!(dated.sets_sort, SetsSort::Date);
+    assert_eq!(UiPrefs::from_text(&dated.to_text()), dated);
+    assert_eq!(UiPrefs::default().sets_sort, SetsSort::Edited);
+    assert_eq!(
+        UiPrefs::from_text("sets_sort=size\n").sets_sort,
+        SetsSort::Edited
+    );
+
+    let dir = tempfile_dir("sets-sort");
+    let path = dir.join("ui-prefs.txt");
+    let mut model = UiModel::new();
+    model.set_ui_prefs_path(path.clone());
+    model.set_sets_sort(SetsSort::Date).expect("saved");
+    let mut restarted = UiModel::new();
+    restarted.set_ui_prefs_path(path);
+    assert_eq!(restarted.ui_prefs().sets_sort, SetsSort::Date);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn model_persists_score_sort_and_library_section() {
+    let dir = tempfile_dir("sort-section");
+    let path = dir.join("ui-prefs.txt");
+    let mut model = UiModel::new();
+    model.set_ui_prefs_path(path.clone());
+    model.set_score_sort(ScoreSort::Title).expect("saved");
+    model.select_library_section(Some(2)).expect("saved");
+
+    let mut restarted = UiModel::new();
+    restarted.set_ui_prefs_path(path);
+    assert_eq!(restarted.ui_prefs().score_sort, ScoreSort::Title);
+    assert_eq!(restarted.ui_prefs().library_section, Some(2));
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -518,5 +578,19 @@ fn settings_actions_stamp_settings_modified() {
         model.ui_prefs().settings_modified,
         0,
         "the library layout is not synced"
+    );
+}
+
+#[test]
+fn tour_shown_round_trips_and_defaults_to_false() {
+    let prefs = UiPrefs {
+        tour_shown: true,
+        ..UiPrefs::default()
+    };
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+    assert!(UiPrefs::from_text(&prefs.to_text()).tour_shown);
+    assert!(
+        !UiPrefs::from_text("section=all\n").tour_shown,
+        "a prefs file without the key is due the tour"
     );
 }

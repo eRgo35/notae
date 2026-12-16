@@ -170,7 +170,8 @@ class SearchScreenTest {
 
     @Test
     fun ctrl_k_opens_search() {
-        compose.setContent { NotaeTheme { LibraryScreen(Fixture.library(), { action -> actions += action }) } }
+        // Inside a set, where a tablet's tiles keep their ⋮ (outside one a long press picks instead).
+        compose.setContent { NotaeTheme { LibraryScreen(Fixture.palmSunday(), { action -> actions += action }) } }
         compose.waitForIdle()
 
         // Nothing clicked first: the library has the keys as soon as it shows.
@@ -179,7 +180,7 @@ class SearchScreenTest {
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
 
         // While the ⋮ menu is open (a window of its own, which has the keys), 0.3.0 ignored it.
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         compose.onNode(isPopup()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
     }

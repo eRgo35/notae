@@ -14,22 +14,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -52,6 +58,7 @@ import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SetChoice
 import com.c2yz.notae.core.SetDialog
 import com.c2yz.notae.core.SetFieldError
+import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
@@ -61,11 +68,14 @@ import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.LibraryScreen
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.near
+import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -92,6 +102,22 @@ class SetsScreenTest {
 
     @After
     fun restoreZone() = TimeZone.setDefault(zone)
+
+    @Test
+    // The device's font at 1.3 is wider than the test's, so this checks at 2.0.
+    @Config(qualifiers = "pl-w914dp-h411dp-xhdpi", fontScale = 2f)
+    fun the_sets_list_shows_its_edit_time_whole() {
+        val sets = Fixture.sets()
+        show(sets.copy(setCards = Fixture.stackCards(listOf(null, null, null)), layout = sets.layout.copy(libraryView = LibraryView.LIST)))
+
+        for (label in listOf("Edytowano wczoraj", "Edytowano 3 dni temu")) {
+            val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onAllNodesWithText(label, useUnmergedTree = true)[0].fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+            val text = layout.first()
+            assertTrue("$label is cut off", text.multiParagraph.intrinsics.maxIntrinsicWidth <= text.size.width)
+        }
+    }
 
     /** The library screen with the set overlays over it, as the shell draws them. */
     private fun show(snapshot: Snapshot, onAction: (Action) -> Unit = { actions += it }) {
@@ -323,10 +349,56 @@ class SetsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun new_set_fab_sits_above_the_bar_inside_margins() {
+        show(Fixture.sets())
+
+        val fab = compose.onNodeWithContentDescription("New set").getBoundsInRoot()
+        val window = compose.onRoot().getBoundsInRoot()
+        val bar = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).getBoundsInRoot()
+        val pane = compose.onNodeWithTag(SETS_TAG).getBoundsInRoot()
+        assertEquals(56f, (fab.right - fab.left).value, 0.5f)
+        assertEquals(56f, (fab.bottom - fab.top).value, 0.5f)
+        // Inside the cards' pane, 12 dp in from its end and its foot: never across the pane's edge, and above the bar.
+        assertEquals(pane.right.value - 12f, fab.right.value, 0.5f)
+        assertEquals(pane.bottom.value - 12f, fab.bottom.value, 0.5f)
+        assertTrue("$fab in $pane", fab.left >= pane.left && fab.top >= pane.top)
+        assertTrue("$fab above the bar at ${bar.top}", fab.bottom < bar.top)
+        assertTrue("$fab inside $window", fab.right < window.right)
+        compose.onNodeWithContentDescription("New set").performClick()
+        assertEquals(listOf<Action>(Action.NewSet), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun add_fab_sits_inside_the_set_views_margins() {
+        show(Fixture.palmSunday())
+
+        val fab = compose.onNodeWithContentDescription("Add").getBoundsInRoot()
+        val rows = compose.onNodeWithTag(REORDER_TAG).getBoundsInRoot()
+        assertEquals(56f, (fab.right - fab.left).value, 0.5f)
+        assertEquals(rows.right.value - 12f, fab.right.value, 0.5f)
+        assertEquals(rows.bottom.value - 12f, fab.bottom.value, 0.5f)
+    }
+
+    @Test
+    fun sets_sort_chip_dispatches_set_sets_sort() {
+        show(Fixture.sets())
+
+        compose.onNodeWithContentDescription("Sort by, Last edited").performClick()
+        compose.onNodeWithText("Name").performClick()
+
+        assertEquals(listOf<Action>(Action.SetSetsSort(SetsSort.NAME)), actions)
+        shown = Fixture.sets().let { it.copy(layout = it.layout.copy(setsSort = SetsSort.NAME)) }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sort by, Name").assertExists()
+    }
+
+    @Test
     fun sets_list_opens_and_creates_sets() {
         show(Fixture.sets())
 
-        compose.onNodeWithText("3 sets · recently edited first").assertIsDisplayed()
+        compose.onNodeWithText("3 sets").assertIsDisplayed()
         compose.onNodeWithText("No date").assertIsDisplayed()
         compose.onNodeWithText(formatIsoDate("2026-03-29", Locale.getDefault())).assertIsDisplayed()
         compose.onNodeWithContentDescription("Niedziela Palmowa").performClick()
@@ -438,6 +510,66 @@ class SetsScreenTest {
         compose.onNodeWithText("Add").performClick()
 
         assertEquals(listOf(Action.SelectSection("sets"), Action.OpenAddPicker), actions)
+    }
+
+    @Test
+    fun start_opens_first_piece() {
+        show(Fixture.palmSunday())
+
+        compose.onNodeWithText("Start").performClick()
+
+        val first = Fixture.palmRows.first()
+        assertEquals(listOf<Action>(Action.OpenPdf(first.relativePath, first.noteKey, "item-1")), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun new_set_button_clears_the_last_set_at_large_text() {
+        val cards = (1..12).map { Fixture.setCards[1].copy(id = "set-$it", name = "Zestaw $it") }
+        show(Fixture.sets().copy(setCards = cards, layout = Fixture.sets().layout.copy(libraryView = LibraryView.LIST)))
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(cards.lastIndex)
+
+        // Scrolled to the end, the last set stops above the extended button, which grows with the text.
+        val button = compose.onNode(hasText("New set") and hasClickAction()).getBoundsInRoot()
+        val last = compose.onNodeWithContentDescription("Zestaw 12").getBoundsInRoot()
+        assertTrue("the last set ${last.bottom} clears the button ${button.top}", last.bottom + 16.dp <= button.top)
+    }
+
+    /**
+     * At large text the narrow two-column grid beside an open set keeps two lines for every name, with the date and
+     * edit time under them, and a row's cards line up at the same height.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    fun narrow_set_grid_at_large_text_fits_two_name_lines() {
+        // On two panes the sets show beside the open set (T4).
+        compose.setContent { NotaeTheme { NotaeNavDisplay(Fixture.palmSunday().copy(setCards = Fixture.setCards), onAction = { actions += it }, onBack = {}) } }
+
+        val first = compose.onNodeWithContentDescription(Fixture.setCards[0].name).getBoundsInRoot()
+        val second = compose.onNodeWithContentDescription(Fixture.setCards[1].name).getBoundsInRoot()
+        assertEquals("one row", first.top.value, second.top.value, 1f)
+        assertEquals("one height", (first.bottom - first.top).value, (second.bottom - second.top).value, 1f)
+        val width = first.right - first.left
+        val text = (first.bottom - first.top) - width * 0.85f
+        // Two 16 sp name lines, 14 sp and 13 sp lines (about 1.17 times their size each) at 1.3, plus 22 dp of padding.
+        val needed = ((16 * 2 + 14 + 13) * 1.17f * 1.3f + 22).dp
+        assertTrue("text room $text holds $needed", text >= needed)
+    }
+
+    @Test
+    fun new_set_extended_button_in_list_pane() {
+        show(Fixture.sets())
+
+        // T4: an extended New set button at the foot of the sets' pane, at its end, labelled; not in the header.
+        val pane = compose.onNodeWithTag(SETS_TAG).getBoundsInRoot()
+        val button = compose.onNode(hasText("New set") and hasClickAction()).getBoundsInRoot()
+        assertTrue("inside the pane", button.left >= pane.left && button.right <= pane.right && button.bottom <= pane.bottom)
+        assertTrue("at its bottom end", pane.right - button.right < 40.dp && pane.bottom - button.bottom < 40.dp)
+        compose.onAllNodesWithText("New set").assertCountEquals(1)
+        compose.onNode(hasText("New set") and hasClickAction()).performClick()
+
+        assertEquals(listOf<Action>(Action.NewSet), actions)
     }
 
     @Test

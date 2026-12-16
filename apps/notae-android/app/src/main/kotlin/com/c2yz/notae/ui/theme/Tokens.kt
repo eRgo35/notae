@@ -33,6 +33,8 @@ data class TokenColors(
     val dialog: Color,
     /** The veil behind a dialog or sheet; stronger in dark, where 40% black on near-black barely shows. */
     val scrim: Color,
+    /** A segmented control's selected segment on its [field] track: the card in light, a raised grey in dark, where the card is darker than the track. */
+    val segment: Color,
 )
 
 /**
@@ -63,6 +65,7 @@ object Tokens {
         placeholder = Color(0xFF636368),
         dialog = Color(0xFFFFFFFF),
         scrim = Color(0x66000000),
+        segment = Color(0xFFFFFFFF),
     )
 
     val dark = TokenColors(
@@ -87,6 +90,7 @@ object Tokens {
         placeholder = Color(0xFFA1A1A8),
         dialog = Color(0xFF2C2C31),
         scrim = Color(0x99000000),
+        segment = Color(0xFF45454C),
     )
 
     /** 0.3.0's `Theme.motion-short` / `motion-medium` with animations enabled. */

@@ -43,7 +43,9 @@ function fake(path: string, count: number, w: number, h: number) {
       getViewport: ({ scale }: { scale: number }) => ({ width: w * scale, height: h * scale }),
       render: ({ canvas }: { canvas: HTMLCanvasElement }) => {
         canvas.getContext('2d')?.fillRect(0, 0, canvas.width, canvas.height);
-        return { promise: Promise.resolve(), cancel: () => {} };
+        rendering++;
+        const done = Promise.resolve(renderHold(canvas.width)).finally(() => rendering--);
+        return { promise: done, cancel: () => {} };
       },
       cleanup: () => {},
     }),
@@ -57,6 +59,9 @@ function fake(path: string, count: number, w: number, h: number) {
 }
 
 let opened: ReturnType<typeof fake>[] = [];
+/** What each page's render waits for, by the canvas's width in pixels; and the renders not done yet. */
+let renderHold: (width: number) => Promise<void> | void;
+let rendering = 0;
 /** What opening the file at a path waits for. */
 let hold: (path: string) => Promise<void> | void;
 /** The lines in each notation file. */
@@ -75,6 +80,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   set_position: null,
   show_hint: false,
   overlay: null,
+  overlay_set_only: false,
   content_changed: false,
   modern_from_page: null,
   versions: [],
@@ -150,6 +156,8 @@ beforeEach(async () => {
   opened = [];
   actions = [];
   hold = () => {};
+  renderHold = () => {};
+  rendering = 0;
   lineCount = 40;
   notationWidth = drawnWidth;
   files.open = async (path) => {
@@ -495,7 +503,10 @@ test('lines stack without gaps, at most 900 px wide, drawn only near the window'
   );
 
   const drawn = () =>
-    [...document.querySelectorAll('canvas')].flatMap((canvas, i) => (canvas.width > 0 ? [i] : []));
+    // Each line's own canvas, not the cover a big page's preview is drawn on.
+    [...document.querySelectorAll<HTMLCanvasElement>('canvas:not(.cover)')].flatMap((canvas, i) =>
+      canvas.width > 0 ? [i] : [],
+    );
   await vi.waitFor(() => expect(drawn()).toContain(0));
   expect(drawn().length).toBeLessThan(15);
   scroller().scrollTop = scroller().scrollHeight;
@@ -756,4 +767,285 @@ test('Draw in the line view shows the PDF to draw on, and says so', async () => 
   probe.remove();
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(lineSwitch()?.checked).toBe(false);
+});
+
+/** The page thumbnails beside the pages (W2): each button's name, `*` after those on screen. */
+const strip = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('nav.strip button')].map(
+    (button) =>
+      `${button.getAttribute('aria-label')}${button.getAttribute('aria-current') === 'page' ? '*' : ''}`,
+  );
+const PDF_ONLY = { notes: null };
+
+test('thumbnail_strip_lists_pages_and_jumps', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  await vi.waitFor(() => expect(strip()).toHaveLength(6));
+  // Their own names: what they do, not the page pictures' (#166 review).
+  expect(strip()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Go to page ${n}${n === 1 ? '*' : ''}`));
+  // The thumbnails are pictures of the pages, drawn small.
+  await vi.waitFor(() =>
+    expect(document.querySelector<HTMLCanvasElement>('nav.strip canvas')!.width).toBeGreaterThan(0),
+  );
+  document.querySelectorAll<HTMLButtonElement>('nav.strip button')[3]!.click();
+  await onPage(4);
+  expect(bar()).toBe('4 / 6');
+  // Not on a narrow window: the pages have the width.
+  await page.viewport(600, 800);
+  await vi.waitFor(() => expect(strip()).toEqual([]));
+});
+
+test('current_page_marked_in_strip', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  key('ArrowRight');
+  await onPage(2);
+  await vi.waitFor(() => expect(strip()[1]).toBe('Go to page 2*'));
+  expect(strip().filter((name) => name.endsWith('*'))).toHaveLength(1);
+});
+
+test('two_pages_shows_pairs', async () => {
+  const props = show(viewerOf(PDF_ONLY), layoutOf({ viewer_pages: 'Two' }));
+  await vi.waitFor(() => expect(labels()).toEqual(['Page 1 of 6', 'Page 2 of 6']));
+  await vi.waitFor(() =>
+    expect(strip().slice(0, 3)).toEqual(['Go to page 1*', 'Go to page 2*', 'Go to page 3']),
+  );
+  key('ArrowRight');
+  await vi.waitFor(() => expect(labels()).toEqual(['Page 3 of 6', 'Page 4 of 6']));
+  // The bar's Two pages button is on, and turns it off.
+  const two = [...document.querySelectorAll<HTMLButtonElement>('.bar button')].find(
+    (button) => button.textContent?.trim() === 'Two pages',
+  )!;
+  expect(two.getAttribute('aria-pressed')).toBe('true');
+  two.click();
+  expect(actions.at(-1)).toEqual({
+    type: 'SetViewerLook',
+    layout: 'Pages',
+    pages: 'One',
+    scale: props.layout.viewer_scale,
+  });
+});
+
+test('the bar zooms in and out and back to Fit, and Line by line turns the lines on', async () => {
+  show(viewerOf(), layoutOf({ viewer_scale: { type: 'FitPage' } }));
+  await onPage(1);
+  const named = (name: string) =>
+    document.querySelector<HTMLButtonElement>(`.bar button[aria-label="${name}"]`)!;
+  const fit = document.querySelector<HTMLButtonElement>('.bar .zoom .fit')!;
+  expect(fit.textContent?.trim()).toBe('Fit');
+  // An A4 page fitted in 744 px of height is at about 66 %: zoom goes on from there, either way.
+  named('Zoom in').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 75 } });
+  named('Zoom in').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 100 } });
+  named('Zoom out').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 75 } });
+  fit.click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'FitPage' } });
+  named('Zoom out').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 50 } });
+  fit.click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'FitPage' } });
+  const lines = [...document.querySelectorAll<HTMLButtonElement>('.bar button')].find(
+    (button) => button.textContent?.trim() === 'Line by line',
+  )!;
+  expect(lines.getAttribute('aria-pressed')).toBe('false');
+  lines.click();
+  await onLines();
+  expect(lines.getAttribute('aria-pressed')).toBe('true');
+  // No thumbnails of pages beside lines.
+  expect(strip()).toEqual([]);
+});
+
+/** The animations running in the pages' area, with the properties each moves. */
+const turning = () =>
+  document
+    .querySelector('.area')!
+    .getAnimations({ subtree: true })
+    .map((animation) =>
+      (animation.effect as KeyframeEffect)
+        .getKeyframes()
+        .flatMap((frame) =>
+          Object.keys(frame).filter(
+            (name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name),
+          ),
+        ),
+    );
+
+test('page_turn_moves_with_transform', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  // Opening is the screen change's: the page does not slide in by itself.
+  expect(turning()).toEqual([]);
+  key('ArrowRight');
+  await onPage(2);
+  const moving = turning();
+  expect(moving).toHaveLength(1);
+  // Only transform and opacity: nothing is laid out again during the turn.
+  expect(new Set(moving[0])).toEqual(new Set(['transform', 'opacity']));
+});
+
+test('reduced_motion_turns_without_slide', async () => {
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('reduce'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  try {
+    show(viewerOf(PDF_ONLY));
+    await onPage(1);
+    key('ArrowRight');
+    await onPage(2);
+    expect(turning()).toEqual([]);
+  } finally {
+    media.mockRestore();
+  }
+});
+
+/** A screen change running, as motion.ts screenChange marks it on the page's root for its whole time. */
+function screenChanging(): () => void {
+  document.documentElement.dataset.screenChange = 'forward';
+  return () => delete document.documentElement.dataset.screenChange;
+}
+/** A click as the browser gives it during a view transition: to the page's root, at [x] and [y]. */
+const rootClick = (x: number, y: number, detail = 1) =>
+  document.documentElement.dispatchEvent(
+    new MouseEvent('click', { clientX: x, clientY: y, detail, bubbles: true }),
+  );
+const middleOf = () => {
+  const area = document.querySelector('.area')!.getBoundingClientRect();
+  return { area, y: area.top + area.height / 2 };
+};
+
+test('#168: a tap while the screen changes still turns the page', async () => {
+  const done = screenChanging();
+  try {
+    show(viewerOf(PDF_ONLY));
+    await onPage(1);
+    const { area, y } = middleOf();
+    rootClick(area.right - 10, y);
+    await onPage(2);
+    // Within the 24 px the new screen slides by, a tap just off its edge counts at the edge.
+    rootClick(area.left - 13, y);
+    await onPage(1);
+    // Not one on the bar above the pages.
+    rootClick(area.right - 10, area.top - 10);
+    await settled();
+    await onPage(1);
+  } finally {
+    done();
+  }
+});
+
+test('#168: a root tap with no screen change, or a second click of a double, does nothing', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  const { area, y } = middleOf();
+  rootClick(area.right - 10, y);
+  await settled();
+  await onPage(1);
+  const done = screenChanging();
+  try {
+    rootClick(area.right - 10, y, 2);
+    await settled();
+    await onPage(1);
+  } finally {
+    done();
+  }
+});
+
+test('#168: a root tap while the viewer is closing (a change back) does not turn the page', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  const { area, y } = middleOf();
+  document.documentElement.dataset.screenChange = 'back';
+  try {
+    rootClick(area.right - 10, y);
+    await settled();
+    await onPage(1);
+  } finally {
+    delete document.documentElement.dataset.screenChange;
+  }
+});
+
+test('#168: a root tap before the PDF has opened sends nothing, even in a set', async () => {
+  let open = () => {};
+  hold = () => new Promise<void>((resolve) => (open = resolve));
+  const done = screenChanging();
+  try {
+    show(viewerOf({ ...PDF_ONLY, set_id: 's', has_next: true, has_previous: true }));
+    await settled();
+    const { area, y } = middleOf();
+    rootClick(area.left + 10, y);
+    rootClick(area.right - 10, y);
+    // A tap right on the area before the PDF is in sends nothing either.
+    (document.querySelector('.area') as HTMLElement).click();
+    await settled();
+    expect(actions).toEqual([]);
+    open();
+    await onPage(1);
+  } finally {
+    done();
+  }
+});
+
+test('#168: a root tap on the thumbnails, beyond the slide, is not a page tap', async () => {
+  const done = screenChanging();
+  try {
+    show(viewerOf({ ...PDF_ONLY, set_id: 's', has_previous: true }));
+    await onPage(1);
+    await vi.waitFor(() => expect(strip()).toHaveLength(6));
+    const { area, y } = middleOf();
+    const thumbs = document.querySelector('nav.strip')!.getBoundingClientRect();
+    expect(thumbs.right).toBeLessThanOrEqual(area.left + 1);
+    rootClick(thumbs.left + thumbs.width / 2, y);
+    await settled();
+    expect(actions).toEqual([]);
+  } finally {
+    done();
+  }
+});
+
+test('the thumbnails wait for the first page, then draw a few at a time', async () => {
+  const held: (() => void)[] = [];
+  // The page's renders (its preview, then the sharp page) wait until let go; then they all go.
+  let pagesGo = false;
+  const pages: (() => void)[] = [];
+  const first = () => {
+    pagesGo = true;
+    pages.splice(0).forEach((go) => go());
+  };
+  renderHold = (width) =>
+    // The thumbnails are 84 CSS pixels wide; the page far wider.
+    width < 200
+      ? new Promise<void>((resolve) => held.push(resolve))
+      : pagesGo
+        ? undefined
+        : new Promise<void>((resolve) => pages.push(resolve));
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  await settled();
+  expect(strip()).toEqual([]);
+  first();
+  await vi.waitFor(() => expect(strip()).toHaveLength(6));
+  await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
+  await settled();
+  expect(rendering).toBeLessThanOrEqual(2);
+  // As each is done, the next starts.
+  while (held.length > 0) {
+    held.shift()!();
+    await settled();
+    expect(rendering).toBeLessThanOrEqual(2);
+  }
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll<HTMLCanvasElement>('nav.strip canvas:not(.cover)')].every(
+        (canvas) => canvas.width > 0,
+      ),
+    ).toBe(true),
+  );
 });

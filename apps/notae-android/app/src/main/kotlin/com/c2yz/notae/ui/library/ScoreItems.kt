@@ -9,6 +9,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -92,6 +100,9 @@ internal const val LIST_TAG = "library-list"
 internal const val REORDER_TAG = "set-reorder-list"
 internal const val FAVORITE_BADGE_TAG = "favorite-badge"
 
+/** A card or row's page. */
+internal const val PAGE_TAG = "page"
+
 /** The headings' lazy content type: they are reused among themselves, not for scores. */
 private const val HEADING = "heading"
 
@@ -107,7 +118,7 @@ private val MIN_SHORT_CELL = 140.dp
 /** A phone's card width: a grid with room for three cards at least this wide shows three, not two huge ones. */
 private val THREE_COLUMN_CELL = 140.dp
 
-/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]. */
+/** A score card is this many times as tall as wide, plus [SCORE_CARD_TEXT] and [TITLE_SECOND_LINE]; the Normal layout's half that. */
 private const val SCORE_CARD_ASPECT = 1.3f
 
 /** 0.3.0's room under the page for a one-line title and the subtitle. */
@@ -136,7 +147,9 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
  * 0.3.0's `ScoreGrid` in its card: 20 dp inset, columns of at least 176 dp with 16 dp gaps, 20 dp between rows, and
  * cards 1.3 times as tall as wide plus 83 dp for the text, or as tall as a short window shows whole. Inside a set its text notes are tinted cards in their place.
  * Keyed by the selection id, or a note's item id. [entries] sorted by number can be split into [sections], each under a
- * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to.
+ * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to, or [byTitle] its label is
+ * the title's first letter. A [cropped] grid (the phone's Normal layout) shows the top half of each page; otherwise the
+ * whole page (Relaxed). A wider window's chrome fixes the columns ([fixedColumns]); otherwise they follow the width.
  */
 @Composable
 internal fun ScoreGrid(
@@ -150,6 +163,11 @@ internal fun ScoreGrid(
     fabRoom: Boolean = false,
     sections: List<LibrarySection> = emptyList(),
     step: Int = 10,
+    cropped: Boolean = false,
+    byTitle: Boolean = false,
+    picked: Set<String>? = null,
+    onLongPress: ((ScoreRowData) -> Unit)? = null,
+    fixedColumns: Int? = null,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
@@ -161,11 +179,12 @@ internal fun ScoreGrid(
             val inset = if (narrow) 12.dp else 20.dp
             val gap = if (narrow) 12.dp else 16.dp
             val inner = maxWidth - inset * 2
-            val columns = gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
+            val columns = fixedColumns ?: gridColumns(inner, gap, if (narrow) 140.dp else 176.dp, maxHeight - inset - 20.dp, SCORE_CARD_ASPECT, SCORE_CARD_TEXT, phone)
             // Not on a phone in portrait: its grid grows as the large title folds, and the cards would grow with it.
             val visible = if (phone) Dp.Infinity else maxHeight - inset
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
-            val cardHeight = remember(visible) { Modifier.cellHeight(SCORE_CARD_ASPECT, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
+            val aspect = if (cropped) SCORE_CARD_ASPECT / 2 else SCORE_CARD_ASPECT
+            val cardHeight = remember(visible, aspect) { Modifier.cellHeight(aspect, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
             val state = rememberLazyGridState()
             StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
@@ -192,7 +211,16 @@ internal fun ScoreGrid(
                                 when (entry) {
                                     is SetEntry.Piece -> {
                                         val row = entry.row
-                                        ScoreCard(row, { onOpen(row) }, { onMore(row) }, cardHeight, selected = row.selectionId == selectedId) {
+                                        ScoreCard(
+                                            row,
+                                            { onOpen(row) },
+                                            { onMore(row) },
+                                            cardHeight,
+                                            selected = row.selectionId == selectedId,
+                                            cropped = cropped,
+                                            checked = picked?.let { row.selectionId in it },
+                                            onLongPress = onLongPress?.let { { it(row) } },
+                                        ) {
                                             menu(row)
                                         }
                                     }
@@ -204,7 +232,7 @@ internal fun ScoreGrid(
                 }
             }
             // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step) }
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step, byTitle) }
         }
     }
 }
@@ -235,13 +263,18 @@ internal fun ScoreList(
     fabRoom: Boolean = false,
     sections: List<LibrarySection> = emptyList(),
     step: Int = 10,
+    byTitle: Boolean = false,
+    picked: Set<String>? = null,
+    onLongPress: ((ScoreRowData) -> Unit)? = null,
 ) {
     NotaeCard(modifier.fillMaxSize()) {
         val other = stringResource(R.string.section_other)
         val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
         val state = rememberLazyListState()
         StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
-        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
+        val phone = windowChrome() == Chrome.BOTTOM_BAR
+        // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
+        LazyColumn(Modifier.testTag(LIST_TAG).fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp), state = state, contentPadding = PaddingValues(bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) {
             groups.forEach { group ->
                 if (group.heading != null) {
                     item(group.key, contentType = HEADING) {
@@ -253,7 +286,14 @@ internal fun ScoreList(
                         when (entry) {
                             is SetEntry.Piece -> {
                                 val row = entry.row
-                                ScoreRow(row, { onOpen(row) }, { onMore(row) }, selected = row.selectionId == selectedId) { menu(row) }
+                                ScoreRow(
+                                    row,
+                                    { onOpen(row) },
+                                    { onMore(row) },
+                                    selected = row.selectionId == selectedId,
+                                    checked = picked?.let { row.selectionId in it },
+                                    onLongPress = onLongPress?.let { { it(row) } },
+                                ) { menu(row) }
                             }
                             is SetEntry.Note -> NoteRow(entry, { onNoteMore(entry) })
                         }
@@ -261,7 +301,7 @@ internal fun ScoreList(
                 }
             }
         }
-        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { bubbleLabel(groups, it, step) }
+        ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (fabRoom) FAB_CLEARANCE else 8.dp)) { bubbleLabel(groups, it, step, byTitle) }
     }
 }
 
@@ -309,9 +349,15 @@ internal fun scoreGroups(entries: List<SetEntry>, sections: List<LibrarySection>
 /**
  * The scrollbar's label with the item at [index] at the top, where each group's heading is an item too and stands for its
  * first score: the section, and the score's number rounded down to [step] but never below the section's first. A score
- * without a number, under Other, names only its group. Without headings it is [scrollLabel].
+ * without a number, under Other, names only its group. Without headings it is [scrollLabel], or [byTitle] (scores sorted
+ * by title) the first letter of the title at the top.
  */
-internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int): ScrollLabel? {
+internal fun bubbleLabel(groups: List<ScoreGroup>, index: Int, step: Int, byTitle: Boolean = false): ScrollLabel? {
+    if (byTitle) {
+        val entries = groups.flatMap { it.entries }
+        val title = (entries.getOrNull(index.coerceAtMost(entries.lastIndex)) as? SetEntry.Piece)?.row?.title
+        return title?.trim()?.firstOrNull()?.uppercase()?.let { ScrollLabel(null, it) }
+    }
     if (groups.first().heading == null) return scrollLabel(groups.first().entries, index, step)?.let { ScrollLabel(null, it) }
     val headings = groups.runningFold(0) { at, group -> at + 1 + group.entries.size }
     val shown = groups.indices.last { headings[it] <= index }
@@ -349,13 +395,23 @@ private fun SectionHeading(name: String, modifier: Modifier) {
     )
 }
 
-/** Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel. */
+/**
+ * Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel; the
+ * part of the first item scrolled away is read as the thumb is placed.
+ */
 @Composable
 internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> ScrollLabel?)? = null) {
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
+    // A row's worth of items per row scrolled, so the thumb moves as smoothly as the grid.
+    val scrolled = {
+        val items = state.layoutInfo.visibleItemsInfo
+        items.firstOrNull()?.let { head ->
+            state.firstVisibleItemScrollOffset.toFloat() / head.size.height.coerceAtLeast(1) * items.count { it.row == head.row }
+        } ?: 0f
+    }
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label, scrolled)
 }
 
 @Composable
@@ -363,7 +419,10 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((fi
     val window by remember(state) {
         derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label)
+    val scrolled = {
+        state.layoutInfo.visibleItemsInfo.firstOrNull()?.let { head -> state.firstVisibleItemScrollOffset.toFloat() / head.size.coerceAtLeast(1) } ?: 0f
+    }
+    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label, scrolled)
 }
 
 /**
@@ -378,10 +437,15 @@ internal fun ScoreCard(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    cropped: Boolean = false,
+    checked: Boolean? = null,
+    onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -393,14 +457,14 @@ internal fun ScoreCard(
                 .clip(shape)
                 .background(itemBackground(highlighted, pressed))
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-                .scoreClick(row, source, onOpen, selected)
+                .scoreClick(row, source, onOpen, selected, checked, onLongPress)
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth())
+            PagePreview(row.thumbnail, Modifier.weight(1f).fillMaxWidth(), cropped = cropped)
             // The title takes up to two lines with the subtitle right under it; an invisible two-line title and
             // subtitle hold the same height on every card, so the pages in a row stay level.
-            Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+            Box(Modifier.padding(start = 4.dp, end = if (more) 44.dp else 4.dp)) {
                 Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = 2)
                     Text("", fontSize = 14.sp)
@@ -415,11 +479,15 @@ internal fun ScoreCard(
             row.position?.let { PositionBadge(it) }
             if (row.justOpened) JustOpenedChip()
         }
-        if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(14.dp))
-        // The menu drops down at the ⋮ ([menu], a tablet's; a phone's sheet is the screen's).
-        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
-            MoreActions(row.title, onMore)
-            menu()
+        // While selecting, the check circle takes the top corner and the star moves under it.
+        checked?.let { CheckCircle(it, Modifier.align(Alignment.TopEnd).padding(14.dp)) }
+        if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = if (checked != null) 44.dp else 14.dp))
+        // The menu drops down at the ⋮ ([menu], a tablet's).
+        if (more) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
+                MoreActions(row.title, onMore)
+                menu()
+            }
         }
     }
 }
@@ -435,11 +503,15 @@ internal fun ScoreRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    checked: Boolean? = null,
+    onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val compact = windowWidthClass() == WidthClass.COMPACT
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -447,18 +519,19 @@ internal fun ScoreRow(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 80.dp)
+            .heightIn(min = if (compact) 64.dp else 80.dp)
             .clip(shape)
             .background(itemBackground(highlighted, pressed))
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-            .scoreClick(row, source, onOpen, selected)
-            // Large text grows the row, never touching its edges.
-            .padding(start = 14.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            .scoreClick(row, source, onOpen, selected, checked, onLongPress)
+            // Large text grows the row, never touching its edges; without a ⋮ the row ends at its star or check circle.
+            .padding(start = 14.dp, top = 8.dp, end = if (more) 8.dp else 14.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         row.position?.let { PositionBadge(it) }
-        PagePreview(row.thumbnail, Modifier.size(44.dp, 58.dp), radius = 6.dp)
+        // A phone's Compact layout keeps the cover small, so more rows show.
+        PagePreview(row.thumbnail, if (compact) Modifier.size(36.dp, 46.dp) else Modifier.size(44.dp, 58.dp), radius = 6.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             ScoreTitle(row, highlighted)
             ScoreSubtitle(row, 14, selected = highlighted)
@@ -470,9 +543,12 @@ internal fun ScoreRow(
         }
         if (row.justOpened && !compact) JustOpenedChip()
         if (row.favorite) FavoriteBadge()
-        Box {
-            MoreActions(row.title, onMore)
-            menu()
+        checked?.let { CheckCircle(it) }
+        if (more) {
+            Box {
+                MoreActions(row.title, onMore)
+                menu()
+            }
         }
     }
 }
@@ -519,23 +595,93 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
 }
 
 /**
+ * The library's taps on its scores where a tap shows a score's details instead of opening it (a tablet, #163): a second
+ * tap within the double-tap timeout of the last one opens the score the first tap showed ([open]), whichever tile is
+ * under the finger by then (the grid reflows as the details pane opens). Held by the library, not by each tile.
+ */
+internal class ScoreTaps(val open: (ScoreRowData) -> Unit) {
+    /** The score the last tap showed, and when that tap ended. */
+    var lastRow: ScoreRowData? = null
+    var lastUp = Long.MIN_VALUE / 2
+
+    /** The tap ending now, while its click runs: when it went down and came up. Null for a click without one. */
+    var armedDown: Long? = null
+    var armedUp = Long.MIN_VALUE / 2
+}
+
+/** The library's [ScoreTaps] on a tablet; null (a phone, picking scores) leaves the tap alone. */
+internal val LocalScoreTaps = compositionLocalOf<ScoreTaps?> { null }
+
+/**
  * The card or row's own target: named "N. title" as in 0.3.0 (with ", Favorite" on a favorite and ", Just opened" on the
  * set's item opened last), read
- * with its composer line, and opening the PDF. A piece missing from the library has nothing to open, so it is not
+ * with its composer line, and opening the PDF (on a tablet showing its details, a double tap opening it:
+ * [ScoreTaps]). A piece missing from the library has nothing to open, so it is not
  * clickable. The score shown beside the list is marked selected.
  */
 @Composable
-private fun Modifier.scoreClick(row: ScoreRowData, source: MutableInteractionSource, onOpen: () -> Unit, selected: Boolean): Modifier {
+private fun Modifier.scoreClick(
+    row: ScoreRowData,
+    source: MutableInteractionSource,
+    onOpen: () -> Unit,
+    selected: Boolean,
+    checked: Boolean?,
+    onLongPress: (() -> Unit)?,
+): Modifier {
     val numbered = (row.position?.let { "$it. " } ?: "") + row.title
     // The star is only drawn, so the name says it.
     val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
     val label = if (row.justOpened) stringResource(R.string.score_label_just_opened, name) else name
-    val opens = stringResource(R.string.score_opens)
-    return semantics {
-        contentDescription = label
-        if (selected) this.selected = true
+    val taps = LocalScoreTaps.current.takeIf { checked == null }
+    val opens = stringResource(if (taps != null) R.string.score_shows_details else R.string.score_opens)
+    // A tap acts at once (on a tablet it shows the details); a second tap within the double-tap timeout opens the score
+    // instead. The taps' times are read as they pass, so the first tap never waits to see whether a second follows.
+    val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val watch = if (taps == null) Modifier else Modifier.pointerInput(taps, timeout) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // Null when the touch is cancelled or turns into a scroll: then it is no tap at all.
+            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+            // The click, if this up makes one, runs in the main pass: it reads the tap's times. By the final pass it has
+            // had its turn, so a click after that (a key, TalkBack) is not taken for this tap, nor is a tap that only
+            // stopped a fling (no click).
+            taps.armedDown = down.uptimeMillis
+            taps.armedUp = up.uptimeMillis
+            awaitPointerEvent(PointerEventPass.Final)
+            taps.armedDown = null
+        }
     }
-        .clickable(source, null, enabled = !row.missing, onClickLabel = opens, role = Role.Button, onClick = onOpen)
+    val click: () -> Unit = if (taps == null) onOpen else {
+        {
+            val down = taps.armedDown
+            taps.armedDown = null
+            val first = taps.lastRow?.takeIf { down != null && down - taps.lastUp <= timeout }
+            if (first != null) {
+                // A third tap starts over rather than opening again.
+                taps.lastRow = null
+                taps.open(first)
+            } else {
+                taps.lastRow = row.takeIf { down != null }
+                taps.lastUp = taps.armedUp
+                onOpen()
+            }
+        }
+    }
+    return then(watch).semantics {
+        contentDescription = label
+        // While selecting, whether the score is picked; otherwise whether it shows beside the list.
+        if (checked != null) this.selected = checked else if (selected) this.selected = true
+    }
+        .combinedClickable(
+            source,
+            null,
+            enabled = !row.missing,
+            onClickLabel = if (checked == null) opens else null,
+            role = if (checked == null) Role.Button else Role.Checkbox,
+            onLongClickLabel = onLongPress?.let { stringResource(R.string.selection_select) },
+            onLongClick = onLongPress,
+            onClick = click,
+        )
 }
 
 /**
@@ -562,14 +708,17 @@ internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean
     )
 }
 
-/** 0.3.0's `PagePreview`: the thumbnail on paper with a 1 dp edge, or a document glyph until the scan draws it. */
+/**
+ * 0.3.0's `PagePreview`: the thumbnail on paper with a 1 dp edge, or a document glyph until the scan draws it. [cropped]
+ * fills the width and shows the top of the page; otherwise the whole page fits.
+ */
 @Composable
-internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radius: Dp = 14.dp) {
+internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radius: Dp = 14.dp, cropped: Boolean = false) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(radius)
     val image by rememberThumbnail(thumbnail)
     BoxWithConstraints(
-        modifier.clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape),
+        modifier.testTag(PAGE_TAG).clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape),
         contentAlignment = Alignment.Center,
     ) {
         val glyph = minOf(40.dp, maxWidth / 2)
@@ -578,7 +727,11 @@ internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radi
             // The paper fades in with the page, instead of cutting in before it.
             Box(Modifier.fillMaxSize().background(if (bitmap != null) c.paper else c.pageBlank), contentAlignment = Alignment.Center) {
                 if (bitmap != null) {
-                    Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    if (cropped) {
+                        Image(bitmap, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.FillWidth)
+                    } else {
+                        Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
                 } else {
                     Icon(painterResource(R.drawable.ic_document), null, Modifier.size(glyph), tint = c.muted)
                 }
@@ -610,7 +763,7 @@ internal fun PositionBadge(position: UInt, modifier: Modifier = Modifier) {
 
 /** "Just opened" on an accent pill as tall as the position badge; TalkBack reads it in the item's name instead. */
 @Composable
-private fun JustOpenedChip(modifier: Modifier = Modifier) {
+internal fun JustOpenedChip(modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     Box(modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(c.accent).padding(horizontal = 10.dp), Alignment.Center) {
         Text(

@@ -26,6 +26,7 @@ import com.c2yz.notae.ui.library.RAIL_FADE_MILLIS
 import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -156,7 +157,7 @@ class ScreenMotionTest {
     private val palmCard = hasContentDescription("More actions for Niedziela Palmowa")
     private val detailsBack = hasContentDescription("Back to library")
     private val settingsTitle = hasText("Settings")
-    private val libraryFolder = hasText("Library folder")
+    private val libraryFolder = hasText("Opening scores")
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
@@ -249,6 +250,31 @@ class ScreenMotionTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun a_set_slides_in_and_out_of_the_pane_on_two_panes() {
+        // T4: on two panes the set comes in from the end beside the sets, and Back slides it out to the end again.
+        val rows = hasTestTag(REORDER_TAG)
+        val palm = Fixture.palmSunday().copy(setCards = Fixture.setCards)
+        show(Fixture.sets())
+
+        halfway(palm)
+        val rowsMiddle = bounds(rows).single()
+        val list = bounds(hasTestTag(LIST_PANE_TAG)).single()
+        finish()
+        val rowsAtRest = bounds(rows).single()
+        assertTrue("the set comes in from the end: $rowsAtRest <- $rowsMiddle", rowsMiddle.left > rowsAtRest.left + 100f)
+        // The sets take their narrower width at once; the set slides in beside them, never over them.
+        assertTrue("the set stays beside the sets: $list, $rowsMiddle", rowsMiddle.left >= list.right)
+
+        halfway(Fixture.sets())
+        val leaving = bounds(rows)
+        finish()
+        assertTrue("the set leaves to the end: $rowsAtRest -> $leaving", leaving.single().left > rowsAtRest.left + 100f)
+        assertTrue("the set is gone", bounds(rows).isEmpty())
+    }
+
+    // Upright, where a set is a screen of its own; on two panes it opens beside the sets (T4, ListDetailTest).
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun back_from_a_set_runs_the_push_in_reverse() {
         show(Fixture.palmSunday())
         val piecesAtRest = bounds(grid).single()
@@ -327,8 +353,9 @@ class ScreenMotionTest {
         assertTrue("Search draws over the library as it rises: $drawn", drawn > 100)
     }
 
+    // Upright, where a set is a screen of its own.
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun the_back_key_closes_a_set_in_reverse() {
         show(Fixture.palmSunday())
         val piecesAtRest = bounds(grid).single()
@@ -394,13 +421,14 @@ class ScreenMotionTest {
         }
         fun drawn() = differing(drawnRail(), atRest, Rect(0f, 0f, atRest.width.toFloat(), atRest.height.toFloat()))
 
-        // Showing the panel: the rail fades out over the first half, then it goes.
+        // Showing the panel: the rail fades out over the first half (looked at three quarters into it, as the change
+        // starts a frame or two after the snapshot), then it goes.
         compose.mainClock.autoAdvance = false
         snapshot = shown
-        frameAt(FADE_QUARTER_MILLIS)
+        frameAt(3 * FADE_QUARTER_MILLIS / 2)
         val fading = bounds(rail)
         val fadingDiffers = drawn()
-        frameAt(2 * FADE_QUARTER_MILLIS)
+        frameAt(3 * FADE_QUARTER_MILLIS / 2)
         val gone = bounds(rail)
         finish()
         assertTrue("the rail is still there early on: $fading", fading.size == 1)
@@ -437,7 +465,7 @@ class ScreenMotionTest {
 
     @Test
     @Config(qualifiers = "w384dp-h832dp-xhdpi")
-    fun phone_bars_stay_while_sections_and_details_change() {
+    fun phone_bars_stay_while_sections_change() {
         show(Fixture.library())
         val barAtRest = bounds(favorites)
         val gridAtRest = bounds(grid).single()
@@ -448,25 +476,12 @@ class ScreenMotionTest {
         finish()
         assertStill(favorites, barAtRest, barMiddle)
         assertTrue("the grid leaves to the start: $gridAtRest -> $gridMiddle", gridMiddle.right < gridAtRest.right - 100f)
-
-        snapshot = Fixture.library()
-        finish()
-        halfway(selecting(ave))
-        val backMiddle = bounds(detailsBack)
-        val openMiddle = bounds(hasText("Open score"))
-        val bodyMiddle = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        compose.onRoot().captureRoboImage("src/test/screenshots/motion-details-phone-light.png")
-        finish()
-        // The details' own top and bottom bars appear in place; only the body slides in.
-        assertStill(detailsBack, bounds(detailsBack), backMiddle)
-        assertStill(hasText("Open score"), bounds(hasText("Open score")), openMiddle)
-        val bodyAtRest = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        assertTrue("the body comes in from the end: $bodyAtRest <- $bodyMiddle", bodyMiddle.left > bodyAtRest.left + 100f)
+        // A phone's details are a sheet over the library, not a screen (spec goal 11; DetailsSheetTest).
     }
 
     /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
     @Test
-    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun a_result_chosen_over_search_slides_in_forward() {
         val under = selecting(ave).copy(screen = Screen.Search)
         show(under)
@@ -479,25 +494,25 @@ class ScreenMotionTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_bar_only_the_coming_screen_has_shows_only_in_the_second_half() {
-        show(Fixture.library())
-        val newSet = hasText("New set")
+        show(Fixture.sets())
+        val start = hasText("Start")
 
-        // About 70 ms in: the going screen's bars show, and Sets' New set pill not yet.
-        steps(2, Fixture.sets())
-        val pill = bounds(newSet).single()
+        // About 70 ms in: the going screen's bars show, and the set's Start pill not yet.
+        steps(2, Fixture.palmSunday())
+        val pill = bounds(start).single()
         val early = blueness(pill)
         // About 250 ms in: the pill fading in, part of the way.
         steps(5)
         val late = blueness(pill)
         finish()
         val atRest = blueness(pill)
-        assertTrue("New set does not show in the first half of the change: $early", early < FAINT)
-        assertTrue("New set fades in over the second half: $early, $late, $atRest", late > FAINT && late < atRest - FAINT)
+        assertTrue("Start does not show in the first half of the change: $early", early < FAINT)
+        assertTrue("Start fades in over the second half: $early, $late, $atRest", late > FAINT && late < atRest - FAINT)
     }
 
-    /** How blue the bluest pixel inside [area] is (the New set pill's accent, opaque or fading): blue less red, 0 to 1. */
+    /** How blue the bluest pixel inside [area] is (the Start pill's accent, opaque or fading): blue less red, 0 to 1. */
     private fun blueness(area: Rect): Float {
         // Drawn on the spot: a capture that waits for the next frame would wait for the paused clock.
         val pixels = compose.activity.window.decorView.drawToBitmap()

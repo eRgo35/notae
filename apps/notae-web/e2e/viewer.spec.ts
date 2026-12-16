@@ -31,16 +31,19 @@ function pdfOfPages(count: number): Uint8Array {
   return new TextEncoder().encode(pdf);
 }
 
-/** The canvases that hold a drawn page. */
+/** The canvases that hold a drawn page: the pages' own, not their thumbnails or a big page's preview cover. */
 const drawn = (page: Page) =>
   page.evaluate(
-    () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
+    () =>
+      [...document.querySelectorAll('.area canvas:not(.cover)')].filter(
+        (canvas) => (canvas as HTMLCanvasElement).width > 0,
+      ).length,
   );
 
 /** The number in the PDF of the one page on screen, by where pdfOfPages drew its box; null with no box drawn. */
 const shownPage = (page: Page) =>
   page.evaluate(() => {
-    const canvas = document.querySelector('canvas');
+    const canvas = document.querySelector<HTMLCanvasElement>('.area canvas');
     if (canvas === null || canvas.width === 0) return null;
     const { width, height } = canvas;
     const column = canvas.getContext('2d')?.getImageData(width >> 1, 0, 1, height).data ?? [];
@@ -75,7 +78,10 @@ async function recordPdf(page: Page): Promise<void> {
       }
     };
     new MutationObserver((records) => {
-      counts.sized += records.filter((r) => r.target instanceof HTMLCanvasElement).length;
+      // The pages' canvases, not the thumbnails beside them.
+      counts.sized += records.filter(
+        (r) => r.target instanceof HTMLCanvasElement && r.target.closest('.area') !== null,
+      ).length;
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['width'] });
   });
 }
@@ -174,12 +180,15 @@ test('keys and taps on the outer thirds turn the pages', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByText('2 / 10')).toBeVisible();
 
-  const area = page.getByRole('img', { name: 'Page 2 of 10' });
-  const box = await area.boundingBox();
+  // A turned page slides in (slideIn): a locator's click waits for it to rest, where a box read at once is off to the side.
+  const second = page.getByRole('img', { name: 'Page 2 of 10' });
+  const box = await second.boundingBox();
   if (box === null) throw new Error('no page on screen');
-  await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+  await second.click({ position: { x: box.width - 10, y: box.height / 2 } });
   await expect(page.getByText('3 / 10')).toBeVisible();
-  await page.mouse.click(box.x + 10, box.y + box.height / 2);
+  await page
+    .getByRole('img', { name: 'Page 3 of 10' })
+    .click({ position: { x: 10, y: box.height / 2 } });
   await expect(page.getByText('2 / 10')).toBeVisible();
   await expect.poll(() => drawn(page)).toBe(1);
 
@@ -379,7 +388,7 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   const second = page.getByRole('img', { name: 'Line 2 of 5' });
   await expect(second).toBeVisible();
   // A score with no versions names none, and lines are not counted.
-  await expect(page.locator('.bar p')).toHaveCount(0);
+  await expect(page.locator('.viewer .bar p')).toHaveCount(0);
   await expect.poll(() => drawn(page)).toBe(5);
   // 520 points wide and 76 high, across the window.
   const box = await second.boundingBox();
@@ -429,8 +438,11 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  // Settings once the library is in: the import ending shows the library, over Settings opened before it.
+  await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Settings' }).click();
-  const native = page.getByRole('switch', { name: 'Native notation' });
+  await page.getByRole('button', { name: /^Opening scores/ }).click();
+  const native = page.getByRole('radio', { name: 'Line by line' });
   await native.click();
   await expect(native).toBeChecked();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -554,3 +566,32 @@ test('the keyboard scrolls the pages and the lines without a click on them', asy
   await expect(page.getByRole('img', { name: 'Line 1 of 5' })).toBeVisible();
   await scrolls();
 });
+
+// Each a score that the first click's details move, or cover, at that width.
+for (const [width, height, title] of [
+  [375, 740, 'Lobe den Herren'],
+  [1280, 800, 'Silent Night'],
+] as const) {
+  test(`a double click opens that score at ${width} px, though the first click shows its details`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+    await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole('listitem')).toHaveCount(12);
+    const tile = page.locator('.groups li .row').filter({ hasText: title });
+    await tile.scrollIntoViewIfNeeded();
+    const box = (await tile.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // As a hand does it, within a double click's half second: the details come between the two clicks, and the
+    // scores have moved for them (their glide lasts 220 ms).
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(300);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(page.locator('main.viewer h1')).toHaveText(title);
+  });
+}

@@ -36,6 +36,8 @@ class TokensTest {
         "placeholder" to Triple({ it.placeholder }, 0x636368, 0xA1A1A8),
         // 0.16.0's: a dialog's card, raised in dark, as One UI does.
         "dialog" to Triple({ it.dialog }, 0xFFFFFF, 0x2C2C31),
+        // 0.22.0's: a segmented control's selected segment, raised above its track in dark too.
+        "segment" to Triple({ it.segment }, 0xFFFFFF, 0x45454C),
     )
 
     private fun argb(rgb: Long) = (0xFF000000L or rgb).toInt()
@@ -50,6 +52,18 @@ class TokensTest {
         assertEquals(120, Tokens.motionShortMillis)
         assertEquals(220, Tokens.motionMediumMillis)
         assertEquals(24f, Tokens.motionShift.value)
+    }
+
+    @Test
+    fun a_selected_segment_stands_out_from_its_track_in_dark() {
+        fun contrast(a: Color, b: Color): Float {
+            val (light, dark) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (light + 0.05f) / (dark + 0.05f)
+        }
+        // The card is darker than the field in dark; the segment is lighter, and clearer than light's white on its field.
+        val dark = contrast(Tokens.dark.segment, Tokens.dark.field)
+        assertTrue("dark segment $dark", dark >= 1.5f && Tokens.dark.segment.luminance() > Tokens.dark.field.luminance())
+        assertTrue(dark > contrast(Tokens.light.segment, Tokens.light.field))
     }
 
     @Test

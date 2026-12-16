@@ -3,7 +3,7 @@ package com.c2yz.notae.ui.sets
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,9 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +58,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,15 +69,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Edited
 import com.c2yz.notae.core.SetCard
+import com.c2yz.notae.core.SetsSort
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.PILL_MIN_HEIGHT
+import com.c2yz.notae.ui.components.PillButton
+import com.c2yz.notae.ui.components.PillShape
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
@@ -85,26 +99,55 @@ import com.c2yz.notae.ui.library.FAB_CLEARANCE
 import com.c2yz.notae.ui.library.ListScrollbar
 import com.c2yz.notae.ui.library.cellHeight
 import com.c2yz.notae.ui.library.MenuItem
+import com.c2yz.notae.ui.library.DropChip
 import com.c2yz.notae.ui.library.NARROW_GRID
 import com.c2yz.notae.ui.library.gridColumns
 import com.c2yz.notae.ui.theme.NotaeTheme
 
-/** 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. */
+/** The Sets screen's pane of set cards or rows. */
+internal const val SETS_TAG = "sets"
+
+/** The sets' orders, as the sort chip's menu lists them. */
+internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
+
+/**
+ * 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. On a tablet ([onNew])
+ * an extended New set button floats at the card's bottom end (T4), and the last sets scroll up clear of it; a phone has
+ * its own floating button.
+ */
 @Composable
-internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> Unit, onMore: (SetCard) -> Unit, modifier: Modifier = Modifier) {
-    NotaeCard(modifier.fillMaxSize()) {
+internal fun SetsPane(
+    cards: List<SetCard>,
+    list: Boolean,
+    onOpen: (SetCard) -> Unit,
+    onMore: (SetCard) -> Unit,
+    modifier: Modifier = Modifier,
+    onNew: (() -> Unit)? = null,
+    openId: String? = null,
+) {
+    // The extended button's height as laid out (it grows with the text) and its margins: the foot the sets leave free.
+    val density = LocalDensity.current
+    var newHeight by remember { mutableStateOf(PILL_MIN_HEIGHT) }
+    val newRoom = if (onNew != null) newHeight + NEW_SET_MARGIN * 2 else 0.dp
+    NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
             val state = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize().padding(8.dp), state = state) {
-                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, { onOpen(card) }, { onMore(card) }) } }
+            // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
+            val phone = windowChrome() == Chrome.BOTTOM_BAR
+            LazyColumn(
+                Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp),
+                state = state,
+                contentPadding = PaddingValues(bottom = newRoom),
+            ) {
+                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
         } else {
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
-            // 0.85 times as tall as wide plus 88 dp for the text.
+            // 0.85 times as tall as wide plus room for the text: 88 dp at the default font size, growing with the font.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
             // A phone's floating New set button covers the grid's foot: the last row scrolls up clear of it.
-            val bottom = if (phone) FAB_CLEARANCE else 20.dp
+            val bottom = if (phone) FAB_CLEARANCE else 20.dp + newRoom
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val narrow = maxWidth < NARROW_GRID
                 val inset = if (narrow) 12.dp else 20.dp
@@ -112,7 +155,10 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                 val inner = maxWidth - inset * 2
                 // A short window scrolls rather than narrowing the cards below their minimum: a set name needs the width.
                 val minCell = if (narrow) 140.dp else 200.dp
-                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, 88.dp, phone, minShortCell = minCell)
+                // A narrow cell's name takes two lines; every card keeps room for both, so a row's cards line up.
+                val nameLines = if (narrow) 2 else 1
+                val text = with(density) { setCardText(nameLines) }
+                val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, text, phone, minShortCell = minCell)
                 val state = rememberLazyGridState()
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {
@@ -125,19 +171,84 @@ internal fun SetsPane(cards: List<SetCard>, list: Boolean, onOpen: (SetCard) -> 
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         items(cards, key = { it.id }) { card ->
-                            SetFolderCard(card, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, 88.dp))
+                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, text))
                         }
                     }
                 }
-                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp))
+                // On a phone the thumb ends above the floating New set button, as the grid's foot does.
+                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
+            }
+        }
+        onNew?.let { new ->
+            PillButton(
+                stringResource(R.string.library_new_set),
+                new,
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(NEW_SET_MARGIN)
+                    .onSizeChanged { newHeight = with(density) { it.height.toDp() } }
+                    .shadow(6.dp, PillShape),
+                icon = painterResource(R.drawable.ic_add),
+                primary = true,
+            )
+        }
+    }
+}
+
+/** The extended New set button's margin from the card's edges. */
+private val NEW_SET_MARGIN = 16.dp
+
+/**
+ * The room under a set card's cover for its [nameLines] of name, its date and its edit time: 88 dp for one line at the
+ * default font size, and as much more as those lines (16, 14 and 13 sp, each about 1.2 times its size tall) grow. Each
+ * size is converted on its own, as Android scales small text more than large.
+ */
+private fun Density.setCardText(nameLines: Int): Dp {
+    val lines = 16.sp.toDp() * nameLines + 14.sp.toDp() + 13.sp.toDp()
+    return 88.dp + (lines - (16 + 14 + 13).dp) * 1.2f
+}
+
+/**
+ * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
+ * [onSort]. Under the title on a phone, among the header's actions on a wider window.
+ */
+@Composable
+internal fun SetsSortChip(sort: SetsSort, onSort: (SetsSort) -> Unit) {
+    val c = NotaeTheme.colors
+    var open by remember { mutableStateOf(false) }
+    val name = setsSortName(sort)
+    Box {
+        DropChip(name, stringResource(R.string.sort_by_choice, name), selected = false) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
+            SETS_SORTS.forEach { choice ->
+                val chosen = choice == sort
+                DropdownMenuItem(
+                    text = { Text(setsSortName(choice), fontSize = 16.sp) },
+                    onClick = {
+                        open = false
+                        if (!chosen) onSort(choice)
+                    },
+                    trailingIcon = if (chosen) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) }) else null,
+                    colors = MenuDefaults.itemColors(textColor = c.foreground, trailingIconColor = c.accent),
+                    modifier = Modifier.heightIn(min = 52.dp).semantics { selected = chosen },
+                )
             }
         }
     }
 }
 
+@Composable
+internal fun setsSortName(sort: SetsSort): String = stringResource(
+    when (sort) {
+        SetsSort.EDITED -> R.string.sets_sort_edited
+        SetsSort.NAME -> R.string.sets_sort_name
+        SetsSort.DATE -> R.string.sets_sort_date
+    },
+)
+
 /** 0.3.0's `SetFolderCard`, now a [ScoreStack] on accent-soft with the count badge, then name, date and edit time. */
 @Composable
-private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -148,9 +259,9 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
             Modifier
                 .fillMaxSize()
                 .clip(shape)
-                .background(if (pressed) c.field else Color.Transparent)
+                .background(if (pressed) c.field else if (open) c.accentSoft else Color.Transparent)
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-                .setClick(card, source, onOpen)
+                .setClick(card, open, source, onOpen, onMore)
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -164,7 +275,7 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
                 }
             }
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.name, Modifier.clearAndSetSemantics { }, color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = nameLines, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
                 Text(setDate(card.date), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -175,7 +286,7 @@ private fun SetFolderCard(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit,
 
 /** 0.3.0's `SetRow`: an 80 dp line with the [MiniStack], name, "date · N items", the edit time at the right and the ⋮. */
 @Composable
-private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
+private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
     val c = NotaeTheme.colors
     val compact = windowWidthClass() == WidthClass.COMPACT
     val shape = RoundedCornerShape(18.dp)
@@ -187,33 +298,41 @@ private fun SetRow(card: SetCard, onOpen: () -> Unit, onMore: () -> Unit) {
             .fillMaxWidth()
             .height(if (compact) 88.dp else 80.dp)
             .clip(shape)
-            .background(if (pressed) c.field else Color.Transparent)
+            .background(if (pressed) c.field else if (open) c.accentSoft else Color.Transparent)
             .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
-            .setClick(card, source, onOpen)
+            .setClick(card, open, source, onOpen, onMore)
             .padding(start = if (compact) 12.dp else 16.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniStack(card.previews, card.count == 0u, if (compact) 44.dp else 52.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(card.name, Modifier.clearAndSetSemantics { }, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // On a phone the edit time goes under the date, which leaves the name its width.
             if (compact) Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!compact) {
-            Text(edited(card.edited), Modifier.width(160.dp), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // At least 160 dp so the times line up, and as wide as the words need, so they are never cut; the name gives way.
+            Text(edited(card.edited), Modifier.widthIn(min = 160.dp), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         }
         SetActions(card.name, onMore)
     }
 }
 
-/** The card or row's own target: named after the set, read with its date and count, and opening it. */
+/**
+ * The card or row's own target: named after the set, read with its date and count, opening it; a long press opens its
+ * actions ([onMore]). The set [open] beside the list (T4) reads as selected.
+ */
 @Composable
-private fun Modifier.setClick(card: SetCard, source: MutableInteractionSource, onOpen: () -> Unit): Modifier {
+private fun Modifier.setClick(card: SetCard, open: Boolean, source: MutableInteractionSource, onOpen: () -> Unit, onMore: () -> Unit): Modifier {
     val opens = stringResource(R.string.set_opens)
-    return semantics { contentDescription = card.name }
-        .clickable(source, null, onClickLabel = opens, role = Role.Button, onClick = onOpen)
+    val actions = stringResource(R.string.score_more_actions, card.name)
+    return semantics {
+        contentDescription = card.name
+        selected = open
+    }
+        .combinedClickable(source, null, onClickLabel = opens, role = Role.Button, onLongClickLabel = actions, onLongClick = onMore, onClick = onOpen)
 }
 
 /** 0.3.0's `SetActions`: the set's ⋮, named after it, the way to Edit set and Delete set. */
@@ -267,6 +386,53 @@ internal fun ShareSetButton(setId: String, hasDrawings: Boolean, onAction: (Acti
     Box {
         IconButton(stringResource(R.string.share_set), painterResource(R.drawable.ic_share), { open = true }, enabled = enabled)
         ShareSetMenu(setId, hasDrawings, open, { open = false }, onAction)
+    }
+}
+
+/**
+ * The open set's ⋮ on a phone: Sort by number and Sort by title, which ask [onSort] to put the set in that order once
+ * ([canSort] with two items; the caller asks first), Edit set, and Share ([canShare]), which opens its [ShareSetMenu] in
+ * the menu's place.
+ */
+@Composable
+internal fun SetMenu(
+    setId: String,
+    hasDrawings: Boolean,
+    canSort: Boolean,
+    canShare: Boolean,
+    onAction: (Action) -> Unit,
+    onSort: (ScoreSort) -> Unit,
+) {
+    val c = NotaeTheme.colors
+    var open by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val choose = { action: Action ->
+        open = false
+        onAction(action)
+    }
+    Box {
+        IconButton(stringResource(R.string.set_options), painterResource(R.drawable.ic_more_vertical), { open = true })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
+            MenuItem(stringResource(R.string.set_sort_number), painterResource(R.drawable.ic_reorder), {
+                open = false
+                onSort(ScoreSort.NUMBER)
+            }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_sort_title), painterResource(R.drawable.ic_reorder), {
+                open = false
+                onSort(ScoreSort.TITLE)
+            }, enabled = canSort)
+            MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            MenuItem(
+                stringResource(R.string.share_set),
+                painterResource(R.drawable.ic_share),
+                {
+                    open = false
+                    sharing = true
+                },
+                enabled = canShare,
+            )
+        }
+        ShareSetMenu(setId, hasDrawings, sharing, { sharing = false }, onAction)
     }
 }
 

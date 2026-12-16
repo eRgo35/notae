@@ -4,7 +4,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.nav.screenBackground
 import com.c2yz.notae.nav.screenBar
-import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.nav.screenContent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,8 +91,6 @@ import com.c2yz.notae.core.RowStatus
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.IconButton
-import com.c2yz.notae.ui.components.WidthClass
-import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
@@ -112,25 +108,48 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.c2yz.notae.ui.library.isCtrlK
-import com.c2yz.notae.ui.library.openScoreIcon
 import com.c2yz.notae.ui.library.PdfError
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.theme.NotaeTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.c2yz.notae.platform.PageSource
+import android.util.Log
+import kotlinx.coroutines.delay
+import com.c2yz.notae.ui.viewer.holdOpen
+import kotlin.coroutines.cancellation.CancellationException
 
 internal const val DETAILS_BODY_TAG = "details-body"
 
+internal const val DETAILS_COVER_TAG = "details-cover"
+
+/** Opens a score's PDF by its path in the library, for the details to page through its pages (#160). */
+typealias DetailsPages = suspend (relativePath: String) -> PageSource
+
 /**
- * 0.3.0's `ScoreDetails`: full screen on a narrow window ([CompactDetails] on a phone), and the detail pane beside the library or a set on a wide one
- * ([besideList]). Alone, the operation banner and the PDF launch error stay above the card; beside a list, the list's
- * pane shows them. The header has back, "X of Y", the star, previous and next. The body scrolls and puts the page
- * beside the headline and the info card when the card is at least 720 dp wide; under that, it stacks them centred.
- * Neighbours and the position are the core's ([Selection]): each is a selection id, so every copy of a repeated piece
- * in a set is its own step. The screen takes focus, so Left and Right move to them and Escape goes back without a tap
- * first. Under the info card the notes card shows the score note and, inside a set, the set note; each opens its
- * [NoteEditor] over the screen, which Back and Escape close first.
+ * 0.3.0's `ScoreDetails`: the detail pane beside the library or a set from two panes ([besideList], #160), with the
+ * score's page paging through it ([pages]) and the info beside it, and full screen over Search or Settings. Under two
+ * panes the details are a sheet instead ([DetailsSheetOverlay]). Alone, the operation
+ * banner and the PDF launch error stay above the card; beside a list, the list's pane shows them. The header has back,
+ * "X of Y", the star, previous and next. The body scrolls and puts the page beside the headline and the info card when
+ * the card is at least 720 dp wide; under that, it stacks them centred. Neighbours and the position are the core's
+ * ([Selection]): each is a selection id, so every copy of a repeated piece in a set is its own step. The screen takes
+ * focus, so Left and Right move to them and Escape goes back without a tap first. Under the info card the notes card
+ * shows the score note and, inside a set, the set note; each opens its [NoteEditor] over the screen, which Back and
+ * Escape close first.
  */
 @Composable
-fun DetailsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier = Modifier, besideList: Boolean = false) {
+fun DetailsScreen(
+    snapshot: Snapshot,
+    onAction: (Action) -> Unit,
+    modifier: Modifier = Modifier,
+    besideList: Boolean = false,
+    pages: DetailsPages? = null,
+) {
     val selection = snapshot.selection ?: return
     val row = selection.row
     // Inside a set the details show its set note too, labelled with the set's name.
@@ -146,11 +165,7 @@ fun DetailsScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     ClaimBack(editing != null)
     val notes = NotesProps(setName) { editing = it }
     Box(modifier) {
-        if (!besideList && windowWidthClass() == WidthClass.COMPACT) {
-            CompactDetails(snapshot, selection, onAction, notes, Modifier.focusRequester(keys))
-        } else {
-            WideDetails(snapshot, selection, onAction, notes, besideList, keys)
-        }
+        WideDetails(snapshot, selection, onAction, notes, besideList, keys, pages)
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
             AnimatedOverlay(editing) { kind ->
                 val close = { editing = null }
@@ -180,8 +195,10 @@ private fun WideDetails(
     notes: NotesProps,
     besideList: Boolean,
     keys: FocusRequester,
+    pages: DetailsPages?,
 ) {
     val c = NotaeTheme.colors
+    val opened = openedPages(selection.row.relativePath, pages)
     Column(
         Modifier
             .fillMaxSize()
@@ -200,57 +217,11 @@ private fun WideDetails(
         NotaeCard(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
             Column(Modifier.fillMaxSize().padding(8.dp)) {
                 Header(selection, onAction)
-                Stepping(selection, Modifier.weight(1f)) { shown, scroll -> Body(shown.row, scroll, onAction, notes) }
+                Stepping(selection, Modifier.weight(1f)) { shown, scroll ->
+                    // The score sliding away while another slides in has no pages of its own: only one PDF is open.
+                    Body(shown.row, scroll, onAction, notes, besideList, opened?.takeIf { it.path == shown.row.relativePath }?.source)
+                }
             }
-        }
-    }
-}
-
-/**
- * The details on a phone, in One UI's shape: back, "X of Y" and the star at the top; the page, the headline with Edit
- * details and Add to set as tonal buttons, and the info with each label above its value, scrolling; then a bottom bar
- * with Previous, Open score and Next, where the thumb is.
- */
-@Composable
-private fun CompactDetails(snapshot: Snapshot, selection: Selection, onAction: (Action) -> Unit, notes: NotesProps, modifier: Modifier) {
-    val c = NotaeTheme.colors
-    val row = selection.row
-    Column(
-        modifier
-            .fillMaxSize()
-            .screenBackground(c.background)
-            .onPreviewKeyEvent { event -> detailsKeyAction(event, selection)?.also(onAction) != null }
-            .focusable(),
-    ) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp).screenFade(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(stringResource(R.string.details_back), painterResource(R.drawable.ic_arrow_back), { onAction(Action.ClearSelection) })
-            Position(selection, Modifier.weight(1f))
-            FavoriteButton(row, onAction)
-        }
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = collapsingGaps(12.dp)) {
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
-            PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
-            val preview = maxOf(120.dp, minOf(220.dp, maxWidth * 0.55f, maxHeight * 0.4f / 1.3f))
-            Stepping(selection, Modifier.fillMaxSize()) { shown, scroll -> CompactBody(shown.row, scroll, preview, onAction, notes) }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider).screenFade())
-        Row(
-            Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp).screenFade(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StepButton(selection, previous = true, onAction)
-            PillButton(
-                stringResource(R.string.score_open),
-                { onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) },
-                Modifier.weight(1f),
-                // At large text the label needs the icon's room on a narrow phone.
-                icon = if (LocalDensity.current.fontScale >= 1.5f) null else painterResource(openScoreIcon(snapshot.layout.openScoresIn)),
-                primary = true,
-            )
-            StepButton(selection, previous = false, onAction)
         }
     }
 }
@@ -285,69 +256,6 @@ private fun Stepping(selection: Selection, modifier: Modifier, content: @Composa
     }
 }
 
-/** The phone's scrolling body: the page, the headline, Edit details and Add to set, the info and the notes. */
-@Composable
-private fun CompactBody(row: ScoreRowData, scroll: ScrollState, preview: Dp, onAction: (Action) -> Unit, notes: NotesProps) {
-    val c = NotaeTheme.colors
-    Column(
-        Modifier.testTag(DETAILS_BODY_TAG).fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            PagePreview(row.thumbnail, Modifier.size(preview, preview * 1.3f), radius = 16.dp)
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            row.number?.let { Text(stringResource(R.string.details_number, it), color = c.accentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-            Text(row.title, Modifier.semantics { heading() }, color = c.foreground, fontSize = screenTitleSize(narrow = true), fontWeight = FontWeight.SemiBold, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            row.composer?.takeIf { it.isNotEmpty() }?.let { Text(it, color = c.muted, fontSize = 17.sp) }
-        }
-        HalvesOrStacked(8.dp) {
-            PillButton(
-                stringResource(R.string.score_edit_details),
-                { onAction(Action.EditMetadata(row.noteKey)) },
-                icon = painterResource(R.drawable.ic_edit),
-                tonal = true,
-            )
-            PillButton(
-                stringResource(R.string.score_add_to_set),
-                { onAction(Action.AddToSet(row.noteKey)) },
-                icon = painterResource(R.drawable.ic_folder),
-                tonal = true,
-            )
-        }
-        InfoCard(row, stretch = false, stacked = true, background = c.card)
-        NotesCard(row, notes, background = c.card)
-    }
-}
-
-/**
- * Its children side by side in equal halves [gap] apart, or, when a child's whole content does not fit its half (large
- * text, a longer translation), one under the other at full width, so no label is cut short.
- */
-@Composable
-private fun HalvesOrStacked(gap: Dp, content: @Composable () -> Unit) {
-    Layout(content, Modifier.fillMaxWidth()) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val space = gap.roundToPx()
-        val half = (width - space * (measurables.size - 1)) / measurables.size.coerceAtLeast(1)
-        if (measurables.all { it.maxIntrinsicWidth(constraints.maxHeight) <= half }) {
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = half, maxWidth = half, minHeight = 0)) }
-            layout(width, placeables.maxOfOrNull { it.height } ?: 0) {
-                placeables.forEachIndexed { i, p -> p.placeRelative(i * (half + space), 0) }
-            }
-        } else {
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = width, minHeight = 0)) }
-            layout(width, placeables.sumOf { it.height } + space * (placeables.size - 1).coerceAtLeast(0)) {
-                var y = 0
-                placeables.forEach { p ->
-                    p.placeRelative(0, y)
-                    y += p.height + space
-                }
-            }
-        }
-    }
-}
-
 /** "X of Y" in a set or a list, read as "Score X of Y". */
 @Composable
 private fun Position(selection: Selection, modifier: Modifier) {
@@ -363,7 +271,7 @@ private fun Position(selection: Selection, modifier: Modifier) {
 }
 
 @Composable
-private fun FavoriteButton(row: ScoreRowData, onAction: (Action) -> Unit) {
+internal fun FavoriteButton(row: ScoreRowData, onAction: (Action) -> Unit) {
     // The star pops when it turns on; not when the screen opens on a favorite, nor when it turns off.
     val pop = remember { Animatable(1f) }
     var was by remember { mutableStateOf(row.favorite) }
@@ -426,9 +334,12 @@ private fun Header(selection: Selection, onAction: (Action) -> Unit) {
     }
 }
 
-/** The scrolling body; its layout follows the card's own width, as 0.3.0's `wide` does. */
+/**
+ * The scrolling body; its layout follows the card's own width, as 0.3.0's `wide` does. As the pane beside a list
+ * ([besideList], #160) it always puts the page, which pages through the score, beside the info.
+ */
 @Composable
-private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> Unit, notes: NotesProps) {
+private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> Unit, notes: NotesProps, besideList: Boolean, source: PageSource?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The card's size: this box plus the card's 8 dp padding, and the 48 dp header above it.
         val cardWidth = maxWidth + 16.dp
@@ -436,15 +347,17 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
         // Side by side only on a landscape card: on a portrait tablet that left the bottom half of the card empty. A
         // short window (a phone on its side) goes side by side from 560 dp, so the title and actions stay in view.
         val short = windowHeightClass() == HeightClass.COMPACT
-        val wide = cardWidth > cardHeight && cardWidth >= (if (short) 560.dp else 720.dp)
+        val wide = besideList || (cardWidth > cardHeight && cardWidth >= (if (short) 560.dp else 720.dp))
+        // The pager under the page, when the score has pages to turn, takes its row from the page's height.
+        val pager = if ((source?.pageCount ?: 0) > 1) PAGER_HEIGHT else 0.dp
         val preview = if (wide) {
-            maxOf(if (short) 96.dp else 160.dp, minOf(380.dp, cardWidth * 0.4f, (cardHeight - 112.dp) / 1.3f))
+            maxOf(if (short) 96.dp else 160.dp, minOf(380.dp, cardWidth * 0.4f, (cardHeight - 112.dp - pager) / 1.3f))
         } else {
             // As before in a narrow pane; larger on a portrait tablet, up to 45% of the card's height. The page leaves
             // 256 dp of the card for the header (64 dp) and the headline below it (title, composer, Open score and the
             // bottom padding, about 190 dp), down to 96 dp, so a short card keeps them in view.
             val fit = maxOf(140.dp, minOf(300.dp, cardWidth - 64.dp), minOf(420.dp, cardWidth * 0.5f, cardHeight * 0.45f / 1.3f))
-            maxOf(96.dp, minOf(fit, (cardHeight - 256.dp) / 1.3f))
+            maxOf(96.dp, minOf(fit, (cardHeight - 256.dp - pager) / 1.3f))
         }
         Column(Modifier.testTag(DETAILS_BODY_TAG).fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             if (wide) {
@@ -452,7 +365,7 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
                     Modifier.fillMaxWidth().heightIn(min = preview * 1.3f),
                     horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                 ) {
-                    PagePreview(row.thumbnail, Modifier.size(preview, preview * 1.3f), radius = 16.dp)
+                    PagedPreview(row, source, preview)
                     // Reading width: the details stay beside the page instead of stretching across a tablet.
                     // At least as tall as the page; taller when the headline, card and notes need it.
                     Stretch(Modifier.weight(1f, fill = false).widthIn(max = 560.dp).heightIn(min = preview * 1.3f), spacing = 24.dp) {
@@ -463,12 +376,102 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
                 }
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    PagePreview(row.thumbnail, Modifier.size(preview, preview * 1.3f), radius = 16.dp)
+                    PagedPreview(row, source, preview)
                     Headline(row, centered = true, onAction)
                     // Reading width, as beside the page.
                     InfoCard(row, stretch = false, Modifier.widthIn(max = 640.dp))
                     NotesCard(row, notes, Modifier.widthIn(max = 640.dp))
                 }
+            }
+        }
+    }
+}
+
+/** The pager's row under the page: its 48 dp buttons and the gap above them. */
+private val PAGER_HEIGHT = 56.dp
+
+/** A score's PDF open for the details, by its [path] in the library. */
+private class OpenedPages(val path: String, val source: PageSource)
+
+/** How long a score stays shown before its PDF is opened: stepping through a set opens none of the scores it passes. */
+private const val OPEN_DELAY_MILLIS = 250L
+
+/**
+ * The PDF at [path], opened with [pages] once the score has shown for [OPEN_DELAY_MILLIS], to learn its pages; null
+ * before that, without [pages], or when it does not open (logged). Another score closes it, and cancels an open not
+ * yet started.
+ */
+@Composable
+private fun openedPages(path: String, pages: DetailsPages?): OpenedPages? {
+    var opened by remember { mutableStateOf<OpenedPages?>(null) }
+    LaunchedEffect(path, pages != null) {
+        if (pages == null) return@LaunchedEffect
+        try {
+            delay(OPEN_DELAY_MILLIS)
+            holdOpen({ pages(path) }, { opened = OpenedPages(path, it) }) { Log.w(LOG_TAG, "the details could not open the score's pages", it) }
+        } finally {
+            opened = null
+        }
+    }
+    return opened?.takeIf { it.path == path }
+}
+
+private const val LOG_TAG = "Notae"
+
+/** A page of the score as rendered: its picture, or that it failed. */
+private sealed interface RenderedPage {
+    class Shown(val bitmap: ImageBitmap) : RenderedPage
+
+    data object Failed : RenderedPage
+}
+
+/**
+ * The score's page, [width] wide, and under it "Page 1 of N" between Previous and Next page when [source] has more
+ * than one page. The first page is the library's thumbnail, so it shows at once; the others are rendered as they are
+ * turned to, and one that fails says so. Without [source] the first page shows alone.
+ */
+@Composable
+private fun PagedPreview(row: ScoreRowData, source: PageSource?, width: Dp) {
+    val c = NotaeTheme.colors
+    var page by remember(row.selectionId) { mutableIntStateOf(0) }
+    val count = source?.pageCount ?: 0
+    val size = Modifier.testTag(DETAILS_COVER_TAG).size(width, width * 1.3f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val shown = source?.takeIf { page in 1 until count }
+        if (shown == null) {
+            PagePreview(row.thumbnail, size, radius = 16.dp)
+        } else {
+            val widthPx = with(LocalDensity.current) { width.roundToPx() }
+            val rendered by produceState<RenderedPage?>(null, shown, page, widthPx) {
+                value = try {
+                    RenderedPage.Shown(shown.render(page, widthPx))
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.w(LOG_TAG, "the details could not render page ${page + 1}", failure)
+                    RenderedPage.Failed
+                }
+            }
+            val shape = RoundedCornerShape(16.dp)
+            Box(size.clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape).background(c.paper), contentAlignment = Alignment.Center) {
+                when (val it = rendered) {
+                    is RenderedPage.Shown -> Image(it.bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    RenderedPage.Failed -> Text(
+                        stringResource(R.string.details_page_failed),
+                        Modifier.padding(16.dp),
+                        color = c.muted,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    null -> Unit
+                }
+            }
+        }
+        if (count > 1) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(stringResource(R.string.details_previous_page), painterResource(R.drawable.ic_chevron_left), { page -= 1 }, enabled = page > 0)
+                Text(stringResource(R.string.viewer_page_description, page + 1, count), color = c.muted, fontSize = 13.sp)
+                IconButton(stringResource(R.string.details_next_page), painterResource(R.drawable.ic_chevron_right), { page += 1 }, enabled = page < count - 1)
             }
         }
     }
@@ -614,7 +617,7 @@ internal fun NoteBlock(label: String, text: String?, add: String, onClick: () ->
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, note: String?, modifier: Modifier, stacked: Boolean) {
+internal fun InfoRow(label: String, value: String, note: String?, modifier: Modifier, stacked: Boolean) {
     val c = NotaeTheme.colors
     if (stacked) {
         // A phone puts the label above its value, so a long file path keeps the whole width.
@@ -639,7 +642,7 @@ private fun InfoRow(label: String, value: String, note: String?, modifier: Modif
 }
 
 @Composable
-private fun Divider(modifier: Modifier = Modifier) {
+internal fun Divider(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(NotaeTheme.colors.divider))
 }
 
@@ -654,7 +657,7 @@ private fun originText(origin: Origin): String? = when (origin) {
 
 /** A row's status (texts.rs `row_status`) as a plain sentence; a ready score and text pending show none. */
 @Composable
-private fun statusText(status: RowStatus): String? = when (status) {
+internal fun statusText(status: RowStatus): String? = when (status) {
     RowStatus.READY -> null
     RowStatus.TEXT_PENDING -> null
     RowStatus.MISSING_FROM_LIBRARY -> stringResource(R.string.status_missing)

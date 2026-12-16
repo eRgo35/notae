@@ -28,7 +28,7 @@ use crate::overlays::{Overlay, OverlayStore};
 use crate::pdf_intent::ViewerError;
 use crate::recent::RecentScores;
 use crate::score_notes::ScoreNotes;
-use crate::sets::{ItemKind, SetFieldError, SetFields, SetStore};
+use crate::sets::{ItemKind, SetFieldError, SetFields, SetItem, SetStore};
 use crate::state::{
     AppController, AppState, EventError, OperationState, RescanPhase, Transition, UiEvent,
 };
@@ -38,13 +38,14 @@ use crate::sync::{Changed, SyncStores};
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
-    LibrarySection, Neighbours, SectionContext, SetEntry, neighbours, row_id, section_rows,
-    set_entries, sort_by_sections,
+    LibrarySection, Neighbours, SectionContext, SetEntry, narrow_rows, neighbours, row_id,
+    section_rows, set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, UiPrefs, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, UiPrefs, VersionChoice, ViewerLayout,
+    ViewerPages, ViewerScale,
 };
 
 /// Where the model reports deletions the user makes, so sync can send them on as tombstones.
@@ -628,7 +629,8 @@ impl UiModel {
         self.overlays.as_ref()
     }
 
-    /// Saves the drawings on set item `item_id`; an empty overlay deletes them.
+    /// Saves the drawings on set item `item_id`, which makes it "In this set only"; an empty
+    /// overlay keeps it so, with no marks.
     pub fn save_overlay(&mut self, set_id: &str, item_id: &str, overlay: &Overlay) {
         if self
             .sets
@@ -641,34 +643,107 @@ impl UiModel {
         let Some(store) = &self.overlays else {
             return;
         };
-        let erased = overlay.is_empty() && store.has(set_id, item_id);
         let stamped = Overlay {
             modified: unix_now_ms(),
             ..overlay.clone()
         };
-        match store.put(set_id, item_id, &stamped) {
-            Ok(()) if erased => {
-                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
-            }
-            Ok(()) => {}
-            Err(error) => eprintln!("notae: cannot save drawings: {error}"),
+        if let Err(error) = store.put(set_id, item_id, &stamped) {
+            eprintln!("notae: cannot save drawings: {error}");
         }
     }
 
-    /// The drawings on the viewer's set item.
+    /// Saves the marks on the score with content key `key`; an empty overlay deletes them. A key
+    /// that is not in the library changes nothing.
+    pub fn save_score_overlay(&mut self, key: &str, overlay: &Overlay) {
+        let Some(path) = self
+            .search_rows
+            .iter()
+            .find(|row| row.note_key == key)
+            .map(|row| row.relative_path.clone())
+        else {
+            eprintln!("notae: marks for a score not in the library are dropped");
+            return;
+        };
+        let Some(store) = &self.overlays else {
+            return;
+        };
+        let erased = overlay.is_empty() && store.get_score(key).is_some();
+        let stamped = Overlay {
+            modified: unix_now_ms(),
+            ..overlay.clone()
+        };
+        match store.put_score(key, &path, &stamped) {
+            Ok(()) if erased => self.log_deleted(
+                notae_sync::Kind::Drawing,
+                &format!("{}{key}", crate::sync::SCORE_DRAWING_PREFIX),
+            ),
+            Ok(()) => {}
+            Err(error) => eprintln!("notae: cannot save the score's marks: {error}"),
+        }
+    }
+
+    /// "In this set only" on set item `item_id`: on, the item gets its own copy of its score's
+    /// marks (none yet when the score has none, and the item stays set-only); off, the item's
+    /// own marks are deleted, so the score's show again.
+    pub fn set_overlay_set_only(&mut self, set_id: &str, item_id: &str, set_only: bool) {
+        let Some(key) = self.sets.get(set_id).and_then(|set| {
+            set.items.iter().find_map(|item| match &item.kind {
+                crate::sets::ItemKind::Piece(piece) if item.id == item_id => {
+                    Some(piece.key.clone())
+                }
+                _ => None,
+            })
+        }) else {
+            return;
+        };
+        let Some(store) = &self.overlays else {
+            return;
+        };
+        if !set_only {
+            if store.has_file(set_id, item_id) {
+                store.remove_item(set_id, item_id);
+                self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
+            }
+        } else if !store.has_file(set_id, item_id) {
+            let marks = store.get_score(&key).unwrap_or(Overlay {
+                content_key: key,
+                pages: Vec::new(),
+                modified: 0,
+            });
+            self.save_overlay(set_id, item_id, &marks);
+        }
+    }
+
+    /// The drawings the viewer shows, and whether they are the set item's own ("In this set
+    /// only"): the item's own, else its score's; outside a set, the score's. An item file that
+    /// cannot be read shows nothing and stays set-only, so a save never goes to the score.
     #[must_use]
-    pub fn viewer_overlay(&self) -> Option<Overlay> {
-        let state = self.viewer.as_ref()?;
-        let set_id = state.set_id.as_deref()?;
-        let item_id = state.row.item_id.as_deref()?;
-        self.overlays.as_ref()?.get(set_id, item_id)
+    pub fn viewer_overlay(&self) -> (Option<Overlay>, bool) {
+        let (Some(state), Some(store)) = (self.viewer.as_ref(), self.overlays.as_ref()) else {
+            return (None, false);
+        };
+        if let (Some(set_id), Some(item_id)) =
+            (state.set_id.as_deref(), state.row.item_id.as_deref())
+        {
+            if let Some(own) = store.get(set_id, item_id) {
+                return (Some(own), true);
+            }
+            if store.has_file(set_id, item_id) {
+                eprintln!("notae: cannot read the drawings on set item {set_id}/{item_id}");
+                return (None, true);
+            }
+        }
+        let marks = self
+            .viewer_row()
+            .and_then(|row| store.get_score(&row.note_key));
+        (marks, false)
     }
 
     /// Removes an item from a set, with its drawings.
     fn remove_item_with_drawings(&mut self, set_id: &str, item_id: &str, now: u64) -> bool {
         let removed = self.sets.remove_item(set_id, item_id, now);
         if removed && let Some(store) = &self.overlays {
-            let drawn = store.has(set_id, item_id);
+            let drawn = store.has_file(set_id, item_id);
             store.remove_item(set_id, item_id);
             if drawn {
                 self.log_deleted(notae_sync::Kind::Drawing, &format!("{set_id}/{item_id}"));
@@ -707,6 +782,11 @@ impl UiModel {
                 &self.sets,
                 &self.score_notes,
                 &self.all_overlays(),
+                &self
+                    .overlays
+                    .as_ref()
+                    .map(OverlayStore::all_scores)
+                    .unwrap_or_default(),
             ),
         )
     }
@@ -722,6 +802,16 @@ impl UiModel {
                 .map(|drawn| (drawn.item_id.clone(), drawn.overlay.clone()))
                 .collect();
             self.replace_overlays(set, from_file);
+        }
+        if let Some(store) = &self.overlays {
+            for marks in &backup.score_overlays {
+                let local = store.get_score(&marks.key).map(|local| local.modified);
+                if local.is_none_or(|local| local <= marks.overlay.modified)
+                    && let Err(error) = store.put_score(&marks.key, &marks.path, &marks.overlay)
+                {
+                    eprintln!("notae: cannot save imported marks: {error}");
+                }
+            }
         }
         crate::backup::apply_import(
             &mut self.favorites,
@@ -739,21 +829,30 @@ impl UiModel {
         self.relink_saved_pieces();
     }
 
-    /// Every drawing in set `set_id`, as `(item id, overlay)`.
+    /// The drawings each piece of set `set_id` shows, as `(item id, overlay)`: its own, else its
+    /// score's; what a shared set carries.
     #[must_use]
-    pub fn set_overlays(&self, set_id: &str) -> Vec<(String, Overlay)> {
+    pub fn shown_set_overlays(&self, set_id: &str) -> Vec<(String, Overlay)> {
         self.overlays
             .as_ref()
-            .map(|store| store.all_for(set_id))
+            .zip(self.sets.get(set_id))
+            .map(|(store, set)| crate::share::shown_overlays(set, store))
             .unwrap_or_default()
     }
 
-    /// Whether any piece of set `set_id` has drawings.
+    /// Whether any piece of set `set_id` shows drawings: its own or its score's.
     #[must_use]
     pub fn set_has_drawings(&self, set_id: &str) -> bool {
-        self.overlays
-            .as_ref()
-            .is_some_and(|store| store.has_any(set_id))
+        let Some(store) = &self.overlays else {
+            return false;
+        };
+        store.has_any(set_id)
+            || self.sets.get(set_id).is_some_and(|set| {
+                set.items.iter().any(|item| match &item.kind {
+                    crate::sets::ItemKind::Piece(piece) => store.has_score(&piece.key),
+                    crate::sets::ItemKind::Note { .. } => false,
+                })
+            })
     }
 
     /// Every drawing in every set, for the export.
@@ -1050,7 +1149,7 @@ impl UiModel {
             return Vec::new();
         };
         let containing = self.sets.sets_containing(&open.key);
-        let cards = crate::ui::browse::set_cards(&self.sets, unix_now());
+        let cards = crate::ui::browse::set_cards(&self.sets, SetsSort::Edited, unix_now());
         open.order
             .iter()
             .filter_map(|id| cards.iter().find(|card| card.id == id.as_str()))
@@ -1125,10 +1224,11 @@ impl UiModel {
 
     /// Holds the removal of an item with drawings for confirmation; `false` when it has none.
     fn ask_before_removing(&mut self, set_id: &str, item_id: &str) -> bool {
-        let drawn = self
-            .overlays
-            .as_ref()
-            .is_some_and(|store| store.has(set_id, item_id));
+        let drawn = self.overlays.as_ref().is_some_and(|store| {
+            store
+                .get(set_id, item_id)
+                .is_some_and(|overlay| !overlay.is_empty())
+        });
         if drawn {
             self.pending_remove_item = Some((set_id.to_owned(), item_id.to_owned()));
         }
@@ -1202,6 +1302,72 @@ impl UiModel {
         if moved {
             self.save_sets();
         }
+    }
+
+    /// Reorders the set's items once by `by` and saves the set. By number: numbered pieces
+    /// ascending, then unnumbered ones by title; by title: ignoring case, in Polish alphabet
+    /// order. Pieces no longer in the library and text notes follow, in the order they had. An
+    /// unknown set, or rows that are a search's hits, do nothing.
+    pub fn sort_set(&mut self, set_id: &str, by: ScoreSort) {
+        // A search's hits lack the other pieces' numbers and titles, which would scramble the
+        // set; Search covers the set, so this is only the moment before the library's rows return.
+        if self.rows_filtered {
+            return;
+        }
+        let rows = &self.search_rows;
+        let key = |item: &SetItem| {
+            let row = match &item.kind {
+                ItemKind::Piece(piece) => rows.iter().find(|row| row.note_key == piece.key),
+                ItemKind::Note { .. } => None,
+            };
+            // Items without a library row go last and tie, so they keep their order.
+            row.map_or((true, None), |row| {
+                let number = match by {
+                    ScoreSort::Number => row.id.as_deref().and_then(|id| id.parse::<u32>().ok()),
+                    ScoreSort::Title => None,
+                };
+                (
+                    false,
+                    Some((
+                        number.is_none(),
+                        number,
+                        crate::ui::browse::title_key(&row.title),
+                    )),
+                )
+            })
+        };
+        if self.sets.sort_items(set_id, unix_now(), key) {
+            self.save_sets();
+        }
+    }
+
+    /// Appends each library score of `keys` that the set does not hold yet, in the given order,
+    /// and saves the set. Keys not in the library and an unknown set are skipped.
+    pub fn add_scores_to_set(&mut self, set_id: &str, keys: &[String]) {
+        let now = unix_now();
+        let mut added = false;
+        for key in keys {
+            let held = self.sets.sets_containing(key).iter().any(|id| id == set_id);
+            if held {
+                continue;
+            }
+            if let Some(piece) = self.piece_ref(key) {
+                added |= self.sets.add_piece(set_id, piece, now).is_some();
+            }
+        }
+        if added {
+            self.save_sets();
+        }
+    }
+
+    /// The library paths of the scores of `keys`, in the given order; keys not in the library
+    /// are skipped.
+    #[must_use]
+    pub fn score_paths(&self, keys: &[String]) -> Vec<String> {
+        keys.iter()
+            .filter_map(|key| self.piece_ref(key))
+            .map(|piece| piece.path)
+            .collect()
     }
 
     /// Appends a text note to the open set and closes the add picker. Blank text does nothing.
@@ -1447,6 +1613,20 @@ impl UiModel {
         if self.score_notes.relink(&library) {
             self.save_score_notes();
         }
+        if let Some(store) = &self.overlays {
+            for marks in store.all_scores() {
+                let mut piece = PieceRef {
+                    key: marks.key.clone(),
+                    path: marks.path,
+                };
+                if piece.relink(&library) && store.relink_score(&marks.key, &piece.key) {
+                    self.log_deleted(
+                        notae_sync::Kind::Drawing,
+                        &format!("{}{}", crate::sync::SCORE_DRAWING_PREFIX, marks.key),
+                    );
+                }
+            }
+        }
         if self.sets.relink(&library) {
             self.save_sets();
         }
@@ -1515,6 +1695,73 @@ impl UiModel {
         }
         self.ui_prefs.library_view = view;
         self.save_ui_prefs()
+    }
+
+    /// Chooses how All and a composer's scores are ordered and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_score_sort(&mut self, sort: ScoreSort) -> std::io::Result<()> {
+        if self.ui_prefs.score_sort == sort {
+            return Ok(());
+        }
+        self.ui_prefs.score_sort = sort;
+        self.save_ui_prefs()
+    }
+
+    /// Narrows All and a composer's scores to the library layout's section at `index`, or shows
+    /// them all with `None`, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn select_library_section(&mut self, index: Option<u32>) -> std::io::Result<()> {
+        if self.ui_prefs.library_section == index {
+            return Ok(());
+        }
+        self.ui_prefs.library_section = index;
+        self.save_ui_prefs()
+    }
+
+    /// Chooses how the Sets section orders its cards and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_sets_sort(&mut self, sort: SetsSort) -> std::io::Result<()> {
+        if self.ui_prefs.sets_sort == sort {
+            return Ok(());
+        }
+        self.ui_prefs.sets_sort = sort;
+        self.save_ui_prefs()
+    }
+
+    /// The chosen library section's index, when the open library's layout has it.
+    #[must_use]
+    pub fn library_section(&self) -> Option<u32> {
+        self.chosen_library_section().map(|(index, _)| index)
+    }
+
+    fn chosen_library_section(&self) -> Option<(u32, &notae_domain::Section)> {
+        let index = self.ui_prefs.library_section?;
+        let section = self
+            .library_layout
+            .as_ref()?
+            .sections
+            .get(usize::try_from(index).ok()?)?;
+        Some((index, section))
+    }
+
+    /// The current section's rows as shown: narrowed to the chosen library section and in the
+    /// chosen order ([`narrow_rows`]).
+    fn shown_rows(&self) -> Vec<SearchRow> {
+        narrow_rows(
+            section_rows(&self.search_rows, &self.section, &self.section_context()),
+            &self.section,
+            self.chosen_library_section().map(|(_, section)| section),
+            self.ui_prefs.score_sort,
+        )
     }
 
     /// Chooses where "Open" shows a score and persists a change.
@@ -1636,6 +1883,19 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Records that the first-run tour was finished or skipped (`shown`), or asks for it again.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_tour_shown(&mut self, shown: bool) -> std::io::Result<()> {
+        if self.ui_prefs.tour_shown == shown {
+            return Ok(());
+        }
+        self.ui_prefs.tour_shown = shown;
+        self.save_ui_prefs()
+    }
+
     /// Collapses or expands the sidebar for one orientation and persists a change.
     ///
     /// # Errors
@@ -1751,7 +2011,7 @@ impl UiModel {
         if matches!(self.state().screen(), crate::state::Screen::Search) {
             self.search_rows.clone()
         } else {
-            section_rows(&self.search_rows, &self.section, &self.section_context())
+            self.shown_rows()
         }
     }
 
@@ -1812,10 +2072,7 @@ impl UiModel {
     #[must_use]
     pub fn preview_neighbours(&self) -> Option<Neighbours> {
         let id = self.selected.as_deref()?;
-        neighbours(
-            &section_rows(&self.search_rows, &self.section, &self.section_context()),
-            id,
-        )
+        neighbours(&self.shown_rows(), id)
     }
 
     /// The metadata currently shown by the editor, if one is open.

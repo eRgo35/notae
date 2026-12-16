@@ -212,6 +212,46 @@ fn set_language_shows_in_the_snapshot_and_survives_a_restart() {
 }
 
 #[test]
+fn tour_shows_once_after_library_opens() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    assert!(!harness.core.snapshot().show_tour, "no library, no tour");
+
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    harness.listener.wait_for("the library", is_library);
+    assert!(harness.core.snapshot().show_tour);
+
+    harness.core.dispatch(Action::TourFinished);
+    assert!(!harness.core.snapshot().show_tour);
+    drop(harness);
+
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        !harness.core.snapshot().show_tour,
+        "finished stays finished"
+    );
+}
+
+#[test]
+fn show_tour_brings_it_back() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    harness
+        .core
+        .library_root_picked("Scores".to_owned(), ROOT.to_owned());
+    harness.listener.wait_for("the library", is_library);
+    harness.core.dispatch(Action::TourFinished);
+    assert!(!harness.core.snapshot().show_tour);
+
+    harness.core.dispatch(Action::ShowTour);
+
+    assert!(harness.core.snapshot().show_tour);
+}
+
+#[test]
 fn picking_root_and_rescan_produces_library_rows() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
@@ -1925,7 +1965,7 @@ fn import_of_a_wrong_file_says_why_and_back_closes_the_confirmation() {
     );
     harness
         .core
-        .import_file_read(r#"{"app":"notae","schema_version":4}"#.to_owned());
+        .import_file_read(r#"{"app":"notae","schema_version":5}"#.to_owned());
     assert_eq!(
         harness.core.snapshot().settings.import_status,
         Some(ImportStatus::Failed {
@@ -2781,14 +2821,10 @@ fn keep_both_gives_the_drawings_to_the_copy() {
     let (_, item_id) = draw_on_first_piece(&harness, &in_set);
     let file = shared_json(&harness, &set_id, true);
     // The recipient's own copy has no drawings.
-    harness.core.dispatch(Action::SaveOverlay {
+    harness.core.dispatch(Action::SetOverlaySetOnly {
         set_id: set_id.clone(),
         item_id: item_id.clone(),
-        overlay: notae_app_core::overlays::Overlay {
-            content_key: String::new(),
-            pages: Vec::new(),
-            modified: 0,
-        },
+        set_only: false,
     });
 
     harness.core.import_file_read(file);
@@ -3041,6 +3077,29 @@ fn sidecar_versions_reach_the_viewer_before_page_sets() {
             },
         ]
     );
+}
+
+#[test]
+fn a_row_counts_the_versions_the_viewer_offers() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.chant_pages = Some(vec![(1, 2)]);
+    entry.modern_pages = Some(vec![(3, 4)]);
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    // The old page sets count as Chant and Modern, as in the viewer.
+    assert_eq!(library.rows[0].versions, 2);
+    harness.core.dispatch(Action::SelectScore {
+        selection_id: library.rows[0].selection_id.clone(),
+    });
+    let selection = harness
+        .core
+        .snapshot()
+        .selection
+        .expect("the score is selected");
+    assert_eq!(selection.row.versions, 2);
 }
 
 #[test]
@@ -3340,4 +3399,364 @@ fn package_problems_alone_show_after_an_import_but_not_at_startup() {
         .listener
         .wait_for("the import's banner", is_finished);
     assert_eq!(scanned_problems(&imported), Some(1));
+}
+
+#[test]
+fn share_scores_effect_lists_paths() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria", "Barka"]));
+    let library = open_and_scan(&harness);
+    let key_of = |title: &str| {
+        library
+            .rows
+            .iter()
+            .find(|row| row.title == title)
+            .map(|row| row.note_key.clone())
+            .expect("the score")
+    };
+
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: vec![key_of("Barka"), "f".repeat(64), key_of("Ave Maria")],
+    });
+
+    assert_eq!(
+        harness.listener.effects().last(),
+        Some(&Effect::ShareScores {
+            uri: ROOT.to_owned(),
+            relative_paths: vec!["Barka.pdf".to_owned(), "Ave Maria.pdf".to_owned()],
+        }),
+        "in the given order, the unknown key skipped"
+    );
+}
+
+#[test]
+fn share_scores_unknown_only_gives_nothing() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    open_and_scan(&harness);
+    let before = harness.listener.effects().len();
+
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: vec!["f".repeat(64)],
+    });
+    harness.core.dispatch(Action::ShareScores {
+        note_keys: Vec::new(),
+    });
+
+    assert_eq!(harness.listener.effects().len(), before);
+}
+
+#[test]
+fn a_new_library_forgets_the_section_filter() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    harness
+        .core
+        .dispatch(Action::SelectLibrarySection { index: Some(1) });
+    assert_eq!(harness.core.snapshot().library_section, Some(1));
+
+    // Restarted, the same library keeps it.
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    let restored = harness
+        .listener
+        .wait_for("the restored library", |snapshot| {
+            is_library(snapshot) && snapshot.library_layout.is_some()
+        });
+    assert_eq!(restored.library_section, Some(1));
+
+    // Another library, with the same layout, starts unfiltered.
+    harness
+        .core
+        .library_root_picked("Other".to_owned(), "content://tree/other".to_owned());
+    wait_for_calls(&harness.platform, "check_root", 3);
+    // The section shows only with a layout, so only a snapshot with one tells.
+    harness
+        .listener
+        .wait_for("the other library without the filter", |snapshot| {
+            is_library(snapshot)
+                && snapshot.library_layout.is_some()
+                && snapshot.library_section.is_none()
+        });
+}
+
+/// Draws on the score of `row` (outside any set).
+fn draw_on_score(harness: &Harness, row: &notae_app_core::api::Row) {
+    harness.core.dispatch(Action::SaveScoreOverlay {
+        note_key: row.note_key.clone(),
+        overlay: a_stroke(&row.note_key),
+    });
+}
+
+fn unstamped(
+    overlay: Option<notae_app_core::overlays::Overlay>,
+) -> Option<notae_app_core::overlays::Overlay> {
+    overlay.map(|overlay| notae_app_core::overlays::Overlay {
+        modified: 0,
+        ..overlay
+    })
+}
+
+#[test]
+fn viewer_from_library_shows_score_overlay() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    let row = &library.rows[0];
+    draw_on_score(&harness, row);
+    assert!(
+        dir.path()
+            .join("score-overlays")
+            .join(format!("{}.json", row.note_key))
+            .exists()
+    );
+    open(&harness, row);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    let overlay = viewer.overlay.clone().expect("the score's marks");
+    assert!(overlay.modified > 0, "the core stamps the saved marks");
+    assert_eq!(unstamped(Some(overlay)), Some(a_stroke(&row.note_key)));
+    assert!(!viewer.overlay_set_only);
+    assert!(!viewer.content_changed);
+}
+
+#[test]
+fn viewer_in_set_without_item_overlay_shows_score_overlay() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    draw_on_score(&harness, &library.rows[0]);
+    let in_set = set_with_first_piece(&harness, &library);
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(
+        unstamped(viewer.overlay),
+        Some(a_stroke(&library.rows[0].note_key))
+    );
+    assert!(!viewer.overlay_set_only);
+}
+
+#[test]
+fn viewer_in_set_prefers_item_overlay() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    harness.core.dispatch(Action::SaveScoreOverlay {
+        note_key: library.rows[0].note_key.clone(),
+        overlay: a_stroke("the score's"),
+    });
+    let in_set = set_with_first_piece(&harness, &library);
+    draw_on_first_piece(&harness, &in_set);
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(
+        unstamped(viewer.overlay),
+        Some(a_stroke(&in_set.rows[0].note_key))
+    );
+    assert!(viewer.overlay_set_only);
+    // The library viewer still shows the score's own marks.
+    harness.core.dispatch(Action::CloseViewer);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(unstamped(viewer.overlay), Some(a_stroke("the score's")));
+}
+
+#[test]
+fn set_only_on_copies_the_score_marks_and_off_deletes_the_items() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    draw_on_score(&harness, &library.rows[0]);
+    let in_set = set_with_first_piece(&harness, &library);
+    let set_id = in_set
+        .section_key
+        .strip_prefix("set:")
+        .expect("a set is open")
+        .to_owned();
+    let item_id = in_set.rows[0].item_id.clone().expect("item");
+    let item_file = dir
+        .path()
+        .join("overlays")
+        .join(&set_id)
+        .join(format!("{item_id}.json"));
+
+    harness.core.dispatch(Action::SetOverlaySetOnly {
+        set_id: set_id.clone(),
+        item_id: item_id.clone(),
+        set_only: true,
+    });
+    assert!(item_file.exists(), "the item has its own copy");
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only);
+    assert_eq!(
+        unstamped(viewer.overlay),
+        Some(a_stroke(&library.rows[0].note_key))
+    );
+
+    harness.core.dispatch(Action::SetOverlaySetOnly {
+        set_id,
+        item_id,
+        set_only: false,
+    });
+    assert!(!item_file.exists(), "the item's own marks are deleted");
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(!viewer.overlay_set_only);
+    assert!(
+        dir.path()
+            .join("score-overlays")
+            .join(format!("{}.json", library.rows[0].note_key))
+            .exists(),
+        "the score keeps its marks"
+    );
+}
+
+#[test]
+fn removing_set_item_keeps_score_overlay() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    draw_on_score(&harness, &library.rows[0]);
+    let in_set = set_with_first_piece(&harness, &library);
+    harness.core.dispatch(Action::RemoveSetItem {
+        item_id: in_set.rows[0].item_id.clone().expect("item"),
+    });
+    confirm_removal_if_asked(&harness);
+    assert!(harness.core.snapshot().rows.is_empty());
+    assert!(
+        dir.path()
+            .join("score-overlays")
+            .join(format!("{}.json", library.rows[0].note_key))
+            .exists()
+    );
+}
+
+#[test]
+fn rescan_moves_score_overlay_to_new_key() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave Maria"]);
+    let harness = start(dir.path(), Arc::clone(&platform));
+    let library = open_and_scan(&harness);
+    let old_key = library.rows[0].note_key.clone();
+    draw_on_score(&harness, &library.rows[0]);
+
+    harness.core.dispatch(Action::AcknowledgeOperation);
+    platform.set_entries(Ok(vec![readable("Ave Maria.pdf", b"Ave Maria, revised")]));
+    harness.core.dispatch(Action::Rescan);
+    let rescanned = harness.listener.wait_for("the second scan", is_finished);
+    let new_key = rescanned.rows[0].note_key.clone();
+    assert_ne!(new_key, old_key);
+    assert!(
+        dir.path()
+            .join("score-overlays")
+            .join(format!("{new_key}.json"))
+            .exists()
+    );
+    assert!(
+        !dir.path()
+            .join("score-overlays")
+            .join(format!("{old_key}.json"))
+            .exists()
+    );
+    open(&harness, &rescanned.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(unstamped(viewer.overlay), Some(a_stroke(&old_key)));
+    assert!(viewer.content_changed);
+}
+
+#[test]
+fn set_card_has_drawings_counts_score_marks() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    set_with_first_piece(&harness, &library);
+    assert!(!harness.core.snapshot().set_cards[0].has_drawings);
+    draw_on_score(&harness, &library.rows[0]);
+    assert!(harness.core.snapshot().set_cards[0].has_drawings);
+}
+
+#[test]
+fn set_only_on_without_marks_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    let in_set = set_with_first_piece(&harness, &library);
+    let set_id = in_set
+        .section_key
+        .strip_prefix("set:")
+        .expect("a set is open")
+        .to_owned();
+    let item_id = in_set.rows[0].item_id.clone().expect("item");
+    harness.core.dispatch(Action::SetOverlaySetOnly {
+        set_id: set_id.clone(),
+        item_id: item_id.clone(),
+        set_only: true,
+    });
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only, "the switch stays on with no marks");
+    assert!(
+        viewer
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.is_empty())
+    );
+
+    draw_on_first_piece(&harness, &in_set);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only);
+    assert_eq!(
+        unstamped(viewer.overlay),
+        Some(a_stroke(&in_set.rows[0].note_key))
+    );
+    assert!(
+        !dir.path()
+            .join("score-overlays")
+            .join(format!("{}.json", library.rows[0].note_key))
+            .exists()
+    );
+
+    // Erasing every mark keeps the item set-only.
+    harness.core.dispatch(Action::SaveOverlay {
+        set_id,
+        item_id,
+        overlay: notae_app_core::overlays::Overlay {
+            pages: Vec::new(),
+            ..a_stroke(&in_set.rows[0].note_key)
+        },
+    });
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(viewer.overlay_set_only);
+}
+
+#[test]
+fn unreadable_item_overlay_keeps_set_only() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave Maria"]));
+    let library = open_and_scan(&harness);
+    draw_on_score(&harness, &library.rows[0]);
+    let in_set = set_with_first_piece(&harness, &library);
+    let (set_id, item_id) = draw_on_first_piece(&harness, &in_set);
+    std::fs::write(
+        dir.path()
+            .join("overlays")
+            .join(&set_id)
+            .join(format!("{item_id}.json")),
+        "{damaged",
+    )
+    .expect("write");
+    open(&harness, &in_set.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("viewer");
+    assert!(
+        viewer.overlay_set_only,
+        "never falls back to the score's marks"
+    );
+    assert_eq!(viewer.overlay, None);
 }

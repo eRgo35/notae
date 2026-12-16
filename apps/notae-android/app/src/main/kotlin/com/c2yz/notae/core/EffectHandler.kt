@@ -3,6 +3,7 @@ package com.c2yz.notae.core
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -11,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.c2yz.notae.R
 import com.c2yz.notae.platform.FolderPicker
 import com.c2yz.notae.platform.ImportFilePicker
 import com.c2yz.notae.platform.PdfOpener
@@ -20,6 +22,7 @@ import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.pdfOpenFailure
 import com.c2yz.notae.platform.setAppLanguage
+import com.c2yz.notae.platform.shareScores
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,6 +103,7 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
             is Effect.OpenUrl -> openUrl(activity, effect.url)
             Effect.PickImportFile -> importPicker.launch()
             is Effect.ShareSet -> shareSet(effect.fileName, effect.json, effect.text)
+            is Effect.ShareScores -> shareScores(effect.uri, effect.relativePaths)
             Effect.SyncSoon -> model.syncSoon()
             // Handled by the view model as they arrive.
             is Effect.StoreSyncSecret, Effect.ForgetSyncSecret -> Unit
@@ -130,6 +134,19 @@ class EffectHandler(private val activity: AppCompatActivity, private val model: 
                 throw error
             } catch (error: Exception) {
                 Log.w(TAG, "sharing the set failed", error)
+            }
+        }
+    }
+
+    /**
+     * Shares the library's PDFs at [relativePaths] below [treeUri] (the selection bar's Share): each found as Open finds
+     * one, a folder library's through its documents provider and a ZIP or link library's through Notae's own, off the
+     * main thread; then the chooser. The selection is already gone, so a failure says so in a toast.
+     */
+    private fun shareScores(treeUri: String, relativePaths: List<String>) {
+        activity.lifecycleScope.launch {
+            if (!shareScores(activity, relativePaths) { pdfOpener.find(treeUri, it) }) {
+                Toast.makeText(activity, R.string.share_scores_failed, Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -21,12 +21,23 @@
   --text-m: 1.125rem;
   --text-s: 0.875rem;
   --wide-details: 26rem;
-  --sidebar: 15rem;
-  --rail: 4.5rem;
+  /* The library's sidebar, open and folded into the rail (Sidebar.svelte, Library.svelte's columns). */
+  --sidebar: 232px;
+  --rail: 72px;
   --scrim: rgb(0 0 0 / 0.4);
   /* A score's page: white in either theme, as pdf.js draws it. */
   --paper: #ffffff;
   --page-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+  /* Motion, as Android's NotaeMotion and src/lib/motion.ts: short for state changes, medium for things that move
+     (a sheet, a pane, the rail), long for a whole screen; a screen fades out, then in with a slide. */
+  --motion-short: 120ms;
+  --motion-medium: 220ms;
+  --motion-long: 300ms;
+  --motion-fade-out: 90ms;
+  --motion-fade-in: 220ms;
+  --motion-shift: 24px;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -138,6 +149,13 @@ button.text {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* A pressed button darkens or lightens at once, before its action's answer comes (#166): a tint over its
+   background, which leaves the button's own shadows as they are. */
+button:not(:disabled):active {
+  --pressed: color-mix(in srgb, currentColor 12%, transparent);
+  background-image: linear-gradient(var(--pressed), var(--pressed));
 }
 
 /* Every control shows where the keyboard is. */
@@ -259,6 +277,29 @@ input[role='switch']:checked::before {
   border-radius: 0;
 }
 
+/* A filter chip (the library's filter row): its name and a mark; filled while it narrows the list. */
+button.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  flex: none;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-s);
+  cursor: pointer;
+}
+
+button.chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
 /* A filled button for a score's or a set's actions: its icon, then its name. */
 button.tonal {
   display: inline-flex;
@@ -305,4 +346,66 @@ label.labelled > span {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A screen change (src/lib/motion.ts screenChange), the shared axis of the W4 motion spec: the old screen fades out
+   and slides away, then the new one fades in from the side it travels from. Back travels the other way. */
+:root {
+  --screen-shift: var(--motion-shift);
+}
+:root[data-screen-change='back'] {
+  --screen-shift: calc(-1 * var(--motion-shift));
+}
+:root[data-screen-change]::view-transition-group(root) {
+  /* The page keeps its size: nothing but the two screens moves. */
+  animation: none;
+}
+:root[data-screen-change]::view-transition-old(root) {
+  animation: screen-out var(--motion-fade-out) linear both;
+}
+:root[data-screen-change]::view-transition-new(root) {
+  animation: screen-in var(--motion-fade-in) var(--ease-emphasized) var(--motion-fade-out) both;
+}
+@keyframes screen-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--screen-shift)));
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--screen-shift));
+  }
+}
+@keyframes screen-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes screen-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* Without view transitions only the new screen is there to move: it fades in. A slide would move the fixed bars
+   with it, since a transformed #app holds them. */
+@supports not (view-transition-name: none) {
+  :root[data-screen-change] #app {
+    animation: screen-fade-in var(--motion-fade-in) var(--ease-emphasized) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Less motion: the screens cross-fade, nothing slides. */
+  :root[data-screen-change]::view-transition-old(root) {
+    animation: screen-fade-out var(--motion-short) linear both;
+  }
+  :root[data-screen-change]::view-transition-new(root) {
+    animation: screen-fade-in var(--motion-short) linear both;
+  }
+  @supports not (view-transition-name: none) {
+    :root[data-screen-change] #app {
+      animation-duration: var(--motion-short);
+    }
+  }
 }

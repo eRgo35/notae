@@ -126,6 +126,14 @@ pub enum Driver {
     Pump,
 }
 
+/// The drawings an action may change, to tell whether sync has something new.
+enum DrawnOn {
+    /// A set item's own: `(set id, item id)`.
+    Item(String, String),
+    /// A score's, by content key.
+    Score(String),
+}
+
 /// A score the host should complete after a scan on a platform that cannot read PDFs during one.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Backfill {
@@ -175,7 +183,11 @@ impl NotaeCore {
             let drawn = match &action {
                 Action::SaveOverlay {
                     set_id, item_id, ..
-                } => Some((set_id.clone(), item_id.clone())),
+                }
+                | Action::SetOverlaySetOnly {
+                    set_id, item_id, ..
+                } => Some(DrawnOn::Item(set_id.clone(), item_id.clone())),
+                Action::SaveScoreOverlay { note_key, .. } => Some(DrawnOn::Score(note_key.clone())),
                 _ => None,
             };
             let before = state.synced_data(drawn.as_ref());
@@ -397,6 +409,12 @@ impl NotaeCore {
             engine.transport_failed(detail);
             ((), Vec::new())
         });
+    }
+
+    /// The handle of the open library, as [`NotaeCore::library_root_picked`] got it; `None`
+    /// while none is open. Settings tells a ZIP or link library from a folder by it.
+    pub fn library_handle(&self) -> Option<String> {
+        self.shared.lock().model.library_root_handle()
     }
 
     /// The sync code's 24 words, while sync is on.
@@ -836,6 +854,10 @@ impl Shared {
                     // Before the worker gets its first command, so copying the root out of
                     // the source never waits for it.
                     state.model.set_storage(StorageState::Ready(source));
+                    // A saved section index belongs to the library it was chosen in.
+                    if scan == AutomaticScan::Opened {
+                        log_prefs(state.model.select_library_section(None));
+                    }
                     let search = state.model.state().search().clone();
                     if let Err(error) = controller.set_search(search.query, search.scope) {
                         state.apply_event(OperationEvent::Failed {
@@ -965,11 +987,11 @@ impl CoreState {
     }
 
     /// While sync is on, the synced data a local change could touch: the records of the kinds
-    /// that sync, without drawings (whose files are not read here), and the drawings on set item
-    /// `drawn` (`(set id, item id)`). `None` while sync is not on.
+    /// that sync, without drawings (whose files are not read here), and the drawings `drawn`.
+    /// `None` while sync is not on.
     fn synced_data(
         &mut self,
-        drawn: Option<&(String, String)>,
+        drawn: Option<&DrawnOn>,
     ) -> Option<(Vec<LocalRecord>, Option<Overlay>)> {
         let kinds = {
             let engine = lock_engine(self.sync.as_ref()?);
@@ -990,9 +1012,13 @@ impl CoreState {
             settings: allows(Kind::Settings),
         };
         let records = self.model.sync_stores().local_records(&without_drawings);
-        let drawing = drawn
-            .filter(|_| allows(Kind::Drawing))
-            .and_then(|(set_id, item_id)| self.model.overlays()?.get(set_id, item_id));
+        let drawing = drawn.filter(|_| allows(Kind::Drawing)).and_then(|drawn| {
+            let store = self.model.overlays()?;
+            match drawn {
+                DrawnOn::Item(set_id, item_id) => store.get(set_id, item_id),
+                DrawnOn::Score(key) => store.get_score(key),
+            }
+        });
         Some((records, drawing))
     }
 
@@ -1213,6 +1239,11 @@ impl CoreState {
             }
             Action::CancelMetadata => model.close_metadata_editor(),
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
+            Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
+            Action::SetSetsSort { sort } => log_prefs(model.set_sets_sort(sort)),
+            Action::SelectLibrarySection { index } => {
+                log_prefs(model.select_library_section(index));
+            }
             Action::SetOpenScoresIn { choice } => log_prefs(model.set_open_scores_in(choice)),
             Action::SetViewerLook {
                 layout,
@@ -1228,6 +1259,8 @@ impl CoreState {
             Action::SetWhitePaper { on } => log_prefs(model.set_white_paper(on)),
             Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
+            Action::TourFinished => log_prefs(model.set_tour_shown(true)),
+            Action::ShowTour => log_prefs(model.set_tour_shown(false)),
             Action::CloseViewer => {
                 model.close_viewer();
             }
@@ -1239,6 +1272,14 @@ impl CoreState {
                 item_id,
                 overlay,
             } => model.save_overlay(&set_id, &item_id, &overlay),
+            Action::SaveScoreOverlay { note_key, overlay } => {
+                model.save_score_overlay(&note_key, &overlay);
+            }
+            Action::SetOverlaySetOnly {
+                set_id,
+                item_id,
+                set_only,
+            } => model.set_overlay_set_only(&set_id, &item_id, set_only),
             Action::SetSidebarCollapsed {
                 portrait,
                 collapsed,
@@ -1312,7 +1353,7 @@ impl CoreState {
                         set,
                         rows,
                         with_notes,
-                        Some(model.set_overlays(&set_id))
+                        Some(model.shown_set_overlays(&set_id))
                             .filter(|drawn| with_drawings && !drawn.is_empty())
                             .as_deref(),
                     ),
@@ -1404,6 +1445,22 @@ impl CoreState {
                 self.set_dialog = Some(empty_set_dialog());
             }
             Action::CloseAddToSet => model.add_to_set_closed(),
+            Action::AddScoresToSet { set_id, note_keys } => {
+                model.add_scores_to_set(&set_id, &note_keys);
+            }
+            Action::SortSet { set_id, by } => model.sort_set(&set_id, by),
+            Action::ShareScores { note_keys } => {
+                let relative_paths = model.score_paths(&note_keys);
+                // Scores are known only while a library is open.
+                if let Some(uri) = model.library_root_handle()
+                    && !relative_paths.is_empty()
+                {
+                    return vec![Effect::ShareScores {
+                        uri,
+                        relative_paths,
+                    }];
+                }
+            }
             Action::RemoveSetItem { item_id } => model.remove_set_item_requested(&item_id),
             Action::ConfirmRemoveSetItem => model.confirm_remove_item(),
             Action::CancelRemoveSetItem => {

@@ -8,7 +8,8 @@
 use crate::api::snapshot::SearchScope;
 use crate::overlays::Overlay;
 use crate::ui_prefs::{
-    LibraryView, OpenScoresIn, VersionChoice, ViewerLayout, ViewerPages, ViewerScale,
+    LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
+    ViewerScale,
 };
 
 /// One user action.
@@ -76,10 +77,26 @@ pub enum Action {
     },
     /// The metadata editor's Cancel or close.
     CancelMetadata,
-    /// The grid/list switch.
+    /// The layout button or Settings' Layout.
     SetLibraryView {
         /// The chosen layout.
         view: LibraryView,
+    },
+    /// The sort chip of All and a composer's scores.
+    SetScoreSort {
+        /// By number or by title.
+        sort: ScoreSort,
+    },
+    /// The sort chip of Sets.
+    SetSetsSort {
+        /// Recently edited, by name or by date.
+        sort: SetsSort,
+    },
+    /// The section chip of All and a composer's scores.
+    SelectLibrarySection {
+        /// Index into [`LibraryLayout::sections`](super::LibraryLayout::sections); `None` shows
+        /// every score.
+        index: Option<u32>,
     },
     /// Settings' "Open scores in".
     SetOpenScoresIn {
@@ -120,6 +137,10 @@ pub enum Action {
     },
     /// The viewer saw a stylus for the first time.
     StylusSeen,
+    /// The first-run tour was finished or skipped; it does not show again.
+    TourFinished,
+    /// Settings › About › "Show the tour".
+    ShowTour,
     /// The viewer's Back button, or Escape on the viewer.
     CloseViewer,
     /// The viewer's "Previous piece" in a set.
@@ -134,8 +155,28 @@ pub enum Action {
         set_id: String,
         /// The set item drawn on.
         item_id: String,
-        /// Every drawing on the item; an empty overlay deletes them.
+        /// Every drawing on the item, which keeps it "In this set only"; an empty overlay
+        /// keeps it so with no marks.
         overlay: Overlay,
+    },
+    /// Drawing ended, or the viewer moved on or closed, with changed marks on a score (drawn
+    /// outside a set, or in a set without "In this set only").
+    SaveScoreOverlay {
+        /// The score's content key.
+        note_key: String,
+        /// Every mark on the score; an empty overlay deletes them.
+        overlay: Overlay,
+    },
+    /// The drawing toolbar's "In this set only" on a set item: on copies the score's marks to
+    /// the item (none when the score has none; it stays set-only either way, so later strokes
+    /// go to [`Action::SaveOverlay`]); off deletes the item's own marks (the app confirms first).
+    SetOverlaySetOnly {
+        /// The set.
+        set_id: String,
+        /// The set item.
+        item_id: String,
+        /// Whether the item keeps marks of its own.
+        set_only: bool,
     },
     /// "Hide sidebar" / "Show sidebar".
     SetSidebarCollapsed {
@@ -248,6 +289,26 @@ pub enum Action {
     AddToSetNewSet,
     /// Closes the checklist.
     CloseAddToSet,
+    /// The selection bar's Add to set: appends each score the set does not hold yet, in order.
+    AddScoresToSet {
+        /// The set's id.
+        set_id: String,
+        /// The scores' content keys.
+        note_keys: Vec<String>,
+    },
+    /// The set menu's Sort: reorders the set's items once, by number or by title.
+    SortSet {
+        /// The set's id.
+        set_id: String,
+        /// By number or by title.
+        by: ScoreSort,
+    },
+    /// The selection bar's Share: sends the scores' PDFs through the share sheet
+    /// ([`Effect::ShareScores`](super::Effect::ShareScores)).
+    ShareScores {
+        /// The scores' content keys.
+        note_keys: Vec<String>,
+    },
     /// "Remove from set", in the open set.
     RemoveSetItem {
         /// The set item's id.

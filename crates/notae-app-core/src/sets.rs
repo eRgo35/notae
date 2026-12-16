@@ -15,6 +15,8 @@ use thiserror::Error;
 use crate::favorites::PieceRef;
 use crate::recent::is_content_key;
 use crate::store_file::StoreFile;
+use crate::ui::browse::title_key;
+use crate::ui_prefs::SetsSort;
 
 const SCHEMA_VERSION: u32 = 2;
 /// The oldest sets file that still loads; version 1 lacks only the set notes.
@@ -288,12 +290,29 @@ impl SetStore {
     /// Sets, most recently modified first; ties by name.
     #[must_use]
     pub fn sets_by_modified(&self) -> Vec<&Set> {
+        self.sets_by(SetsSort::Edited)
+    }
+
+    /// Sets in the order `sort` gives: most recently modified first, ties by name; by name,
+    /// ignoring case; or by date, newest first, then by name, with undated sets last.
+    #[must_use]
+    pub fn sets_by(&self, sort: SetsSort) -> Vec<&Set> {
         let mut sets: Vec<&Set> = self.sets.iter().collect();
-        sets.sort_by(|a, b| {
-            b.modified
-                .cmp(&a.modified)
-                .then_with(|| a.name.cmp(&b.name))
-        });
+        match sort {
+            SetsSort::Edited => sets.sort_by(|a, b| {
+                b.modified
+                    .cmp(&a.modified)
+                    .then_with(|| a.name.cmp(&b.name))
+            }),
+            SetsSort::Name => sets.sort_by_cached_key(|set| title_key(&set.name)),
+            SetsSort::Date => sets.sort_by_cached_key(|set| {
+                (
+                    set.date.is_none(),
+                    std::cmp::Reverse(set.date.clone()),
+                    title_key(&set.name),
+                )
+            }),
+        }
         sets
     }
 
@@ -491,6 +510,28 @@ impl SetStore {
         }
         let item = set.items.remove(from);
         set.items.insert(to, item);
+        set.modified = now;
+        set.modified_ms = crate::clock::unix_now_ms();
+        true
+    }
+
+    /// Orders the set's items by `key`, stably, and stamps the change as a move does. False if
+    /// the set does not exist or the order did not change.
+    pub fn sort_items<K: Ord>(
+        &mut self,
+        set_id: &str,
+        now: u64,
+        key: impl FnMut(&SetItem) -> K,
+    ) -> bool {
+        let Some(set) = self.get_mut(set_id) else {
+            return false;
+        };
+        let mut items = set.items.clone();
+        items.sort_by_cached_key(key);
+        if items == set.items {
+            return false;
+        }
+        set.items = items;
         set.modified = now;
         set.modified_ms = crate::clock::unix_now_ms();
         true

@@ -1,7 +1,9 @@
 import { flushSync, mount, unmount } from 'svelte';
+import golden from '../lib/core/golden-library.json';
 import { afterEach, expect, test } from 'vitest';
-import type { Action, SetEntry } from '../lib/core/types';
+import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
+import SetCards from './SetCards.svelte';
 import SetView from './SetView.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -13,15 +15,15 @@ const entries: SetEntry[] = ['A', 'B', 'C'].map((text, position) => ({
   text,
 }));
 
-function render(sent: Action[]): HTMLElement {
+function render(sent: Action[], shownEntries = entries, reordering = true): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(SetView, {
     target,
     props: {
-      entries,
-      view: 'List',
-      reordering: true,
+      setId: 'set-1',
+      entries: shownEntries,
+      reordering,
       selectedId: null,
       send: (action: Action) => sent.push(action),
     },
@@ -67,7 +69,7 @@ test('a drag dropped at its start sends nothing', () => {
   expect(sent).toEqual([]);
 });
 
-test('Escape puts the row back and sends nothing', () => {
+test("the app's Back (Escape) puts the row back and sends nothing", () => {
   const sent: Action[] = [];
   const target = render(sent);
   const grip = handle(target, 'A');
@@ -76,11 +78,13 @@ test('Escape puts the row back and sends nothing', () => {
   grip.dispatchEvent(pointer('pointermove', 300));
   flushSync();
   expect(row.style.transform).not.toBe('');
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect((shown as unknown as { back(): boolean }).back()).toBe(true);
   flushSync();
   expect(row.style.transform).toBe('');
   grip.dispatchEvent(pointer('pointerup', 300));
   expect(sent).toEqual([]);
+  // No drag: the core goes back.
+  expect((shown as unknown as { back(): boolean }).back()).toBe(false);
 });
 
 test('a cancelled pointer puts the row back and sends nothing', () => {
@@ -94,4 +98,89 @@ test('a cancelled pointer puts the row back and sends nothing', () => {
   flushSync();
   expect(row.style.transform).toBe('');
   expect(sent).toEqual([]);
+});
+
+/** A set with the note A and the pieces Kyrie (No. 2) and Gloria (No. 1). */
+const pieces: SetEntry[] = [
+  entries[0]!,
+  ...(['Kyrie', 'Gloria'] as const).map((title, i): SetEntry => ({
+    type: 'Piece',
+    row: {
+      ...(golden as Snapshot).rows[0]!,
+      selection_id: `p${i}`,
+      note_key: `k${i}`,
+      item_id: `item-${title}`,
+      relative_path: `${title}.pdf`,
+      title,
+    },
+  })),
+];
+
+const byText = (target: HTMLElement, text: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === text || b.getAttribute('aria-label') === text,
+  )!;
+
+test('set_rows_reorder_by_drag: a row is dragged in place, without reorder mode', () => {
+  const sent: Action[] = [];
+  const target = render(sent, pieces, false);
+  expect(target.querySelector('ol.rows')).not.toBeNull();
+  const grip = handle(target, 'Gloria');
+  const height = grip.closest('li')!.getBoundingClientRect().height;
+  grip.dispatchEvent(pointer('pointerdown', 300));
+  grip.dispatchEvent(pointer('pointermove', 300 - height * 2));
+  flushSync();
+  // The dragged row lifts: its scale and shadow move over Medium, its place follows the pointer at once.
+  const lifted = grip.closest('li')!;
+  expect(lifted.classList.contains('dragged')).toBe(true);
+  expect(lifted.style.transform).toMatch(/^translateY\([-\d.]+px\)$/);
+  expect(getComputedStyle(lifted).transitionProperty).toBe('scale, box-shadow');
+  grip.dispatchEvent(pointer('pointerup', 300 - height * 2));
+  expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'item-Gloria', index: 0 }]);
+});
+
+test('set_menu_sort_by_number_sends_sort_set', () => {
+  const sent: Action[] = [];
+  const target = render(sent, pieces, false);
+  byText(target, 'Set options').click();
+  flushSync();
+  byText(document.body, 'Sort by number').click();
+  expect(sent).toEqual([{ type: 'SortSet', set_id: 'set-1', by: 'Number' }]);
+  byText(target, 'Set options').click();
+  flushSync();
+  byText(document.body, 'Sort by title').click();
+  expect(sent.at(-1)).toEqual({ type: 'SortSet', set_id: 'set-1', by: 'Title' });
+});
+
+test('start_opens_first_piece', () => {
+  const sent: Action[] = [];
+  const target = render(sent, pieces, false);
+  byText(target, 'Start').click();
+  expect(sent).toEqual([
+    { type: 'OpenPdf', relative_path: 'Kyrie.pdf', note_key: 'k0', item_id: 'item-Kyrie' },
+  ]);
+});
+
+test('a set of notes only has no Start', () => {
+  const target = render([], entries, false);
+  expect(byText(target, 'Start')).toBeUndefined();
+});
+
+test('sets_sort_chip_sends_set_sets_sort', () => {
+  setLanguage('en');
+  const sent: Action[] = [];
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(SetCards, {
+    target,
+    props: { cards: [], sort: 'Edited', send: (action: Action) => sent.push(action) },
+  });
+  flushSync();
+  const chip = byText(target, 'Sort by, Last edited');
+  chip.click();
+  flushSync();
+  const name = [...document.querySelectorAll('dialog[open] label')].find((l) =>
+    l.textContent?.includes('Name'),
+  )!;
+  name.querySelector('input')!.click();
+  expect(sent).toEqual([{ type: 'SetSetsSort', sort: 'Name' }]);
 });

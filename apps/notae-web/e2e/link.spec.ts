@@ -17,6 +17,7 @@ const put = async (name: string, bytes: Uint8Array) => {
 /** Downloads [name] from the server as the library, kept up to date. */
 async function download(page: Page, name: string): Promise<void> {
   await page.goto('/');
+  await page.getByRole('button', { name: /^Link/ }).click();
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
   await expect(page.getByRole('switch', { name: 'Keep up to date' })).toBeChecked();
   await page.getByRole('button', { name: 'Download' }).click();
@@ -67,6 +68,7 @@ test('a link to a page, not a ZIP, offers the browser', async ({ page }, info) =
   const name = `${info.project.name}-${info.repeatEachIndex}-page.html`;
   await put(name, new TextEncoder().encode('<!doctype html><title>Shared file</title>'));
   await page.goto('/');
+  await page.getByRole('button', { name: /^Link/ }).click();
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/${name}`);
   await page.getByRole('button', { name: 'Download' }).click();
   await expect(
@@ -77,6 +79,7 @@ test('a link to a page, not a ZIP, offers the browser', async ({ page }, info) =
 
 test('a link the server refuses offers to try again', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: /^Link/ }).click();
   await page.getByLabel('Paste the link to the ZIP').fill(`${SERVER}/missing.zip`);
   await page.getByRole('button', { name: 'Download' }).click();
   await expect(
@@ -88,7 +91,7 @@ test('a link the server refuses offers to try again', async ({ page }) => {
     page.getByText('The server did not send the ZIP. Check the link and try again.'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('button', { name: 'Choose ZIP file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
 });
 
 test('a link that fails to download keeps the saved link', async ({ page }, info) => {
@@ -140,11 +143,12 @@ test('a link to an .ntz without library data says so, also behind a redirect', a
     [to(`${file}-plain.zip`), false],
   ] as const) {
     await page.goto('/');
-    // With a library already there, the link is in the Library sheet.
+    // With a library already there, the link is in the Library sheet; on the welcome, under its Link card.
     const library = page.getByRole('button', { name: 'Library', exact: true });
+    const card = page.getByRole('button', { name: /^Link/ });
     const field = page.getByLabel('Paste the link to the ZIP').first();
-    await expect(library.or(field).first()).toBeVisible();
-    if (await library.isVisible()) await library.click();
+    await expect(library.or(card).first()).toBeVisible();
+    await ((await library.isVisible()) ? library : card).click();
     await field.fill(`${SERVER}/${link}`);
     await page.getByRole('button', { name: 'Download' }).click();
     if (warns) {

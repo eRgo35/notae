@@ -22,4 +22,24 @@
     <string name="web_storage_keep">Zachowaj dane</string>
     <string name="web_folder_error_no_pdfs">W tym folderze nie ma plików PDF.</string>
     <string name="web_folder_error_unreadable">Nie udało się odczytać folderu: %1$s</string>
+    <!-- The details pane's page buttons (#157). -->
+    <string name="web_previous_page">Poprzednia strona</string>
+    <string name="web_next_page">Następna strona</string>
+    <!-- An open set's button that opens its first piece (T4, #157). -->
+    <string name="web_set_start">Rozpocznij</string>
+    <!-- The welcome and the Library page on the web (W3, #157). -->
+    <string name="web_source_folder_title">Folder na tym komputerze</string>
+    <string name="web_source_folder_hint">Skopiuj folder z plikami PDF do tej przeglądarki</string>
+    <string name="web_storage_stored">Zapisane w tej przeglądarce</string>
+    <string name="web_viewer_pages">Strony</string>
+    <string name="web_viewer_zoom_in">Powiększ</string>
+    <string name="web_viewer_zoom_out">Pomniejsz</string>
+    <string name="web_viewer_fit">Dopasuj</string>
+    <string name="web_viewer_two_pages">Dwie strony</string>
+    <string name="web_viewer_go_to_page">Przejdź do strony %1$d</string>
+    <string name="web_settings_back">Wróć do ustawień</string>
+    <string name="web_draw_set_only">Tylko w tym zestawie</string>
+    <string name="web_draw_set_only_off_question">Użyć tu rysunków z utworu?</string>
+    <string name="web_draw_set_only_off_text">Własne rysunki tego zestawu zostaną usunięte.</string>
+    <string name="web_draw_set_only_off_confirm">Użyj rysunków z utworu</string>
 </resources>

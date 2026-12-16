@@ -1,7 +1,7 @@
 <script lang="ts">
   // Search: the field, the scope chips and the results, each with the words around its match. A
   // chosen result's details open over Search, which stays as it was under them.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import type { Action, Row, SearchScope, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
@@ -30,9 +30,20 @@
     if (!over) field?.focus();
   });
 
+  /** How long typing must pause before the core searches: one search for a quick word, not one per key (#166). */
+  const SEARCH_DELAY_MS = 120;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+
+  // Keys still waiting when Search closes are not searched for.
+  onDestroy(() => clearTimeout(waiting));
+
+  /** The field changed to [next]: searched for after a pause, or at once when it was cleared. */
   function changed(next: string): void {
     query = next;
-    send({ type: 'SearchChanged', query: next });
+    clearTimeout(waiting);
+    const search = () => send({ type: 'SearchChanged', query: next });
+    if (next === '') search();
+    else waiting = setTimeout(search, SEARCH_DELAY_MS);
   }
 
   const byline = (row: Row) =>

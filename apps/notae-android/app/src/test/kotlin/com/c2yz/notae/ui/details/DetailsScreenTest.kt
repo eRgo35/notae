@@ -52,6 +52,8 @@ import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
+import com.c2yz.notae.platform.PageSource
+import androidx.compose.ui.graphics.ImageBitmap
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -227,22 +229,6 @@ class DetailsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi", fontScale = 2f)
-    fun a_phone_stacks_edit_details_and_add_to_set_at_large_text() {
-        show(aveMariaDetails())
-
-        // Neither label fits half the width at 2×, so the buttons stack and each shows its whole label.
-        val edit = compose.onNodeWithText("Edit details", useUnmergedTree = true)
-        val add = compose.onNodeWithText("Add to set…", useUnmergedTree = true)
-        for (label in listOf(edit, add)) {
-            val layout = mutableListOf<TextLayoutResult>()
-            label.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-            assertFalse("${layout.first().layoutInput.text} is cut short", layout.first().isLineEllipsized(0))
-        }
-        assertTrue("stacked", add.getBoundsInRoot().top > edit.getBoundsInRoot().bottom)
-    }
-
-    @Test
     fun info_card_shows_origins_status_and_dashes() {
         show(aveMariaDetails())
 
@@ -362,14 +348,6 @@ class DetailsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h915dp-xhdpi")
-    fun the_phone_score_title_is_a_heading() {
-        show(aveMariaDetails())
-
-        compose.onNode(hasText("Ave Maria") and isHeading()).assertExists()
-    }
-
-    @Test
     fun arrow_keys_step_without_a_click() {
         show(inSet(1))
 
@@ -410,18 +388,21 @@ class DetailsScreenTest {
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
     }
 
+    /** [snapshot] with a score note long enough that the details' body scrolls beside the page. */
+    private fun tall(snapshot: Snapshot): Snapshot =
+        snapshot.copy(selection = snapshot.selection!!.copy(row = snapshot.selection!!.row.copy(scoreNote = List(40) { "Line ${it + 1}" }.joinToString("\n"))))
+
     @Test
-    @Config(qualifiers = "w700dp-h500dp-xhdpi")
     fun a_step_keeps_the_screen_and_its_scroll() {
-        // A short, narrow window stacks the details, so the body scrolls.
-        var snapshot by mutableStateOf(inSet(0))
+        // The pane beside the set (#160), with a long note, so the body scrolls.
+        var snapshot by mutableStateOf(tall(inSet(0)))
         compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = {}) } }
         compose.onNodeWithTag(DETAILS_BODY_TAG).performTouchInput { swipeUp() }
         compose.waitForIdle()
         val scrolled = scrollOffset()
         assertTrue("the body scrolled", scrolled > 0f)
 
-        snapshot = inSet(1)
+        snapshot = tall(inSet(1))
         compose.waitForIdle()
 
         compose.onNodeWithText("2 of 3").assertIsDisplayed()
@@ -432,7 +413,6 @@ class DetailsScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w700dp-h500dp-xhdpi")
     fun the_details_keep_drawing_while_back_slides_them_away() {
         var snapshot by mutableStateOf(inSet(0))
         compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = {}) } }
@@ -601,4 +581,120 @@ class DetailsScreenTest {
     @Test fun shot_in_set_portrait_light() = shot("details-in-set", inSet, landscape = false, dark = false)
 
     @Test fun shot_in_set_portrait_dark() = shot("details-in-set", inSet, landscape = false, dark = true)
+
+    /** The details open a score's pages once it has shown a moment (so stepping past it opens nothing). */
+    private fun waitForPages() {
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+    }
+
+    /** A score of [count] A4 pages, each rendered blank. */
+    private class FakePages(override val pageCount: Int) : PageSource {
+        override fun pageAspect(index: Int) = 1.414f
+
+        override fun pageWidthPoints(index: Int) = 595f
+
+        override suspend fun render(index: Int, widthPx: Int) = ImageBitmap(widthPx, (widthPx * 1.414f).toInt())
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun pane_pages_through_first_pages() {
+        shown = aveMariaDetails()
+        compose.setContent {
+            NotaeTheme { shown?.let { DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { FakePages(2) }) } }
+        }
+        compose.waitForIdle()
+        waitForPages()
+
+        compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next page").assertIsNotEnabled()
+        // Paging is the pane's own: it asks the core for nothing.
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    /** Pages that open but fail to render. */
+    private class BrokenPages : PageSource {
+        override val pageCount = 2
+
+        override fun pageAspect(index: Int) = 1.414f
+
+        override fun pageWidthPoints(index: Int) = 595f
+
+        override suspend fun render(index: Int, widthPx: Int): ImageBitmap = throw java.io.IOException("broken page")
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun pane_says_when_a_page_fails() {
+        shown = aveMariaDetails()
+        compose.setContent {
+            NotaeTheme { shown?.let { DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { BrokenPages() }) } }
+        }
+        compose.waitForIdle()
+        waitForPages()
+
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't show this page").assertIsDisplayed()
+    }
+
+    @Test
+    fun stepping_opens_each_score_once_and_skips_those_passed() {
+        val opened = mutableListOf<String>()
+        shown = inSet(0)
+        compose.setContent {
+            NotaeTheme {
+                shown?.let {
+                    DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { path ->
+                        opened += path
+                        FakePages(2)
+                    })
+                }
+            }
+        }
+        compose.waitForIdle()
+        waitForPages()
+        assertEquals(listOf(setRows[0].relativePath), opened)
+
+        // The set's other copy of the same score (A, B, A): both bodies slide at once, and the PDF is not opened again.
+        shown = inSet(2)
+        compose.waitForIdle()
+        waitForPages()
+        assertEquals(listOf(setRows[0].relativePath), opened)
+
+        // Previous held down: the second score (B) shows for a moment on the way back, and is never opened; the first,
+        // shown again, is opened again.
+        compose.mainClock.autoAdvance = false
+        shown = inSet(1)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(100)
+        shown = inSet(0)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        waitForPages()
+
+        assertEquals(List(2) { setRows[0].relativePath }, opened)
+        compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun pane_shows_info_beside_cover() {
+        shown = aveMariaDetails()
+        compose.setContent { NotaeTheme { shown?.let { NotaeNavDisplay(it, onAction = {}, onBack = {}) } } }
+        compose.waitForIdle()
+
+        val cover = compose.onNodeWithTag(DETAILS_COVER_TAG).getBoundsInRoot()
+        val title = compose.onNode(hasText("Ave Maria") and isHeading()).getBoundsInRoot()
+        assertTrue("the title sits after the cover: $cover, $title", title.left >= cover.right)
+        assertTrue("and beside it, not below: $cover, $title", title.top < cover.bottom)
+    }
 }

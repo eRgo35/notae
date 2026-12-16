@@ -5,8 +5,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot as StateSnapshot
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -35,7 +44,9 @@ import com.c2yz.notae.ui.settings.LicensesScreen
 import com.c2yz.notae.ui.settings.SettingsScreen
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasContentDescription
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,8 +102,8 @@ class ScrollbarTest {
             }
             val steps = (listOf(value) + values).zipWithNext { from, to -> from - to }
             assertTrue("$name, $moves moves: only up: $value, $values", steps.all { it >= 0f } && values.last() < value)
-            // An item is 500 here: never more than a row of four and a heading at once.
-            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 5 * 500f })
+            // An item is 500 here: never more than a row of five (a tablet's landscape grid) and a heading at once.
+            if (last != null) assertTrue("$name, $moves moves: no jump: $value, $values", steps.all { it <= 6 * 500f })
             thumb.performTouchInput { up() }
         }
     }
@@ -107,12 +118,17 @@ class ScrollbarTest {
 
     private fun moreActions(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("More actions for $title"))
 
+    /** A score's own target, named after its title (", Favorite" may follow): outside a set a tablet's tiles have no ⋮. */
+    private fun score(title: String) = SemanticsMatcher("score $title") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == title || it.startsWith("$title, ") } == true
+    }
+
     private fun library(view: LibraryView, tag: String) {
         // Full rows of four in the grid, and short last rows.
         for (sizes in listOf(listOf(12, 12, 12, 12, 12), listOf(13, 11, 14, 10, 13), listOf(5, 5, 5, 5, 5))) {
             for (headings in listOf(true, false)) {
                 val snapshot = library(sizes, headings).withView(view)
-                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), moreActions("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
+                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), score("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
             }
         }
     }
@@ -148,6 +164,88 @@ class ScrollbarTest {
     fun theSettingsAndLicensesThumbsReachTheEnd() {
         assertReachesTheEnd("settings", hasScrollToIndexAction()) { SettingsScreen(Fixture.library(), {}, AboutInfo("1.0", "abc")) }
         assertReachesTheEnd("licenses", hasScrollToIndexAction()) { LicensesScreen({}) }
+    }
+
+    /** Whether the thumb is drawn: its line, 4 to 8 dp from the track's end, differs from the track's empty start. */
+    private fun thumbDrawn(): Boolean {
+        val pixels = thumb.captureToImage().toPixelMap()
+        val line = pixels.width - with(compose.density) { 6.dp.roundToPx() }
+        val y = pixels.height / 2
+        return pixels[line, y] != pixels[0, y]
+    }
+
+    @Test
+    fun scrollbar_hides_after_idle() {
+        var scrolling by mutableStateOf(true)
+        compose.setContent { NotaeTheme { Scrollbar(0, 10, 50, scrolling, { _, _ -> }) } }
+        compose.waitForIdle()
+        assertTrue("shown while scrolling", thumbDrawn())
+        compose.mainClock.autoAdvance = false
+        scrolling = false
+        StateSnapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(800)
+        assertTrue("still shown just after", thumbDrawn())
+        // About a second, then the fade.
+        compose.mainClock.advanceTimeBy(200 + Tokens.motionShortMillis.toLong() + 100)
+        assertFalse("hidden a second after", thumbDrawn())
+    }
+
+    @Test
+    fun the_thumb_follows_a_scroll_within_an_item() {
+        var scrolled by mutableStateOf(0f)
+        compose.setContent { NotaeTheme { Scrollbar(0, 2, 4, scrolling = true, { _, _ -> }, scrolled = { scrolled }) } }
+        val top = thumb.getBoundsInRoot().top
+        scrolled = 0.5f
+        compose.waitForIdle()
+        assertTrue("moved from $top", thumb.getBoundsInRoot().top > top)
+    }
+
+    /**
+     * On a phone every scrollbar's thumb (the track's last 4 to 8 dp) sits in the 12 dp margin past the content's end:
+     * the set's rows end 12 dp before the window's edge, the library's and the sets' cards 12 dp before their pane's.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun scrollbar_inside_content_padding() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        val library = Fixture.library().copy(rows = rows.map { it.copy(itemId = null) })
+        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, Edited.Today, emptyList(), hasDrawings = false) })
+        val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        val cases: List<Triple<String, SemanticsMatcher, @Composable () -> Unit>> = listOf(
+            Triple("set", hasTestTag(REORDER_TAG)) { LibraryScreen(set, {}) },
+            Triple("library grid", hasTestTag(GRID_TAG)) { LibraryScreen(library.withView(LibraryView.GRID), {}) },
+            Triple("library list", hasTestTag(LIST_TAG)) { LibraryScreen(library.withView(LibraryView.LIST), {}) },
+            Triple("sets grid", list) { LibraryScreen(sets.withView(LibraryView.GRID), {}) },
+            Triple("sets list", list) { LibraryScreen(sets.withView(LibraryView.LIST), {}) },
+        )
+        for ((name, area, content) in cases) {
+            show(name, content)
+            val window = compose.onRoot().getBoundsInRoot()
+            val items = compose.onNode(area).getBoundsInRoot()
+            // The content's end: the furthest of its cards, rows and buttons.
+            val end = compose.onAllNodes(hasClickAction() and hasAnyAncestor(area)).fetchSemanticsNodes()
+                .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+            val track = thumb.getBoundsInRoot()
+            assertEquals("$name: content ends 12 dp before the track's end", 12f, (track.right - end).value, 0.5f)
+            assertTrue("$name: $track inside $window", track.right <= window.right)
+            assertTrue("$name: thumb $track below the content's top $items", track.top >= items.top - 0.5.dp)
+        }
+    }
+
+    /** TalkBack's thumb is the thin line's margin, not the 48 dp track, so touch exploration finds the rows' ⋮ under it. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun the_thumbs_node_stays_clear_of_the_rows_buttons() {
+        val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
+        val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
+        show("set") { LibraryScreen(set, {}) }
+
+        val track = thumb.getBoundsInRoot()
+        assertTrue("the thumb's node is ${track.right - track.left} wide", track.right - track.left <= 12.dp)
+        val more = compose.onAllNodes(hasContentDescription("More actions", substring = true)).fetchSemanticsNodes()
+            .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+        assertTrue("the ⋮ end at $more, the thumb starts at ${track.left}", track.left >= more - 0.5.dp)
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */

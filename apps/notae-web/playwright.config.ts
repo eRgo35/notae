@@ -13,10 +13,18 @@ export default defineConfig({
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
   use: { baseURL: `http://127.0.0.1:${port}`, serviceWorkers: 'block' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: 'perf.spec.ts' },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: 'perf.spec.ts' },
     // WebKit gets a persistent context, which has OPFS (e2e/fixtures.ts).
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: 'perf.spec.ts' },
+    // The stutter limits (#166) time long tasks, so they run once the other browsers' tests are done, not
+    // beside them on a busy machine.
+    {
+      name: 'perf',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: 'perf.spec.ts',
+      dependencies: ['chromium', 'firefox'],
+    },
   ],
   webServer: [
     {

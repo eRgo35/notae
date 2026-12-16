@@ -16,11 +16,13 @@ use crate::store_file::StoreFile;
     Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
 )]
 pub enum LibraryView {
-    /// Thumbnail cards.
+    /// Thumbnail cards showing the top of each first page: the Normal layout.
     #[default]
     Grid,
-    /// Dense rows.
+    /// Dense rows with small covers: the Compact layout.
     List,
+    /// Thumbnail cards showing whole first pages.
+    Relaxed,
 }
 
 impl LibraryView {
@@ -28,6 +30,7 @@ impl LibraryView {
         match self {
             Self::Grid => "grid",
             Self::List => "list",
+            Self::Relaxed => "relaxed",
         }
     }
 
@@ -35,6 +38,69 @@ impl LibraryView {
         match key {
             "grid" => Some(Self::Grid),
             "list" => Some(Self::List),
+            "relaxed" => Some(Self::Relaxed),
+            _ => None,
+        }
+    }
+}
+
+/// How the Sets section orders its set cards.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+pub enum SetsSort {
+    /// Most recently edited first.
+    #[default]
+    Edited,
+    /// By name, ignoring case.
+    Name,
+    /// By the set's date, newest first; sets without a date last.
+    Date,
+}
+
+impl SetsSort {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Edited => "edited",
+            Self::Name => "name",
+            Self::Date => "date",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "edited" => Some(Self::Edited),
+            "name" => Some(Self::Name),
+            "date" => Some(Self::Date),
+            _ => None,
+        }
+    }
+}
+
+/// How All and a composer's scores are ordered.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+pub enum ScoreSort {
+    /// By the library's sections, then by number.
+    #[default]
+    Number,
+    /// By title, ignoring case and the sections.
+    Title,
+}
+
+impl ScoreSort {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::Title => "title",
+        }
+    }
+
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "number" => Some(Self::Number),
+            "title" => Some(Self::Title),
             _ => None,
         }
     }
@@ -248,8 +314,16 @@ impl ViewerScale {
 /// silently changes landscape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiPrefs {
-    /// Grid or list.
+    /// Grid, list or relaxed grid.
     pub library_view: LibraryView,
+    /// How All and a composer's scores are ordered.
+    pub score_sort: ScoreSort,
+    /// How the Sets section orders its set cards.
+    pub sets_sort: SetsSort,
+    /// Index into the library layout's sections that All and a composer's scores are narrowed
+    /// to; `None` shows every score. Kept as chosen: a layout that lacks the index shows every
+    /// score ([`crate::ui::UiModel::library_section`]).
+    pub library_section: Option<u32>,
     /// Whether the sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// Whether the sidebar is collapsed in landscape.
@@ -268,6 +342,9 @@ pub struct UiPrefs {
     /// A stylus has touched the viewer, so from now on a finger moves the page and only the
     /// pen draws.
     pub stylus_seen: bool,
+    /// The first-run tour was finished or skipped. Device-local; absent in a file from before
+    /// the tour, so an update shows it once.
+    pub tour_shown: bool,
     /// The viewer's layout.
     pub viewer_layout: ViewerLayout,
     /// Pages side by side in the viewer.
@@ -292,6 +369,9 @@ impl Default for UiPrefs {
     fn default() -> Self {
         Self {
             library_view: LibraryView::Grid,
+            score_sort: ScoreSort::Number,
+            sets_sort: SetsSort::Edited,
+            library_section: None,
             sidebar_collapsed_portrait: true,
             sidebar_collapsed_landscape: false,
             section: "all".to_owned(),
@@ -299,6 +379,7 @@ impl Default for UiPrefs {
             open_scores_in: OpenScoresIn::Notae,
             viewer_hint_shown: false,
             stylus_seen: false,
+            tour_shown: false,
             viewer_layout: ViewerLayout::Auto,
             viewer_pages: ViewerPages::Auto,
             viewer_scale: ViewerScale::Auto,
@@ -333,6 +414,17 @@ impl UiPrefs {
                         prefs.library_view = view;
                     }
                 }
+                "score_sort" => {
+                    if let Some(sort) = ScoreSort::from_key(value) {
+                        prefs.score_sort = sort;
+                    }
+                }
+                "sets_sort" => {
+                    if let Some(sort) = SetsSort::from_key(value) {
+                        prefs.sets_sort = sort;
+                    }
+                }
+                "library_section" => prefs.library_section = value.parse::<u32>().ok(),
                 "sidebar_collapsed_portrait" => {
                     if let Some(collapsed) = parse_bool(value) {
                         prefs.sidebar_collapsed_portrait = collapsed;
@@ -358,6 +450,11 @@ impl UiPrefs {
                 "stylus_seen" => {
                     if let Some(seen) = parse_bool(value) {
                         prefs.stylus_seen = seen;
+                    }
+                }
+                "tour_shown" => {
+                    if let Some(shown) = parse_bool(value) {
+                        prefs.tour_shown = shown;
                     }
                 }
                 "viewer_layout" => {
@@ -407,8 +504,13 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
+            self.score_sort.key(),
+            self.sets_sort.key(),
+            self.library_section
+                .map(|index| index.to_string())
+                .unwrap_or_default(),
             self.sidebar_collapsed_portrait,
             self.sidebar_collapsed_landscape,
             self.section,
@@ -416,6 +518,7 @@ impl UiPrefs {
             self.open_scores_in.key(),
             self.viewer_hint_shown,
             self.stylus_seen,
+            self.tour_shown,
             self.viewer_layout.key(),
             self.viewer_pages.key(),
             self.viewer_scale.key(),

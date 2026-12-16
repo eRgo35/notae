@@ -6,13 +6,13 @@
 </script>
 
 <script lang="ts">
-  // Settings → Sync (SyncCard.kt). Off: what sync does, the server's address with Create code, the code words
+  // The Sync page of Settings (SyncCard.kt), or Join sync on the welcome. Off: what sync does, the server's address with Create code, the code words
   // with Join and Scan QR code, and why sync is off. On, or starting: the server, how the last round went,
   // Sync now, what syncs, Your code, Turn off sync and Delete data on the server. The words and the QR code are
   // secrets: asked for and shown only on a tap, kept in this component only, and dropped when they are hidden.
   import { tick } from 'svelte';
   import type { QrMatrix, QrPayload, SyncError, SyncInfo, SyncKinds } from '../lib/core/types';
-  import { agoText, syncErrorText } from '../lib/format';
+  import { syncErrorText, syncStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { ToWorker } from '../lib/protocol';
   import type { StringKey } from '../lib/strings.gen';
@@ -56,13 +56,7 @@
 
   const offError = $derived(refused ?? sync.last_error);
   const failed = $derived(!sync.running && sync.last_error !== null);
-  const status = $derived.by(() => {
-    if (sync.running) return t('sync_running');
-    if (sync.last_error !== null) return syncErrorText(sync.last_error);
-    return sync.last_success_ms === null
-      ? t('sync_never')
-      : t('sync_last', agoText(sync.last_success_ms));
-  });
+  const status = $derived(syncStatusText(sync));
 
   // A join that started needs the typed words no more, and the code on show goes with the chain.
   $effect(() => {
@@ -153,8 +147,7 @@
   }
 </script>
 
-<section aria-labelledby="settings-sync">
-  <h2 id="settings-sync">{t('settings_sync')}</h2>
+<div class="sync">
   {#if off}
     <p class="muted">{t('sync_intro')}</p>
     <label class="labelled">
@@ -280,7 +273,7 @@
     </div>
     <p class="muted small">{t('sync_turn_off_hint')}</p>
   {/if}
-</section>
+</div>
 
 <Modal open={scanning} title={t('sync_scan_title')} onClose={() => (scanning = false)} wide>
   <QrScan decode={host.decodeQr.bind(host)} onPayload={codeScanned} onDenied={cameraDenied} />
@@ -317,18 +310,13 @@
 </Modal>
 
 <style>
-  /* As the other cards of Settings. */
-  section {
+  /* A card, as the other pages of Settings have; the page above names it. */
+  .sync {
     display: grid;
     gap: var(--space-s);
     padding: var(--space-m) var(--space-l);
     border-radius: var(--radius);
     background: var(--surface);
-  }
-  h2 {
-    margin: 0;
-    color: var(--accent);
-    font-size: 1rem;
   }
   p {
     margin: 0;

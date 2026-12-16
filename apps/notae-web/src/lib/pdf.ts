@@ -1,6 +1,7 @@
 // pdf.js on the main thread: the core cannot read PDFs on the web, so the browser reads a score's
-// text and draws its first page. Fonts, cMaps and wasm come from /pdfjs/ (scripts/copy-pdfjs-assets.mjs).
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist';
+// text and draws its first page. Fonts, cMaps and wasm come from /pdfjs/ (scripts/copy-pdfjs-assets.mjs). pdf.js
+// itself is loaded the first time it is needed, so it is not in the app's first load (#166).
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 /** The core's `thumbnails::THUMBNAIL_WIDTH_PX`. */
@@ -12,12 +13,35 @@ const OPTIONS = {
   wasmUrl: '/pdfjs/wasm/',
 };
 
-export function setupPdfjs(): void {
-  GlobalWorkerOptions.workerSrc = workerUrl;
+let pdfjs: Promise<typeof import('pdfjs-dist')> | null = null;
+
+/** pdf.js, set up; loaded once, and again after a load that failed (offline, say). */
+function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
+  pdfjs ??= import('pdfjs-dist').then(
+    (module) => {
+      module.GlobalWorkerOptions.workerSrc = workerUrl;
+      return module;
+    },
+    (error: unknown) => {
+      pdfjs = null;
+      throw error;
+    },
+  );
+  return pdfjs;
+}
+
+/** Loads pdf.js once the page is idle, so the first score opened does not wait for it. */
+export function warmPdfjs(): void {
+  const idle =
+    typeof requestIdleCallback === 'function'
+      ? requestIdleCallback
+      : (run: () => void) => setTimeout(run, 500);
+  idle(() => void loadPdfjs().catch(() => {}));
 }
 
 /** Opens the PDF bytes [data]. */
 export async function openPdf(data: Uint8Array): Promise<PDFDocumentProxy> {
+  const { getDocument } = await loadPdfjs();
   const task = getDocument({ ...OPTIONS, data });
   try {
     return await task.promise;

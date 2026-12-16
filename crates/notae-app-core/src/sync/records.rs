@@ -1,7 +1,9 @@
 //! The core's stores as sync records, and pulled records applied to the stores.
 //!
 //! Each kind has a natural key: a favorite, score note and recent score their content key, a set
-//! its id, a drawing `<set id>/<item id>`, and the settings `settings`. A record's `modified` is
+//! its id, a set item's drawing `<set id>/<item id>`, the marks on a score `score:<content key>`
+//! (a drawing record too, which an older version ignores, as its key has no `/`), and the
+//! settings `settings`. A record's `modified` is
 //! the item's own unix-ms time in its store (0 for an item from before sync, so the chain's copy
 //! wins a tie on the first join). Deletions are never inferred here: an item missing locally is
 //! simply not a record; tombstones come from the user's deletions only.
@@ -15,8 +17,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::favorites::{Favorites, PieceRef};
-use crate::overlays::{Overlay, OverlayStore};
-use crate::recent::{RECENT_LIMIT, RecentScores};
+use crate::overlays::{Overlay, OverlayStore, ScoreOverlay};
+use crate::recent::{RECENT_LIMIT, RecentScores, is_content_key};
 use crate::score_notes::{ScoreNote, ScoreNotes};
 use crate::sets::{Set, SetStore};
 use crate::ui_prefs::{OpenScoresIn, UiPrefs, VersionChoice};
@@ -25,6 +27,9 @@ use super::state::SyncKinds;
 
 /// The natural key of the one settings record.
 pub const SETTINGS_KEY: &str = "settings";
+
+/// The prefix of a score's marks among the drawing records: `score:<content key>`.
+pub const SCORE_DRAWING_PREFIX: &str = "score:";
 
 /// One local item as a record.
 #[derive(Debug, Clone, PartialEq)]
@@ -213,6 +218,10 @@ impl SyncStores<'_> {
                     push(Kind::Drawing, key, overlay.modified, to_value(&overlay));
                 }
             }
+            for marks in overlays.all_scores() {
+                let key = format!("{SCORE_DRAWING_PREFIX}{}", marks.key);
+                push(Kind::Drawing, key, marks.overlay.modified, to_value(&marks));
+            }
         }
         if kinds.allows(Kind::Recent) {
             for entry in self.recent.entries() {
@@ -343,6 +352,9 @@ impl SyncStores<'_> {
     }
 
     fn apply_drawing(&mut self, key: &str, envelope: &Envelope, data: Option<Value>) -> Applied {
+        if let Some(score) = key.strip_prefix(SCORE_DRAWING_PREFIX) {
+            return self.apply_score_drawing(score, envelope, data);
+        }
         let (Some((set_id, item_id)), Some(overlays)) = (key.split_once('/'), self.overlays) else {
             return Applied::default();
         };
@@ -368,6 +380,48 @@ impl SyncStores<'_> {
             Ok(()) => Applied::changed(Changed::OVERLAYS),
             Err(error) => {
                 eprintln!("notae: cannot save pulled drawings: {error}");
+                Applied::default()
+            }
+        }
+    }
+
+    fn apply_score_drawing(
+        &mut self,
+        key: &str,
+        envelope: &Envelope,
+        data: Option<Value>,
+    ) -> Applied {
+        let (Some(overlays), true) = (self.overlays, is_content_key(key)) else {
+            return Applied::default();
+        };
+        let local = overlays.get_score(key);
+        if !pulled_wins(local.as_ref().map(|overlay| overlay.modified), envelope) {
+            return Applied::default();
+        }
+        let Some(data) = data else {
+            if local.is_none() {
+                return Applied::default();
+            }
+            if let Err(error) = overlays.remove_score(key) {
+                eprintln!("notae: cannot remove the score's marks: {error}");
+                return Applied::default();
+            }
+            return Applied::changed(Changed::OVERLAYS);
+        };
+        let Ok(mut marks) = serde_json::from_value::<ScoreOverlay>(data) else {
+            return Applied::default();
+        };
+        if marks.key != key {
+            return Applied::default();
+        }
+        marks.overlay.modified = envelope.modified;
+        if local.as_ref() == Some(&marks.overlay) {
+            return Applied::default();
+        }
+        match overlays.put_score(key, &marks.path, &marks.overlay) {
+            Ok(()) => Applied::changed(Changed::OVERLAYS),
+            Err(error) => {
+                eprintln!("notae: cannot save pulled marks: {error}");
                 Applied::default()
             }
         }

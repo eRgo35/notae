@@ -24,6 +24,8 @@ export type Snapshot = {
   settings: SettingsInfo;
   layout: LayoutPrefs;
   library_layout: LibraryLayout | null;
+  /** Index into `library_layout.sections` that All and a composer's scores are narrowed to. */
+  library_section: number | null;
   reordering: boolean;
   set_dialog: SetDialog | null;
   remove_item: RemoveItemConfirmation | null;
@@ -37,6 +39,8 @@ export type Snapshot = {
   /** The app's language: '' follows the system, or 'en' or 'pl'. */
   language: string;
   sync: SyncInfo;
+  /** The first-run tour is due: a library is open and the tour was not shown. */
+  show_tour: boolean;
 };
 
 export type SyncInfo = {
@@ -135,6 +139,7 @@ export type Row = {
   thumbnail: string | null;
   score_note: string | null;
   set_note: string | null;
+  versions: number;
 };
 
 export type RowStatus =
@@ -280,6 +285,7 @@ export type Viewer = {
   set_position: PositionOf | null;
   show_hint: boolean;
   overlay: Overlay | null;
+  overlay_set_only: boolean;
   content_changed: boolean;
   modern_from_page: number | null;
   versions: ViewerVersion[];
@@ -315,6 +321,8 @@ export type TextBox = { x: number; y: number; text: string; size: number };
 
 export type LayoutPrefs = {
   library_view: LibraryView;
+  score_sort: ScoreSort;
+  sets_sort: SetsSort;
   sidebar_collapsed_portrait: boolean;
   sidebar_collapsed_landscape: boolean;
   open_scores_in: OpenScoresIn;
@@ -330,7 +338,10 @@ export type LayoutPrefs = {
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
 export type LibrarySection = { from: number; to: number; name: string };
 
-export type LibraryView = 'Grid' | 'List';
+/** `Relaxed` (whole pages) is drawn as the grid on the web for now. */
+export type LibraryView = 'Grid' | 'List' | 'Relaxed';
+export type ScoreSort = 'Number' | 'Title';
+export type SetsSort = 'Edited' | 'Name' | 'Date';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
@@ -410,6 +421,9 @@ export type Action =
     }
   | { type: 'CancelMetadata' }
   | { type: 'SetLibraryView'; view: LibraryView }
+  | { type: 'SetScoreSort'; sort: ScoreSort }
+  | { type: 'SetSetsSort'; sort: SetsSort }
+  | { type: 'SelectLibrarySection'; index: number | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
@@ -418,11 +432,15 @@ export type Action =
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }
+  | { type: 'TourFinished' }
+  | { type: 'ShowTour' }
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }
   | { type: 'ViewerNext' }
   | { type: 'ViewerHintSeen' }
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
+  | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
+  | { type: 'SetOverlaySetOnly'; set_id: string; item_id: string; set_only: boolean }
   | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
   | { type: 'SelectScore'; selection_id: string }
   | { type: 'ClearSelection' }
@@ -451,6 +469,9 @@ export type Action =
   | { type: 'ToggleSetMembership'; set_id: string; note_key: string }
   | { type: 'AddToSetNewSet' }
   | { type: 'CloseAddToSet' }
+  | { type: 'AddScoresToSet'; set_id: string; note_keys: string[] }
+  | { type: 'SortSet'; set_id: string; by: ScoreSort }
+  | { type: 'ShareScores'; note_keys: string[] }
   | { type: 'RemoveSetItem'; item_id: string }
   | { type: 'ConfirmRemoveSetItem' }
   | { type: 'CancelRemoveSetItem' }
@@ -481,6 +502,7 @@ export type Effect =
   | { type: 'WriteExport'; suggested_name: string; json: string }
   | { type: 'PickImportFile' }
   | { type: 'ShareSet'; file_name: string; json: string; text: string }
+  | { type: 'ShareScores'; uri: string; relative_paths: string[] }
   | { type: 'SyncSoon' }
   | { type: 'StoreSyncSecret'; server: string; seed_hex: string }
   | { type: 'ForgetSyncSecret' }
@@ -518,6 +540,7 @@ export const SNAPSHOT_KEYS = [
   'settings',
   'layout',
   'library_layout',
+  'library_section',
   'reordering',
   'set_dialog',
   'remove_item',
@@ -530,6 +553,7 @@ export const SNAPSHOT_KEYS = [
   'import_confirmation',
   'language',
   'sync',
+  'show_tour',
 ] as const satisfies readonly (keyof Snapshot)[];
 
 export const ROW_KEYS = [
@@ -553,6 +577,7 @@ export const ROW_KEYS = [
   'thumbnail',
   'score_note',
   'set_note',
+  'versions',
 ] as const satisfies readonly (keyof Row)[];
 
 // Fails to compile when a key of the type is missing from its list.

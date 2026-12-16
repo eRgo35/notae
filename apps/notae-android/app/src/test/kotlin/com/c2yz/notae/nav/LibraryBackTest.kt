@@ -8,9 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
@@ -25,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Back closes the library's ⋮ sheet, which only the screen knows about, before the core is asked, whatever the stack
+ * Back closes the library's ⋮ sheet (inside a set on a tablet) or ends its selection, which only the screen knows about, before the core is asked, whatever the stack
  * was before; and Back in reorder mode goes to the core, without previewing the screen below.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -35,18 +37,19 @@ class LibraryBackTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun back_closes_the_score_sheet_first() {
+    fun back_closes_the_selection_first() {
         var backs = 0
         compose.setContent {
             NotaeTheme { NotaeNavDisplay(Fixture.library(), onAction = {}, onBack = { backs++ }, systemSendsHome = true) }
         }
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        compose.onNodeWithText("Open score").assertExists()
+        // A tablet's tiles have no ⋮ outside a set: a long press picks the score, as on the phone.
+        compose.onNodeWithContentDescription("Agnus Dei").performTouchInput { longClick() }
+        compose.onNodeWithText("1 selected").assertExists()
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
 
-        compose.onNodeWithText("Open score").assertDoesNotExist()
+        compose.onNodeWithText("1 selected").assertDoesNotExist()
         assertEquals(0, backs)
 
         // Nothing left open on All scores: the system takes Back, with its back-to-home preview.
@@ -85,8 +88,9 @@ class LibraryBackTest {
 
     @Test
     fun back_closes_the_score_sheet_after_the_details_closed() {
-        openAndCloseDetails(Fixture.library())
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        // Inside a set, where a tablet's tiles keep their ⋮ (a long press there reorders).
+        openAndCloseDetails(Fixture.palmSunday())
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         compose.onNodeWithText("Open score").assertExists()
 
         back()
@@ -98,9 +102,9 @@ class LibraryBackTest {
     @Test
     fun back_goes_to_a_dialog_that_opens_over_the_score_sheet() {
         // A set file arriving while the sheet is open shows its import review on top: Back closes that first.
-        show(Fixture.library())
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
-        snapshot = Fixture.library().copy(importConfirmation = ImportConfirmation(sets = 1u, replaced = emptyList(), shared = null))
+        show(Fixture.palmSunday())
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
+        snapshot = Fixture.palmSunday().copy(importConfirmation = ImportConfirmation(sets = 1u, replaced = emptyList(), shared = null))
         compose.waitForIdle()
 
         back()
@@ -109,16 +113,16 @@ class LibraryBackTest {
     }
 
     @Test
-    fun back_closes_the_score_sheet_in_favorites_after_the_details_closed() {
+    fun back_closes_the_selection_in_favorites_after_the_details_closed() {
         val favorites = Fixture.library().copy(sectionKey = "favorites", title = SectionTitle.Favorites, rows = Fixture.rows.filter { it.favorite })
         openAndCloseDetails(favorites)
         val title = favorites.rows.first().title
-        compose.onNodeWithContentDescription("More actions for $title").performClick()
-        compose.onNodeWithText("Open score").assertExists()
+        compose.onNodeWithContentDescription("$title, Favorite").performTouchInput { longClick() }
+        compose.onNodeWithText("1 selected").assertExists()
 
         back()
 
-        compose.onNodeWithText("Open score").assertDoesNotExist()
+        compose.onNodeWithText("1 selected").assertDoesNotExist()
         assertEquals("Favorites stays: the core is not asked", 0, backs)
     }
 

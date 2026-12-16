@@ -9,7 +9,7 @@ use std::io;
 use crate::store_file::StoreFile;
 
 /// How many scores the Recent section remembers.
-pub const RECENT_LIMIT: usize = 30;
+pub const RECENT_LIMIT: usize = 20;
 
 /// Content keys (lowercase SHA-256 hex) of recently opened scores, newest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

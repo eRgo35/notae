@@ -14,11 +14,14 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -128,6 +131,17 @@ class ZipImportTest {
         compose.onNodeWithText("Replace your library with the scores in “Nutki.zip”?").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
+    /** The replace question is a short one: on a tablet, compact and at the bottom like Turn off sync. */
+    @Test
+    fun the_replace_question_is_compact_at_the_bottom_on_a_tablet() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.Confirm("Nutki.zip", Uri.parse("content://x/1")))) } }
+        val card = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).getBoundsInRoot()
+        val window = compose.onRoot().getBoundsInRoot()
+
+        assertEquals(440f, (card.right - card.left).value, 0.5f)
+        assertEquals(40f, (window.bottom - card.bottom).value, 0.5f)
+    }
+
     @Test
     fun keep_up_to_date_can_be_turned_off() {
         compose.setContent { NotaeTheme { ZipImportDialog(imports(), onClose = {}) } }
@@ -200,12 +214,50 @@ class ZipImportTest {
         assertEquals(listOf("dismiss"), calls)
     }
 
+    private fun page(offerSync: Boolean = true) = compose.setContent {
+        NotaeTheme { LibraryLinkPage(imports(), offerSync = offerSync, onJoinSync = { calls += "join sync" }, onBack = { calls += "back" }) }
+    }
+
     @Test
-    fun the_welcome_screen_offers_a_zip() {
-        compose.setContent {
-            NotaeTheme { WelcomeScreen(com.c2yz.notae.core.SetupScreen.Unconfigured, importAvailable = false, onAction = {}, zip = imports()) }
-        }
-        compose.onNodeWithText("Import scores from a ZIP").performClick()
-        compose.onNodeWithText("Choose ZIP file").assertExists()
+    fun the_link_page_downloads_the_address_kept_up_to_date() {
+        page()
+        compose.onNodeWithText("Library from a link").assertExists()
+        compose.onNodeWithText("Download").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("https://czyz.icu/nutki.zip")
+        compose.onNode(isToggleable()).assertIsOn()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("download https://czyz.icu/nutki.zip true"), calls)
+    }
+
+    @Test
+    fun the_link_page_can_download_once() {
+        page()
+        compose.onNode(hasSetTextAction()).performTextInput("https://czyz.icu/nutki.zip")
+        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("download https://czyz.icu/nutki.zip false"), calls)
+    }
+
+    @Test
+    fun the_link_page_offers_sync_until_not_now() {
+        page()
+        compose.onNodeWithText("Also sync with my other devices?").assertExists()
+        compose.onNodeWithText("Join sync").performClick()
+        assertEquals(listOf("join sync"), calls)
+        compose.onNodeWithText("Not now").performClick()
+        compose.onNodeWithText("Also sync with my other devices?").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_link_page_does_not_offer_sync_that_is_on() {
+        page(offerSync = false)
+        compose.onNodeWithText("Also sync with my other devices?").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_link_page_goes_back() {
+        page()
+        compose.onNode(hasContentDescription("Back to welcome")).performClick()
+        assertEquals(listOf("back"), calls)
     }
 }
