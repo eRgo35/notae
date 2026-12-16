@@ -87,9 +87,9 @@ Phone UI redesign after the maintainer's video review (One UI)
 
 ## Next: 0.22.1
 
-0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+1 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
-- [ ] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
+- [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [ ] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
 - [ ] [#172](https://github.com/eRgo35/notae/issues/172) web: an unreadable prepared-library manifest is treated as no library
 
