@@ -118,6 +118,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.c2yz.notae.platform.PageSource
+import android.util.Log
+import kotlinx.coroutines.delay
 import com.c2yz.notae.ui.viewer.holdOpen
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -196,6 +198,7 @@ private fun WideDetails(
     pages: DetailsPages?,
 ) {
     val c = NotaeTheme.colors
+    val opened = openedPages(selection.row.relativePath, pages)
     Column(
         Modifier
             .fillMaxSize()
@@ -214,7 +217,10 @@ private fun WideDetails(
         NotaeCard(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
             Column(Modifier.fillMaxSize().padding(8.dp)) {
                 Header(selection, onAction)
-                Stepping(selection, Modifier.weight(1f)) { shown, scroll -> Body(shown.row, scroll, onAction, notes, besideList, pages) }
+                Stepping(selection, Modifier.weight(1f)) { shown, scroll ->
+                    // The score sliding away while another slides in has no pages of its own: only one PDF is open.
+                    Body(shown.row, scroll, onAction, notes, besideList, opened?.takeIf { it.path == shown.row.relativePath }?.source)
+                }
             }
         }
     }
@@ -333,7 +339,7 @@ private fun Header(selection: Selection, onAction: (Action) -> Unit) {
  * ([besideList], #160) it always puts the page, which pages through the score, beside the info.
  */
 @Composable
-private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> Unit, notes: NotesProps, besideList: Boolean, pages: DetailsPages?) {
+private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> Unit, notes: NotesProps, besideList: Boolean, source: PageSource?) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The card's size: this box plus the card's 8 dp padding, and the 48 dp header above it.
         val cardWidth = maxWidth + 16.dp
@@ -342,15 +348,16 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
         // short window (a phone on its side) goes side by side from 560 dp, so the title and actions stay in view.
         val short = windowHeightClass() == HeightClass.COMPACT
         val wide = besideList || (cardWidth > cardHeight && cardWidth >= (if (short) 560.dp else 720.dp))
+        // The pager under the page, when the score has pages to turn, takes its row from the page's height.
+        val pager = if ((source?.pageCount ?: 0) > 1) PAGER_HEIGHT else 0.dp
         val preview = if (wide) {
-            // The pager under the page takes its 48 dp and a gap from the height.
-            maxOf(if (short) 96.dp else 160.dp, minOf(380.dp, cardWidth * 0.4f, (cardHeight - 112.dp - PAGER_HEIGHT) / 1.3f))
+            maxOf(if (short) 96.dp else 160.dp, minOf(380.dp, cardWidth * 0.4f, (cardHeight - 112.dp - pager) / 1.3f))
         } else {
             // As before in a narrow pane; larger on a portrait tablet, up to 45% of the card's height. The page leaves
             // 256 dp of the card for the header (64 dp) and the headline below it (title, composer, Open score and the
             // bottom padding, about 190 dp), down to 96 dp, so a short card keeps them in view.
             val fit = maxOf(140.dp, minOf(300.dp, cardWidth - 64.dp), minOf(420.dp, cardWidth * 0.5f, cardHeight * 0.45f / 1.3f))
-            maxOf(96.dp, minOf(fit, (cardHeight - 256.dp) / 1.3f))
+            maxOf(96.dp, minOf(fit, (cardHeight - 256.dp - pager) / 1.3f))
         }
         Column(Modifier.testTag(DETAILS_BODY_TAG).fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             if (wide) {
@@ -358,7 +365,7 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
                     Modifier.fillMaxWidth().heightIn(min = preview * 1.3f),
                     horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                 ) {
-                    PagedPreview(row, pages, preview)
+                    PagedPreview(row, source, preview)
                     // Reading width: the details stay beside the page instead of stretching across a tablet.
                     // At least as tall as the page; taller when the headline, card and notes need it.
                     Stretch(Modifier.weight(1f, fill = false).widthIn(max = 560.dp).heightIn(min = preview * 1.3f), spacing = 24.dp) {
@@ -369,7 +376,7 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
                 }
             } else {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    PagedPreview(row, pages, preview)
+                    PagedPreview(row, source, preview)
                     Headline(row, centered = true, onAction)
                     // Reading width, as beside the page.
                     InfoCard(row, stretch = false, Modifier.widthIn(max = 640.dp))
@@ -383,18 +390,49 @@ private fun Body(row: ScoreRowData, scroll: ScrollState, onAction: (Action) -> U
 /** The pager's row under the page: its 48 dp buttons and the gap above them. */
 private val PAGER_HEIGHT = 56.dp
 
+/** A score's PDF open for the details, by its [path] in the library. */
+private class OpenedPages(val path: String, val source: PageSource)
+
+/** How long a score stays shown before its PDF is opened: stepping through a set opens none of the scores it passes. */
+private const val OPEN_DELAY_MILLIS = 250L
+
 /**
- * The score's page, [width] wide, and under it "Page 1 of N" between Previous and Next page once [pages] has opened
- * the PDF and it has more than one page. The first page is the library's thumbnail, so it shows at once; the others are
- * rendered as they are turned to. Without [pages], or when the PDF does not open, the first page shows alone.
+ * The PDF at [path], opened with [pages] once the score has shown for [OPEN_DELAY_MILLIS], to learn its pages; null
+ * before that, without [pages], or when it does not open (logged). Another score closes it, and cancels an open not
+ * yet started.
  */
 @Composable
-private fun PagedPreview(row: ScoreRowData, pages: DetailsPages?, width: Dp) {
-    val c = NotaeTheme.colors
-    var source by remember(row.relativePath) { mutableStateOf<PageSource?>(null) }
-    if (pages != null) {
-        LaunchedEffect(row.relativePath) { holdOpen({ pages(row.relativePath) }, { source = it }) { source = null } }
+private fun openedPages(path: String, pages: DetailsPages?): OpenedPages? {
+    var opened by remember { mutableStateOf<OpenedPages?>(null) }
+    LaunchedEffect(path, pages != null) {
+        if (pages == null) return@LaunchedEffect
+        try {
+            delay(OPEN_DELAY_MILLIS)
+            holdOpen({ pages(path) }, { opened = OpenedPages(path, it) }) { Log.w(LOG_TAG, "the details could not open the score's pages", it) }
+        } finally {
+            opened = null
+        }
     }
+    return opened?.takeIf { it.path == path }
+}
+
+private const val LOG_TAG = "Notae"
+
+/** A page of the score as rendered: its picture, or that it failed. */
+private sealed interface RenderedPage {
+    class Shown(val bitmap: ImageBitmap) : RenderedPage
+
+    data object Failed : RenderedPage
+}
+
+/**
+ * The score's page, [width] wide, and under it "Page 1 of N" between Previous and Next page when [source] has more
+ * than one page. The first page is the library's thumbnail, so it shows at once; the others are rendered as they are
+ * turned to, and one that fails says so. Without [source] the first page shows alone.
+ */
+@Composable
+private fun PagedPreview(row: ScoreRowData, source: PageSource?, width: Dp) {
+    val c = NotaeTheme.colors
     var page by remember(row.selectionId) { mutableIntStateOf(0) }
     val count = source?.pageCount ?: 0
     val size = Modifier.testTag(DETAILS_COVER_TAG).size(width, width * 1.3f)
@@ -404,18 +442,29 @@ private fun PagedPreview(row: ScoreRowData, pages: DetailsPages?, width: Dp) {
             PagePreview(row.thumbnail, size, radius = 16.dp)
         } else {
             val widthPx = with(LocalDensity.current) { width.roundToPx() }
-            val bitmap by produceState<ImageBitmap?>(null, shown, page, widthPx) {
+            val rendered by produceState<RenderedPage?>(null, shown, page, widthPx) {
                 value = try {
-                    shown.render(page, widthPx)
+                    RenderedPage.Shown(shown.render(page, widthPx))
                 } catch (failure: CancellationException) {
                     throw failure
-                } catch (_: Exception) {
-                    null
+                } catch (failure: Exception) {
+                    Log.w(LOG_TAG, "the details could not render page ${page + 1}", failure)
+                    RenderedPage.Failed
                 }
             }
             val shape = RoundedCornerShape(16.dp)
-            Box(size.clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape).background(c.paper)) {
-                bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            Box(size.clip(shape).border(BorderStroke(1.dp, c.paperEdge), shape).background(c.paper), contentAlignment = Alignment.Center) {
+                when (val it = rendered) {
+                    is RenderedPage.Shown -> Image(it.bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    RenderedPage.Failed -> Text(
+                        stringResource(R.string.details_page_failed),
+                        Modifier.padding(16.dp),
+                        color = c.muted,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    null -> Unit
+                }
             }
         }
         if (count > 1) {

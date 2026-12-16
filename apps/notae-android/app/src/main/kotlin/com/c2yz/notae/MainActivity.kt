@@ -31,7 +31,6 @@ import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.PdfPageSource
-import java.io.FileNotFoundException
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
 import com.c2yz.notae.platform.isZip
@@ -48,6 +47,7 @@ import com.c2yz.notae.ui.settings.syncErrorText
 import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
+import java.io.FileNotFoundException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

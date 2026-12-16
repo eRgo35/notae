@@ -582,6 +582,12 @@ class DetailsScreenTest {
 
     @Test fun shot_in_set_portrait_dark() = shot("details-in-set", inSet, landscape = false, dark = true)
 
+    /** The details open a score's pages once it has shown a moment (so stepping past it opens nothing). */
+    private fun waitForPages() {
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+    }
+
     /** A score of [count] A4 pages, each rendered blank. */
     private class FakePages(override val pageCount: Int) : PageSource {
         override fun pageAspect(index: Int) = 1.414f
@@ -600,6 +606,7 @@ class DetailsScreenTest {
             NotaeTheme { shown?.let { DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { FakePages(2) }) } }
         }
         compose.waitForIdle()
+        waitForPages()
 
         compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
         compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
@@ -609,6 +616,74 @@ class DetailsScreenTest {
         compose.onNodeWithContentDescription("Next page").assertIsNotEnabled()
         // Paging is the pane's own: it asks the core for nothing.
         assertEquals(emptyList<Action>(), actions)
+    }
+
+    /** Pages that open but fail to render. */
+    private class BrokenPages : PageSource {
+        override val pageCount = 2
+
+        override fun pageAspect(index: Int) = 1.414f
+
+        override fun pageWidthPoints(index: Int) = 595f
+
+        override suspend fun render(index: Int, widthPx: Int): ImageBitmap = throw java.io.IOException("broken page")
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun pane_says_when_a_page_fails() {
+        shown = aveMariaDetails()
+        compose.setContent {
+            NotaeTheme { shown?.let { DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { BrokenPages() }) } }
+        }
+        compose.waitForIdle()
+        waitForPages()
+
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Page 2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Couldn't show this page").assertIsDisplayed()
+    }
+
+    @Test
+    fun stepping_opens_each_score_once_and_skips_those_passed() {
+        val opened = mutableListOf<String>()
+        shown = inSet(0)
+        compose.setContent {
+            NotaeTheme {
+                shown?.let {
+                    DetailsScreen(it, { action -> actions += action }, besideList = true, pages = { path ->
+                        opened += path
+                        FakePages(2)
+                    })
+                }
+            }
+        }
+        compose.waitForIdle()
+        waitForPages()
+        assertEquals(listOf(setRows[0].relativePath), opened)
+
+        // The set's other copy of the same score (A, B, A): both bodies slide at once, and the PDF is not opened again.
+        shown = inSet(2)
+        compose.waitForIdle()
+        waitForPages()
+        assertEquals(listOf(setRows[0].relativePath), opened)
+
+        // Previous held down: the second score (B) shows for a moment on the way back, and is never opened; the first,
+        // shown again, is opened again.
+        compose.mainClock.autoAdvance = false
+        shown = inSet(1)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(100)
+        shown = inSet(0)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        waitForPages()
+
+        assertEquals(List(2) { setRows[0].relativePath }, opened)
+        compose.onNodeWithText("Page 1 of 2").assertIsDisplayed()
     }
 
     @Test

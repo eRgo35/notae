@@ -13,6 +13,7 @@ import com.c2yz.notae.ui.components.backProgress
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -753,8 +754,11 @@ private fun ColumnScope.Content(
     val area = Modifier.fillMaxSize()
     val openPdf = { row: com.c2yz.notae.core.Row -> onAction(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)) }
     // #163: a tablet's tap shows the score's details (the pane, or the sheet under two panes) at once, and a double tap
-    // opens it; a phone's tap opens it. While selecting ([picks]), a tap picks the score or puts it back instead.
-    val tablet = windowWidthClass() != WidthClass.COMPACT
+    // opens it; a phone's tap, upright or on its side, opens it. While selecting ([picks]), a tap picks the score or puts
+    // it back instead.
+    val tablet = windowChrome().let { it != Chrome.BOTTOM_BAR && it != Chrome.SLIM_RAIL }
+    val latestOpen = rememberUpdatedState(openPdf)
+    val taps = remember { ScoreTaps { latestOpen.value(it) } }
     val open = { row: com.c2yz.notae.core.Row ->
         when {
             picks != null && onPick != null -> onPick(row)
@@ -792,7 +796,7 @@ private fun ColumnScope.Content(
     // Grid and list, reorder mode and an emptied section fade into each other instead of swapping in one frame.
     // The part of the library that slides when the section or the screen changes.
     Crossfade(Shown(mode, scanning), Modifier.weight(1f).fillMaxWidth().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
-        CompositionLocalProvider(LocalScoreDoubleTap provides openPdf.takeIf { tablet && picks == null }) {
+        CompositionLocalProvider(LocalScoreTaps provides taps.takeIf { tablet && picks == null }) {
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
                 ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area)

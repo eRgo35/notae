@@ -11,13 +11,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToIndex
+import com.c2yz.notae.ui.library.GRID_TAG
+import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Selection
@@ -27,7 +32,6 @@ import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,9 +54,21 @@ class ListDetailTest {
     private val ave = rows.indexOfFirst { it.title == "Ave Maria" }
     private val sheet = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Score details")
 
-    private fun show(first: Snapshot) {
+    private fun show(first: Snapshot, answer: Boolean = false) {
         snapshot = first
-        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = { actions += it }, onBack = {}) } }
+        compose.setContent {
+            NotaeTheme {
+                NotaeNavDisplay(
+                    snapshot,
+                    onAction = { action ->
+                        actions += action
+                        // As the core does: SelectScore shows the score, so the pane opens and the grid reflows.
+                        if (answer && action is Action.SelectScore) snapshot = selecting(rows.indexOfFirst { it.selectionId == action.selectionId })
+                    },
+                    onBack = {},
+                )
+            }
+        }
         compose.waitForIdle()
     }
 
@@ -119,14 +135,39 @@ class ListDetailTest {
 
     @Test
     fun double_tap_opens_once() {
-        show(Fixture.library())
+        // Nothing selected: the first tap opens the pane, and the grid reflows from five columns beside the menu to two
+        // beside the rail under the finger before the second tap, so another tile lies there then.
+        show(Fixture.library(), answer = true)
+        compose.mainClock.autoAdvance = false
+        val barka = rows.indexOfFirst { it.title == "Barka" }
+        val at = compose.onNodeWithContentDescription("Barka").fetchSemanticsNode().boundsInRoot.center
 
-        compose.onNodeWithContentDescription("Ave Maria, Favorite").performTouchInput { doubleClick() }
+        compose.onRoot().performTouchInput { click(at) }
+        compose.mainClock.advanceTimeBy(120)
+        compose.onRoot().performTouchInput { click(at) }
+        compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
-        val row = rows[ave]
-        assertEquals(1, actions.count { it == Action.OpenPdf(row.relativePath, row.noteKey, row.itemId) })
-        assertTrue("the first tap showed it: $actions", Action.SelectScore(row.selectionId) in actions)
+        val row = rows[barka]
+        assertEquals(listOf(Action.SelectScore(row.selectionId), Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)), actions)
+    }
+
+    @Test
+    fun a_tap_that_turns_into_a_scroll_is_not_a_double_tap() {
+        show(Fixture.library())
+        val ave = compose.onNodeWithContentDescription("Ave Maria, Favorite")
+
+        compose.mainClock.autoAdvance = false
+        ave.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(50)
+        // A second touch, soon after, that scrolls rather than taps; then the keyboard or TalkBack activates the tile.
+        ave.performTouchInput { swipeUp(durationMillis = 100) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(GRID_TAG).performScrollToIndex(0)
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").performSemanticsAction(SemanticsActions.OnClick)
+
+        assertEquals(List(2) { Action.SelectScore(rows[this.ave].selectionId) }, actions)
     }
 
     @Test
@@ -141,6 +182,19 @@ class ListDetailTest {
         compose.waitForIdle()
 
         assertEquals(List(2) { Action.SelectScore(rows[ave].selectionId) }, actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-xhdpi")
+    fun sideways_phone_tap_opens() {
+        // A phone on its side (slim rail) is a phone: a tap opens the score, as upright.
+        show(Fixture.library())
+
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").performClick()
+        compose.waitForIdle()
+
+        val row = rows[ave]
+        assertEquals(listOf<Action>(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)), actions)
     }
 
     @Test

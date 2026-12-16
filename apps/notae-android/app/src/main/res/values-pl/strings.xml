@@ -214,6 +214,7 @@
     <string name="details_next">Następny utwór</string>
     <string name="details_previous_page">Poprzednia strona</string>
     <string name="details_next_page">Następna strona</string>
+    <string name="details_page_failed">Nie udało się pokazać tej strony</string>
     <string name="details_number">Nr %1$s</string>
     <string name="details_title">Tytuł</string>
     <string name="details_composer">Kompozytor</string>

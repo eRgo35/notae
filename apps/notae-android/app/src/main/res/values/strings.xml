@@ -209,6 +209,7 @@
     <string name="details_next">Next score</string>
     <string name="details_previous_page">Previous page</string>
     <string name="details_next_page">Next page</string>
+    <string name="details_page_failed">Couldn\'t show this page</string>
     <string name="details_number">No. %1$s</string>
     <string name="details_title">Title</string>
     <string name="details_composer">Composer</string>
