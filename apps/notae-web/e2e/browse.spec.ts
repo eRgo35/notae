@@ -13,9 +13,14 @@ async function chooseLayout(page: Page, layout: string): Promise<void> {
 test('search finds a score by title and back returns to the library', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  // The import's end, when the tour comes over the library; the scores are all shown a moment before (#167).
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.getByRole('listitem')).toHaveCount(12);
 
-  await page.keyboard.press('ControlOrMeta+k');
+  // Pressed on the page as a locator, so the tour, when it is up, is skipped first (fixtures.ts).
+  await page.locator('body').press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('freude');
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Ode an die Freude' }).click();
