@@ -9,6 +9,29 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-16
+
+Notae 0.22.0 redesigns the Android app on phones and tablets and brings the same design to the web app. See
+[`docs/release-notes/v0.22.0.md`](docs/release-notes/v0.22.0.md).
+
+### Added
+
+- Phone: a redesigned library with a collapsing title, filters by section and composer, and a compact, normal or relaxed layout; Recent keeps 20 scores.
+- Phone and tablet: press and hold selects scores, to favorite, add to a set or share them together.
+- Sets: reorder by press and drag, sort from the menu, search the sets.
+- Settings: a new structure; the library source is one choice of folder, link or ZIP; Open scores in is a three-way switch.
+- A welcome screen to choose the library source or join sync, and a short first-run tour.
+- Tablet: a side menu that folds into a rail, library and details side by side at 38/62 from 960 dp, sets side by side, and Settings as list and detail.
+- Drawings on any score, synced; In this set only keeps a set's marks to itself.
+- Web app: the phone and tablet design, selection, the welcome and tour, drawing, page thumbnails and smooth page turns.
+
+### Fixed
+
+- Web app: screens no longer stutter; the database's writes no longer hold up the screen (#166).
+- Web app: a tap on the outer third of a page while the score opens turns the page (#168).
+- Web app: Escape and Back end a selection or a drag first; a double click opens the score it was aimed at.
+- Bottom sheets always slide in; scrollbars are inset and do not jump.
+
 ## [0.21.0] - 2026-12-15
 
 Notae 0.21.0 releases the Android app and the web app together; the web app now does what the

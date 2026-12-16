@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.21.0
+## Released: 0.22.0
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -37,7 +37,9 @@ end-to-end encrypted sync to the Android app
 score and native notation that fits the screen. 0.19.0 can show
 line-by-line music black on white. 0.20.0 is half the size and opens
 the schola's library link from a QR code. 0.21.0 releases the Android app
-and the web app together, with the web app on par with Android. See
+and the web app together, with the web app on par with Android. 0.22.0
+redesigns the app on phones and tablets and brings that design to the web
+app. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1
