@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte';
 import { page } from 'vitest/browser';
 import { afterEach, expect, test } from 'vitest';
+import '../look.css';
 import golden from '../lib/core/golden-library.json';
 import type { Action, Snapshot } from '../lib/core/types';
 import { titleText } from '../lib/format';
@@ -209,7 +210,7 @@ test('reorder mode moves an entry', () => {
   expect(sent).toEqual([{ type: 'MoveSetItem', item_id: 'i1', delta: 1 }]);
 });
 
-/** A wide window (the side panel shows), with the sidebar collapsed or not per orientation. */
+/** A wide window (the sidebar shows), with the sidebar collapsed or not per orientation. */
 function withSidebar(portrait: boolean, landscape: boolean): Snapshot {
   return {
     ...snapshot,
@@ -222,7 +223,7 @@ function withSidebar(portrait: boolean, landscape: boolean): Snapshot {
   };
 }
 
-test('a wide landscape window hides the sidebar with its toggle', async () => {
+test('a wide landscape window folds the sidebar with its toggle', async () => {
   await page.viewport(1400, 900);
   // The window's resize event reaches the orientation store after the viewport changes.
   await expect.poll(() => orientation.portrait).toBe(false);
@@ -231,42 +232,36 @@ test('a wide landscape window hides the sidebar with its toggle', async () => {
   const toggle = target.querySelector<HTMLButtonElement>(
     `button[aria-label="${t('library_hide_sidebar')}"]`,
   );
-  expect(toggle).not.toBeNull();
   expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-  expect(target.querySelector('.library.rail')).toBeNull();
+  expect(target.querySelector('nav.sidebar.rail')).toBeNull();
   toggle?.click();
   expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: false, collapsed: true }]);
 });
 
 test('a collapsed sidebar is a rail with the show toggle', async () => {
   await page.viewport(1400, 900);
-  // The window's resize event reaches the orientation store after the viewport changes.
   await expect.poll(() => orientation.portrait).toBe(false);
   const sent: Action[] = [];
   const target = render(sent, withSidebar(false, true));
-  expect(target.querySelector('.library.rail')).not.toBeNull();
-  const nav = target.querySelector('nav.sections');
-  const first = nav?.querySelector('button');
+  expect(target.querySelector('nav.sidebar.rail')).not.toBeNull();
+  const first = target.querySelector('nav.sidebar .section');
   expect(first?.getAttribute('aria-label')).toBe(titleText(snapshot.sections[0]!.title));
-  expect(first?.getAttribute('title')).toBe(titleText(snapshot.sections[0]!.title));
-  expect(first?.querySelector('svg')).not.toBeNull();
-  const show = target.querySelector(`button[aria-label="${t('library_show_sidebar')}"]`);
+  const show = target.querySelector<HTMLButtonElement>(
+    `button[aria-label="${t('library_show_sidebar')}"]`,
+  );
   expect(show?.getAttribute('aria-expanded')).toBe('false');
-  target
-    .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
-    ?.click();
+  show?.click();
   expect(sent).toEqual([{ type: 'SetSidebarCollapsed', portrait: false, collapsed: false }]);
 });
 
 test('a portrait wide window follows the portrait setting', async () => {
   await page.viewport(1400, 900);
-  // The window's resize event reaches the orientation store after the viewport changes.
   await expect.poll(() => orientation.portrait).toBe(false);
   const sent: Action[] = [];
   const target = render(sent, withSidebar(true, false));
-  expect(target.querySelector('.library.rail')).toBeNull();
+  expect(target.querySelector('nav.sidebar.rail')).toBeNull();
   await page.viewport(1000, 1400);
-  await expect.poll(() => target.querySelector('.library.rail')).not.toBeNull();
+  await expect.poll(() => target.querySelector('nav.sidebar.rail')).not.toBeNull();
   target
     .querySelector<HTMLButtonElement>(`button[aria-label="${t('library_show_sidebar')}"]`)
     ?.click();
@@ -284,6 +279,114 @@ test('a phone window names each section in the bottom bar', async () => {
       .toBeInTheDocument();
   }
   await page.viewport(1400, 900);
+});
+
+/** [count] scores, numbered from 1, in All scores. */
+function many(count: number, overrides: Partial<Snapshot> = {}): Snapshot {
+  return {
+    ...snapshot,
+    rows: Array.from({ length: count }, (_, i) => ({
+      ...snapshot.rows[0]!,
+      selection_id: `m${i}`,
+      note_key: `m${i}`,
+      number: String(i + 1),
+      title: `Score ${i + 1}`,
+    })),
+    ...overrides,
+  };
+}
+
+/** How tall the first tile's page is for its width. */
+function pageAspect(target: HTMLElement): number {
+  const box = target.querySelector('.groups li .thumb')!.getBoundingClientRect();
+  return box.height / box.width;
+}
+
+test('relaxed_draws_whole_pages', async () => {
+  await page.viewport(1440, 900);
+  const normal = render([], many(4, { layout: { ...snapshot.layout, library_view: 'Grid' } }));
+  // Normal: the top half of the page.
+  expect(pageAspect(normal)).toBeCloseTo(0.65, 1);
+  void unmount(shown!);
+  document.body.replaceChildren();
+  const relaxed = render([], many(4, { layout: { ...snapshot.layout, library_view: 'Relaxed' } }));
+  // Relaxed: the whole page.
+  expect(pageAspect(relaxed)).toBeCloseTo(1.3, 1);
+});
+
+test('click_shows_details_pane_at_1440', async () => {
+  await page.viewport(1440, 900);
+  const sent: Action[] = [];
+  const shownLibrary = many(6);
+  const row = shownLibrary.rows[2]!;
+  const target = render(sent, shownLibrary);
+  const tile = target.querySelector<HTMLButtonElement>(
+    `[data-selection-id="${row.selection_id}"]`,
+  )!;
+  tile.click();
+  tile.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  expect(sent).toEqual([
+    { type: 'SelectScore', selection_id: row.selection_id },
+    {
+      type: 'OpenPdf',
+      relative_path: row.relative_path,
+      note_key: row.note_key,
+      item_id: row.item_id,
+    },
+  ]);
+  void unmount(shown!);
+  document.body.replaceChildren();
+  const selected = render([], {
+    ...shownLibrary,
+    selection: { row, previous: null, next: null, position: null },
+  });
+  const pane = selected.querySelector<HTMLElement>('aside.pane')!;
+  expect(pane.querySelector('section.details h2')?.textContent).toBe(row.title);
+  // Beside the list, at the right edge of the window once it slid in, and no sheet.
+  await expect.poll(() => Math.round(pane.getBoundingClientRect().right)).toBe(1440);
+  const list = selected.querySelector('main.list')!.getBoundingClientRect();
+  expect(pane.getBoundingClientRect().left).toBeGreaterThanOrEqual(list.right);
+  expect(selected.querySelector('.sheet')).toBeNull();
+  // At 1440 the sidebar stays open beside the pane.
+  expect(selected.querySelector('nav.sidebar.rail')).toBeNull();
+});
+
+test('details_is_sheet_at_800', async () => {
+  await page.viewport(800, 900);
+  const shownLibrary = many(6);
+  const row = shownLibrary.rows[0]!;
+  const sent: Action[] = [];
+  const target = render(sent, {
+    ...shownLibrary,
+    selection: { row, previous: null, next: null, position: null },
+  });
+  expect(target.querySelector('aside.pane')).toBeNull();
+  const sheet = target.querySelector<HTMLElement>('.sheet')!;
+  expect(sheet.querySelector('section.details h2')?.textContent).toBe(row.title);
+  // At most 640 wide, centred, at the foot of the window once it slid up.
+  await expect.poll(() => Math.round(sheet.getBoundingClientRect().bottom)).toBe(900);
+  const box = sheet.getBoundingClientRect();
+  expect(box.width).toBeLessThanOrEqual(640);
+  expect(Math.round(box.left)).toBe(Math.round(800 - box.right));
+  // The scrim closes it.
+  target.querySelector<HTMLElement>('.scrim')!.click();
+  expect(sent).toEqual([{ type: 'ClearSelection' }]);
+  await page.viewport(1440, 900);
+});
+
+test('large_title_moves_into_bar_on_scroll', async () => {
+  await page.viewport(1440, 900);
+  const target = render([], many(200, { layout: { ...snapshot.layout, library_view: 'List' } }));
+  const bar = target.querySelector<HTMLElement>('header.top')!;
+  const title = bar.querySelector<HTMLElement>('.bar-title')!;
+  expect(title.textContent).toBe(t('section_all'));
+  await expect.poll(() => bar.classList.contains('titled')).toBe(false);
+  window.scrollTo(0, 600);
+  await expect.poll(() => bar.classList.contains('titled')).toBe(true);
+  // The bar stays at the top of the window.
+  expect(Math.round(bar.getBoundingClientRect().top)).toBe(0);
+  window.scrollTo(0, 0);
+  await expect.poll(() => bar.classList.contains('titled')).toBe(false);
 });
 
 test('the library stays under Search, Settings and an open score, as it was when it was last shown', () => {

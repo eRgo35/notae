@@ -22,4 +22,7 @@
     <string name="web_storage_keep">Zachowaj dane</string>
     <string name="web_folder_error_no_pdfs">W tym folderze nie ma plików PDF.</string>
     <string name="web_folder_error_unreadable">Nie udało się odczytać folderu: %1$s</string>
+    <!-- The details pane's page buttons (#157). -->
+    <string name="web_previous_page">Poprzednia strona</string>
+    <string name="web_next_page">Następna strona</string>
 </resources>

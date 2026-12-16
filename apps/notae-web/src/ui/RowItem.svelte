@@ -1,6 +1,6 @@
 <script lang="ts">
-  // One score in the library, as a card (grid) or a line (list): its first page, its number,
-  // title and composer. A tap selects it.
+  // One score in the library, as a line (Compact), a card with the top half of its first page (Normal) or with the
+  // whole page (Relaxed): its number, title and composer. A tap selects it, a double tap opens it.
   import type { LibraryView, Row } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
@@ -11,7 +11,14 @@
     view,
     selected,
     onSelect,
-  }: { row: Row; view: LibraryView; selected: boolean; onSelect: () => void } = $props();
+    onOpen,
+  }: {
+    row: Row;
+    view: LibraryView;
+    selected: boolean;
+    onSelect: () => void;
+    onOpen?: () => void;
+  } = $props();
 
   const byline = $derived(
     [
@@ -29,9 +36,11 @@
   class="row"
   data-selection-id={row.selection_id}
   class:card={view !== 'List'}
+  class:relaxed={view === 'Relaxed'}
   class:missing={row.missing}
   aria-current={selected ? 'true' : undefined}
   onclick={onSelect}
+  ondblclick={onOpen}
 >
   <span class="thumb"><Thumb name={row.thumbnail} /></span>
   <span class="text">
@@ -119,8 +128,18 @@
     padding: var(--space-s);
     background: var(--surface);
   }
+  /* Normal: the top half of the page (Android's SCORE_CARD_ASPECT / 2); Relaxed: the whole page. */
   .card .thumb {
     width: 100%;
+    aspect-ratio: 1 / 0.65;
+    border-radius: var(--space-s);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .relaxed .thumb {
+    aspect-ratio: 1 / 1.3;
+  }
+  .relaxed .thumb :global(img) {
+    object-fit: contain;
   }
   .card .text {
     padding: 0 var(--space-xs) var(--space-xs);

@@ -326,14 +326,25 @@
     client?.send({ type: 'dispatch', action });
   }
 
-  /** Ctrl K or ⌘K opens Search from the library; on Search it is kept from the browser. */
+  /** The key goes to a field being typed in. */
+  const typing = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.matches('input, textarea, select'));
+
+  /**
+   * The one search: Ctrl K or ⌘K, and / when nothing is being typed, open Search from the library and put the
+   * keyboard in its field; on Search they are kept from the browser.
+   */
   function keyDown(event: KeyboardEvent): void {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+    const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    const k = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+    if (!(slash || k) || (slash && typing(event.target))) return;
     if (document.querySelector('dialog[open]') !== null) return;
     const screen = snapshot?.screen.type;
     if (snapshot?.viewer !== null || (screen !== 'Library' && screen !== 'Search')) return;
     event.preventDefault();
     if (screen === 'Library') dispatch({ type: 'OpenSearch' });
+    else document.querySelector<HTMLInputElement>('main.search input[type="search"]')?.focus();
   }
 
   /**
@@ -537,6 +548,7 @@
         send={dispatch}
         onLibrary={() => (librarySheet = true)}
         {fromSearch}
+        dir={libraryShown ? libraryDir : null}
       />
     </div>
   {/if}

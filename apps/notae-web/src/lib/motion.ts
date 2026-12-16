@@ -49,3 +49,46 @@ export function screenChange(update: () => void, direction: 'forward' | 'back'):
   setTimeout(done, motion.fadeIn);
   return Promise.resolve();
 }
+
+/**
+ * Where each of [elements] in the window is now, for glide(). [elements] are in the order they go down the page (a
+ * list, or a grid row by row): the first in the window is found by halving, and only those in it are measured, so a
+ * library of thousands costs as much as one screen of it (#166).
+ */
+export function places(elements: ArrayLike<Element>): Map<Element, DOMRect> {
+  const shown = new Map<Element, DOMRect>();
+  let [low, high] = [0, elements.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (elements[middle]!.getBoundingClientRect().bottom > 0) high = middle;
+    else low = middle + 1;
+  }
+  for (let i = low; i < elements.length; i++) {
+    const box = elements[i]!.getBoundingClientRect();
+    if (box.top >= window.innerHeight) break;
+    shown.set(elements[i]!, box);
+  }
+  return shown;
+}
+
+/**
+ * FLIP: each element of [from] that the page moved since places() took it, within the window, is put back where it
+ * was and glides to its new place over Medium, emphasized; transforms only, nothing laid out again. One moved out of
+ * the window is there at once: gliding out, a `content-visibility: auto` element would be drawn again every frame. With
+ * less motion all are there at once.
+ */
+export function glide(from: Map<Element, DOMRect>): void {
+  const ms = duration(motion.medium);
+  if (ms === 0) return;
+  for (const [element, was] of from) {
+    if (!element.isConnected) continue;
+    const now = element.getBoundingClientRect();
+    if (now.bottom <= 0 || now.top >= window.innerHeight) continue;
+    const [dx, dy] = [was.left - now.left, was.top - now.top];
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+    element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+      duration: ms,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    });
+  }
+}

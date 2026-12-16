@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import '../look.css';
-import { duration, motion, reducedMotion, screenChange } from './motion';
+import { duration, glide, motion, places, reducedMotion, screenChange } from './motion';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -68,4 +68,48 @@ test('screen_change_with_view_transitions_updates_in_the_transition', async () =
     updated = true;
   }, 'forward');
   expect(updated).toBe(true);
+});
+
+test('glide_moves_what_moved_by_transform_only', () => {
+  prefersReduced(false);
+  const [moved, still] = [0, 1].map(() => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.height = '20px';
+    return box;
+  });
+  const before = places([moved!, still!]);
+  moved!.style.marginLeft = '100px';
+  glide(before);
+  const [animation] = moved!.getAnimations();
+  const frames = (animation?.effect as KeyframeEffect).getKeyframes();
+  expect(frames.map((frame) => frame.transform)).toEqual(['translate(-100px, 0px)', 'none']);
+  expect(frames.flatMap((frame) => Object.keys(frame))).not.toContain('left');
+  expect(animation?.effect?.getTiming().duration).toBe(220);
+  expect(still!.getAnimations()).toHaveLength(0);
+  animation?.cancel();
+  // With less motion nothing glides.
+  prefersReduced(true);
+  const again = places([moved!]);
+  moved!.style.marginLeft = '0px';
+  glide(again);
+  expect(moved!.getAnimations()).toHaveLength(0);
+  document.body.replaceChildren();
+});
+
+test('places_measures_only_the_window', () => {
+  const boxes = Array.from({ length: 100 }, () => {
+    const box = document.body.appendChild(document.createElement('div'));
+    box.style.height = '100px';
+    return box;
+  });
+  window.scrollTo(0, 2050);
+  const inWindow = boxes.filter((box) => {
+    const { top, bottom } = box.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight;
+  });
+  expect(inWindow.length).toBeGreaterThan(0);
+  expect(inWindow.length).toBeLessThan(boxes.length);
+  expect([...places(boxes).keys()]).toEqual(inWindow);
+  window.scrollTo(0, 0);
+  document.body.replaceChildren();
 });

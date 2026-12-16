@@ -274,6 +274,29 @@ input[role='switch']:checked::before {
   border-radius: 0;
 }
 
+/* A filter chip (the library's filter row): its name and a mark; filled while it narrows the list. */
+button.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  flex: none;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-s);
+  cursor: pointer;
+}
+
+button.chip[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
 /* A filled button for a score's or a set's actions: its icon, then its name. */
 button.tonal {
   display: inline-flex;

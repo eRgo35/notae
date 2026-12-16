@@ -62,24 +62,6 @@
 </dialog>
 
 <style>
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-s);
-    max-width: 100%;
-    min-height: 40px;
-    padding: 0 var(--space-m) 0 var(--space-s);
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-  .chip[aria-pressed='true'] {
-    border-color: transparent;
-    background: var(--accent-soft);
-  }
   .choices {
     display: grid;
     max-height: 60dvh;

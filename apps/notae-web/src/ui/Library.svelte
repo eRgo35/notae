@@ -13,37 +13,46 @@
 </script>
 
 <script lang="ts">
-  // The library: the sections (a side panel in a wide window, a bottom bar in a narrow one), the
-  // section's title and count, Search, the grid or list switch, the Library sheet and Settings, the
-  // banner, and the section's content: the scores, under the headings of the library's sections
-  // when it has any; the sets; or an open set with its tools. The chosen score's details sit beside
-  // the list in a wide window and over it in a narrow one.
+  // The library (W1, #157): the sidebar that folds into a rail in a wide window, the sections' bottom bar in a narrow
+  // one; the top bar with the one search field, where the large title comes once it scrolls away; the section's
+  // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
+  // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
+  // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
+  // double tap, or Open score, opens it.
+  import { untrack } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { quartOut } from 'svelte/easing';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
+  import { duration, glide, motion, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
-  import ComposerChip from './ComposerChip.svelte';
   import Details from './Details.svelte';
+  import FilterRow from './FilterRow.svelte';
   import Icon from './Icon.svelte';
   import RowItem from './RowItem.svelte';
   import Sections from './Sections.svelte';
   import SetCards from './SetCards.svelte';
   import SetView from './SetView.svelte';
   import ShareSetDialog from './ShareSetDialog.svelte';
+  import Sidebar from './Sidebar.svelte';
 
   let {
     snapshot,
     send,
     onLibrary,
     fromSearch = false,
+    dir = null,
   }: {
     snapshot: Snapshot;
     send: (action: Action) => void;
     onLibrary: () => void;
     /** Search just closed: the keyboard goes back to the Search button. */
     fromSearch?: boolean;
+    /** The library's generation folder, for the details to page through the chosen score. */
+    dir?: string | null;
   } = $props();
 
   const wideQuery = matchMedia('(min-width: 960px)');
@@ -71,9 +80,6 @@
   const hasDrawings = $derived(
     snapshot.set_cards.some((card) => card.id === setId && card.has_drawings),
   );
-  const showsComposers = $derived(
-    (key === 'all' || key.startsWith('composer:')) && snapshot.composers.length > 0,
-  );
   let sharing = $state(false);
 
   /** LibraryScreen.kt `EmptyState`: the section's empty title and detail. */
@@ -91,13 +97,30 @@
   const selection = $derived(snapshot.selection);
   const selectedId = $derived(selection?.row.selection_id ?? null);
 
-  const sidebar = $derived(wide && (selection === null || roomy));
+  /** The details are open beside the list. */
+  const paneOpen = $derived(wide && selection !== null);
   const collapsed = $derived(
     orientation.portrait
       ? snapshot.layout.sidebar_collapsed_portrait
       : snapshot.layout.sidebar_collapsed_landscape,
   );
-  const rail = $derived(sidebar && collapsed);
+  /** The user unfolded the sidebar the open pane had folded; it folds on its own again with the next pane. */
+  let unfolded = $state(false);
+  $effect(() => {
+    if (!paneOpen) unfolded = false;
+  });
+  /** Folded by the user, or on its own beside the details when the window has no room for both. */
+  const rail = $derived(wide && (collapsed || (paneOpen && !roomy && !unfolded)));
+
+  function toggleSidebar(): void {
+    if (!rail) {
+      send({ type: 'SetSidebarCollapsed', portrait: orientation.portrait, collapsed: true });
+      return;
+    }
+    unfolded = true;
+    if (collapsed)
+      send({ type: 'SetSidebarCollapsed', portrait: orientation.portrait, collapsed: false });
+  }
 
   type Group = { section: LibrarySection | null; heading: string | null; rows: Row[] };
 
@@ -169,6 +192,78 @@
     if (fromSearch) searchButton?.focus();
   });
 
+  /** The large title scrolled under the top bar, which shows it instead. */
+  let titled = $state(false);
+  let heading = $state<HTMLElement>();
+  let topBar = $state<HTMLElement>();
+  $effect(() => {
+    if (heading === undefined || topBar === undefined) return;
+    const bar = topBar.offsetHeight;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry !== undefined)
+          titled = !entry.isIntersecting && entry.boundingClientRect.top < bar;
+      },
+      { rootMargin: `-${bar}px 0px 0px 0px` },
+    );
+    observer.observe(heading);
+    return () => observer.disconnect();
+  });
+
+  /**
+   * A score that changed places in the list glides to its new one (W4, Medium). One that moves further than the
+   * window is tall is there at once: its old place was taken while the library was under another screen and not laid
+   * out, or it comes from far out of view, where a glide would only draw it again every frame.
+   */
+  function reorder(node: Element, places: { from: DOMRect; to: DOMRect }) {
+    const { from, to } = places;
+    const far =
+      Math.abs(from.top - to.top) > window.innerHeight ||
+      Math.abs(from.left - to.left) > window.innerWidth;
+    return far
+      ? { duration: 0 }
+      : flip(node, places, { duration: duration(motion.medium), easing: quartOut });
+  }
+
+  // The sidebar folding and the pane coming or going give the list a new width at once; the scores in view glide
+  // from their old places to their new ones (W4), nothing laid out frame by frame. Their old places are taken at the
+  // press that led to it, when the page is laid out already: taken as the page changes they would cost a layout of
+  // the whole library in that task (#166).
+  /**
+   * The most scores a list may draw for them to glide: reading the new places lays the whole grid out once more in
+   * that frame, which a list of a thousand cannot afford on a slow phone (perf.spec.ts); a longer list jumps.
+   */
+  const GLIDE_UP_TO = 300;
+  let pressed: Map<Element, DOMRect> | null = null;
+  const press = () => {
+    const tiles = rows?.querySelectorAll('li');
+    pressed = tiles === undefined || tiles.length > GLIDE_UP_TO ? null : places(tiles);
+  };
+  $effect(() => {
+    void [rail, paneOpen];
+    untrack(() => {
+      const from = pressed;
+      pressed = null;
+      // A resize observer hears of the list after the next frame's own layout and before its paint: the new places
+      // are read then without laying the page out again.
+      const list = rows;
+      if (from === null || list === undefined) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        glide(from);
+      });
+      after.observe(list);
+    });
+  });
+
+  const openScore = (row: Row) =>
+    send({
+      type: 'OpenPdf',
+      relative_path: row.relative_path,
+      note_key: row.note_key,
+      item_id: row.item_id,
+    });
+
   $effect(() => {
     if (selectedId !== null) {
       lastSelected = selectedId;
@@ -183,30 +278,21 @@
   });
 </script>
 
-<div class="library" class:sidebar class:rail class:split={wide && selection !== null}>
-  {#if !wide || selection === null || roomy}
-    <div class="sections" inert={!wide && selection !== null}>
-      {#if wide}
-        <button
-          type="button"
-          class="icon toggle"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? t('library_show_sidebar') : t('library_hide_sidebar')}
-          onclick={() =>
-            send({
-              type: 'SetSidebarCollapsed',
-              portrait: orientation.portrait,
-              collapsed: !collapsed,
-            })}
-        >
-          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} />
-        </button>
-      {/if}
-      <Sections {snapshot} {send} {rail} />
-    </div>
+<div
+  class="library"
+  class:wide
+  class:rail
+  class:split={paneOpen}
+  onpointerdowncapture={press}
+  onkeydowncapture={press}
+>
+  {#if wide}
+    <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
+  {:else}
+    <div inert={selection !== null}><Sections {snapshot} {send} /></div>
   {/if}
   <main class="list" inert={!wide && selection !== null}>
-    <header class="bar">
+    <header class="top" class:titled bind:this={topBar}>
       {#if setId !== null}
         <button
           type="button"
@@ -217,46 +303,42 @@
           <Icon name="back" />
         </button>
       {/if}
-      <div class="heading">
-        <h1>{titleText(snapshot.title)}</h1>
-        <p class="muted">{subtitleText(snapshot.subtitle)}</p>
-      </div>
       <button
         bind:this={searchButton}
         type="button"
-        class="icon"
+        class="search-field"
         aria-label={t('screen_search')}
+        aria-keyshortcuts="/"
         onclick={() => send({ type: 'OpenSearch' })}
       >
         <Icon name="search" />
+        <span class="hint">{t('search_placeholder')}</span>
+        <kbd aria-hidden="true">/</kbd>
       </button>
-      {#if !inSets && !snapshot.reordering}
-        <button
-          type="button"
-          class="icon"
-          aria-label={t(view === 'List' ? 'library_grid_view' : 'library_list_view')}
-          onclick={() => send({ type: 'SetLibraryView', view: view === 'List' ? 'Grid' : 'List' })}
-        >
-          <Icon name={view === 'List' ? 'grid' : 'list'} />
-        </button>
-      {/if}
+      <span class="bar-title" aria-hidden="true">{titleText(snapshot.title)}</span>
       <button type="button" class="icon" aria-label={t('web_library')} onclick={onLibrary}>
         <Icon name="library" />
       </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label={t('screen_settings')}
-        onclick={() => send({ type: 'OpenSettings' })}
-      >
-        <Icon name="settings" />
-      </button>
+      {#if !wide}
+        <button
+          type="button"
+          class="icon"
+          aria-label={t('screen_settings')}
+          onclick={() => send({ type: 'OpenSettings' })}
+        >
+          <Icon name="settings" />
+        </button>
+      {/if}
     </header>
+    <div class="heading" bind:this={heading}>
+      <h1>{titleText(snapshot.title)}</h1>
+      <p class="muted">{subtitleText(snapshot.subtitle)}</p>
+    </div>
     {#if setId !== null && snapshot.set_notes !== null && snapshot.set_notes !== ''}
       <p class="description">{snapshot.set_notes}</p>
     {/if}
-    {#if showsComposers}
-      <div class="tools"><ComposerChip {snapshot} {send} /></div>
+    {#if !inSets && !snapshot.reordering}
+      <FilterRow {snapshot} {send} />
     {/if}
     {#if inSets && snapshot.set_cards.length > 0}
       <div class="tools">
@@ -322,28 +404,50 @@
       <div class="groups" bind:this={rows}>
         {#each shownGroups as group (group.section?.from)}
           {#if group.heading !== null}<h2>{group.heading}</h2>{/if}
-          <ul class:grid={view !== 'List'}>
-            {#each group.rows as row (row.selection_id)}
-              <li>
-                <RowItem
-                  {row}
-                  {view}
-                  selected={selection?.row.selection_id === row.selection_id}
-                  onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
-                />
-              </li>
-            {/each}
+          <ul class:grid={view !== 'List'} class:relaxed={view === 'Relaxed'}>
+            <!-- A short list's scores glide to their new places when they change order; a long one's are not all
+                 measured at each change (#166). -->
+            {#if snapshot.rows.length <= GLIDE_UP_TO}
+              {#each group.rows as row (row.selection_id)}
+                <li animate:reorder>
+                  {@render tile(row)}
+                </li>
+              {/each}
+            {:else}
+              {#each group.rows as row (row.selection_id)}
+                <li>{@render tile(row)}</li>
+              {/each}
+            {/if}
           </ul>
         {/each}
       </div>
     {/if}
   </main>
   {#if selection !== null}
-    <div class={wide ? 'beside' : 'over'}>
-      <Details {selection} {send} {setName} />
-    </div>
+    {#if wide}
+      <aside class="pane"><Details {selection} {send} {setName} {dir} /></aside>
+    {:else}
+      <button
+        type="button"
+        class="scrim"
+        tabindex="-1"
+        aria-label={t('details_back')}
+        onclick={() => send({ type: 'ClearSelection' })}
+      ></button>
+      <div class="sheet"><Details {selection} {send} {setName} {dir} /></div>
+    {/if}
   {/if}
 </div>
+
+{#snippet tile(row: Row)}
+  <RowItem
+    {row}
+    {view}
+    selected={selection?.row.selection_id === row.selection_id}
+    onSelect={() => send({ type: 'SelectScore', selection_id: row.selection_id })}
+    onOpen={() => openScore(row)}
+  />
+{/snippet}
 
 {#if sharing && setId !== null}
   <ShareSetDialog {setId} {hasDrawings} {send} onClose={() => (sharing = false)} />
@@ -353,7 +457,7 @@
   .library {
     box-sizing: border-box;
     min-height: 100dvh;
-    padding: var(--space-s) var(--space-m) var(--space-l);
+    padding: 0 var(--space-m) var(--space-l);
   }
   /* A narrow window keeps the foot of the list clear of the bottom bar. */
   @media (max-width: 959.98px) {
@@ -361,34 +465,23 @@
       padding-bottom: calc(88px + env(safe-area-inset-bottom));
     }
   }
-  .library.sidebar,
-  .library.split {
+  /* The columns change once, at once: the sidebar's own layer and the scores move (W4), never the columns. */
+  .library.wide {
     display: grid;
-    gap: var(--space-l);
+    grid-template-columns: 232px minmax(0, 1fr);
+    padding: 0;
   }
-  .library.sidebar {
-    grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  .library.wide.rail {
+    grid-template-columns: 72px minmax(0, 1fr);
   }
-  .library.split {
-    grid-template-columns: minmax(0, 1fr) var(--wide-details);
+  .library.wide.split {
+    grid-template-columns: 232px minmax(0, 1fr) var(--wide-details);
   }
-  .library.sidebar.split {
-    grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--wide-details);
+  .library.wide.rail.split {
+    grid-template-columns: 72px minmax(0, 1fr) var(--wide-details);
   }
-  .library.rail {
-    grid-template-columns: var(--rail) minmax(0, 1fr);
-  }
-  .library.rail.split {
-    grid-template-columns: var(--rail) minmax(0, 1fr) var(--wide-details);
-  }
-  .toggle {
-    margin-bottom: var(--space-xs);
-  }
-  .library.sidebar .sections {
-    position: sticky;
-    top: var(--space-s);
-    align-self: start;
-    padding-top: 64px;
+  .wide .list {
+    padding: 0 28px var(--space-l);
   }
   .tools {
     display: flex;
@@ -406,13 +499,81 @@
     gap: var(--space-m);
     min-width: 0;
   }
-  .heading {
+  /* The top bar: the one search field, the title once the large one has scrolled under it, the Library sheet. */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-s);
+    min-height: 64px;
+    background: var(--bg);
+  }
+  .search-field {
+    display: flex;
+    flex: 0 1 340px;
+    align-items: center;
+    gap: var(--space-s);
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 10px;
+    background: var(--field);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--text-s);
+    text-align: start;
+    cursor: text;
+  }
+  .search-field :global(svg) {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+  .hint {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface);
+    font: 0.75rem var(--font);
+  }
+  .bar-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity var(--motion-short) var(--ease-standard),
+      transform var(--motion-short) var(--ease-standard);
+  }
+  .titled .bar-title {
+    opacity: 1;
+    transform: none;
+  }
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    margin: var(--space-s) 0 0;
   }
   h1 {
     margin: 0;
-    font-size: var(--text-l);
+    font-size: 1.625rem;
+    font-weight: 650;
   }
   .heading p {
     margin: 0;
@@ -457,8 +618,11 @@
   }
   ul.grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: var(--space-m);
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 20px var(--space-m);
+  }
+  ul.grid.relaxed {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
   }
   /* A score out of view costs no style or layout work; it keeps the room it last took (#166). */
   li {
@@ -466,13 +630,68 @@
     contain-intrinsic-size: auto 64px;
   }
   ul.grid li {
+    contain-intrinsic-size: auto 11rem;
+  }
+  ul.grid.relaxed li {
     contain-intrinsic-size: auto 18rem;
   }
-  .beside {
+  /* The details pane on the right (W1): it slides in from the end (W4, Medium). */
+  .pane {
     position: sticky;
-    top: var(--space-s);
+    top: 0;
     align-self: start;
-    max-height: calc(100dvh - 2 * var(--space-s));
+    height: 100dvh;
     overflow: auto;
+    border-inline-start: 1px solid var(--line);
+    background: var(--surface);
+    animation: pane-in var(--motion-medium) var(--ease-emphasized) both;
+  }
+  @keyframes pane-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--motion-shift));
+    }
+  }
+  /* A narrow window: the details are a sheet at most 640 px wide, over a scrim, sliding up (W4, Medium). */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    padding: 0;
+    border: none;
+    background: var(--scrim);
+    animation: fade-in var(--motion-short) linear both;
+  }
+  .sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    box-sizing: border-box;
+    width: min(640px, 100%);
+    max-height: 90dvh;
+    margin: 0 auto;
+    overflow: auto;
+    border-radius: 28px 28px 0 0;
+    background: var(--surface);
+    animation: sheet-in var(--motion-medium) var(--ease-emphasized) both;
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pane,
+    .sheet {
+      animation: none;
+    }
+    .bar-title {
+      transition: none;
+    }
   }
 </style>
