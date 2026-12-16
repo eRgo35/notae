@@ -97,9 +97,14 @@ class SelectionState(initial: Set<String> = emptySet()) {
     }
 
     companion object {
-        val Saver: Saver<SelectionState, Any> = listSaver({ it.ids.toList() }, { SelectionState(it.toSet()) })
+        /** Saves the picks, but none past [SAVED_PICKS_MAX]: they would push the activity's saved state past its limit. */
+        val Saver: Saver<SelectionState, Any> =
+            listSaver({ if (it.ids.size > SAVED_PICKS_MAX) emptyList() else it.ids.toList() }, { SelectionState(it.toSet()) })
     }
 }
+
+/** The most picks a section saves across process death; a bigger selection (All on a large library) is not saved. */
+internal const val SAVED_PICKS_MAX = 500
 
 /** The most scores Share sends at once: each rides twice in one intent, and about a thousand pass the Binder limit. */
 internal const val SHARE_MAX = 100

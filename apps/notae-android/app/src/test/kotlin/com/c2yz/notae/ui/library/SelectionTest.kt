@@ -437,4 +437,14 @@ class SelectionTest {
         compose.onNodeWithText("Share").performClick()
         assertEquals(1, shared)
     }
+
+    /** A few thousand picks would push the activity's saved state past its limit: past the cap, none are saved (M5). */
+    @Test
+    fun a_huge_selection_is_not_saved() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        fun saved(count: Int) = with(SelectionState.Saver) { scope.save(SelectionState(List(count) { "key-$it" }.toSet())) } as List<*>? ?: emptyList<Any>()
+
+        assertEquals(SAVED_PICKS_MAX, saved(SAVED_PICKS_MAX).size)
+        assertEquals(emptyList<Any>(), saved(SAVED_PICKS_MAX + 1))
+    }
 }
