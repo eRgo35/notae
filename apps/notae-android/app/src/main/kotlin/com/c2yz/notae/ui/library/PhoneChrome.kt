@@ -228,7 +228,7 @@ private fun SetSortConfirm(by: ScoreSort?, onCancel: () -> Unit, onConfirm: (Sco
         AnimatedOverlay(by) { sort ->
             val c = NotaeTheme.colors
             val title = stringResource(R.string.set_sort_confirm_title)
-            NotaeDialog(title, onDismiss = onCancel) {
+            NotaeDialog(title, onDismiss = onCancel, question = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.set_sort_confirm_body), color = c.muted, fontSize = 15.sp)

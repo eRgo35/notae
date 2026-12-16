@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -127,6 +129,17 @@ class ZipImportTest {
     fun the_replace_question_is_a_heading() {
         compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.Confirm("Nutki.zip", Uri.parse("content://x/1")))) } }
         compose.onNodeWithText("Replace your library with the scores in “Nutki.zip”?").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    /** The replace question is a short one: on a tablet, compact and at the bottom like Turn off sync. */
+    @Test
+    fun the_replace_question_is_compact_at_the_bottom_on_a_tablet() {
+        compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.Confirm("Nutki.zip", Uri.parse("content://x/1")))) } }
+        val card = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).getBoundsInRoot()
+        val window = compose.onRoot().getBoundsInRoot()
+
+        assertEquals(440f, (card.right - card.left).value, 0.5f)
+        assertEquals(40f, (window.bottom - card.bottom).value, 0.5f)
     }
 
     @Test
