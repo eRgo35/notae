@@ -19,7 +19,7 @@
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
   // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
   // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte).
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -99,10 +99,12 @@
   /**
    * The scores picked by a long press, Ctrl/⌘-click or Shift-click, by selection id (Selection.kt `SelectionState`),
    * in a list of scores: not among the sets or in a set. Picking lasts while a picked score is still shown, and a new
-   * section starts without picks. [anchor] is where a Shift-click's range starts.
+   * section starts without picks. [anchor] is where a Shift-click's range starts; [lastPicked] the score the keyboard
+   * goes back to when the picking ends.
    */
   let picks = $state.raw<ReadonlySet<string>>(new Set());
   let anchor: string | null = null;
+  let lastPicked: string | null = null;
   const pickable = $derived(!inSets && setId === null);
   const picked = $derived(
     pickable && picks.size > 0 ? snapshot.rows.filter((row) => picks.has(row.selection_id)) : [],
@@ -112,11 +114,23 @@
     void key;
     picks = new Set();
     anchor = null;
+    lastPicked = null;
+  });
+  // Picks whose scores went (a rescan, a sync) are dropped: they would come back with the next pick.
+  $effect.pre(() => {
+    if (picks.size === picked.length) return;
+    picks = new Set(picked.map((row) => row.selection_id));
+    if (anchor !== null && !picks.has(anchor)) anchor = null;
   });
 
   function setPicks(ids: Iterable<string>): void {
+    const was = picks.size;
     picks = new Set(ids);
-    if (picks.size === 0) anchor = null;
+    if (picks.size > 0 || was === 0) return;
+    // The picking ended (Escape or an action of the bar, which goes with it): the keyboard goes back to the list.
+    anchor = null;
+    if (lastPicked !== null)
+      rows?.querySelector<HTMLElement>(`[data-selection-id="${lastPicked}"]`)?.focus();
   }
 
   function pick(row: Row, how: 'toggle' | 'range'): void {
@@ -127,16 +141,37 @@
     if (how === 'range' && from >= 0) {
       const to = order.indexOf(row.selection_id);
       const range = order.slice(Math.min(from, to), Math.max(from, to) + 1);
+      lastPicked = row.selection_id;
       setPicks([...picks, ...range]);
       return;
     }
     const id = row.selection_id;
     anchor = id;
+    if (!picks.has(id)) lastPicked = id;
     setPicks(picks.has(id) ? [...picks].filter((other) => other !== id) : [...picks, id]);
   }
 
+  let root = $state<HTMLElement>();
+
+  /** Select in the details (the keyboard's way in): picking starts with the score, and the keyboard is in the bar. */
+  function selectFromDetails(row: Row): void {
+    pick(row, 'toggle');
+    flushSync();
+    root?.querySelector<HTMLElement>('[role="toolbar"] button:not(:disabled)')?.focus();
+  }
+
+  /** The details' score, when it is one of the list's and can be picked. */
+  const detailsPick = $derived.by(() => {
+    const row = selection?.row;
+    if (!pickable || row === undefined) return undefined;
+    if (!snapshot.rows.some((other) => other.selection_id === row.selection_id)) return undefined;
+    return () => selectFromDetails(row);
+  });
+
+  /** The details are shown: not while picking, which clears them (the core's answer comes a moment later). */
+  const detailsShown = $derived(selection !== null && !selecting);
   /** The details are open beside the list. */
-  const paneOpen = $derived(wide && selection !== null);
+  const paneOpen = $derived(wide && detailsShown);
   const collapsed = $derived(
     orientation.portrait
       ? snapshot.layout.sidebar_collapsed_portrait
@@ -327,19 +362,22 @@
         ?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`)
         ?.scrollIntoView({ block: 'nearest' });
     } else if (lastSelected !== null) {
-      rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();
+      // Closed by Select, the keyboard stays in the selection's bar.
+      if (!untrack(() => selecting))
+        rows?.querySelector<HTMLElement>(`[data-selection-id="${lastSelected}"]`)?.focus();
       lastSelected = null;
     }
   });
 </script>
 
 <div
+  bind:this={root}
   class="library"
   class:wide
   class:rail
   class:split={paneOpen}
   class:selecting
-  style:--bar-start={wide ? (rail ? '72px' : '232px') : null}
+  style:--bar-start={wide ? (rail ? 'var(--rail)' : 'var(--sidebar)') : null}
   style:--bar-end={paneOpen ? 'var(--wide-details)' : null}
   onpointerdowncapture={press}
   onkeydowncapture={press}
@@ -347,9 +385,9 @@
   {#if wide}
     <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
   {:else if !selecting}
-    <div inert={selection !== null}><Sections {snapshot} {send} /></div>
+    <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}
-  <main class="list" inert={!wide && selection !== null}>
+  <main class="list" inert={!wide && detailsShown}>
     <header class="top" class:titled bind:this={topBar}>
       {#if setId !== null}
         <button
@@ -491,9 +529,11 @@
       </div>
     {/if}
   </main>
-  {#if selection !== null}
+  {#if selection !== null && detailsShown}
     {#if wide}
-      <aside class="pane"><Details {selection} {send} {setName} {dir} /></aside>
+      <aside class="pane">
+        <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
+      </aside>
     {:else}
       <button
         type="button"
@@ -502,7 +542,9 @@
         aria-label={t('details_back')}
         onclick={() => send({ type: 'ClearSelection' })}
       ></button>
-      <div class="sheet"><Details {selection} {send} {setName} {dir} /></div>
+      <div class="sheet">
+        <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
+      </div>
     {/if}
   {/if}
 </div>
@@ -538,17 +580,17 @@
   /* The columns change once, at once: the sidebar's own layer and the scores move (W4), never the columns. */
   .library.wide {
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: var(--sidebar) minmax(0, 1fr);
     padding: 0;
   }
   .library.wide.rail {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: var(--rail) minmax(0, 1fr);
   }
   .library.wide.split {
-    grid-template-columns: 232px minmax(0, 1fr) var(--wide-details);
+    grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--wide-details);
   }
   .library.wide.rail.split {
-    grid-template-columns: 72px minmax(0, 1fr) var(--wide-details);
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--wide-details);
   }
   .wide .list {
     padding: 0 28px var(--space-l);

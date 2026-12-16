@@ -385,3 +385,33 @@ test('a set row is dragged in place by its handle', async ({ page }) => {
   await page.mouse.up();
   await expect(rows.last()).toContainText(firstTitle);
 });
+
+test('the keyboard alone starts picking from the details, and gets back to the score', async ({
+  page,
+}) => {
+  await imported(page);
+  const gaudete = tile(page, /Gaudete/);
+  await gaudete.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Score details' })).toBeVisible();
+  // Tab to the details' Select.
+  let onSelect = false;
+  for (let i = 0; i < 40 && !onSelect; i++) {
+    await page.keyboard.press('Tab');
+    onSelect = await page.evaluate(
+      () => document.activeElement?.getAttribute('aria-label') === 'Select',
+    );
+  }
+  expect(onSelect).toBe(true);
+  await page.keyboard.press('Enter');
+
+  const bar = page.getByRole('toolbar');
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 selected' })).toBeVisible();
+  await expect(bar.locator(':focus')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Score details' })).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  await expect(gaudete).toBeFocused();
+});

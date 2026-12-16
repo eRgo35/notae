@@ -99,8 +99,8 @@
 <style>
   /* One size folded or not: only the panel behind it and the names move. */
   .sidebar {
-    --open: 232px;
-    --folded: 72px;
+    --open: var(--sidebar);
+    --folded: var(--rail);
     position: sticky;
     top: 0;
     z-index: 1;

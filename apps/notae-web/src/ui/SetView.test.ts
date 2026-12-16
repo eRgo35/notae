@@ -128,8 +128,11 @@ test('set_rows_reorder_by_drag: a row is dragged in place, without reorder mode'
   grip.dispatchEvent(pointer('pointerdown', 300));
   grip.dispatchEvent(pointer('pointermove', 300 - height * 2));
   flushSync();
-  // The dragged row lifts.
-  expect(grip.closest('li')!.classList.contains('dragged')).toBe(true);
+  // The dragged row lifts: its scale and shadow move over Medium, its place follows the pointer at once.
+  const lifted = grip.closest('li')!;
+  expect(lifted.classList.contains('dragged')).toBe(true);
+  expect(lifted.style.transform).toMatch(/^translateY\([-\d.]+px\)$/);
+  expect(getComputedStyle(lifted).transitionProperty).toBe('scale, box-shadow');
   grip.dispatchEvent(pointer('pointerup', 300 - height * 2));
   expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'item-Gloria', index: 0 }]);
 });

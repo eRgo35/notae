@@ -24,6 +24,7 @@
     send,
     setName = null,
     dir = null,
+    onPick,
   }: {
     selection: Selection;
     send: (action: Action) => void;
@@ -31,6 +32,8 @@
     setName?: string | null;
     /** The library's generation folder: with it the first page pages through the score. */
     dir?: string | null;
+    /** Select (Android's TalkBack "Select"): starts picking scores with this one, the keyboard's way in. */
+    onPick?: () => void;
   } = $props();
 
   let region = $state<HTMLElement>();
@@ -189,6 +192,17 @@
       >
         <Icon name="edit" />
       </button>
+      {#if onPick !== undefined}
+        <button
+          type="button"
+          class="icon"
+          aria-label={t('selection_select')}
+          title={t('selection_select')}
+          onclick={onPick}
+        >
+          <Icon name="check" />
+        </button>
+      {/if}
     </span>
   </div>
   <div class="preview">

@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
-import type { Snapshot } from '../lib/core/types';
+import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
 import Library from './Library.svelte';
 
@@ -9,6 +9,7 @@ const snapshot = golden as Snapshot;
 let shown: ReturnType<typeof mount> | null = null;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (shown !== null) void unmount(shown);
   shown = null;
   document.body.replaceChildren();
@@ -30,7 +31,11 @@ const section = (section_key: string, count: number): Snapshot => ({
 function show(first: Snapshot) {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
-  const props = $state({ snapshot: first, send: () => {}, onLibrary: () => {} });
+  const props = $state({
+    snapshot: first,
+    send: (() => {}) as (action: Action) => void,
+    onLibrary: () => {},
+  });
   shown = mount(Library, { target, props });
   flushSync();
   const drawn = () => target.querySelectorAll('.groups li').length;
@@ -69,4 +74,47 @@ test('back in a long section it is drawn in parts again; a new snapshot of it is
   await nextTask(100);
   flushSync();
   expect(drawn()).toBe(500);
+});
+
+test('picks whose scores are gone (a rescan, a sync) are dropped, not revived', () => {
+  const all = section('all', 4);
+  const { props } = show(all);
+  const tile = (id: string) => document.querySelector<HTMLElement>(`[data-selection-id="${id}"]`)!;
+  tile('s1').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+  flushSync();
+  const count = () => document.querySelector('.selection-count')?.textContent?.trim() ?? null;
+  expect(count()).toBe('1 selected');
+  props.snapshot = { ...all, rows: all.rows.filter((row) => row.selection_id !== 's1') };
+  flushSync();
+  expect(count()).toBeNull();
+  props.snapshot = all;
+  flushSync();
+  expect(count()).toBeNull();
+  // The next pick starts afresh.
+  tile('s2').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+  flushSync();
+  expect(count()).toBe('1 selected');
+});
+
+test('set rows glide to their new places when the set changes order', () => {
+  const piece = (i: number): SetEntry => ({
+    type: 'Piece',
+    row: { ...snapshot.rows[0]!, selection_id: `p${i}`, item_id: `item-${i}`, title: `Piece ${i}` },
+  });
+  const inSet = (order: number[]): Snapshot => ({
+    ...snapshot,
+    section_key: 'set:x',
+    title: { type: 'Set', name: 'X' },
+    selection: null,
+    set_entries: order.map(piece),
+  });
+  const { props } = show(inSet([0, 1, 2]));
+  const animate = vi.spyOn(Element.prototype, 'animate');
+  props.snapshot = inSet([2, 0, 1]);
+  flushSync();
+  const moved = animate.mock.contexts.filter((element) =>
+    (element as Element).matches('ol.rows li'),
+  );
+  expect(moved.length).toBeGreaterThan(0);
+  expect(animate.mock.calls[0]![1]).toMatchObject({ duration: 220 });
 });

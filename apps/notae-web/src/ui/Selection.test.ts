@@ -206,3 +206,32 @@ test('bar_slides_up_with_medium_motion', () => {
   expect((frames as Keyframe[])[0]!.transform).toBe('translateY(100%)');
   expect(options).toMatchObject({ duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
 });
+
+test('Select in the details starts picking with that score and puts the keyboard in the bar', () => {
+  const shownLibrary = library();
+  const row = shownLibrary.rows[1]!;
+  const { button, count, sent, target } = show({
+    ...shownLibrary,
+    selection: { row, previous: null, next: null, position: null },
+  });
+  const select = button('Select');
+  expect(select).toBeDefined();
+  click(select!);
+  expect(count()).toBe('1 selected');
+  expect(sent).toContainEqual({ type: 'ClearSelection' });
+  const bar = target.querySelector('[role="toolbar"]')!;
+  expect(bar.contains(document.activeElement)).toBe(true);
+});
+
+test('when picking ends, the keyboard goes back to the last picked score', () => {
+  const { tile, button } = show();
+  click(tile(1), { ctrlKey: true });
+  click(tile(2), { ctrlKey: true });
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  flushSync();
+  expect(document.activeElement).toBe(tile(2));
+  click(tile(3), { ctrlKey: true });
+  button('Share')!.focus();
+  click(button('Share')!);
+  expect(document.activeElement).toBe(tile(3));
+});

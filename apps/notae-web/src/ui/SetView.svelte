@@ -5,6 +5,7 @@
   // and Move down, for the keyboard. An empty set offers Add pieces.
   import type { Action, SetEntry } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import { glide } from '../lib/motion';
   import { dropIndex } from '../lib/reorder';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
@@ -72,9 +73,18 @@
     };
   }
 
-  /** Where the dragged row is drawn: under the pointer, lifted (W4: scale 1.02 and a shadow). */
+  /** Where the dragged row is drawn: under the pointer, at once; its lift (.dragged) comes over Medium. */
   function lift(id: string | null): string | null {
-    return drag !== null && drag.id === id ? `translateY(${drag.dy}px) scale(1.02)` : null;
+    return drag !== null && drag.id === id ? `translateY(${drag.dy}px)` : null;
+  }
+
+  /**
+   * A row glides from its old place to its new one when the set changes order (a drop, Move up or down, Sort set:
+   * W4, Medium); glide() honours less motion.
+   */
+  function reorder(node: Element, { from }: { from: DOMRect; to: DOMRect }) {
+    glide(new Map([[node, from]]));
+    return { duration: 0 };
   }
 
   function dragMove(event: PointerEvent) {
@@ -111,7 +121,11 @@
   <ol class="reorder">
     {#each entries as entry, i (key(entry, i))}
       {@const item_id = itemId(entry)}
-      <li class:dragged={drag !== null && drag.id === item_id} style:transform={lift(item_id)}>
+      <li
+        animate:reorder
+        class:dragged={drag !== null && drag.id === item_id}
+        style:transform={lift(item_id)}
+      >
         <span class="position">{i + 1}</span>
         <span class="label">{label(entry)}</span>
         {#if item_id !== null}
@@ -180,7 +194,11 @@
   <ol class="rows">
     {#each entries as entry, i (key(entry, i))}
       {@const item_id = itemId(entry)}
-      <li class:dragged={drag !== null && drag.id === item_id} style:transform={lift(item_id)}>
+      <li
+        animate:reorder
+        class:dragged={drag !== null && drag.id === item_id}
+        style:transform={lift(item_id)}
+      >
         <span class="position" aria-hidden="true">{i + 1}</span>
         {#if entry.type === 'Piece'}
           <RowItem
@@ -354,6 +372,23 @@
     position: relative;
     z-index: 1;
     box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  }
+  /* The dragged row lifts (W4: scale 1.02 and a shadow, Medium); only those move, its place follows the pointer. */
+  .rows li,
+  .reorder li {
+    transition-property: scale, box-shadow;
+    transition-duration: var(--motion-medium);
+    transition-timing-function: var(--ease-emphasized);
+  }
+  .rows li.dragged,
+  .reorder li.dragged {
+    scale: 1.02;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rows li,
+    .reorder li {
+      transition: none;
+    }
   }
   .menu {
     display: grid;
