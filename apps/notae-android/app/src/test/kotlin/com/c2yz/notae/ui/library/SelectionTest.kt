@@ -1,20 +1,28 @@
 package com.c2yz.notae.ui.library
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.unit.Density
-import com.c2yz.notae.ui.assertAllClickablesLabelled
-import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -24,22 +32,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.unit.Density
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
-import com.c2yz.notae.core.Selection
-import com.c2yz.notae.nav.NotaeNavDisplay
-import kotlin.math.abs
 import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
+import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.ui.assertAllClickablesLabelled
+import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.theme.NotaeTheme
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -292,6 +296,8 @@ class SelectionTest {
     fun tablet_long_press_selects_and_folds_menu() {
         show()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+        // As on the phone, a long press picks, so the tiles carry no ⋮.
+        compose.onAllNodesWithContentDescription("More actions for", substring = true).assertCountEquals(0)
         // TalkBack offers the long press as "Select", as on the phone.
         val tile = compose.onNodeWithContentDescription("Agnus Dei").fetchSemanticsNode()
         assertEquals("Select", tile.config[SemanticsActions.OnLongClick].label)
@@ -352,17 +358,34 @@ class SelectionTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun selection_survives_rotation() {
+        // The window turns from landscape (two panes, side menu) to portrait (800 dp: the rail, details as a sheet).
+        var portrait by mutableStateOf(false)
         val restore = StateRestorationTester(compose)
-        restore.setContent { NotaeTheme { LibraryScreen(snapshot, { actions += it }) } }
+        restore.setContent {
+            val window = LocalConfiguration.current
+            val turned = remember(window, portrait) {
+                Configuration(window).apply { if (portrait) { screenWidthDp = 800; screenHeightDp = 1280 } }
+            }
+            CompositionLocalProvider(LocalConfiguration provides turned) { NotaeTheme { LibraryScreen(snapshot, { actions += it }) } }
+        }
         longPress("Agnus Dei")
         compose.onNodeWithContentDescription("Alleluja").performClick()
+        assertEquals(6, columns())
 
+        portrait = true
         restore.emulateSavedInstanceStateRestore()
 
         compose.onNodeWithText("2 selected").assertIsDisplayed()
         compose.onNodeWithContentDescription("Agnus Dei").assertIsSelected()
         compose.onNodeWithContentDescription("Alleluja").assertIsSelected()
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+        assertEquals(4, columns())
+        // Details with one picked still shows it (in the sheet below 960 dp) and ends the selection.
+        compose.onNodeWithContentDescription("Alleluja").performClick()
+        compose.onNodeWithText("Details").performClick()
+        assertEquals(listOf<Action>(Action.SelectScore("key-0")), actions)
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
     }
 
     @Test

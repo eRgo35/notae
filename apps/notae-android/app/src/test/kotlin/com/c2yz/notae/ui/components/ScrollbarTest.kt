@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -117,12 +118,17 @@ class ScrollbarTest {
 
     private fun moreActions(title: String) = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("More actions for $title"))
 
+    /** A score's own target, named after its title (", Favorite" may follow): outside a set a tablet's tiles have no ⋮. */
+    private fun score(title: String) = SemanticsMatcher("score $title") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it == title || it.startsWith("$title, ") } == true
+    }
+
     private fun library(view: LibraryView, tag: String) {
         // Full rows of four in the grid, and short last rows.
         for (sizes in listOf(listOf(12, 12, 12, 12, 12), listOf(13, 11, 14, 10, 13), listOf(5, 5, 5, 5, 5))) {
             for (headings in listOf(true, false)) {
                 val snapshot = library(sizes, headings).withView(view)
-                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), moreActions("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
+                assertReachesTheEnd("$view $sizes headings=$headings", hasTestTag(tag), score("Title ${500 + sizes.last() - 1}")) { LibraryScreen(snapshot, {}) }
             }
         }
     }

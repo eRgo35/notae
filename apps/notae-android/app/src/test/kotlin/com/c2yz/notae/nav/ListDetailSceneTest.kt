@@ -111,6 +111,10 @@ class ListDetailSceneTest {
     private val libraryTitle = hasText("All scores") and isHeading()
     private val ave = rows.indexOfFirst { it.title == "Ave Maria" }
 
+    /** Inside a set, where a tablet's tiles keep their ⋮ (outside one a long press picks): Kyrie eleison, item 2. */
+    private val palm = Fixture.palmSunday()
+    private val kyrie = 1
+
     @Test
     fun the_keyboard_keeps_both_panes() {
         WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
@@ -281,8 +285,8 @@ class ListDetailSceneTest {
 
     @Test
     fun keys_step_again_after_an_overlay_closes_beside_the_library() {
-        val next = Action.SelectScore(rows[ave + 1].selectionId)
-        show(selecting(ave))
+        val next = Action.SelectScore(palm.rows[kyrie + 1].selectionId)
+        show(selecting(kyrie, palm))
 
         // The metadata editor opens over both panes and closes again.
         val editing = snapshot
@@ -293,8 +297,9 @@ class ListDetailSceneTest {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf<Action>(next), actions)
 
-        // The library's own ⋮ menu opens at the ⋮ in its pane, and Escape closes it.
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        // The library's own ⋮ menu (a set's: elsewhere a long press picks instead) opens at the ⋮ in its pane, and
+        // Escape closes it.
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         compose.onNode(isPopup()).assertExists()
         libraryRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
@@ -328,10 +333,10 @@ class ListDetailSceneTest {
 
     @Test
     fun escape_closes_the_sheet_beside_the_details_not_the_details() {
-        show(selecting(ave))
+        show(selecting(kyrie, palm))
         enterTouchMode()
 
-        compose.onNodeWithContentDescription("More actions for Ave Maria").performClick()
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
         // The menu's Edit details, beside the details' own.
         compose.onAllNodesWithText("Edit details").assertCountEquals(2)
         libraryRoot().performKeyInput { pressKey(Key.Escape) }
@@ -345,9 +350,9 @@ class ListDetailSceneTest {
     fun a_keyboard_opened_sheet_beside_the_details_focuses_its_first_action() {
         // Opened with Enter, as with a keyboard, so the window is not in touch mode: the library takes focus when the
         // sheet opens (for Escape in touch mode), and the sheet's first action must still win it.
-        show(selecting(ave))
+        show(selecting(kyrie, palm))
         setTouchMode(false)
-        compose.onNodeWithContentDescription("More actions for Ave Maria").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithContentDescription("More actions for Kyrie eleison").requestFocus().performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertFalse(compose.activity.window.decorView.isInTouchMode)
         // The details have an Open score button too, in the right pane; the sheet sits over the library on the left.
@@ -361,7 +366,7 @@ class ListDetailSceneTest {
      * into Back and closes; Compose's test input reaches only Compose, so Escape goes to the library, which closes the
      * menu as it closes a sheet.
      */
-    private fun libraryRoot() = compose.onNode(isRoot() and hasAnyDescendant(hasContentDescription("More actions for Ave Maria")))
+    private fun libraryRoot() = compose.onNode(isRoot() and hasAnyDescendant(hasContentDescription("More actions for Kyrie eleison")))
 
     /** A tablet is in touch mode, where the sheet's actions cannot take the focus. */
     private fun enterTouchMode() = setTouchMode(true)

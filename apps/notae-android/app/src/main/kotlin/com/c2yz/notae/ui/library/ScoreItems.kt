@@ -444,7 +444,8 @@ internal fun ScoreCard(
 ) {
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
-    val more = showsMore(onLongPress, checked)
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -509,7 +510,8 @@ internal fun ScoreRow(
     val c = NotaeTheme.colors
     val highlighted = selected || row.justOpened
     val compact = windowWidthClass() == WidthClass.COMPACT
-    val more = showsMore(onLongPress, checked)
+    // No ⋮ where a long press selects the score: the selection's bar holds its actions.
+    val more = onLongPress == null
     val shape = RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -606,14 +608,6 @@ internal class ScoreTaps(val open: (ScoreRowData) -> Unit) {
     var armedDown: Long? = null
     var armedUp = Long.MIN_VALUE / 2
 }
-
-/**
- * Whether a card or row shows its ⋮. A phone's tiles have none where a long press picks the score ([onLongPress]): the
- * selection's bar holds the actions. A tablet's keep it, and drop it only while picking ([checked]), as in T3.
- */
-@Composable
-private fun showsMore(onLongPress: (() -> Unit)?, checked: Boolean?): Boolean =
-    onLongPress == null || (checked == null && windowChrome().let { it != Chrome.BOTTOM_BAR && it != Chrome.SLIM_RAIL })
 
 /** The library's [ScoreTaps] on a tablet; null (a phone, picking scores) leaves the tap alone. */
 internal val LocalScoreTaps = compositionLocalOf<ScoreTaps?> { null }
