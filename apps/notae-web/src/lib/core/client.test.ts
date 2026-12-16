@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import type { FromWorker, ToWorker } from '../protocol';
 import golden from './golden-library.json';
-import { reuseRows } from './client';
+import { CoreClient, reuseRows } from './client';
 import type { Row, Snapshot } from './types';
 
 const rows = (golden as Snapshot).rows;
@@ -34,4 +35,54 @@ test('rows keep the new order, and new rows come through', () => {
   expect(reused.map((row) => row.selection_id)).toEqual(next.map((row) => row.selection_id));
   expect(reused.at(-1)).toBe(next.at(-1)); // rows[0] was not shown before
   expect(reused[0]).toBe(rows.at(-1));
+});
+
+/** A client on a stand-in Worker that records what it is sent and whether it was terminated. */
+function onFakeWorker() {
+  const worker = {
+    sent: [] as ToWorker[],
+    terminated: false,
+    onmessage: null as ((event: { data: FromWorker }) => void) | null,
+    onerror: null as unknown,
+    postMessage(m: ToWorker) {
+      this.sent.push(m);
+    },
+    terminate() {
+      this.terminated = true;
+    },
+  };
+  const heard: FromWorker[] = [];
+  const Client = CoreClient as unknown as new (
+    w: unknown,
+    on: (m: FromWorker) => void,
+  ) => CoreClient;
+  const client = new Client(worker, (m) => heard.push(m));
+  return { client, worker, heard };
+}
+
+test('stop_flushes_before_it_terminates', async () => {
+  const { client, worker, heard } = onFakeWorker();
+  client.stop();
+  // A message still waiting in the Worker is dropped by terminate(): it waits for the flush's answer.
+  const flush = worker.sent.at(-1);
+  expect(flush).toMatchObject({ type: 'flush' });
+  expect(worker.terminated).toBe(false);
+  // What the Worker says meanwhile no longer reaches the page.
+  worker.onmessage!({ data: { type: 'library', dir: null } });
+  expect(heard).toEqual([]);
+  worker.onmessage!({ data: { type: 'flushed', id: (flush as { id: number }).id } });
+  await vi.waitFor(() => expect(worker.terminated).toBe(true));
+});
+
+test('stop_terminates_a_worker_that_does_not_answer', async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, worker } = onFakeWorker();
+    client.stop();
+    expect(worker.terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(worker.terminated).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

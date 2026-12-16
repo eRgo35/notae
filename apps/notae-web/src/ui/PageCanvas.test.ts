@@ -13,12 +13,23 @@ afterEach(() => {
 });
 
 /** A one-page document 600×800 points whose renders are recorded, each finishing when [finish] says. */
-function fakeDoc(widths: number[], finish: Promise<void>[]): PDFDocumentProxy {
+function fakeDoc(
+  widths: number[],
+  finish: Promise<void>[],
+  canvases: HTMLCanvasElement[] = [],
+): PDFDocumentProxy {
   const viewport = (scale: number) => ({ width: 600 * scale, height: 800 * scale });
   const page = {
     getViewport: ({ scale }: { scale: number }) => viewport(scale),
-    render: ({ viewport: v }: { viewport: { width: number } }) => {
+    render: ({
+      viewport: v,
+      canvas,
+    }: {
+      viewport: { width: number };
+      canvas: HTMLCanvasElement;
+    }) => {
       widths.push(Math.round(v.width));
+      canvases.push(canvas);
       return { promise: finish[widths.length - 1] ?? Promise.resolve(), cancel: () => {} };
     },
     cleanup: () => {},
@@ -50,4 +61,30 @@ test('page_draws_a_quick_preview_then_the_sharp_page', async () => {
   sharp();
   await new Promise((r) => setTimeout(r, 50));
   expect(canvas?.width).toBe(full);
+});
+
+test('big_page_holds_one_full_size_canvas', async () => {
+  // iOS caps what all canvases may hold: the sharp page is drawn on the page's own canvas, not on a copy.
+  const widths: number[] = [];
+  const canvases: HTMLCanvasElement[] = [];
+  let sharp = () => {};
+  const finish = [Promise.resolve(), new Promise<void>((resolve) => (sharp = resolve))];
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(PageCanvas, {
+    target,
+    props: { doc: fakeDoc(widths, finish, canvases), number: 1, w: 600, h: 800, label: 'page' },
+  });
+  await until(() => widths.length === 2);
+  const [preview, page] = canvases;
+  expect(target.contains(page!)).toBe(true);
+  expect(target.contains(preview!)).toBe(true);
+  // The preview, a quarter of the pixels, covers the page while the sharp page draws under it.
+  expect(preview!.width * 2).toBeLessThanOrEqual(page!.width + 1);
+  expect(preview!.width).toBeGreaterThan(0);
+  sharp();
+  await until(() => preview!.width === 0);
+  expect(preview!.width).toBe(0);
+  // pdf.js draws on an opaque canvas, which shows black at no size: the cover goes.
+  expect(getComputedStyle(preview!).display).toBe('none');
+  expect(page!.width).toBe(canvasSize(600, 800, devicePixelRatio, canvasPixels()).width);
 });

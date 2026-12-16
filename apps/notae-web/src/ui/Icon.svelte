@@ -43,7 +43,11 @@
       | 'folder'
       | 'link'
       | 'archive'
-      | 'sync';
+      | 'sync'
+      | 'zoom-in'
+      | 'zoom-out'
+      | 'two-pages'
+      | 'lines';
   } = $props();
 </script>
 
@@ -69,6 +73,15 @@
         <circle cx={x + 1} cy={y} r="1" />
       {/each}
     {/each}
+  {:else if name === 'zoom-in' || name === 'zoom-out'}
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="m15.5 15.5 5 5M7.5 10.5h6" />
+    {#if name === 'zoom-in'}<path d="M10.5 7.5v6" />{/if}
+  {:else if name === 'two-pages'}
+    <rect x="2.5" y="4" width="8.5" height="16" rx="1" />
+    <rect x="13" y="4" width="8.5" height="16" rx="1" />
+  {:else if name === 'lines'}
+    <path d="M4 6h16M4 10h16M4 14h16M4 18h10" />
   {:else if name === 'search'}
     <circle cx="10.5" cy="10.5" r="6.5" />
     <path d="m15.5 15.5 5 5" />

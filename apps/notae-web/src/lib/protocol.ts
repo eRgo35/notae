@@ -36,8 +36,8 @@ export type LinkStatus = {
 
 export type ToWorker =
   | { type: 'dispatch'; action: Action }
-  /** The page is being hidden or closed: what was written goes to the disk now, not in a moment. */
-  | { type: 'flush' }
+  /** The page is being hidden or closed: what was written goes to the disk now, not in a moment. With an id, answered. */
+  | { type: 'flush'; id?: number }
   | { type: 'back'; id: number }
   | { type: 'importZip'; file: File }
   | { type: 'importFolder'; folder: FileSystemDirectoryHandle }
@@ -71,6 +71,7 @@ export type FromWorker =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'effect'; effect: Effect }
   | { type: 'back'; id: number; handled: boolean }
+  | { type: 'flushed'; id: number }
   | { type: 'data'; id: number; bytes: Uint8Array | null }
   | { type: 'library'; dir: string | null }
   | { type: 'import'; state: ImportState | null }

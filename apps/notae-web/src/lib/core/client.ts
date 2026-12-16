@@ -2,17 +2,23 @@
 import type { FromWorker, ToWorker } from '../protocol';
 import type { QrMatrix, QrPayload, Row, Snapshot } from './types';
 
+/** How long stop() waits for the Worker's flush before it terminates the Worker anyway. */
+const FLUSH_WAIT_MS = 250;
+
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
   snapshot: Snapshot | null = null;
   #worker: Worker;
   #nextId = 0;
   #replies = new Map<number, (m: FromWorker) => void>();
+  /** stop() was called: only answers to questions still come through. */
+  #stopped = false;
 
   private constructor(worker: Worker, onMessage: (m: FromWorker) => void) {
     this.#worker = worker;
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const m = event.data;
+      if (this.#stopped && !('id' in m)) return;
       if (m.type === 'snapshot') {
         if (this.snapshot !== null && m.snapshot.revision < this.snapshot.revision) return;
         // A row that did not change stays the object it was, so the page leaves its item as it is.
@@ -25,7 +31,9 @@ export class CoreClient {
       }
       onMessage(m);
     };
-    worker.onerror = (event) => onMessage({ type: 'fatal', message: event.message });
+    worker.onerror = (event) => {
+      if (!this.#stopped) onMessage({ type: 'fatal', message: event.message });
+    };
   }
 
   static start(onMessage: (m: FromWorker) => void): CoreClient {
@@ -69,9 +77,17 @@ export class CoreClient {
     return reply.type === 'qrPayload' ? reply.payload : null;
   }
 
-  /** Terminates the Worker, which lets go of the database at once. */
+  /**
+   * Terminates the Worker, which lets go of the database, once it has written what waits to the disk (or after
+   * FLUSH_WAIT_MS): terminate() drops the messages a Worker has not read yet, so a flush only sent would be lost.
+   */
   stop(): void {
-    this.#worker.terminate();
+    if (this.#stopped) return;
+    this.#stopped = true;
+    const worker = this.#worker;
+    const flushed = this.#ask((id) => ({ type: 'flush', id }));
+    const late = new Promise((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
+    void Promise.race([flushed, late]).then(() => worker.terminate());
   }
 
   #ask(message: (id: number) => ToWorker): Promise<FromWorker> {

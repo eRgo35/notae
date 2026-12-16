@@ -17,7 +17,10 @@ const serviceWorkerReady = (page: Page) =>
 /** The canvases that hold a drawn page. */
 const drawn = (page: Page) =>
   page.evaluate(
-    () => [...document.querySelectorAll('canvas')].filter((canvas) => canvas.width > 0).length,
+    () =>
+      [...document.querySelectorAll('.area canvas:not(.cover)')].filter(
+        (canvas) => (canvas as HTMLCanvasElement).width > 0,
+      ).length,
   );
 
 test('the manifest makes the app installable', async ({ page, request }) => {

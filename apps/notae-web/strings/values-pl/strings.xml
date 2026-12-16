@@ -41,4 +41,9 @@
     <string name="web_tour_back">Wstecz</string>
     <string name="web_tour_next">Dalej</string>
     <string name="web_tour_position">Karta %1$d z %2$d</string>
+    <string name="web_viewer_pages">Strony</string>
+    <string name="web_viewer_zoom_in">Powiększ</string>
+    <string name="web_viewer_zoom_out">Pomniejsz</string>
+    <string name="web_viewer_fit">Dopasuj</string>
+    <string name="web_viewer_two_pages">Dwie strony</string>
 </resources>

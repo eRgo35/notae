@@ -1,6 +1,6 @@
 <script lang="ts">
   // One page of a score, `w`×`h` CSS pixels, drawn by pdf.js on white into a canvas of at most
-  // canvasPixels(); a big page shows at half the resolution first. A `lazy` page holds its canvas only while within one screen of its scrolling
+  // canvasPixels(); a big page shows at half the resolution first, from a small canvas over it. A `lazy` page holds its canvas only while within one screen of its scrolling
   // `root`; leaving, the canvas gives its memory back (width = height = 0), as iOS caps what
   // all canvases may hold. With an `ink` colour the page is tinted after drawing: white goes clear
   // and black the ink (native notation in the app's colours).
@@ -24,7 +24,8 @@
     number: number;
     w: number;
     h: number;
-    label: string;
+    /** What a screen reader says for the page; without one the page is a picture only (a thumbnail in a button). */
+    label?: string;
     /** Drawn only near the screen of `root`, which it scrolls in. */
     lazy?: boolean;
     root?: HTMLElement;
@@ -45,6 +46,8 @@
 
   let box = $state<HTMLElement>();
   let canvas = $state<HTMLCanvasElement>();
+  /** The quick preview of a big page, over it while the sharp page draws. */
+  let cover = $state<HTMLCanvasElement>();
   let near = $state(false);
   // Plain values, so a new snapshot that leaves the page as it was does not draw it again.
   const pdf = $derived(doc);
@@ -71,6 +74,7 @@
 
   $effect(() => {
     const target = canvas;
+    const over = cover;
     if (target === undefined || !near) return;
     const size = { width, height };
     const from = pdf;
@@ -79,32 +83,31 @@
     let stopped = false;
     let page: PDFPageProxy | null = null;
     let task: RenderTask | null = null;
-    /** The page drawn [w]×[h] on a canvas of its own. */
-    const drawOwn = async (from: PDFPageProxy, w: number, h: number) => {
-      const drawn = document.createElement('canvas');
-      drawn.width = w;
-      drawn.height = h;
+    /** Draws the page on [on], [w]×[h] pixels, over white. */
+    const draw = async (from: PDFPageProxy, on: HTMLCanvasElement, w: number, h: number) => {
+      on.width = w;
+      on.height = h;
       const viewport = from.getViewport({ scale: w / from.getViewport({ scale: 1 }).width });
-      task = from.render({ canvas: drawn, viewport, background: 'white' });
+      task = from.render({ canvas: on, viewport, background: 'white' });
       await task.promise;
-      return drawn;
-    };
-    /** Puts [drawn] on the page, stretched to its full size, and lets go of its memory. */
-    const show = (drawn: HTMLCanvasElement) => {
-      if (!stopped) target.getContext('2d')?.drawImage(drawn, 0, 0, size.width, size.height);
-      drawn.width = 0;
     };
     void (async () => {
       page = await from.getPage(at);
       if (stopped) return;
       target.width = size.width;
       target.height = size.height;
-      // A big page: a quarter of the pixels first, quick to draw, then the sharp page over it (#166).
-      const preview = colour === undefined ? previewSize(size) : null;
-      if (preview !== null) {
-        show(await drawOwn(page, preview.width, preview.height));
+      // A big page: a quarter of the pixels first, quick to draw, then the sharp page under it on the page's own
+      // canvas, so no second full-size canvas is held (#166; iOS caps what all canvases may hold).
+      const quick = colour === undefined && over !== undefined ? previewSize(size) : null;
+      if (quick !== null && over !== undefined) {
+        over.hidden = false;
+        await draw(page, over, quick.width, quick.height);
         if (stopped) return;
-        show(await drawOwn(page, size.width, size.height));
+        await draw(page, target, size.width, size.height);
+        // pdf.js's canvas is opaque: at no size it would show black.
+        over.hidden = true;
+        over.width = 0;
+        over.height = 0;
         return;
       }
       const viewport = page.getViewport({
@@ -130,6 +133,11 @@
       task?.cancel();
       target.width = 0;
       target.height = 0;
+      if (over !== undefined) {
+        over.hidden = true;
+        over.width = 0;
+        over.height = 0;
+      }
       page?.cleanup();
     };
   });
@@ -138,13 +146,14 @@
 <div
   class="page"
   class:inked={ink !== undefined}
-  role="img"
+  role={label === undefined ? undefined : 'img'}
   aria-label={label}
   style:width="{w}px"
   style:height="{h}px"
   bind:this={box}
 >
   <canvas bind:this={canvas} width="0" height="0"></canvas>
+  <canvas class="cover" bind:this={cover} width="0" height="0" hidden></canvas>
   {@render children?.()}
 </div>
 
@@ -163,5 +172,12 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+  .cover {
+    position: absolute;
+    inset: 0;
+  }
+  .cover[hidden] {
+    display: none;
   }
 </style>

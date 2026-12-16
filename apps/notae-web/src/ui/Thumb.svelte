@@ -83,7 +83,13 @@
     src = null;
     if (!near || name === null) return;
     let live = true;
-    void load(name).then((url) => {
+    void load(name).then(async (url) => {
+      // Decoded before it shows, so the tile does not draw it half-decoded (W4).
+      if (url !== null) {
+        const image = new Image();
+        image.src = url;
+        await image.decode().catch(() => {});
+      }
       if (live) src = url;
     });
     return () => {

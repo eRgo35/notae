@@ -668,6 +668,7 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
       break;
     case 'flush':
       flushes?.flushNow();
+      if (m.id !== undefined) post({ type: 'flushed', id: m.id });
       break;
     case 'back':
       post({ type: 'back', id: m.id, handled: core.back() });

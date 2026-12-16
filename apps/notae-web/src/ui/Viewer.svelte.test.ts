@@ -495,7 +495,10 @@ test('lines stack without gaps, at most 900 px wide, drawn only near the window'
   );
 
   const drawn = () =>
-    [...document.querySelectorAll('canvas')].flatMap((canvas, i) => (canvas.width > 0 ? [i] : []));
+    // Each line's own canvas, not the cover a big page's preview is drawn on.
+    [...document.querySelectorAll<HTMLCanvasElement>('canvas:not(.cover)')].flatMap((canvas, i) =>
+      canvas.width > 0 ? [i] : [],
+    );
   await vi.waitFor(() => expect(drawn()).toContain(0));
   expect(drawn().length).toBeLessThan(15);
   scroller().scrollTop = scroller().scrollHeight;
@@ -756,4 +759,151 @@ test('Draw in the line view shows the PDF to draw on, and says so', async () => 
   probe.remove();
   expect(draw.getAttribute('aria-pressed')).toBe('true');
   expect(lineSwitch()?.checked).toBe(false);
+});
+
+/** The page thumbnails beside the pages (W2): each button's name, `*` after those on screen. */
+const strip = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('nav.strip button')].map(
+    (button) =>
+      `${button.getAttribute('aria-label')}${button.getAttribute('aria-current') === 'page' ? '*' : ''}`,
+  );
+const PDF_ONLY = { notes: null };
+
+test('thumbnail_strip_lists_pages_and_jumps', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  expect(strip()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Page ${n} of 6${n === 1 ? '*' : ''}`));
+  // The thumbnails are pictures of the pages, drawn small.
+  await vi.waitFor(() =>
+    expect(document.querySelector<HTMLCanvasElement>('nav.strip canvas')!.width).toBeGreaterThan(0),
+  );
+  document.querySelectorAll<HTMLButtonElement>('nav.strip button')[3]!.click();
+  await onPage(4);
+  expect(bar()).toBe('4 / 6');
+  // Not on a narrow window: the pages have the width.
+  await page.viewport(600, 800);
+  await vi.waitFor(() => expect(strip()).toEqual([]));
+});
+
+test('current_page_marked_in_strip', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  key('ArrowRight');
+  await onPage(2);
+  await vi.waitFor(() => expect(strip()[1]).toBe('Page 2 of 6*'));
+  expect(strip().filter((name) => name.endsWith('*'))).toHaveLength(1);
+});
+
+test('two_pages_shows_pairs', async () => {
+  const props = show(viewerOf(PDF_ONLY), layoutOf({ viewer_pages: 'Two' }));
+  await vi.waitFor(() => expect(labels()).toEqual(['Page 1 of 6', 'Page 2 of 6']));
+  expect(strip().slice(0, 3)).toEqual(['Page 1 of 6*', 'Page 2 of 6*', 'Page 3 of 6']);
+  key('ArrowRight');
+  await vi.waitFor(() => expect(labels()).toEqual(['Page 3 of 6', 'Page 4 of 6']));
+  // The bar's Two pages button is on, and turns it off.
+  const two = [...document.querySelectorAll<HTMLButtonElement>('.bar button')].find(
+    (button) => button.textContent?.trim() === 'Two pages',
+  )!;
+  expect(two.getAttribute('aria-pressed')).toBe('true');
+  two.click();
+  expect(actions.at(-1)).toEqual({
+    type: 'SetViewerLook',
+    layout: 'Pages',
+    pages: 'One',
+    scale: props.layout.viewer_scale,
+  });
+});
+
+test('the bar zooms in and out and back to Fit, and Line by line turns the lines on', async () => {
+  show(viewerOf(), layoutOf({ viewer_scale: { type: 'FitPage' } }));
+  await onPage(1);
+  const named = (name: string) =>
+    document.querySelector<HTMLButtonElement>(`.bar button[aria-label="${name}"]`)!;
+  const fit = document.querySelector<HTMLButtonElement>('.bar .zoom .fit')!;
+  expect(fit.textContent?.trim()).toBe('Fit');
+  named('Zoom in').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 125 } });
+  named('Zoom in').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 150 } });
+  named('Zoom out').click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'Percent', value: 125 } });
+  fit.click();
+  expect(actions.at(-1)).toMatchObject({ scale: { type: 'FitPage' } });
+  const lines = [...document.querySelectorAll<HTMLButtonElement>('.bar button')].find(
+    (button) => button.textContent?.trim() === 'Line by line',
+  )!;
+  expect(lines.getAttribute('aria-pressed')).toBe('false');
+  lines.click();
+  await onLines();
+  expect(lines.getAttribute('aria-pressed')).toBe('true');
+  // No thumbnails of pages beside lines.
+  expect(strip()).toEqual([]);
+});
+
+/** The animations running in the pages' area, with the properties each moves. */
+const turning = () =>
+  document
+    .querySelector('.area')!
+    .getAnimations({ subtree: true })
+    .map((animation) =>
+      (animation.effect as KeyframeEffect)
+        .getKeyframes()
+        .flatMap((frame) =>
+          Object.keys(frame).filter(
+            (name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name),
+          ),
+        ),
+    );
+
+test('page_turn_moves_with_transform', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  // Opening is the screen change's: the page does not slide in by itself.
+  expect(turning()).toEqual([]);
+  key('ArrowRight');
+  await onPage(2);
+  const moving = turning();
+  expect(moving).toHaveLength(1);
+  // Only transform and opacity: nothing is laid out again during the turn.
+  expect(new Set(moving[0])).toEqual(new Set(['transform', 'opacity']));
+});
+
+test('reduced_motion_turns_without_slide', async () => {
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('reduce'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  try {
+    show(viewerOf(PDF_ONLY));
+    await onPage(1);
+    key('ArrowRight');
+    await onPage(2);
+    expect(turning()).toEqual([]);
+  } finally {
+    media.mockRestore();
+  }
+});
+
+test('#168: a tap while the screen changes still turns the page', async () => {
+  show(viewerOf(PDF_ONLY));
+  await onPage(1);
+  // During a view transition the browser gives every tap to the page's root.
+  const area = document.querySelector('.area')!.getBoundingClientRect();
+  const at = (x: number) => ({ clientX: x, clientY: area.top + area.height / 2, bubbles: true });
+  document.documentElement.dispatchEvent(new MouseEvent('click', at(area.right - 10)));
+  await onPage(2);
+  // Its place is taken in the sliding picture of the new screen: by the edge, it may be off the side.
+  document.documentElement.dispatchEvent(new MouseEvent('click', at(area.left - 13)));
+  await onPage(1);
+  // Not one on the bar above the pages.
+  document.documentElement.dispatchEvent(
+    new MouseEvent('click', { clientX: area.right - 10, clientY: area.top - 10, bubbles: true }),
+  );
+  await settled();
+  await onPage(1);
 });

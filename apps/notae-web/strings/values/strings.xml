@@ -43,4 +43,9 @@
     <string name="web_tour_back">Back</string>
     <string name="web_tour_next">Next</string>
     <string name="web_tour_position">Card %1$d of %2$d</string>
+    <string name="web_viewer_pages">Pages</string>
+    <string name="web_viewer_zoom_in">Zoom in</string>
+    <string name="web_viewer_zoom_out">Zoom out</string>
+    <string name="web_viewer_fit">Fit</string>
+    <string name="web_viewer_two_pages">Two pages</string>
 </resources>
