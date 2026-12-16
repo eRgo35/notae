@@ -49,7 +49,7 @@
   import LinePages from './LinePages.svelte';
   import Modal from './Modal.svelte';
   import NoteBlocks from './NoteBlocks.svelte';
-  import PageCanvas from './PageCanvas.svelte';
+  import PageCanvas, { drawSlots } from './PageCanvas.svelte';
   import Thumb from './Thumb.svelte';
 
   let {
@@ -80,6 +80,8 @@
   const WIDE_FROM = 960;
   /** A page thumbnail's width, in CSS pixels. */
   const THUMB_WIDTH = 84;
+  /** The thumbnails draw two at a time, after the first page: they never crowd the page being read (#166). */
+  const thumbSlot = drawSlots(2);
 
   /** How long the cue stays, as on Android. */
   const CUE_MILLIS = 1800;
@@ -539,9 +541,9 @@
     list.scrollTop = (list.children[at] as HTMLElement | undefined)?.offsetTop ?? 0;
   }
 
-  /** A tap at [x] across the pages' area turns on its outer thirds. */
+  /** A tap at [x] across the pages' area turns on its outer thirds; none before the pages are in. */
   function tapAt(x: number, width: number): void {
-    if (drawing !== null) return;
+    if (drawing !== null || !loaded || rows.length === 0) return;
     if (x < width / 3) turn(-1);
     else if (x > (width * 2) / 3) turn(1);
   }
@@ -553,15 +555,19 @@
 
   /**
    * While the screen changes (a view transition, motion.ts screenChange), the browser gives every tap to the page's
-   * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands.
+   * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands. Only then, only a
+   * single click (not the second of a double), and only on the pages: its place is the one in the sliding picture of
+   * the new screen, so within the slide's shift off their side it counts at their edge, and further out not at all.
    */
   function rootTapped(event: MouseEvent): void {
     if (event.target !== document.documentElement || !areaBox) return;
+    if (document.documentElement.dataset.screenChange === undefined || event.detail > 1) return;
     if (document.querySelector('dialog[open]') !== null) return;
     const box = areaBox.getBoundingClientRect();
     if (event.clientY < box.top || event.clientY > box.bottom) return;
-    // Its place is the one in the sliding picture of the new screen, up to the 24 px shift off to the side.
-    tapAt(Math.min(Math.max(event.clientX - box.left, 0), box.width), box.width);
+    const x = event.clientX - box.left;
+    if (x < -motion.shift || x > box.width + motion.shift) return;
+    tapAt(Math.min(Math.max(x, 0), box.width), box.width);
   }
 
   function keyDown(event: KeyboardEvent): void {
@@ -629,13 +635,19 @@
   const sameScale = (a: ViewerScale, b: ViewerScale) =>
     a.type === b.type && (a.type !== 'Percent' || (b.type === 'Percent' && a.value === b.value));
 
-  /** The bar's Zoom in and Zoom out: the next of the View menu's percentages, a fitted page counting as 100 %. */
+  /** The percent a fitted page is shown at: the size the page has on screen against its printed size. */
+  function fittedPercent(): number {
+    const points = sizes[pdfIndex(page)] ?? { w: 595, h: 842 };
+    return (sizeOf(page).w / ((points.w / 72) * 96)) * 100;
+  }
+
+  /** The bar's Zoom in and Zoom out: the next of the View menu's percentages from the size shown now. */
   function zoom(by: 1 | -1): void {
     const next = zoomTo(by);
     if (next !== undefined) pick(stored.l, stored.p, { type: 'Percent', value: next });
   }
   function zoomTo(by: 1 | -1): number | undefined {
-    const now = stored.s.type === 'Percent' ? stored.s.value : 100;
+    const now = stored.s.type === 'Percent' ? stored.s.value : fittedPercent();
     return by > 0 ? PERCENTS.find((p) => p > now) : PERCENTS.findLast((p) => p < now);
   }
 
@@ -649,9 +661,14 @@
   const wide = $derived(innerWidth >= WIDE_FROM);
   /** The pages of the part shown, by index, for the thumbnails. */
   const pageIndexes = $derived(Array.from({ length: count }, (_, index) => index));
+  /** A page of the piece was drawn: the thumbnails wait for it. Each piece and version starts afresh. */
+  let firstDrawn = $derived.by(() => {
+    void pieceKey;
+    return false;
+  });
   /** The thumbnails show on a wide window beside the pages of a score of several, not beside lines. */
   const stripShown = $derived(
-    wide && loaded && !failed && lines === null && count > 1 && shownKey === pieceKey,
+    wide && loaded && !failed && lines === null && count > 1 && shownKey === pieceKey && firstDrawn,
   );
   /** The pages on screen, marked in the thumbnails. */
   const onScreen = $derived(rows[row] ?? []);
@@ -922,7 +939,7 @@
           {@const size = thumbSize(index)}
           <button
             type="button"
-            aria-label={t('viewer_page_description', index + 1, count)}
+            aria-label={t('web_viewer_go_to_page', index + 1)}
             aria-current={onScreen.includes(index) ? 'page' : undefined}
             onclick={() => jump(index)}
           >
@@ -933,6 +950,7 @@
               h={size.h}
               lazy
               root={stripBox}
+              slot={thumbSlot}
             />
             <span aria-hidden="true">{index + 1}</span>
           </button>
@@ -988,6 +1006,7 @@
                       label={t('viewer_page_description', index + 1, count)}
                       lazy
                       root={scroller}
+                      onDrawn={() => (firstDrawn = true)}
                     >
                       {#if layered}{@render layer(pdfIndex(index), size)}{/if}
                     </PageCanvas>
@@ -1008,6 +1027,7 @@
                     w={size.w}
                     h={size.h}
                     label={t('viewer_page_description', index + 1, count)}
+                    onDrawn={() => (firstDrawn = true)}
                   >
                     {#if layered}{@render layer(pdfIndex(index), size)}{/if}
                   </PageCanvas>

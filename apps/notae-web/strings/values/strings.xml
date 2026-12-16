@@ -48,4 +48,5 @@
     <string name="web_viewer_zoom_out">Zoom out</string>
     <string name="web_viewer_fit">Fit</string>
     <string name="web_viewer_two_pages">Two pages</string>
+    <string name="web_viewer_go_to_page">Go to page %1$d</string>
 </resources>

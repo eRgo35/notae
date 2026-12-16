@@ -88,3 +88,22 @@ test('big_page_holds_one_full_size_canvas', async () => {
   expect(getComputedStyle(preview!).display).toBe('none');
   expect(page!.width).toBe(canvasSize(600, 800, devicePixelRatio, canvasPixels()).width);
 });
+
+test('a sharp render that fails takes the preview cover away', async () => {
+  const widths: number[] = [];
+  const canvases: HTMLCanvasElement[] = [];
+  let fail: (error: Error) => void = () => {};
+  const finish = [Promise.resolve(), new Promise<void>((_, reject) => (fail = reject))];
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(PageCanvas, {
+    target,
+    props: { doc: fakeDoc(widths, finish, canvases), number: 1, w: 600, h: 800, label: 'page' },
+  });
+  await until(() => widths.length === 2);
+  const [preview] = canvases;
+  expect(preview!.width).toBeGreaterThan(0);
+  fail(new Error('broken page'));
+  await until(() => preview!.width === 0);
+  expect(preview!.width).toBe(0);
+  expect(getComputedStyle(preview!).display).toBe('none');
+});

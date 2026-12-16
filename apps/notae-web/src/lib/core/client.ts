@@ -85,9 +85,13 @@ export class CoreClient {
     if (this.#stopped) return;
     this.#stopped = true;
     const worker = this.#worker;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const flushed = this.#ask((id) => ({ type: 'flush', id }));
-    const late = new Promise((resolve) => setTimeout(resolve, FLUSH_WAIT_MS));
-    void Promise.race([flushed, late]).then(() => worker.terminate());
+    const late = new Promise((resolve) => (timer = setTimeout(resolve, FLUSH_WAIT_MS)));
+    void Promise.race([flushed, late]).then(() => {
+      clearTimeout(timer);
+      worker.terminate();
+    });
   }
 
   #ask(message: (id: number) => ToWorker): Promise<FromWorker> {

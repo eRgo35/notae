@@ -1,3 +1,29 @@
+<script module lang="ts">
+  /**
+   * Turns to draw, [count] at a time: each caller waits for a turn and gives it back with the function it gets (more
+   * than once does nothing). The thumbnails take theirs, so they never crowd the pages' own drawing (#166).
+   */
+  export function drawSlots(count: number): () => Promise<() => void> {
+    let drawing = 0;
+    const waiting: (() => void)[] = [];
+    return () =>
+      new Promise((resolve) => {
+        const start = () => {
+          drawing++;
+          let given = false;
+          resolve(() => {
+            if (given) return;
+            given = true;
+            drawing--;
+            waiting.shift()?.();
+          });
+        };
+        if (drawing < count) start();
+        else waiting.push(start);
+      });
+  }
+</script>
+
 <script lang="ts">
   // One page of a score, `w`×`h` CSS pixels, drawn by pdf.js on white into a canvas of at most
   // canvasPixels(); a big page shows at half the resolution first, from a small canvas over it. A `lazy` page holds its canvas only while within one screen of its scrolling
@@ -5,7 +31,7 @@
   // all canvases may hold. With an `ink` colour the page is tinted after drawing: white goes clear
   // and black the ink (native notation in the app's colours).
   import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import { canvasPixels, canvasSize, rgbOf, tint } from '../lib/viewer-math';
 
   let {
@@ -17,6 +43,8 @@
     lazy = false,
     root,
     ink,
+    slot,
+    onDrawn,
     children,
   }: {
     doc: PDFDocumentProxy;
@@ -31,6 +59,10 @@
     root?: HTMLElement;
     /** A CSS colour to draw the page in, on a clear ground. */
     ink?: string;
+    /** Waits for a turn to draw (drawSlots), given back once drawn. */
+    slot?: () => Promise<() => void>;
+    /** Called each time the page is drawn sharp. */
+    onDrawn?: () => void;
     /** What lies over the page: its drawings. */
     children?: Snippet;
   } = $props();
@@ -80,7 +112,9 @@
     const from = pdf;
     const at = pageNumber;
     const colour = ink;
+    const [take, drawnSharp] = untrack(() => [slot, onDrawn]);
     let stopped = false;
+    let release: (() => void) | undefined;
     let page: PDFPageProxy | null = null;
     let task: RenderTask | null = null;
     /** Draws the page on [on], [w]×[h] pixels, over white. */
@@ -91,9 +125,12 @@
       task = from.render({ canvas: on, viewport, background: 'white' });
       await task.promise;
     };
-    void (async () => {
+    /** The page drawn sharp on its canvas, or false when it stopped first. */
+    const drawPage = async (): Promise<boolean> => {
+      release = await take?.();
+      if (stopped) return false;
       page = await from.getPage(at);
-      if (stopped) return;
+      if (stopped) return false;
       target.width = size.width;
       target.height = size.height;
       // A big page: a quarter of the pixels first, quick to draw, then the sharp page under it on the page's own
@@ -102,13 +139,13 @@
       if (quick !== null && over !== undefined) {
         over.hidden = false;
         await draw(page, over, quick.width, quick.height);
-        if (stopped) return;
+        if (stopped) return false;
         await draw(page, target, size.width, size.height);
         // pdf.js's canvas is opaque: at no size it would show black.
         over.hidden = true;
         over.width = 0;
         over.height = 0;
-        return;
+        return !stopped;
       }
       const viewport = page.getViewport({
         scale: size.width / page.getViewport({ scale: 1 }).width,
@@ -119,15 +156,27 @@
       drawn.height = size.height;
       task = page.render({ canvas: drawn, viewport, background: 'white' });
       await task.promise;
-      if (colour === undefined || stopped) return;
+      if (colour === undefined || stopped) return !stopped;
       const image = drawn.getContext('2d')?.getImageData(0, 0, size.width, size.height);
-      if (image === undefined) return;
+      if (image === undefined) return false;
       tint(image.data, rgbOf(colour));
       target.getContext('2d')?.putImageData(image, 0, 0);
       drawn.width = 0;
-    })().catch(() => {
-      // Cancelled, or the score closed under the render: the page shows blank.
-    });
+      return !stopped;
+    };
+    drawPage()
+      .then((sharp) => {
+        if (sharp) drawnSharp?.();
+      })
+      .catch(() => {
+        // Cancelled, or the score closed under the render: the page shows blank, without the preview's cover.
+        if (over !== undefined) {
+          over.hidden = true;
+          over.width = 0;
+          over.height = 0;
+        }
+      })
+      .finally(() => release?.());
     return () => {
       stopped = true;
       task?.cancel();

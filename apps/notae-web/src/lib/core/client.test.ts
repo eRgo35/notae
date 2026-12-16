@@ -74,6 +74,22 @@ test('stop_flushes_before_it_terminates', async () => {
   await vi.waitFor(() => expect(worker.terminated).toBe(true));
 });
 
+test('stop_clears_its_wait_once_the_flush_is_answered', async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, worker } = onFakeWorker();
+    client.stop();
+    expect(vi.getTimerCount()).toBe(1);
+    const flush = worker.sent.at(-1) as { id: number };
+    worker.onmessage!({ data: { type: 'flushed', id: flush.id } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker.terminated).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('stop_terminates_a_worker_that_does_not_answer', async () => {
   vi.useFakeTimers();
   try {

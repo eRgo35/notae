@@ -74,6 +74,20 @@
   let near = $state(false);
   let src = $state<string | null>(null);
 
+  /** The picture shows once decoded, so the tile does not draw it half-decoded (W4). */
+  function shown(image: HTMLImageElement): () => void {
+    let live = true;
+    void image
+      .decode()
+      .catch(() => {})
+      .then(() => {
+        if (live) image.classList.add('decoded');
+      });
+    return () => {
+      live = false;
+    };
+  }
+
   $effect(() => {
     if (box === undefined) return;
     return whenNear(box, () => (near = true));
@@ -83,13 +97,7 @@
     src = null;
     if (!near || name === null) return;
     let live = true;
-    void load(name).then(async (url) => {
-      // Decoded before it shows, so the tile does not draw it half-decoded (W4).
-      if (url !== null) {
-        const image = new Image();
-        image.src = url;
-        await image.decode().catch(() => {});
-      }
+    void load(name).then((url) => {
       if (live) src = url;
     });
     return () => {
@@ -99,7 +107,7 @@
 </script>
 
 <span class="thumb" bind:this={box}>
-  {#if src !== null}<img {src} alt="" />{/if}
+  {#key src}{#if src !== null}<img {src} alt="" {@attach shown} />{/if}{/key}
 </span>
 
 <style>
@@ -114,5 +122,9 @@
     height: 100%;
     object-fit: cover;
     object-position: top;
+    opacity: 0;
+  }
+  img:global(.decoded) {
+    opacity: 1;
   }
 </style>

@@ -46,4 +46,5 @@
     <string name="web_viewer_zoom_out">Pomniejsz</string>
     <string name="web_viewer_fit">Dopasuj</string>
     <string name="web_viewer_two_pages">Dwie strony</string>
+    <string name="web_viewer_go_to_page">Przejdź do strony %1$d</string>
 </resources>
