@@ -233,6 +233,9 @@ test('a new look keeps the score open and its pages drawn', async ({ page }) => 
   await openTenPages(page);
   await expect(page.getByRole('img', { name: 'Page 2 of 10' })).toBeVisible();
   await expect.poll(() => drawn(page)).toBe(2);
+  // A big page shows its quick preview first, then sizes its canvas again for the sharp draw: the count is
+  // whole once no preview covers a page.
+  await expect(page.locator('.area canvas.cover:not([hidden])')).toHaveCount(0);
   await page.waitForTimeout(500);
   const before = await pdfCounts(page);
   expect(before.sized).toBeGreaterThan(0);
