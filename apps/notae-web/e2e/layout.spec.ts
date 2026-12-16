@@ -106,7 +106,10 @@ test('nothing is wider than a 375 px window: library, details, set and settings'
   for (const button of await details.getByRole('button').all()) {
     if (!(await button.isVisible())) continue;
     const box = await button.boundingBox();
-    expect(box!.x + box!.width, await button.getAttribute('aria-label')).toBeLessThanOrEqual(375);
+    expect(
+      box!.x + box!.width,
+      (await button.getAttribute('aria-label')) ?? undefined,
+    ).toBeLessThanOrEqual(375);
   }
   await page.keyboard.press('Escape');
   await expect(details).toBeHidden();
