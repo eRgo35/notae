@@ -124,6 +124,15 @@ internal const val PANEL_MILLIS = Tokens.motionMediumMillis
 /** Each half of the rail's fade through as the side menu folds or unfolds: the rail out, then the menu in, or back. */
 internal const val RAIL_FADE_MILLIS = PANEL_MILLIS / 2
 
+/** The rail's alpha at [railTime] of the fold through (0 with the menu out, 1 with the rail): over the second half. */
+internal fun railAlpha(railTime: Float): Float = ((railTime - 0.5f) * 2f).coerceIn(0f, 1f)
+
+/**
+ * The side menu's labels' alpha at the same [railTime]: over the first half, so the menu's labels and the rail's never
+ * show at once (no crossfade of the same text). The menu itself stays opaque and slides over the rail.
+ */
+internal fun menuLabelAlpha(railTime: Float): Float = ((0.5f - railTime) * 2f).coerceIn(0f, 1f)
+
 internal const val RAIL_TAG = "rail"
 
 /** The large title's area over the filter row on a wider window. */
@@ -142,7 +151,8 @@ internal fun sidebarShown(collapsedPref: Boolean, paneOpen: Boolean, selecting: 
 /**
  * The score grid's columns on a tablet's [chrome], fixed so that a fold changes them once rather than with the width:
  * two beside the details pane ([paneOpen]), four in [portrait] and on the narrow rail, five beside the side menu in
- * landscape, six when the rail stands in for it there ([selecting], or folded by the user). A phone, upright or on its
+ * landscape, six when the rail stands in for it there. [selecting] means the rail stands in: scores being picked, or
+ * the menu folded by the user (the library passes both). A phone, upright or on its
  * side, lets its grid fit the window instead; for it this says what the grid mostly finds (two, four).
  */
 internal fun gridColumns(chrome: Chrome, paneOpen: Boolean, selecting: Boolean, portrait: Boolean): Int = when {
@@ -272,10 +282,13 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         val collapsed = if (portrait) layout.sidebarCollapsedPortrait else layout.sidebarCollapsedLandscape
         // The details pane beside the library, which takes the side menu's room (NotaeNavDisplay's two panes).
         val paneOpen = chrome == Chrome.SIDE_PANEL && selection != null
-        val sidebar = chrome == Chrome.SIDE_PANEL && sidebarShown(collapsed, paneOpen, selecting)
+        // Where the side menu can unfold: a tablet in landscape, and a tablet upright at every width, its narrowest
+        // (the 800 dp RAIL chrome) included (T9).
+        val menuChrome = chrome == Chrome.SIDE_PANEL || (portrait && chrome == Chrome.RAIL)
+        val sidebar = menuChrome && sidebarShown(collapsed, paneOpen, selecting)
         // A phone's grid (upright or on its side) fits its columns to the window; a tablet's are fixed, so a fold changes
-        // them once.
-        val columns = if (longPress) null else gridColumns(chrome, paneOpen, selecting || collapsed, portrait)
+        // them once. Folded by the user, the rail stands in for the menu as it does while selecting.
+        val columns = if (longPress) null else gridColumns(chrome, paneOpen, selecting = selecting || collapsed, portrait = portrait)
         val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
             if (dropdown) {
                 ScoreActionsMenu(
@@ -352,7 +365,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 chrome,
                 sidebar,
                 // The ☰ unfolds the menu only where it can show: not beside the pane nor while selecting.
-                canUnfold = chrome == Chrome.SIDE_PANEL && !paneOpen && !selecting,
+                canUnfold = menuChrome && !paneOpen && !selecting,
                 portrait = portrait,
                 wide = expanded,
                 inSet = inSet,
@@ -470,10 +483,8 @@ private fun LargeLibrary(
     Box(Modifier.fillMaxSize().clipToBounds()) {
         val panel = updateTransition(sidebar, label = "side panel")
         val shown by panel.animateFloat({ NotaeMotion.medium() }, label = "side panel shown") { if (it) 1f else 0f }
-        // The menu's labels fade in as it comes and out as it goes, quicker than it moves.
-        val labels = panel.animateFloat({ NotaeMotion.short() }, label = "side panel labels") { if (it) 1f else 0f }
         // The rail fades through, linear in time like a screen's bars: going, it fades out over the first half;
-        // coming, it fades in over the second half, as the menu has gone.
+        // coming, it fades in over the second half, as the menu has gone. The menu's labels take the other half.
         val railTime = panel.animateFloat({ tween(2 * RAIL_FADE_MILLIS, easing = LinearEasing) }, label = "rail") {
             if (it) 0f else 1f
         }
@@ -486,7 +497,7 @@ private fun LargeLibrary(
                 Modifier
                     .width(railWidth)
                     .fillMaxHeight()
-                    .graphicsLayer { alpha = ((railTime.value - 0.5f) * 2f).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = railAlpha(railTime.value) }
                     .testTag(if (slim) SLIM_RAIL_TAG else RAIL_TAG)
                     .screenBar("rail"),
                 slim = slim,
@@ -498,13 +509,12 @@ private fun LargeLibrary(
                 snapshot,
                 onAction,
                 { onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = true)) },
+                // Only the labels fade; the menu stays opaque and covers the rail as it slides.
+                { menuLabelAlpha(railTime.value) },
                 Modifier
                     .width(SIDE_PANEL_WIDTH)
                     .fillMaxHeight()
-                    .graphicsLayer {
-                        translationX = (shown - 1f) * PANEL_SPAN.toPx() * toEnd
-                        alpha = labels.value
-                    }
+                    .graphicsLayer { translationX = (shown - 1f) * PANEL_SPAN.toPx() * toEnd }
                     .testTag(SIDE_PANEL_TAG)
                     .screenBar("sidePanel"),
             )
@@ -690,14 +700,23 @@ private fun Header(
     }
 }
 
-/** The side menu (T1): ☰, which folds it into the rail, and the app's name; the sections with their counts; Settings. */
+/**
+ * The side menu (T1): ☰, which folds it into the rail, and the app's name; the sections with their counts; Settings.
+ * The name, labels and counts take [labelAlpha] as the menu slides.
+ */
 @Composable
-private fun SidePanel(snapshot: Snapshot, onAction: (Action) -> Unit, onFold: () -> Unit, modifier: Modifier) {
+private fun SidePanel(snapshot: Snapshot, onAction: (Action) -> Unit, onFold: () -> Unit, labelAlpha: () -> Float, modifier: Modifier) {
     val c = NotaeTheme.colors
     Column(modifier.background(c.background).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.height(56.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(stringResource(R.string.library_hide_sidebar), painterResource(R.drawable.ic_panel_left_close), onFold)
-            Text(stringResource(R.string.brand_name), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            IconButton(stringResource(R.string.library_hide_sidebar), painterResource(R.drawable.ic_menu), onFold)
+            Text(
+                stringResource(R.string.brand_name),
+                Modifier.graphicsLayer { alpha = labelAlpha() },
+                color = c.foreground,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
         snapshot.sections.forEach { section ->
             SidebarItem(
@@ -706,10 +725,11 @@ private fun SidePanel(snapshot: Snapshot, onAction: (Action) -> Unit, onFold: ()
                 icon = painterResource(sectionIcon(section.key)),
                 count = section.count.toCount(),
                 selected = navSelected(section.key, snapshot.sectionKey),
+                labelAlpha = labelAlpha,
             )
         }
         Spacer(Modifier.weight(1f))
-        SidebarItem(stringResource(R.string.screen_settings), { onAction(Action.OpenSettings) }, icon = painterResource(R.drawable.ic_settings))
+        SidebarItem(stringResource(R.string.screen_settings), { onAction(Action.OpenSettings) }, icon = painterResource(R.drawable.ic_settings), labelAlpha = labelAlpha)
     }
 }
 

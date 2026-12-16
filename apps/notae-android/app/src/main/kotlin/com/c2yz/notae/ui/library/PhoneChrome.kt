@@ -656,7 +656,7 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
     Column(modifier.padding(vertical = if (slim) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // ☰ on a tablet's rail, where the side menu can unfold (T9).
         onUnfold?.let {
-            IconButton(stringResource(R.string.library_show_sidebar), painterResource(R.drawable.ic_panel_left_open), it, Modifier.padding(bottom = 8.dp).screenBar("sidebarToggle"))
+            IconButton(stringResource(R.string.library_show_sidebar), painterResource(R.drawable.ic_menu), it, Modifier.padding(bottom = 8.dp).screenBar("sidebarToggle"))
         }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->

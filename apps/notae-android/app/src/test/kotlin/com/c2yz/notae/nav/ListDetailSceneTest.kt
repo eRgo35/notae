@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,7 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -250,6 +254,7 @@ class ListDetailSceneTest {
         compose.onNode(libraryTitle).assertIsDisplayed()
         val scrolled = gridScroll()
         assertTrue("the grid scrolled", scrolled > 0f)
+        val first = firstVisibleScore()
 
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -258,9 +263,10 @@ class ListDetailSceneTest {
         assertEquals(emptyList<Action>(), actions)
         compose.onNodeWithText("Open score").assertDoesNotExist()
         compose.onNode(libraryTitle).assertIsDisplayed()
-        // The grid keeps its place rather than going back to the top. Its five columns beside the side menu (two beside
-        // the pane) hold the twenty scores in four rows, so it settles at its end rather than at the same estimate.
+        // The grid keeps its place rather than going back to the top: the score that led it beside the pane is still in
+        // view. Its columns change from two to five, so the raw scroll is not the same.
         assertTrue("the grid stays scrolled", gridScroll() > 0f)
+        assertScoreInView(first)
         // The library holds the keys again: Ctrl K opens search with nothing clicked.
         compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf<Action>(Action.OpenSearch), actions)
@@ -373,6 +379,30 @@ class ListDetailSceneTest {
 
     private fun detailsScroll(): Float =
         compose.onNodeWithTag(DETAILS_BODY_TAG).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    /** The cards in the score grid, without their ⋮. */
+    private fun gridCards() =
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)) and !hasContentDescription("More actions", substring = true))
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+
+    /** The first score wholly in the grid's view: the top row's first card. */
+    private fun firstVisibleScore(): String {
+        val grid = compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().boundsInRoot
+        return gridCards()
+            .filter { it.boundsInRoot.top >= grid.top - 0.5f && it.boundsInRoot.bottom <= grid.bottom + 0.5f }
+            .minWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
+            .config[SemanticsProperties.ContentDescription].first()
+    }
+
+    /** The card of [score] lies within the grid's view. */
+    private fun assertScoreInView(score: String) {
+        val grid = compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().boundsInRoot
+        val card = gridCards().firstOrNull { it.config[SemanticsProperties.ContentDescription].first() == score }
+        assertTrue("$score is composed in the grid", card != null)
+        val bounds = card!!.boundsInRoot
+        assertTrue("$score at $bounds is in the grid's view $grid", bounds.bottom > grid.top + 0.5f && bounds.top < grid.bottom - 0.5f)
+    }
 
     private fun gridScroll(): Float =
         compose.onNodeWithTag(GRID_TAG).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()

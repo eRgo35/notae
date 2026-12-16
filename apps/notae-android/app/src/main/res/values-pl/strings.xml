@@ -122,6 +122,8 @@
     <string name="sort_by_choice">Sortuj według, %1$s</string>
     <string name="sort_number">Numer</string>
     <string name="sort_title">Tytuł</string>
+    <string name="filter_clear">Wyczyść: %1$s</string>
+    <string name="sort_by_title">Według tytułu</string>
     <string name="library_layout">Układ</string>
     <string name="library_layout_choice">Układ, %1$s</string>
     <string name="layout_compact">Kompaktowy</string>

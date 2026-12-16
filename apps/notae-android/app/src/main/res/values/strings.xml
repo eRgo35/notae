@@ -119,6 +119,8 @@
     <string name="sort_by_choice">Sort by, %1$s</string>
     <string name="sort_number">Number</string>
     <string name="sort_title">Title</string>
+    <string name="filter_clear">Clear %1$s</string>
+    <string name="sort_by_title">By title</string>
     <string name="library_layout">Layout</string>
     <string name="library_layout_choice">Layout, %1$s</string>
     <string name="layout_compact">Compact</string>

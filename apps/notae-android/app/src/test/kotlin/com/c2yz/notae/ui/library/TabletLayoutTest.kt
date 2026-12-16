@@ -23,8 +23,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.height
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.SectionEntry
 import com.c2yz.notae.core.SectionTitle
+import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
@@ -71,7 +73,10 @@ class TabletLayoutTest {
                     LibraryScreen(now, { action ->
                         actions += action
                         if (action is Action.SetSidebarCollapsed) {
-                            shown = now.copy(layout = now.layout.copy(sidebarCollapsedLandscape = action.collapsed))
+                            shown = now.copy(
+                                layout = if (action.portrait) now.layout.copy(sidebarCollapsedPortrait = action.collapsed)
+                                else now.layout.copy(sidebarCollapsedLandscape = action.collapsed),
+                            )
                         }
                     })
                 }
@@ -135,6 +140,63 @@ class TabletLayoutTest {
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
         compose.onNode(hasContentDescription("Settings") and hasAnyAncestor(hasTestTag(RAIL_TAG))).assertIsDisplayed()
         assertEquals(4, columns())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun portrait_on_the_rail_unfolds_the_menu() = portraitUnfoldsAndFolds()
+
+    @Test
+    @Config(qualifiers = "w900dp-h1400dp-xhdpi")
+    fun wide_portrait_starts_on_the_rail_and_unfolds_the_menu() = portraitUnfoldsAndFolds()
+
+    /** A tablet upright starts on the rail at every width (T9); its ☰ unfolds the menu and the menu's ☰ folds it back. */
+    private fun portraitUnfoldsAndFolds() {
+        show(library)
+        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+
+        compose.onNode(hasContentDescription("Show sidebar") and hasAnyAncestor(hasTestTag(RAIL_TAG))).performClick()
+        compose.waitForIdle()
+        assertEquals(Action.SetSidebarCollapsed(portrait = true, collapsed = false), actions.last())
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
+        compose.onNode(hasText("223") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG))).assertIsDisplayed()
+        assertEquals(4, columns())
+
+        compose.onNode(hasContentDescription("Hide sidebar") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG))).performClick()
+        compose.waitForIdle()
+        assertEquals(Action.SetSidebarCollapsed(portrait = true, collapsed = true), actions.last())
+        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+    }
+
+    /** Upright and unfolded, the menu still folds while the details pane is open beside the library. */
+    @Test
+    @Config(qualifiers = "w900dp-h1400dp-xhdpi")
+    fun wide_portrait_menu_folds_beside_the_pane() {
+        val unfolded = library.copy(layout = library.layout.copy(sidebarCollapsedPortrait = false))
+        show(unfolded)
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+
+        val row = library.rows[0]
+        shown = unfolded.copy(selection = Selection(row, null, library.rows.getOrNull(1)?.selectionId, PositionOf(1u, library.rows.size.toUInt())))
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
+    }
+
+    /** The rail and the menu's labels share the fold's time and never show at once: no crossfade of the same text. */
+    @Test
+    fun rail_and_menu_labels_never_show_together() {
+        assertEquals(1f, menuLabelAlpha(0f), 0f)
+        assertEquals(0f, railAlpha(0f), 0f)
+        assertEquals(0f, menuLabelAlpha(1f), 0f)
+        assertEquals(1f, railAlpha(1f), 0f)
+        for (step in 0..100) {
+            val time = step / 100f
+            assertEquals("at $time", 0f, menuLabelAlpha(time) * railAlpha(time), 0f)
+        }
     }
 
     @Test
