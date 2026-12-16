@@ -30,6 +30,7 @@ import com.c2yz.notae.core.QrPayload
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.nav.windowDetailsAsSheet
 import com.c2yz.notae.platform.PdfPageSource
 import com.c2yz.notae.platform.displayName
 import com.c2yz.notae.platform.importUri
@@ -37,8 +38,6 @@ import com.c2yz.notae.platform.isZip
 import com.c2yz.notae.platform.libraryLink
 import com.c2yz.notae.platform.openUrl
 import com.c2yz.notae.platform.readImport
-import com.c2yz.notae.ui.components.WidthClass
-import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.settings.QrScanScreen
 import com.c2yz.notae.ui.settings.SyncActions
 import com.c2yz.notae.ui.settings.SyncJoinScannedDialog
@@ -77,17 +76,18 @@ class MainActivity : AppCompatActivity() {
             val link by model.link.collectAsState()
             // Asked again whenever another library opens; the core knows its handle. Off the main thread, as the core's
             // lock may be held by a scan.
-            // A phone shows the selection as the details sheet; one restored from before the process died stays closed.
-            val phone = windowWidthClass() == WidthClass.COMPACT
+            // A phone, a phone on its side and a tablet under the two panes show the selection as the details sheet; one
+            // restored from before the process died stays closed there.
+            val sheet = windowDetailsAsSheet()
             val restored by model.restoredSelection.collectAsState()
             val selected = snapshot.selection?.row?.selectionId
-            // Once: a wider window keeps it, and so does a phone once it is gone or another took its place. Keyed by the
+            // Once: the two panes keep it, and so does the sheet once it is gone or another took its place. Keyed by the
             // banner too: while a result shows, Clear selection closes that first, so it is sent again after.
-            LaunchedEffect(restored, selected, phone, snapshot.banner) {
+            LaunchedEffect(restored, selected, sheet, snapshot.banner) {
                 val id = restored ?: return@LaunchedEffect
                 // A snapshot from before the rows came cannot hold it yet.
                 if (snapshot.rows.isEmpty()) return@LaunchedEffect
-                if (phone && selected == id) model.dispatch(Action.ClearSelection) else model.restoredSelectionHandled()
+                if (sheet && selected == id) model.dispatch(Action.ClearSelection) else model.restoredSelectionHandled()
             }
             val zipLibrary by produceState(false, snapshot.screen, snapshot.settings.libraryName) {
                 value = withContext(Dispatchers.IO) { model.zipLibraryOpen() }

@@ -91,7 +91,14 @@ class RecreationTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp")
-    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() {
+    fun a_phone_does_not_reopen_the_details_sheet_after_process_death() = noSheetAfterProcessDeath()
+
+    /** A tablet in portrait shows the details as a sheet too, so it closes a restored one the same way. */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun a_tablet_in_portrait_does_not_reopen_the_details_sheet_after_process_death() = noSheetAfterProcessDeath()
+
+    private fun noSheetAfterProcessDeath() {
         var scenario = ActivityScenario.launch(MainActivity::class.java)
         val model = scenario.viewModel()
         model.libraryRootPicked("Scores", tree)
