@@ -599,13 +599,14 @@
 
   /**
    * While the screen changes (a view transition, motion.ts screenChange), the browser gives every tap to the page's
-   * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands. Only then, only a
-   * single click (not the second of a double), and only on the pages: its place is the one in the sliding picture of
-   * the new screen, so within the slide's shift off their side it counts at their edge, and further out not at all.
+   * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands. Only then (not as
+   * it leaves), only a single click (not the second of a double), and only on the pages: its place is the one in the
+   * sliding picture of the new screen, so within the slide's shift off their side it counts at their edge, and further
+   * out not at all.
    */
   function rootTapped(event: MouseEvent): void {
     if (event.target !== document.documentElement || !areaBox) return;
-    if (document.documentElement.dataset.screenChange === undefined || event.detail > 1) return;
+    if (document.documentElement.dataset.screenChange !== 'forward' || event.detail > 1) return;
     if (document.querySelector('dialog[open]') !== null) return;
     const box = areaBox.getBoundingClientRect();
     if (event.clientY < box.top || event.clientY > box.bottom) return;
