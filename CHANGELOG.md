@@ -27,6 +27,8 @@ Notae 0.22.0 redesigns the Android app on phones and tablets and brings the same
 
 ### Fixed
 
+- Web app: the folded rail shows its icons; nothing is wider than a 375 px phone; the list no longer runs under the details pane; each score opens at Fit; the tour closes at once and talks about clicks too; a library folder is never deleted when none is on record.
+- A scan stores its last part before it reports itself done.
 - Web app: screens no longer stutter; the database's writes no longer hold up the screen (#166).
 - Web app: a tap on the outer third of a page while the score opens turns the page (#168).
 - Web app: Escape and Back end a selection or a drag first; a double click opens the score it was aimed at.
