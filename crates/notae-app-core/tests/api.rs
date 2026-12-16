@@ -668,6 +668,26 @@ fn a_search_that_excludes_the_selection_keeps_the_details() {
 }
 
 #[test]
+fn a_search_typed_before_search_closed_is_dropped_after_it() {
+    // The web app searches a pause after the last key: one still waiting when Escape closes
+    // Search reaches the core after CloseSearch, and must not filter the library.
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave Maria", "Barka"]);
+    let harness = start(dir.path(), Arc::clone(&platform));
+    open_and_scan(&harness);
+    harness.core.dispatch(Action::OpenSearch);
+    search_for(&harness, "Ave", &["Ave Maria"]);
+    close_search_and_wait(&harness, 2);
+
+    harness.core.dispatch(Action::SearchChanged {
+        query: "Barka".to_owned(),
+    });
+    let after = harness.core.snapshot();
+    assert!(is_library(&after));
+    assert_eq!(after.search.query, "", "the library is not searched");
+}
+
+#[test]
 fn a_score_deleted_during_search_is_unselected_when_search_closes() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave Maria", "Barka"]);

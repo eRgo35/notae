@@ -1184,6 +1184,10 @@ impl CoreState {
                 self.result_over_search = false;
                 report(model.dispatch(UiEvent::OpenSearch));
             }
+            // Typed before Search closed (the web app searches a pause after the last key): the
+            // library it went back to stays whole.
+            Action::SearchChanged { .. }
+                if !matches!(model.state().screen(), crate::state::Screen::Search) => {}
             Action::SearchChanged { query } => {
                 report(model.dispatch(UiEvent::UpdateSearchQuery {
                     query: query.clone(),

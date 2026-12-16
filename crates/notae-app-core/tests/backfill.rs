@@ -140,6 +140,7 @@ fn stored_text_becomes_searchable_and_leaves_the_list() {
         .core
         .store_page_texts(vec![(ave.clone(), "Gloria in excelsis\nDeo".into())]);
     pump_to_idle(&scanned.core);
+    scanned.core.dispatch(Action::OpenSearch);
     scanned.core.dispatch(Action::SearchChanged {
         query: "excelsis".into(),
     });
