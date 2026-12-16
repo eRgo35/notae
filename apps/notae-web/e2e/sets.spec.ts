@@ -171,6 +171,8 @@ async function openInSet(page: Page): Promise<void> {
     .getByRole('button', { name: /Easter/ })
     .first()
     .click();
+  // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
+  await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
   await page
     .getByRole('button', { name: /Gaudete/ })
     .first()
@@ -271,6 +273,8 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
     .getByRole('button', { name: /Easter/ })
     .first()
     .click();
+  // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
+  await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
   // The row, not its drag handle (B5).
   await page
     .getByRole('button', { name: /Gaudete/ })
