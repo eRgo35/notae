@@ -11,7 +11,7 @@ description: Use when releasing Notae - "release 0.x.y", "wydaj wersję", "cut a
 
 - The user names the version. Bugfixes are a patch, features or minor dependency bumps are a minor. If the user didn't name it, ask.
 - Releasing needs the user's explicit OK, given in this session.
-- Check the runner: `gh variable get LOCAL_RUNNER`. When it is `on`, jobs for main and for tags run on this machine (system user `notae-runner`, systemd units `actions.runner.*`, three instances, about 4× faster than GitHub's machines). If the machine is busy or the runner is down, `gh variable set LOCAL_RUNNER --body off` sends the jobs to GitHub.
+- Check the runner: `gh variable get LOCAL_RUNNER`. When it is `on`, jobs for main and for tags run on this machine (system user `notae-runner`, systemd units `actions.runner.*`, one instance since 2026-12-16: `-2` and `-3` are disabled, parallel Gradle jobs were OOM-killed in `ci.slice`; still about 4× faster than GitHub's machines). If the machine is busy or the runner is down, `gh variable set LOCAL_RUNNER --body off` sends the jobs to GitHub.
 
 ## Steps
 
