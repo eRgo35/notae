@@ -5,6 +5,7 @@ import {
   applyPatch,
   isGeneration,
   lacksLibraryData,
+  staleGenerations,
   patchLibrary,
   repairPatch,
   folderSources,
@@ -332,6 +333,16 @@ test('only g<millis> is a generation folder', () => {
   for (const name of ['', 'g', 'g1/..', '../g1', 'G1', 'g1x', 'patch', 'download.zip']) {
     expect(isGeneration(name)).toBe(false);
   }
+});
+
+test('only generations certainly left over are stale: never the recorded one, nor the newest when none is', () => {
+  const names = ['g1700000000000', 'g1800000000000', 'g900000000000', 'download.zip', 'patch'];
+  expect(staleGenerations(names, 'g1700000000000')).toEqual(['g1800000000000', 'g900000000000']);
+  // The core has no library on record (lost, or not yet written): the newest stays, it may be the library.
+  expect(staleGenerations(names, null)).toEqual(['g1700000000000', 'g900000000000']);
+  expect(staleGenerations(['g1700000000000'], null)).toEqual([]);
+  // A record that names no generation folder removes nothing.
+  expect(staleGenerations(names, '../g1')).toEqual([]);
 });
 
 test('a library unpacks into a generation folder', async () => {

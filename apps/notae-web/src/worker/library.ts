@@ -22,6 +22,21 @@ export const SIDECAR_FILE = '.notae/library.json';
 /** Whether [name] is a generation folder's name, `g<millis>`, as a manifest's dir must be before anything is removed. */
 export const isGeneration = (name: string) => /^g\d+$/.test(name);
 
+/**
+ * The generation folders among [names] that are certainly left over, beside the generation [keep] the core has on
+ * record: every other one. With nothing on record (never written, or lost) the newest stays, as it may be the library
+ * itself; a [keep] that names no generation (a damaged record) leaves them all.
+ */
+export function staleGenerations(names: string[], keep: string | null): string[] {
+  const generations = names.filter(isGeneration);
+  if (keep !== null) return isGeneration(keep) ? generations.filter((name) => name !== keep) : [];
+  const newest = generations.reduce<string | null>(
+    (best, name) => (best === null || Number(name.slice(1)) > Number(best.slice(1)) ? name : best),
+    null,
+  );
+  return generations.filter((name) => name !== newest);
+}
+
 const isScore = (path: string) =>
   !path.startsWith('.notae/') && path.toLowerCase().endsWith('.pdf');
 
