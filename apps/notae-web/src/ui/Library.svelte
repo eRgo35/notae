@@ -152,6 +152,19 @@
   }
 
   let root = $state<HTMLElement>();
+  let setView = $state<SetView>();
+
+  /**
+   * The app's Back (Escape, the browser's Back), before the core's: a set row's drag ends, or the picking does; true
+   * says one did. Not under another screen or the tour, where the library keeps its picks.
+   */
+  export function back(): boolean {
+    if (root === undefined || root.closest('[inert]') !== null) return false;
+    if (setView?.back() === true) return true;
+    if (!selecting) return false;
+    setPicks([]);
+    return true;
+  }
 
   /** Select in the details (the keyboard's way in): picking starts with the score, and the keyboard is in the bar. */
   function selectFromDetails(row: Row): void {
@@ -484,6 +497,7 @@
     <Banner banner={snapshot.banner} {send} />
     {#if setId !== null}
       <SetView
+        bind:this={setView}
         {setId}
         entries={snapshot.set_entries}
         reordering={snapshot.reordering}

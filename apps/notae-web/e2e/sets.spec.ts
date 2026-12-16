@@ -477,3 +477,67 @@ test('the keyboard alone starts picking from the details, and gets back to the s
   await expect(bar).toBeHidden();
   await expect(gaudete).toBeFocused();
 });
+
+test('Escape while picking in Favorites ends the picking and stays in Favorites', async ({
+  page,
+}) => {
+  await imported(page);
+  for (const title of [/Veni Emmanuel/, /Gaudete/])
+    await tile(page, title).click({ modifiers: ['ControlOrMeta'] });
+  const bar = page.getByRole('toolbar');
+  await bar.getByRole('button', { name: 'Favorite' }).click();
+  await expect(bar).toBeHidden();
+  await section(page, 'Favorites').click();
+  await expect(page.locator('.groups li')).toHaveCount(2);
+
+  await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByRole('heading', { name: '1 selected' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  // A Back the core took would show a moment later.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Favorites', level: 1 })).toBeVisible();
+  await expect(page.locator('.groups li')).toHaveCount(2);
+});
+
+test("the browser's Back while picking in All ends the picking and stays in the app", async ({
+  page,
+}) => {
+  await imported(page);
+  await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
+  const bar = page.getByRole('toolbar');
+  await expect(bar).toBeVisible();
+  await page.goBack();
+  await expect(bar).toBeHidden();
+  // A Back the core took would show a moment later.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'All scores', level: 1 })).toBeVisible();
+  await expect(page.locator('.groups li')).toHaveCount(12);
+});
+
+test('Escape during a set row drag ends the drag and stays in the set', async ({ page }) => {
+  await imported(page);
+  await newSet(page, 'Hold');
+  for (const title of [/Veni Emmanuel/, /Gaudete/])
+    await tile(page, title).click({ modifiers: ['ControlOrMeta'] });
+  await page.getByRole('toolbar').getByRole('button', { name: 'Add to set' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Hold/ }).click();
+  await section(page, 'Sets').click();
+  await page.getByRole('button', { name: /^Hold/ }).first().click();
+  const rows = page.locator('ol.rows li');
+  await expect(rows).toHaveCount(2);
+  const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
+  const box = (await rows.first().locator('.handle').boundingBox())!;
+  const pitch = (await rows.first().boundingBox())!.height;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + pitch, { steps: 6 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  // A Back the core took would show a moment later.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
+  await expect(rows.first()).toContainText(firstTitle);
+});

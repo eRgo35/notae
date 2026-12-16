@@ -1,7 +1,7 @@
 <script lang="ts">
   // Picking scores (T3, Selection.kt): in place of the large title, All and "N selected"; along the bottom of the list
   // the bar with Favorite (Unfavorite when every picked score is one already), Add to set (with a set to add to),
-  // Share and Details (with exactly one). Each action ends the picking, as Escape does.
+  // Share and Details (with exactly one). Each action ends the picking, as the app's Back does (Library's back()).
   import { fade } from 'svelte/transition';
   import type { Action, Row, SetCard } from '../lib/core/types';
   import { setDetail } from '../lib/format';
@@ -32,7 +32,6 @@
   const allFavorite = $derived(picked.every((row) => row.favorite));
   const noteKeys = $derived([...new Set(picked.map((row) => row.note_key))]);
   let addingToSet = $state(false);
-  let head = $state<HTMLElement>();
   let bar = $state<HTMLElement>();
 
   // The bar slides up from the bottom edge (W4, Medium, emphasized); with less motion it is there at once.
@@ -60,17 +59,7 @@
   }
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    // A dialog closes first; the library under another screen keeps its picks.
-    if (event.key !== 'Escape' || event.defaultPrevented || addingToSet) return;
-    if (head?.closest('[inert]') !== null) return;
-    event.preventDefault();
-    onPicks([]);
-  }}
-/>
-
-<div class="head" bind:this={head}>
+<div class="head">
   <button
     type="button"
     class="all"

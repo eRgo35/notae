@@ -62,6 +62,7 @@
   /** Stops the browser's Back from going to the core. */
   let uninstallBack: (() => void) | null = null;
   let settingsView = $state<Settings>();
+  let libraryView = $state<Library>();
   /** The generation folder under `notae-library/` the library's files are in. */
   let libraryDir = $state<string | null>(null);
   /** Stops the back-fill that runs, if any. */
@@ -90,8 +91,11 @@
     block = null;
     client = CoreClient.start(onMessage);
     const started = client;
-    // A narrow Settings page goes back to the list before Settings closes.
-    uninstallBack = installBack(async () => settingsView?.back() === true || started.back());
+    // A narrow Settings page goes back to the list before Settings closes; a drag or the picking in the library ends
+    // before the core goes back a section, or out of the app.
+    uninstallBack = installBack(
+      async () => settingsView?.back() === true || libraryView?.back() === true || started.back(),
+    );
     setThumbnailReader((name) => started.readData(name));
     started.send({ type: 'syncForeground' });
   }
@@ -573,6 +577,7 @@
       inert={!libraryShown || tourShown}
     >
       <Library
+        bind:this={libraryView}
         snapshot={library}
         send={dispatch}
         onLibrary={() => (librarySheet = true)}
