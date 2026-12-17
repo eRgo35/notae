@@ -2,7 +2,9 @@
 // 120 ms fade only when the system asks for reduced motion. Chromium only: the animations are read off the view
 // transition, which the test watches start.
 import { expect, keepTour, test, type Page } from './fixtures';
-import { SAMPLES_PATH } from './samples';
+import { writeFileSync } from 'node:fs';
+import { makeZip } from '../src/worker/zip-test-helpers';
+import { SAMPLES_PATH, withLibraryData } from './samples';
 
 type Seen = {
   pseudo: string;
@@ -68,6 +70,22 @@ async function imported(page: Page): Promise<void> {
     timeout: 30_000,
   });
   await expect(page.locator('.groups li')).toHaveCount(12);
+}
+
+/** Imports three scores of three composers, so the filter row has its composer chip, and waits for the scan's end. */
+async function withComposers(page: Page, path: string): Promise<void> {
+  const scores = ['Bach', 'Mozart', 'Vivaldi'].map((composer, i) => ({
+    name: `${composer}.pdf`,
+    data: new TextEncoder().encode(`%PDF-1.4 ${composer}`),
+    entry: { number: i + 1, title: `By ${composer}`, composer },
+  }));
+  writeFileSync(path, await makeZip(await withLibraryData(scores)));
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(path);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.locator('.groups li')).toHaveCount(3);
 }
 
 /** The animations of the next view transition, once it has run. */
@@ -614,6 +632,43 @@ test.describe('menus and dialogs (W1, #214)', () => {
     }
   });
 
+  test("a filter chip's choices drop down from it in 150 ms, as the ⋮'s", async ({
+    page,
+  }, info) => {
+    await withComposers(page, info.outputPath('composers.ntz'));
+    const chip = page.getByRole('button', { name: /^Choose composer/ });
+    await chip.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const { seen, durations, easings } = await animationFrames(
+      page,
+      '[role=menu]',
+      [0, 50, 75, 100, 150],
+    );
+    expect(durations).toEqual([150]);
+    expect(easings).toEqual([EMPHASIZED]);
+    const end = seen.at(-1)!;
+    expect(seen[0]!.width / end.width).toBeCloseTo(0.95, 2);
+    expect(seen[0]!.opacity).toBe(0);
+    expect(end.opacity).toBe(1);
+    for (let i = 1; i < seen.length; i++) {
+      expect(seen[i]!.width).toBeGreaterThan(seen[i - 1]!.width);
+      expect(seen[i]!.opacity).toBeGreaterThan(seen[i - 1]!.opacity);
+    }
+    // From the chip: under it, its start edge and its top staying put, within the window.
+    const box = (await chip.boundingBox())!;
+    expect(end.x).toBeCloseTo(box.x, 0);
+    expect(end.y).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(end.y + end.height).toBeLessThanOrEqual(800);
+    for (const frame of seen) {
+      expect(frame.x).toBeCloseTo(end.x, 1);
+      expect(frame.y).toBeCloseTo(end.y, 1);
+    }
+    // A choice closes it and narrows the list.
+    await page.getByRole('menuitemradio').nth(1).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test("the viewer's page menu grows from its button in 150 ms", async ({ page }) => {
     await imported(page);
     await page.locator('.groups li').first().click();
@@ -721,5 +776,14 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
     const dialog = await animationFrames(page, 'dialog[open]', [0, 60, 120]);
     for (const frame of dialog.seen) expect(frame.width).toBe(dialog.seen.at(-1)!.width);
     expect(dialog.seen[0]!.opacity).toBe(0);
+  });
+
+  test("a filter chip's choices only fade in", async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await withComposers(page, info.outputPath('composers.ntz'));
+    await page.getByRole('button', { name: /^Choose composer/ }).click();
+    const chooser = await animationFrames(page, '[role=menu]', [0, 60, 120]);
+    for (const frame of chooser.seen) expect(frame.width).toBe(chooser.seen.at(-1)!.width);
+    expect(chooser.seen[0]!.opacity).toBe(0);
   });
 });

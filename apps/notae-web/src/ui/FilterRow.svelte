@@ -2,10 +2,12 @@
   // The filters under the library's title (FilterRow.kt): on All scores, a composer's scores, Recent and Favorites
   // the library section and the composer, each offering only what the view has (the core's lists); other lists have
   // none. The layout and the sort are in the ⋮ next to search (LibraryMenu.svelte, #207). Each chooser is a short
-  // radio list; a choice closes it and goes to the core.
+  // radio list dropping down from its chip (Dropdown.svelte, #214); on a phone it is a dialog, as the Android phone
+  // keeps its sheet. A choice closes it and goes to the core.
   import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import ComposerChip from './ComposerChip.svelte';
+  import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
 
   let { snapshot, send }: { snapshot: Snapshot; send: (action: Action) => void } = $props();
@@ -43,32 +45,36 @@
     send(action);
   }
 
-  const chooseSection = () =>
-    open({
-      title: t('library_sections'),
-      choices: [
-        { name: t('all_sections'), action: { type: 'SelectLibrarySection', index: null } },
-        ...offered.map(({ index, name }) => ({
-          name,
-          action: { type: 'SelectLibrarySection', index } as const,
-        })),
-      ],
-      chosen: offered.findIndex(({ index }) => index === snapshot.library_section) + 1,
-    });
+  const sectionChooser = $derived<Chooser>({
+    title: t('library_sections'),
+    choices: [
+      { name: t('all_sections'), action: { type: 'SelectLibrarySection', index: null } },
+      ...offered.map(({ index, name }) => ({
+        name,
+        action: { type: 'SelectLibrarySection', index } as const,
+      })),
+    ],
+    chosen: offered.findIndex(({ index }) => index === snapshot.library_section) + 1,
+  });
 </script>
 
 {#if filters}
   <div class="filters">
     {#if offered.length > 0}
-      <button
-        type="button"
-        class="chip"
-        aria-pressed={section !== null}
-        aria-label={t('choose_section', sectionName)}
-        onclick={chooseSection}
+      <Dropdown
+        label={sectionChooser.title}
+        entries={sectionChooser.choices.map((choice, i) => ({
+          name: choice.name,
+          checked: i === sectionChooser.chosen,
+          run: () => send(choice.action),
+        }))}
+        buttonClass="chip"
+        buttonLabel={t('choose_section', sectionName)}
+        pressed={section !== null}
+        compact={() => open(sectionChooser)}
       >
         {sectionName}<Icon name="down" />
-      </button>
+      </Dropdown>
     {/if}
     {#if snapshot.filter_composers.length > 0}
       <ComposerChip {snapshot} {send} />
@@ -93,7 +99,9 @@
       {/each}
     </div>
     <div class="actions">
-      <button type="button" class="text" onclick={() => dialog?.close()}>{t('dismiss')}</button>
+      <button type="button" class="text" onclick={() => dialog?.close()}>
+        {t('dismiss')}
+      </button>
     </div>
   {/if}
 </dialog>
@@ -111,10 +119,10 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .filters > * {
+  .filters > :global(*) {
     flex: none;
   }
-  .chip :global(svg) {
+  .filters :global(.chip svg) {
     width: 16px;
     height: 16px;
   }
