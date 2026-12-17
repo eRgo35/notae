@@ -462,13 +462,16 @@ const tile = (page: Page, title: RegExp) =>
 
 test('a long press picks scores, which go to a set together', async ({ page }) => {
   await imported(page);
+  // The scan's banner goes by itself some seconds on and the scores move up with it: gone before the press (#195).
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.locator('section.banner')).toHaveCount(0);
   await newSet(page, 'Advent');
 
   // Held 500 ms: picking starts, and the click that ends the press does not show the details.
   const gaudete = tile(page, /Gaudete/);
-  await gaudete.scrollIntoViewIfNeeded();
-  const box = (await gaudete.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // hover() scrolls the tile into view and puts the mouse on it: WebKit's scrollIntoViewIfNeeded() left it below the
+  // window, and the press went to the page.
+  await gaudete.hover();
   await page.mouse.down();
   await page.waitForTimeout(650);
   await page.mouse.up();
