@@ -520,8 +520,10 @@ private fun ScrolledRows(
         val fitted = if (look.lines) Size(linesWidth, Float.POSITIVE_INFINITY) else area
         val sizes = remember(rows, look, fitted, gap, dpi) { RowSizes(source, rows, look, fitted, gap, dpi) }
         val widest = sizes.base.maxOfOrNull { it.width } ?: 0f
+        // A page of lines wider than the window loses its blank sides first, so the notes stay centred without a pan.
+        val cut = (widest - area.width).coerceIn(0f, 2 * look.blankDp * pxPerDp)
         // Rows are centred in the content, as wide as the widest row or the area. Across, it is panned by zoom.offset.x.
-        val contentWidth = { factor: Float -> maxOf(area.width, widest * factor) }
+        val contentWidth = { factor: Float -> maxOf(area.width, (widest - cut) * factor) }
         val across = { clampPan(zoom.offset.x, contentWidth(zoom.factor), area.width) }
         LaunchedEffect(sizes) { snapshotFlow { sizes.percent(list.firstVisibleItemIndex, zoom.factor) }.collect { zoom.percent = it } }
         val onPinch = remember(list, sizes) {

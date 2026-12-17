@@ -49,6 +49,7 @@
     lineRoom,
     lineScale,
     linesFile,
+    lineBlank,
     lineWidthFile,
     notationStep,
     pageCssSize,
@@ -314,12 +315,20 @@
   const lineWidth = $derived(
     linesDrawn === null
       ? null
-      : linePageWidth(linesDrawn.file, linesDrawn.points, room, notationZoom),
+      : linePageWidth(linesDrawn.file, linesDrawn.points, innerWidth, notationZoom),
   );
   /** The scale the notes are shown at; null for an old drawing. */
   const shownScale = $derived(
-    linesDrawn === null ? null : lineScale(linesDrawn.file, room, notationZoom),
+    linesDrawn === null ? null : lineScale(linesDrawn.file, innerWidth, notationZoom),
   );
+  /** The notation size a step up from [percent], shown at [scale]; null past the end or once it would show the same. */
+  function largerSize(percent: number, scale: number): number | null {
+    const size = notationStep(percent, true);
+    const file =
+      size === null || lineFiles === null ? null : lineWidthFile(lineFiles, room, size / 100);
+    if (size === null || file === null) return null;
+    return (lineScale(file, innerWidth, size / 100) ?? 0) > scale + 0.005 ? size : null;
+  }
   let linePages = $state<LinePages>();
   /**
    * The line being read, from 0, of how many, and the piece and version it belongs to: another starts at its first
@@ -1188,6 +1197,7 @@
             sizes={lines.sizes}
             start={startLine(lines)}
             width={lineWidth}
+            blank={linesDrawn === null ? 0 : lineBlank(linesDrawn.file, innerWidth, notationZoom)}
             white={whitePaper}
             onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
             onBeyond={beyond}
@@ -1349,7 +1359,7 @@
     {#if lines !== null && shownScale !== null}
       {@const percent = Math.round(notationZoom * 100)}
       {@const smaller = notationStep(percent, false)}
-      {@const larger = shownScale < notationZoom - 0.005 ? null : notationStep(percent, true)}
+      {@const larger = largerSize(percent, shownScale)}
       <div class="stepper">
         <span id="notation-size">{t('viewer_view_notation_size')}</span>
         <button
@@ -1361,7 +1371,7 @@
           −
         </button>
         <output aria-labelledby="notation-size">
-          {t('viewer_view_percent', Math.round(shownScale * 100))}
+          {t('viewer_view_percent', Math.round(Math.min(shownScale, notationZoom) * 100))}
         </output>
         <button
           type="button"

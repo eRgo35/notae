@@ -655,7 +655,7 @@ class LineByLineTest {
         compose.onNodeWithContentDescription("Smaller notation").assertIsEnabled()
     }
 
-    /** #199: on a phone the narrowest drawing at a big size fills the room, so it is not offered bigger. */
+    /** #199: on a phone the narrowest drawing at a big size fills the window, so it is not offered bigger. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun noLargerOnceTheLinesFillTheRoom() {
@@ -663,9 +663,9 @@ class LineByLineTest {
         show(Fixture.viewer().withWidths())
         toggle()
         val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
-        assertEquals("the 60 mm lines across 344 dp, their page a little wider", 67f * 344f / 60f, line.right.value - line.left.value, 0.5f)
+        assertEquals("the whole chant page, 67 mm, across the window", 360f, line.right.value - line.left.value, 0.5f)
         menu()
-        compose.onNodeWithText("91%").assertIsDisplayed()
+        compose.onNodeWithText("85%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Larger notation").assertIsNotEnabled()
     }
 

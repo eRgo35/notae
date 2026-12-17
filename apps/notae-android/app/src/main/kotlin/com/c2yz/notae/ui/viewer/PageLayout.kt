@@ -15,7 +15,7 @@ import kotlin.math.sqrt
 /**
  * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
  * the pages are lines of music, read as one sheet; with [lineDp] too they were drawn for a width, and each page is
- * that many dp wide ([linePageDp]), centred.
+ * that many dp wide ([linePageDp]), centred, and a window narrower than it cuts up to [blankDp] off each side.
  */
 data class ViewLook(
     val scroll: Boolean,
@@ -23,6 +23,7 @@ data class ViewLook(
     val scale: ViewerScale,
     val lines: Boolean = false,
     val lineDp: Float = 0f,
+    val blankDp: Float = 0f,
     val whitePaper: Boolean = false,
 )
 
@@ -77,19 +78,36 @@ const val DEFAULT_NOTATION_SIZE = 65
 fun lineRoomDp(windowDp: Float): Float =
     (windowDp - 2 * (if (windowDp < 600f) COMPACT_LINE_MARGIN_DP else LINE_MARGIN_DP)).coerceAtLeast(1f)
 
+/** The blank a drawing's page has on each side of its lines, in millimetres (`notae build --notation`). */
+private const val PAGE_BLANK_MM = 3.5f
+
+/** How much over the size chosen a phone may show the notes to fill its width; less than a step, so each step differs. */
+private const val MOST_FILL = 1.1f
+
+/** Chant's lines may reach into the blank beside them, so its pages are never cut there. */
+private fun chant(file: LineFile): Boolean = file.path.substringAfterLast('/').startsWith("chant")
+
 /**
- * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in [roomDp]: the size,
- * or less, so that its lines fit the room. Null for an old drawing, without a width.
+ * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in a window [windowDp]
+ * wide: the size, or less, so that its lines fit [lineRoomDp] (chant: its whole page fits the window). Under 600 dp the
+ * notes grow up to [MOST_FILL] to fill the room (#217). Null for an old drawing, without a width.
  */
-fun lineScale(file: LineFile, roomDp: Float, zoom: Float): Float? =
-    file.widthMm?.let { min(zoom, roomDp * MM_PER_DP / it.toFloat()) }
+fun lineScale(file: LineFile, windowDp: Float, zoom: Float): Float? {
+    val width = file.widthMm?.toFloat() ?: return null
+    if (chant(file)) return min(zoom, windowDp * MM_PER_DP / (width + 2 * PAGE_BLANK_MM))
+    return min(if (windowDp < 600f) zoom * MOST_FILL else zoom, lineRoomDp(windowDp) * MM_PER_DP / width)
+}
 
 /**
  * How wide, in dp, a page of [file] ([pageWidthPoints] wide, its lines and their margins) is shown at its [lineScale].
  * It is centred, so a window wider than the lines leaves the rest beside them. Null for an old drawing.
  */
-fun linePageDp(file: LineFile, pageWidthPoints: Float, roomDp: Float, zoom: Float): Float? =
-    lineScale(file, roomDp, zoom)?.let { pageWidthPoints * MM_PER_POINT * it / MM_PER_DP }
+fun linePageDp(file: LineFile, pageWidthPoints: Float, windowDp: Float, zoom: Float): Float? =
+    lineScale(file, windowDp, zoom)?.let { pageWidthPoints * MM_PER_POINT * it / MM_PER_DP }
+
+/** How much of each side of that page, in dp, is blank and may be cut off by a narrower window; none for chant. */
+fun lineBlankDp(file: LineFile, windowDp: Float, zoom: Float): Float =
+    if (chant(file)) 0f else lineScale(file, windowDp, zoom)?.let { PAGE_BLANK_MM * it / MM_PER_DP } ?: 0f
 
 /** The notation size a step [larger] or smaller than [percent], from [NOTATION_SIZES]; null past the end. */
 fun notationStep(percent: Int, larger: Boolean): Int? =
