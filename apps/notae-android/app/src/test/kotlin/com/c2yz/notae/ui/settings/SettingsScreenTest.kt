@@ -127,7 +127,7 @@ class SettingsScreenTest {
 
         val order = listOf(
             "Library", "Folder · NotaeRef", "Sync", "Off",
-            "Opening scores", "Notae · Automatic", "Library view", "Normal", "Language", "System default",
+            "Opening scores", "Notæ · Automatic", "Library view", "Normal", "Language", "System default",
             "Backup", "Sets and favorites", "About Notæ", "Version 0.5.0 · Tour",
         )
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
@@ -168,7 +168,7 @@ class SettingsScreenTest {
         show(settings())
         open("Opening scores")
 
-        compose.onNode(hasText("Notae") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("Notæ") and isSelectable()).assertIsSelected()
         shown = settings().withLayout { it.copy(nativeNotation = true) }
         compose.waitForIdle()
         compose.onNode(hasText("Line by line") and isSelectable()).assertIsSelected()
@@ -192,7 +192,7 @@ class SettingsScreenTest {
         show(settings().withLayout { it.copy(nativeNotation = true) })
         open("Opening scores")
 
-        compose.onNodeWithText("Notae").performClick()
+        compose.onNodeWithText("Notæ").performClick()
 
         assertEquals(listOf(Action.SetOpenScoresIn(OpenScoresIn.NOTAE), Action.SetNativeNotation(false)), actions)
     }
@@ -464,7 +464,7 @@ class SettingsScreenTest {
         show(settings(), zip = linkZip(LinkResult.LATER))
         open("Library")
 
-        compose.scrollListTo("The server is busy. Notae will try again later.").assertIsDisplayed()
+        compose.scrollListTo("The server is busy. Notæ will try again later.").assertIsDisplayed()
     }
 
     @Test
@@ -624,7 +624,7 @@ class SettingsScreenTest {
     fun segmented_labels_wrap_between_words_at_large_text() {
         show(settings())
 
-        for ((page, labels) in listOf("Opening scores" to listOf("Notae", "Line by line", "Other app"), "Library view" to listOf("Compact", "Normal", "Relaxed"))) {
+        for ((page, labels) in listOf("Opening scores" to listOf("Notæ", "Line by line", "Other app"), "Library view" to listOf("Compact", "Normal", "Relaxed"))) {
             open(page)
             for (label in labels) {
                 val layout = mutableListOf<TextLayoutResult>()
@@ -665,7 +665,7 @@ class SettingsScreenTest {
             compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
             return layout.first().layoutInput.style.fontSize
         }
-        val notae = size("Notae")
+        val notae = size("Notæ")
         back()
         open("Widok biblioteki")
         assertEquals(notae, size("Kompaktowy"))
@@ -704,7 +704,7 @@ class SettingsScreenTest {
         val entries = listOf(
             "Library" to "Folder · NotaeRef",
             "Sync" to "Off",
-            "Opening scores" to "Notae · Automatic",
+            "Opening scores" to "Notæ · Automatic",
             "Library view" to "Normal",
             "Language" to "System default",
             "Backup" to "Sets and favorites",

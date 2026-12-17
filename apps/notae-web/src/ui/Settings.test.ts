@@ -292,24 +292,24 @@ test('Keep data asks the browser', async () => {
   await new Promise((resolve) => setTimeout(resolve));
   flushSync();
   expect(kept).toEqual(['keep']);
-  expect(target.textContent).toContain('The browser keeps Notae’s data.');
-  expect(target.textContent).not.toContain('Add Notae to the Home Screen');
+  expect(target.textContent).toContain('The browser keeps Notæ’s data.');
+  expect(target.textContent).not.toContain('Add Notæ to the Home Screen');
 });
 
 test('a Safari tab on an iPhone is told to install first', async () => {
   const target = await render([], snapshot, { install: true });
-  expect(target.textContent).toContain('add Notae to the Home Screen first');
+  expect(target.textContent).toContain('add Notæ to the Home Screen first');
 });
 
 test('opening_scores_segmented_sends_actions', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
-  expect(entry(target, 'Opening scores').textContent).toContain('Notae');
+  expect(entry(target, 'Opening scores').textContent).toContain('Notæ');
   await open(target, 'Opening scores');
   const group = target.querySelector('.page [role=radiogroup]')!;
   const segments = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
   expect(segments.map((segment) => segment.labels?.[0]?.textContent?.trim())).toEqual([
-    'Notae',
+    'Notæ',
     'Line by line',
     'Other app',
   ]);
@@ -390,7 +390,7 @@ test('Backup shows the last export date, and how the last export or import went 
     `Save to a file · last export ${day}`,
   );
   const imported = row(target, 'Import sets and favorites')!.querySelector('.value')!;
-  expect(imported.textContent).toBe('Could not import sets: this is not a Notae sets file');
+  expect(imported.textContent).toBe('Could not import sets: this is not a Notæ sets file');
   expect(imported.classList.contains('error')).toBe(true);
 });
 

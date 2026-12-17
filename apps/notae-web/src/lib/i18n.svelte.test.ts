@@ -61,3 +61,13 @@ test('a new language redraws the texts on show', () => {
   stop();
   expect(seen).toEqual(['Language', 'Język']);
 });
+
+test('every shown string writes the name Notæ (#204)', async () => {
+  const { en, pl } = await import('./strings.gen');
+  for (const strings of [en, pl] as Record<string, unknown>[]) {
+    const plain = Object.entries(strings)
+      .filter(([name]) => name !== 'brand_name_spoken')
+      .filter(([, text]) => JSON.stringify(text).includes('Notae'));
+    expect(plain).toEqual([]);
+  }
+});

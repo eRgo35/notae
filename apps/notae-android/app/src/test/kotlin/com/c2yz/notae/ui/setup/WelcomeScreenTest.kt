@@ -57,7 +57,7 @@ class WelcomeScreenTest {
     fun unconfigured_asks_where_the_scores_are() {
         show(SetupScreen.Unconfigured)
 
-        compose.onNodeWithText("Welcome to Notae").assertIsDisplayed()
+        compose.onNodeWithText("Welcome to Notæ").assertIsDisplayed()
         compose.onNodeWithText("Your sheet music, in good order.").assertIsDisplayed()
         compose.onNodeWithText("Where are your scores?").assertIsDisplayed()
         compose.onNodeWithText("Folder on this device").performClick()
@@ -91,7 +91,7 @@ class WelcomeScreenTest {
     fun join_sync_starts_the_qr_scan() {
         show(SetupScreen.Unconfigured)
 
-        compose.onNodeWithText("Already use Notae?").assertExists()
+        compose.onNodeWithText("Already use Notæ?").assertExists()
         compose.onNodeWithText("Join sync").performClick()
 
         assertEquals(listOf("join sync"), calls)
@@ -127,7 +127,7 @@ class WelcomeScreenTest {
     fun reconnect_body_and_button_fit_a_short_window() {
         show(SetupScreen.PermissionLost("Scores"))
 
-        compose.onNodeWithText("Notae no longer has access to “Scores”. Choose it again to reconnect your scores.").assertInsideWindow(compose)
+        compose.onNodeWithText("Notæ no longer has access to “Scores”. Choose it again to reconnect your scores.").assertInsideWindow(compose)
         compose.onNodeWithText("Reconnect folder").assertInsideWindow(compose)
     }
 
@@ -136,11 +136,11 @@ class WelcomeScreenTest {
         show(SetupScreen.PermissionLost("Scores"), importAvailable = true)
 
         compose.onNodeWithText("Reconnect your library").assertIsDisplayed()
-        compose.onNodeWithText("Notae no longer has access to “Scores”. Choose it again to reconnect your scores.").assertIsDisplayed()
+        compose.onNodeWithText("Notæ no longer has access to “Scores”. Choose it again to reconnect your scores.").assertIsDisplayed()
         // A recovering library has its folder to reconnect: no other source, which would replace it, and no other way in.
         compose.onNodeWithText("Where are your scores?").assertDoesNotExist()
         compose.onNodeWithText("ZIP file").assertDoesNotExist()
-        compose.onNodeWithText("Already use Notae?").assertDoesNotExist()
+        compose.onNodeWithText("Already use Notæ?").assertDoesNotExist()
         compose.onNodeWithText("Restore a backup").assertDoesNotExist()
         compose.onNodeWithText("Reconnect folder").performClick()
 
@@ -163,11 +163,11 @@ class WelcomeScreenTest {
     fun tablet_welcome_two_columns() {
         show(SetupScreen.Unconfigured, importAvailable = true)
 
-        // The source cards on the start, "Already use Notae?" beside them, both under the title.
+        // The source cards on the start, "Already use Notæ?" beside them, both under the title.
         val sources = compose.onNodeWithText("Where are your scores?").getBoundsInRoot()
-        val already = compose.onNodeWithText("Already use Notae?").getBoundsInRoot()
+        val already = compose.onNodeWithText("Already use Notæ?").getBoundsInRoot()
         val zipCard = compose.onNodeWithText("ZIP file").getBoundsInRoot()
-        val title = compose.onNodeWithText("Welcome to Notae").getBoundsInRoot()
+        val title = compose.onNodeWithText("Welcome to Notæ").getBoundsInRoot()
         assertEquals(sources.top, already.top)
         assertTrue(zipCard.right <= already.left)
         assertTrue(title.bottom <= sources.top)
@@ -179,9 +179,9 @@ class WelcomeScreenTest {
     fun phone_welcome_unchanged() {
         show(SetupScreen.Unconfigured, importAvailable = true)
 
-        // One column: "Already use Notae?" under the source cards.
+        // One column: "Already use Notæ?" under the source cards.
         val sources = compose.onNodeWithText("Where are your scores?").getBoundsInRoot()
-        val already = compose.onNodeWithText("Already use Notae?").getBoundsInRoot()
+        val already = compose.onNodeWithText("Already use Notæ?").getBoundsInRoot()
         assertEquals(sources.left, already.left)
         assertTrue(compose.onNodeWithText("ZIP file").getBoundsInRoot().bottom <= already.top)
     }

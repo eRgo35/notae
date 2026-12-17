@@ -266,8 +266,8 @@ class SyncCardTest {
             SyncError.Unauthorized to "The server did not accept this code",
             SyncError.Offline("timeout") to "Could not reach the server",
             SyncError.Server(503u) to "The server returned an error (503)",
-            SyncError.BadResponse to "The server sent an answer Notae could not read",
-            SyncError.Storage to "Notae could not save the synced data on this device",
+            SyncError.BadResponse to "The server sent an answer Notæ could not read",
+            SyncError.Storage to "Notæ could not save the synced data on this device",
             SyncError.TooLarge(1u) to "1 item is too large to sync",
             SyncError.TooLarge(3u) to "3 items are too large to sync",
         )

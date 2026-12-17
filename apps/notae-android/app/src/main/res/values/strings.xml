@@ -5,10 +5,10 @@
     <string name="screen_loading">Loading library…</string>
     <string name="screen_search">Search</string>
     <string name="screen_settings">Settings</string>
-    <string name="setup_welcome_title">Welcome to Notae</string>
+    <string name="setup_welcome_title">Welcome to Notæ</string>
     <string name="setup_reconnect_title">Reconnect your library</string>
     <string name="setup_intro">Your sheet music, in good order. Pick the folder with your PDFs, or import them from a ZIP or .ntz.</string>
-    <string name="setup_reconnect_body">Notae no longer has access to “%1$s”. Choose it again to reconnect your scores.</string>
+    <string name="setup_reconnect_body">Notæ no longer has access to “%1$s”. Choose it again to reconnect your scores.</string>
     <string name="setup_feature_files">Files stay where they are</string>
     <string name="setup_feature_files_detail">Nothing is moved, renamed or uploaded</string>
     <string name="setup_feature_search">Find any score fast</string>
@@ -16,18 +16,18 @@
     <string name="setup_choose_folder">Choose score folder</string>
     <string name="setup_reconnect_folder">Reconnect folder</string>
     <string name="setup_pick_hint">Pick a folder on device storage or an SD card.</string>
-    <string name="setup_import">Import from a previous Notae</string>
+    <string name="setup_import">Import from a previous Notæ</string>
     <string name="setup_tagline">Your sheet music, in good order.</string>
     <string name="setup_sources">Where are your scores?</string>
-    <string name="setup_source_folder_hint">Pick a folder of PDFs; Notae rescans it on its own</string>
+    <string name="setup_source_folder_hint">Pick a folder of PDFs; Notæ rescans it on its own</string>
     <string name="setup_source_zip_hint">Unpack a ZIP once</string>
-    <string name="setup_already">Already use Notae?</string>
+    <string name="setup_already">Already use Notæ?</string>
     <string name="setup_join_sync">Join sync</string>
     <string name="setup_join_sync_hint">Scan the code from your other device: sets, favorites, notes and settings come along</string>
     <string name="setup_restore">Restore a backup</string>
-    <string name="setup_restore_hint">From an .ntz file exported by Notae</string>
+    <string name="setup_restore_hint">From an .ntz file exported by Notæ</string>
     <string name="setup_link_title">Library from a link</string>
-    <string name="setup_link_body">Paste the address of a ZIP, or open Notae from a library QR code.</string>
+    <string name="setup_link_body">Paste the address of a ZIP, or open Notæ from a library QR code.</string>
     <string name="setup_link_back">Back to welcome</string>
     <string name="setup_link_keep_hint">Check the link for new scores</string>
     <string name="setup_sync_offer">Also sync with my other devices?</string>
@@ -39,10 +39,10 @@
     <string name="zip_link_hint">Paste the link to the ZIP</string>
     <string name="zip_open_browser">Open in browser</string>
     <string name="link_keep_updated">Keep up to date</string>
-    <string name="link_keep_updated_hint">When you open Notae on Wi-Fi, it looks for new scores at this link.</string>
+    <string name="link_keep_updated_hint">When you open Notæ on Wi-Fi, it looks for new scores at this link.</string>
     <string name="link_download">Download</string>
     <string name="link_downloading">Downloading “%1$s”…</string>
-    <string name="link_error_offline">Notae could not reach the link. Check the connection and try again.</string>
+    <string name="link_error_offline">Notæ could not reach the link. Check the connection and try again.</string>
     <string name="link_error_not_zip">This link does not lead to a ZIP file. It may be a page that downloads it: open it in the browser.</string>
     <string name="link_error_http">The server did not send the ZIP. Check the link and try again.</string>
     <string name="link_try_again">Try again</string>
@@ -53,7 +53,7 @@
     <string name="link_waiting">New scores are ready. They come in when you close the score.</string>
     <string name="link_check_offline">No connection at the last check.</string>
     <string name="link_check_failed">The last check failed. Check the link.</string>
-    <string name="link_check_later">The server is busy. Notae will try again later.</string>
+    <string name="link_check_later">The server is busy. Notæ will try again later.</string>
     <string name="link_just_now">just now</string>
     <string name="link_check_now">Check now</string>
     <string name="link_stop">Stop updating</string>
@@ -65,7 +65,7 @@
     <string name="zip_replace">Replace</string>
     <string name="zip_choose_another">Choose another</string>
     <!-- After importing a Notae package (.ntz) that has no .notae/library.json. -->
-    <string name="zip_no_sidecar">Notae found no library data in this package, so titles and numbers come from the file names.</string>
+    <string name="zip_no_sidecar">Notæ found no library data in this package, so titles and numbers come from the file names.</string>
     <string name="zip_error_not_zip">This file is not a ZIP.</string>
     <string name="zip_error_no_pdfs">There are no PDFs in this ZIP.</string>
     <string name="zip_error_no_space">Not enough space to unpack it.</string>
@@ -133,7 +133,7 @@
     <string name="library_empty_all">A little space for your scores</string>
     <string name="library_empty_all_detail">Scan your library folder to add the PDFs it contains.</string>
     <string name="library_scanning">Looking for your scores</string>
-    <string name="library_scanning_detail">Notae is reading your library folder. Scores appear here as they are found.</string>
+    <string name="library_scanning_detail">Notæ is reading your library folder. Scores appear here as they are found.</string>
     <string name="library_empty_recent">No recent scores</string>
     <string name="library_empty_recent_detail">Scores you open appear here.</string>
     <string name="library_empty_favorites">No favorites yet</string>
@@ -182,23 +182,23 @@
     <string name="banner_try_again">Try again</string>
     <string name="failure_invalid_note_id">The score number must be a whole number, such as 12.</string>
     <string name="failure_empty_title">The title cannot be empty.</string>
-    <string name="failure_invalid_sha256">Notae could not find this score in the library.</string>
-    <string name="failure_invalid_path">Notae could not use the name of a file in your library folder.</string>
-    <string name="failure_missing_provenance">Notae could not read the details saved for a score.</string>
+    <string name="failure_invalid_sha256">Notæ could not find this score in the library.</string>
+    <string name="failure_invalid_path">Notæ could not use the name of a file in your library folder.</string>
+    <string name="failure_missing_provenance">Notæ could not read the details saved for a score.</string>
     <string name="failure_note_not_found">This score is no longer in the library.</string>
     <string name="failure_already_running">A library scan is already running.</string>
     <string name="failure_nothing_running">There is no scan to cancel.</string>
     <string name="failure_not_cancellable">The scan is almost done and can no longer be cancelled.</string>
-    <string name="failure_worker_stopped">Notae stopped working on your library. Close and reopen the app to continue.</string>
-    <string name="failure_worker_start">Notae could not start working on your library. Close and reopen the app to try again.</string>
-    <string name="failure_library_unreadable">Notae cannot open your library folder.</string>
-    <string name="failure_enumeration">Notae could not list the files in your library folder.</string>
-    <string name="failure_permission_lost">Notae no longer has access to your library folder.</string>
+    <string name="failure_worker_stopped">Notæ stopped working on your library. Close and reopen the app to continue.</string>
+    <string name="failure_worker_start">Notæ could not start working on your library. Close and reopen the app to try again.</string>
+    <string name="failure_library_unreadable">Notæ cannot open your library folder.</string>
+    <string name="failure_enumeration">Notæ could not list the files in your library folder.</string>
+    <string name="failure_permission_lost">Notæ no longer has access to your library folder.</string>
     <string name="failure_cancellation_closed">The library scan stopped unexpectedly.</string>
-    <string name="index_failure_database">Notae could not read or save its list of your scores.</string>
+    <string name="index_failure_database">Notæ could not read or save its list of your scores.</string>
     <string name="index_failure_duplicate_id">Another score already has the number %1$d.</string>
-    <string name="index_failure_schema_newer">Your library was last used by a newer version of Notae. Update the app to open it.</string>
-    <string name="index_failure_schema_incomplete">Notae\'s list of your scores is damaged. Close and reopen the app.</string>
+    <string name="index_failure_schema_newer">Your library was last used by a newer version of Notæ. Update the app to open it.</string>
+    <string name="index_failure_schema_incomplete">Notæ\'s list of your scores is damaged. Close and reopen the app.</string>
     <string name="index_failure_unknown_note">This score is no longer in the library.</string>
     <string name="viewer_error_invalid_uri">external PDF access requires a SAF content URI</string>
     <string name="viewer_error_no_viewer">no installed application can open PDFs</string>
@@ -222,7 +222,7 @@
     <string name="origin_desktop">From the catalogue</string>
     <string name="origin_manual">Edited</string>
     <string name="status_missing">Missing from library</string>
-    <string name="status_unreadable">Notae could not read this file</string>
+    <string name="status_unreadable">Notæ could not read this file</string>
     <string name="status_invalid_pdf">Invalid PDF</string>
     <string name="status_discovered">Not read yet</string>
     <string name="status_indexing">Reading the PDF…</string>
@@ -268,14 +268,14 @@
     <string name="settings_conflicts">Number conflicts</string>
     <string name="settings_conflicts_hint">Scores that share a number with another. Give one of them a new number in its details.</string>
     <string name="settings_failures">Files that could not be read</string>
-    <string name="settings_failures_hint">PDFs Notae could not open. Check that they open on a computer, then scan again.</string>
+    <string name="settings_failures_hint">PDFs Notæ could not open. Check that they open on a computer, then scan again.</string>
     <string name="settings_about">About Notæ</string>
     <string name="settings_version">Version</string>
     <string name="settings_no_browser">No app can open the link</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="licenses_back">Back to settings</string>
     <string name="settings_open_scores_in">Open scores in</string>
-    <string name="settings_open_in_notae" translatable="false">Notae</string>
+    <string name="settings_open_in_notae" translatable="false">Notæ</string>
     <string name="settings_open_in_system">System default app</string>
     <!-- The setting that opens scores line by line in the app's colours, when the library has them. -->
     <string name="settings_native_notation">Native notation</string>
@@ -335,8 +335,8 @@
     <string name="sync_error_unauthorized">The server did not accept this code</string>
     <string name="sync_error_offline">Could not reach the server</string>
     <string name="sync_error_server">The server returned an error (%d)</string>
-    <string name="sync_error_bad_response">The server sent an answer Notae could not read</string>
-    <string name="sync_error_storage">Notae could not save the synced data on this device</string>
+    <string name="sync_error_bad_response">The server sent an answer Notæ could not read</string>
+    <string name="sync_error_storage">Notæ could not save the synced data on this device</string>
     <plurals name="sync_error_too_large">
         <item quantity="one">%d item is too large to sync</item>
         <item quantity="other">%d items are too large to sync</item>
@@ -347,7 +347,7 @@
     <string name="sync_scan_back_welcome">Back to welcome</string>
     <string name="sync_scan_hint">Point the camera at the QR code on your other device</string>
     <string name="sync_camera_denied">No camera access. Type the code words instead.</string>
-    <string name="sync_qr_not_notae">This is not a Notae sync code</string>
+    <string name="sync_qr_not_notae">This is not a Notæ sync code</string>
     <!-- Sets (Task 17): English copied from 0.3.0. -->
     <string name="set_no_date">No date</string>
     <string name="set_edited_today">Edited today</string>
@@ -453,8 +453,8 @@
     <string name="score_label_just_opened">%1$s, Just opened</string>
     <string name="settings_imported">Favorites and sets imported</string>
     <string name="settings_import_failed">Could not import sets: %1$s</string>
-    <string name="import_error_not_notae">this is not a Notae sets file</string>
-    <string name="import_error_version">this sets file is from a newer version of Notae</string>
+    <string name="import_error_not_notae">this is not a Notæ sets file</string>
+    <string name="import_error_version">this sets file is from a newer version of Notæ</string>
     <string name="import_error_invalid">this sets file is damaged</string>
     <string name="import_dialog">Import sets dialog</string>
     <plurals name="import_title">
@@ -484,7 +484,7 @@
     <string name="viewer_set_start">Start of the set</string>
     <string name="viewer_set_end">End of the set</string>
     <string name="viewer_notes">Notes</string>
-    <string name="viewer_hint">Scores now open in Notae. Change it in Settings.</string>
+    <string name="viewer_hint">Scores now open in Notæ. Change it in Settings.</string>
     <string name="viewer_hint_ok">OK</string>
     <string name="viewer_content_changed">This score\'s PDF changed; drawings may not line up.</string>
     <string name="viewer_view">Page layout and size</string>
@@ -585,7 +585,7 @@
     <string name="settings_version_value">Version %1$s</string>
     <string name="settings_library_source">Where the scores come from</string>
     <string name="settings_source_folder_title">Folder on this device</string>
-    <string name="settings_source_folder_hint">Notae reads a folder and rescans it on its own</string>
+    <string name="settings_source_folder_hint">Notæ reads a folder and rescans it on its own</string>
     <string name="settings_source_link_title">Link</string>
     <string name="settings_source_link_hint">A ZIP at an address, kept up to date</string>
     <string name="settings_source_zip_title">ZIP file</string>
@@ -600,7 +600,7 @@
     <string name="settings_sync_about">About sync</string>
     <string name="settings_what_syncs">What syncs</string>
     <string name="sync_add_device">Add device</string>
-    <string name="sync_add_device_hint">Scan this code with Notae on your other device.</string>
+    <string name="sync_add_device_hint">Scan this code with Notæ on your other device.</string>
     <string name="sync_delete_short">Delete on server</string>
     <string name="tour_library_title">Your library</string>
     <string name="tour_library_body">Your scores, grouped by section and composer. Search finds a piece by title, number or composer, and the ⋮ menu changes the layout.</string>

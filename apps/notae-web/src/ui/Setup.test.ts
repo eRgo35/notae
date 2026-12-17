@@ -110,7 +110,7 @@ test('welcome_three_sources_and_join_restore', async () => {
     () => {},
     () => chosen.push('file'),
   );
-  expect(target.querySelector('h1')?.textContent).toBe('Welcome to Notae');
+  expect(target.querySelector('h1')?.textContent).toBe('Welcome to Notæ');
   const sources = target.querySelector('[aria-labelledby=welcome-sources]')!;
   expect(
     [...sources.querySelectorAll('button .name')].map((name) => name.textContent?.trim()),

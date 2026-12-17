@@ -318,7 +318,7 @@ class DetailsScreenTest {
         val said = mapOf(
             RowStatus.DISCOVERED to "Not read yet",
             RowStatus.INDEXING to "Reading the PDF…",
-            RowStatus.UNREADABLE to "Notae could not read this file",
+            RowStatus.UNREADABLE to "Notæ could not read this file",
             RowStatus.STALE to "The PDF changed since the last scan. Scan the library to update it.",
             RowStatus.ID_CONFLICT to "Another PDF has the same number",
             RowStatus.IMPORT_MISMATCH to "This PDF no longer matches its imported details. Scan the library to update it.",

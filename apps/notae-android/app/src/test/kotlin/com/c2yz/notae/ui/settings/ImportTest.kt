@@ -132,8 +132,8 @@ class ImportTest {
         shown = settings.withImport(ImportStatus.Imported)
         compose.onNodeWithText("Favorites and sets imported").performScrollTo().assertIsDisplayed()
         mapOf(
-            ImportError.NotNotae to "Could not import sets: this is not a Notae sets file",
-            ImportError.UnsupportedVersion to "Could not import sets: this sets file is from a newer version of Notae",
+            ImportError.NotNotae to "Could not import sets: this is not a Notæ sets file",
+            ImportError.UnsupportedVersion to "Could not import sets: this sets file is from a newer version of Notæ",
             ImportError.Invalid to "Could not import sets: this sets file is damaged",
             ImportError.Unreadable("No such file") to "Could not import sets: No such file",
         ).forEach { (error, text) ->
@@ -146,7 +146,7 @@ class ImportTest {
     fun the_setup_screen_shows_why_an_import_failed() {
         show(Fixture.base.withImport(ImportStatus.Failed(ImportError.NotNotae)))
 
-        compose.onNodeWithText("Could not import sets: this is not a Notae sets file").assertIsDisplayed()
+        compose.onNodeWithText("Could not import sets: this is not a Notæ sets file").assertIsDisplayed()
     }
 
     @Test
