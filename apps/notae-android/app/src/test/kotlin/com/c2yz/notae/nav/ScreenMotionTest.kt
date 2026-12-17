@@ -199,6 +199,9 @@ class ScreenMotionTest {
         ),
     )
 
+    /** Inside Niedziela Palmowa, with the sets the core sends with every snapshot: Back shows them at once (#180). */
+    private val palm = Fixture.palmSunday().copy(setCards = Fixture.setCards)
+
     private val search = hasContentDescription("Search")
     private val favorites = hasText("Favorites")
     private val sidePanel = hasTestTag(SIDE_PANEL_TAG)
@@ -332,7 +335,6 @@ class ScreenMotionTest {
     fun a_set_slides_in_and_out_of_the_pane_on_two_panes() {
         // T4: on two panes the set comes in from the end beside the sets, and Back slides it out to the end again.
         val rows = hasTestTag(REORDER_TAG)
-        val palm = Fixture.palmSunday().copy(setCards = Fixture.setCards)
         show(Fixture.sets())
 
         halfway(palm)
@@ -355,7 +357,7 @@ class ScreenMotionTest {
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun back_from_a_set_runs_the_push_in_reverse() {
-        show(Fixture.palmSunday())
+        show(palm)
         val piecesAtRest = bounds(grid).single()
 
         halfway(Fixture.sets())
@@ -436,7 +438,7 @@ class ScreenMotionTest {
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun the_back_key_closes_a_set_in_reverse() {
-        show(Fixture.palmSunday())
+        show(palm)
         val piecesAtRest = bounds(grid).single()
         afterBack = Fixture.sets()
 
@@ -448,10 +450,27 @@ class ScreenMotionTest {
         assertTrue("the set's pieces leave to the end: $piecesAtRest -> ${bounds(grid)}", leaving.isNotEmpty())
         assertTrue("the sets come back from the start: $cardAtRest <- $cardMiddle", cardMiddle.left < cardAtRest.left - 100f)
 
-        snapshot = Fixture.palmSunday()
+        snapshot = palm
         finish()
         backed = false
         film("set-back-key-portrait") { pressBack(0) }
+    }
+
+    // Upright, where a set is a screen of its own.
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun the_back_key_never_shows_the_sets_empty() {
+        show(palm)
+        afterBack = Fixture.sets()
+        val empty = hasText("No sets yet")
+        pressBack(0)
+        val shown = List(PANEL_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            bounds(empty).size
+        }
+        finish()
+        assertTrue("the sets' empty card shows on the way back: $shown", shown.all { it == 0 })
     }
 
     @Test
