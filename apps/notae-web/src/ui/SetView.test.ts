@@ -55,6 +55,36 @@ test('dragging a handle down two rows sends one MoveSetItemTo', () => {
   expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 2 }]);
 });
 
+test('the rows a dragged row passes make room, one row the other way, and keep it until the order arrives', () => {
+  const sent: Action[] = [];
+  const target = render(sent);
+  const grip = handle(target, 'A');
+  const [a, b, c] = [...target.querySelectorAll('li')];
+  const pitch = b!.getBoundingClientRect().top - a!.getBoundingClientRect().top;
+  grip.dispatchEvent(pointer('pointerdown', 100));
+  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 1.4));
+  flushSync();
+  // A is over B: B moves up into A's place, C stays.
+  expect(b!.style.transform).toBe(`translateY(${-pitch}px)`);
+  expect(c!.style.transform).toBe('');
+  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 2));
+  flushSync();
+  expect(c!.style.transform).toBe(`translateY(${-pitch}px)`);
+  // Back over B's place only: C goes back down.
+  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 0.8));
+  flushSync();
+  expect(c!.style.transform).toBe('');
+
+  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 2.2));
+  grip.dispatchEvent(pointer('pointerup', 100 + pitch * 2.2));
+  flushSync();
+  expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 2 }]);
+  // Dropped, the core not yet answered: everything stays where it shows, A settling on its slot.
+  expect(b!.style.transform).toBe(`translateY(${-pitch}px)`);
+  expect(c!.style.transform).toBe(`translateY(${-pitch}px)`);
+  expect(a!.style.transform).toBe(`translateY(${pitch * 2}px)`);
+});
+
 test('the drag handle is out of the tab order', () => {
   const grip = handle(render([]), 'A');
   expect(grip.getAttribute('tabindex')).toBe('-1');

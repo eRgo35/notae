@@ -48,10 +48,31 @@
     send({ type: 'SortSet', set_id: setId, by });
   }
 
-  /** The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. */
-  let drag = $state<{ id: string; from: number; startY: number; dy: number; pitch: number } | null>(
-    null,
+  /**
+   * The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. Dropped,
+   * it holds the order it was dropped on ([dropped]) until the core's new order arrives.
+   */
+  let drag = $state<{
+    id: string;
+    from: number;
+    startY: number;
+    dy: number;
+    pitch: number;
+    dropped?: string;
+  } | null>(null);
+
+  const order = $derived(entries.map(key).join('\n'));
+
+  /**
+   * The drag in progress, or the drop the core has not answered yet: once the new order arrives, every row is where it
+   * shows, so the room the rows made and the dropped row's offset go in the same update as the new order.
+   */
+  const moving = $derived(
+    drag !== null && (drag.dropped === undefined || drag.dropped === order) ? drag : null,
   );
+  $effect(() => {
+    if (drag?.dropped !== undefined && drag.dropped !== order) drag = null;
+  });
 
   function dragStart(event: PointerEvent, id: string, from: number) {
     if (event.button !== 0) return;
@@ -73,9 +94,17 @@
     };
   }
 
-  /** Where the dragged row is drawn: under the pointer, at once; its lift (.dragged) comes over Medium. */
-  function lift(id: string | null): string | null {
-    return drag !== null && drag.id === id ? `translateY(${drag.dy}px)` : null;
+  /**
+   * Where a row is drawn: the dragged one under the pointer, at once (its lift, .dragged, comes over Medium); the rows
+   * between its place and where it would land one row the other way, making room (.room glides them, Medium).
+   */
+  function lift(id: string | null, i: number): string | null {
+    if (moving === null) return null;
+    if (moving.id === id) return `translateY(${moving.dy}px)`;
+    const to = dropIndex(moving.from, moving.dy, moving.pitch, entries.length);
+    if (i > moving.from && i <= to) return `translateY(${-moving.pitch}px)`;
+    if (i < moving.from && i >= to) return `translateY(${moving.pitch}px)`;
+    return null;
   }
 
   /**
@@ -88,22 +117,32 @@
   }
 
   function dragMove(event: PointerEvent) {
-    if (drag !== null) drag.dy = event.clientY - drag.startY;
+    if (drag !== null && drag.dropped === undefined) drag.dy = event.clientY - drag.startY;
   }
 
   /** The app's Back (Escape, the browser's Back) during a drag ends it, the row back in its place: true says it did. */
   export function back(): boolean {
-    if (drag === null) return false;
+    if (drag === null || drag.dropped !== undefined) return false;
     drag = null;
     return true;
   }
 
+  function cancel() {
+    if (drag?.dropped === undefined) drag = null;
+  }
+
   function dragEnd(event: PointerEvent) {
-    if (drag === null) return;
+    if (drag === null || drag.dropped !== undefined) return;
     const { id, from, pitch } = drag;
     const index = dropIndex(from, event.clientY - drag.startY, pitch, entries.length);
-    drag = null;
-    if (index !== from) send({ type: 'MoveSetItemTo', item_id: id, index });
+    if (index === from) {
+      drag = null;
+      return;
+    }
+    // The row glides onto the slot it lands on and waits there with the others for the new order: no jump back first.
+    drag.dy = (index - from) * pitch;
+    drag.dropped = order;
+    send({ type: 'MoveSetItemTo', item_id: id, index });
   }
 </script>
 
@@ -121,8 +160,10 @@
       {@const item_id = itemId(entry)}
       <li
         animate:reorder
-        class:dragged={drag !== null && drag.id === item_id}
-        style:transform={lift(item_id)}
+        class:dragged={drag !== null && drag.dropped === undefined && drag.id === item_id}
+        class:room={moving !== null}
+        class:settling={moving?.dropped !== undefined && moving.id === item_id}
+        style:transform={lift(item_id, i)}
       >
         <span class="position">{i + 1}</span>
         <span class="label">{label(entry)}</span>
@@ -135,7 +176,7 @@
             onpointerdown={(event) => dragStart(event, item_id, i)}
             onpointermove={dragMove}
             onpointerup={dragEnd}
-            onpointercancel={() => (drag = null)}
+            onpointercancel={cancel}
           >
             <Icon name="drag" />
           </button>
@@ -194,8 +235,10 @@
       {@const item_id = itemId(entry)}
       <li
         animate:reorder
-        class:dragged={drag !== null && drag.id === item_id}
-        style:transform={lift(item_id)}
+        class:dragged={drag !== null && drag.dropped === undefined && drag.id === item_id}
+        class:room={moving !== null}
+        class:settling={moving?.dropped !== undefined && moving.id === item_id}
+        style:transform={lift(item_id, i)}
       >
         <span class="position" aria-hidden="true">{i + 1}</span>
         {#if entry.type === 'Piece'}
@@ -220,7 +263,7 @@
             onpointerdown={(event) => dragStart(event, item_id, i)}
             onpointermove={dragMove}
             onpointerup={dragEnd}
-            onpointercancel={() => (drag = null)}
+            onpointercancel={cancel}
           >
             <Icon name="drag" />
           </button>
@@ -381,6 +424,22 @@
   .rows li.dragged,
   .reorder li.dragged {
     scale: 1.02;
+  }
+  /* While a row is dragged, the others glide to make room (Medium, emphasized); the dragged row follows the pointer, and
+     once dropped glides onto its slot (Short). Without the class the new order puts them in place at once. */
+  .rows li.room,
+  .reorder li.room {
+    transition-property: scale, box-shadow, transform;
+  }
+  .rows li.dragged,
+  .reorder li.dragged {
+    transition-property: scale, box-shadow;
+  }
+  .rows li.settling,
+  .reorder li.settling {
+    position: relative;
+    z-index: 1;
+    transition-duration: var(--motion-short);
   }
   @media (prefers-reduced-motion: reduce) {
     .rows li,

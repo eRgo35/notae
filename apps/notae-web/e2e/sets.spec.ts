@@ -292,9 +292,8 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
   await expect(page.locator('svg.layer polyline')).toHaveCount(2);
 });
 
-test('a set is reordered by dragging a row by its handle, and the order is kept', async ({
-  page,
-}) => {
+/** The set Order with the notes One, Two and Three, in reorder mode. */
+async function orderSet(page: Page): Promise<void> {
   await imported(page);
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'New set' }).click();
@@ -309,10 +308,47 @@ test('a set is reordered by dragging a row by its handle, and the order is kept'
     await dialog.getByRole('button', { name: 'Add note' }).click();
     await expect(dialog).toBeHidden();
   }
-
   await page.getByRole('button', { name: 'Reorder', exact: true }).click();
+  await expect(page.locator('ol.reorder .label')).toHaveText(['One', 'Two', 'Three']);
+}
+
+/** How far the row labelled [text] is drawn off its place, by its transform. */
+const shifted = (page: Page, text: string) =>
+  page
+    .locator('ol.reorder li')
+    .filter({ hasText: text })
+    .evaluate((row) => new DOMMatrix(getComputedStyle(row).transform).m42);
+
+/** The tops of [texts]' rows at every frame from now for [ms], collected in the page. */
+async function filmTops(page: Page, texts: string[], ms: number): Promise<void> {
+  await page.evaluate(
+    ([texts, ms]) => {
+      const film: number[][] = [];
+      (window as unknown as { film: number[][] }).film = film;
+      const began = performance.now();
+      const frame = () => {
+        const rows = [...document.querySelectorAll('ol.reorder li')];
+        film.push(
+          texts.map(
+            (text) =>
+              rows
+                .find((row) => row.querySelector('.label')?.textContent === text)!
+                .getBoundingClientRect().top,
+          ),
+        );
+        if (performance.now() - began < ms) requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    },
+    [texts, ms] as const,
+  );
+}
+
+test('a set is reordered by dragging a row by its handle, and the order is kept', async ({
+  page,
+}) => {
+  await orderSet(page);
   const labels = page.locator('ol.reorder .label');
-  await expect(labels).toHaveText(['One', 'Two', 'Three']);
   const handle = page.getByRole('button', { name: 'Drag to reorder One' });
   const box = (await handle.boundingBox())!;
   const row = (await page.locator('ol.reorder li').first().boundingBox())!;
@@ -330,6 +366,67 @@ test('a set is reordered by dragging a row by its handle, and the order is kept'
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /Order/ }).first().click();
   await expect(page.locator('ol.rows li')).toContainText(['Two', 'Three', 'One']);
+});
+
+test('the rows a dragged row passes glide out of its way, and nothing moves twice at the drop (#188)', async ({
+  page,
+}) => {
+  await orderSet(page);
+  const rows = page.locator('ol.reorder li');
+  const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y;
+  const box = (await page.getByRole('button', { name: 'Drag to reorder One' }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+
+  // One over Two: Two glides up (a transition on its transform, Medium) into One's place; Three stays.
+  await page.mouse.move(x, y + pitch * 1.4, { steps: 4 });
+  const gliding = await rows
+    .filter({ hasText: 'Two' })
+    .evaluate((row) =>
+      row
+        .getAnimations()
+        .map((a) => [(a as CSSTransition).transitionProperty, a.effect?.getTiming().duration]),
+    );
+  expect(gliding).toContainEqual(['transform', 220]);
+  await expect.poll(() => shifted(page, 'Two')).toBeCloseTo(-pitch, 0);
+  expect(await shifted(page, 'Three')).toBe(0);
+
+  // On past Three: it makes room too.
+  await page.mouse.move(x, y + pitch * 2.2, { steps: 4 });
+  await expect.poll(() => shifted(page, 'Three')).toBeCloseTo(-pitch, 0);
+  const restTwo = (await rows.filter({ hasText: 'Two' }).boundingBox())!.y;
+  const restThree = (await rows.filter({ hasText: 'Three' }).boundingBox())!.y;
+
+  // Dropped: the new order arrives and Two and Three are already where it puts them, at every frame.
+  await filmTops(page, ['Two', 'Three'], 600);
+  await page.mouse.up();
+  await expect(page.locator('ol.reorder .label')).toHaveText(['Two', 'Three', 'One']);
+  await page.waitForFunction(() => (window as unknown as { film: number[][] }).film.length > 20);
+  const film = await page.evaluate(() => (window as unknown as { film: number[][] }).film);
+  for (const [two, three] of film) {
+    expect(two).toBeCloseTo(restTwo, 0);
+    expect(three).toBeCloseTo(restThree, 0);
+  }
+  expect(await shifted(page, 'Two')).toBe(0);
+});
+
+test('with less motion the rows make room at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await orderSet(page);
+  const rows = page.locator('ol.reorder li');
+  const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y;
+  const box = (await page.getByRole('button', { name: 'Drag to reorder One' }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + pitch * 1.4, { steps: 4 });
+  expect(await rows.filter({ hasText: 'Two' }).evaluate((row) => row.getAnimations().length)).toBe(
+    0,
+  );
+  expect(await shifted(page, 'Two')).toBeCloseTo(-pitch, 0);
+  await page.mouse.up();
+  await expect(page.locator('ol.reorder .label')).toHaveText(['Two', 'One', 'Three']);
 });
 
 /** Makes the set [name] from the Sets section, and comes back to the library's scores. */
