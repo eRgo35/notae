@@ -206,7 +206,7 @@ test('bar_slides_up_with_medium_motion', () => {
   expect(call).toBeGreaterThanOrEqual(0);
   const [frames, options] = animate.mock.calls[call]!;
   expect((frames as Keyframe[])[0]!.transform).toBe('translateY(100%)');
-  expect(options).toMatchObject({ duration: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+  expect(options).toMatchObject({ duration: 220, easing: 'cubic-bezier(0.22, 0.25, 0, 1)' });
 });
 
 test('Select in the details starts picking with that score and puts the keyboard in the bar', () => {

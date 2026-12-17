@@ -551,7 +551,7 @@
         { transform: `translateX(${Math.sign(by) * motion.shift}px)`, opacity: 0 },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: ms, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+      { duration: ms, easing: 'cubic-bezier(0.22, 0.25, 0, 1)' },
     );
   }
 

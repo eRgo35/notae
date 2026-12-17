@@ -11,8 +11,8 @@ import androidx.compose.animation.core.tween
  * (a sheet, a pane), [long] for a screen. Compose scales both by the system's animator duration scale.
  */
 object NotaeMotion {
-    /** Material's emphasized decelerate: quick out of the gate, a long settle, as One UI's moving surfaces. */
-    val emphasized: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** One UI's basic path interpolator: quick out of the gate, then a gradual settle (developer.samsung.com/one-ui/motion). */
+    val emphasized: Easing = CubicBezierEasing(0.22f, 0.25f, 0f, 1f)
 
     fun <T> short(): FiniteAnimationSpec<T> = tween(Tokens.motionShortMillis, easing = FastOutSlowInEasing)
 

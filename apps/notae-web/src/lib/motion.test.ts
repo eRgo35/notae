@@ -38,7 +38,7 @@ test('tokens_match_android', () => {
   expect(token('--motion-fade-in')).toBe('220ms');
   expect(token('--motion-shift')).toBe('24px');
   expect(token('--ease-standard')).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
-  expect(token('--ease-emphasized')).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  expect(token('--ease-emphasized')).toBe('cubic-bezier(0.22, 0.25, 0, 1)');
 });
 
 test('duration_is_zero_when_reduced', () => {

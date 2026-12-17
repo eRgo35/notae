@@ -40,7 +40,7 @@
     if (bar === undefined || ms === 0) return;
     bar.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], {
       duration: ms,
-      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
     });
   });
 
