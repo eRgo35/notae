@@ -155,3 +155,15 @@ test('the open sidebar lines its set names up with its section names (#184)', as
   const labelLeft = async () => (await section.boundingBox())?.x ?? 0;
   await expect.poll(async () => Math.round(await textLeft())).toBe(Math.round(await labelLeft()));
 });
+
+test("the welcome's source cards light up under the pointer, as the sidebar's rows do (#178)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const card = page.getByRole('button', { name: /^Folder on this computer/ });
+  const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const resting = await background();
+  await card.hover();
+  await expect.poll(background).not.toBe(resting);
+});
