@@ -3260,6 +3260,39 @@ fn set_native_notation_persists() {
 }
 
 #[test]
+fn set_notation_size_persists_within_its_range() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        65,
+        "65% at first"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNotationSize { percent: 0 });
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        65,
+        "0% is ignored"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNotationSize { percent: 93 });
+    assert_eq!(harness.core.snapshot().layout.notation_size, 93);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        93,
+        "the choice survives a restart"
+    );
+}
+
+#[test]
 fn set_white_paper_persists() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave"]));

@@ -18,9 +18,10 @@ pub const SIDECAR_THUMBNAILS: &str = ".notae/thumbnails";
 /// or `<chant|modern>.pdf` from before widths.
 pub const SIDECAR_NOTATION: &str = ".notae/notation";
 
-/// The line widths, in millimetres, `notae build --notation` draws every source at: a phone in
-/// portrait, a phone in landscape or a tablet in portrait, a tablet in landscape, a large screen.
-pub const NOTATION_WIDTHS: [u32; 4] = [60, 120, 180, 270];
+/// The line widths, in millimetres, `notae build --notation` draws every source at: from a phone in
+/// portrait to a large screen, each about a fifth wider than the one before, so the apps' notation
+/// size steps finely. A library from before lists fewer; the apps take whatever widths it lists.
+pub const NOTATION_WIDTHS: [u32; 8] = [60, 75, 90, 110, 135, 165, 200, 270];
 
 /// The narrowest and widest width a `notation` may list, in millimetres.
 const NOTATION_WIDTH_RANGE: std::ops::RangeInclusive<u32> = 20..=1000;
@@ -496,6 +497,15 @@ mod tests {
         ] {
             assert!(!is_notation_file(name), "{name}");
         }
+    }
+
+    #[test]
+    fn notation_widths_step_about_a_fifth_up_to_the_limit() {
+        assert_eq!(
+            NOTATION_WIDTHS.as_slice(),
+            [60, 75, 90, 110, 135, 165, 200, 270]
+        );
+        assert_eq!(NOTATION_WIDTHS.len(), MAX_NOTATION_WIDTHS);
     }
 
     #[test]

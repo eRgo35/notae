@@ -111,7 +111,7 @@ This is the file to write if you make a package without the `notae` tool. UTF-8,
       ],
       "notation": {
         "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231",
-        "widths": [60, 120, 180, 270]
+        "widths": [60, 75, 90, 110, 135, 165, 200, 270]
       }
     }
   ],

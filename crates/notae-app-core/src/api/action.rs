@@ -127,6 +127,12 @@ pub enum Action {
         /// On or off.
         on: bool,
     },
+    /// The View menu's "Notation size" stepper: the line-by-line view's notes at about `percent`
+    /// of their printed size. Outside 10–500 it is ignored.
+    SetNotationSize {
+        /// Percent of the printed size.
+        percent: u16,
+    },
     /// The language: picked in Settings (`chosen`), or reported by the app at startup as the one
     /// it already uses (not `chosen`, so it is not a change to sync).
     SetLanguage {

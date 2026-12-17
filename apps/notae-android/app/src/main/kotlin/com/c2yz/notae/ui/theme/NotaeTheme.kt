@@ -18,6 +18,10 @@ private val LocalTokenColors = staticCompositionLocalOf { Tokens.light }
 object NotaeTheme {
     val colors: TokenColors
         @Composable @ReadOnlyComposable get() = LocalTokenColors.current
+
+    /** The dark scheme is on. */
+    val dark: Boolean
+        @Composable @ReadOnlyComposable get() = LocalTokenColors.current === Tokens.dark
 }
 
 /** One UI look: 0.3.0's tokens, the default font, and no dynamic colour. */

@@ -1,10 +1,9 @@
 <script lang="ts">
   // A score's native notation, one line of music a page (PageArea.kt with `look.lines`), without
   // gaps, in the app's text colour on its background, again when the theme changes. A drawing made
-  // for a width fills the window's, `across` times it when its page is wider than its lines, which
-  // stay on the page's left: the rest is scrolled to. An old one (`fill` false) is as wide as the
-  // window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
-  // With White background (`white`) the music is black on white instead, beside the lines too, in either theme.
+  // for a width is `width` CSS pixels wide (linePageWidth: the notation size, or less to keep the
+  // side margins), centred. An old one (`width` null) is as wide as the window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
+  // With White background (`white`, dark theme only) the music is black on white instead, beside the lines too.
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
@@ -15,8 +14,7 @@
     doc,
     sizes,
     start,
-    fill,
-    across = 1,
+    width: lineWidth,
     white = false,
     onLine,
     onBeyond,
@@ -26,10 +24,8 @@
     sizes: { w: number; h: number }[];
     /** The line to open at, from 0. */
     start: number;
-    /** Drawn for a width: as wide as the window, without a cap. */
-    fill: boolean;
-    /** With `fill`, how many window widths a line is (lineFill). */
-    across?: number;
+    /** Drawn for a width: each page this many CSS pixels wide; null for an old drawing. */
+    width: number | null;
     white?: boolean;
     /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
@@ -100,7 +96,7 @@
   const sizeOf = (points: { w: number; h: number }) =>
     pageCssSize(
       points,
-      { w: fill ? width * across : Math.min(width, MAX_WIDTH), h: Infinity },
+      { w: lineWidth ?? Math.min(width, MAX_WIDTH), h: Infinity },
       { type: 'FitWidth' },
       1,
     );

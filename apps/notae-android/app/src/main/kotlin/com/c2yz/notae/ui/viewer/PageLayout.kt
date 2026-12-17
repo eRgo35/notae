@@ -14,24 +14,20 @@ import kotlin.math.sqrt
 
 /**
  * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
- * the pages are lines of music, read as one sheet; with [fill] too they were drawn for the window's width and fill it,
- * each page [across] times the window's width ([lineFill]).
+ * the pages are lines of music, read as one sheet; with [lineDp] too they were drawn for a width, and each page is
+ * that many dp wide ([linePageDp]), centred.
  */
 data class ViewLook(
     val scroll: Boolean,
     val twoPages: Boolean,
     val scale: ViewerScale,
     val lines: Boolean = false,
-    val fill: Boolean = false,
-    val across: Float = 1f,
+    val lineDp: Float = 0f,
     val whitePaper: Boolean = false,
 )
 
 /** The line-by-line view of a drawing from before widths, whatever the stored choices. */
 val LINES_LOOK = ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth, lines = true)
-
-/** The line-by-line view of a drawing picked for the window's width ([pickLineFile]): it fills the width. */
-val FILLED_LINES_LOOK = LINES_LOOK.copy(fill = true)
 
 /** Millimetres in a dp, which is 1/160 inch. */
 private const val MM_PER_DP = 0.15875f
@@ -49,9 +45,6 @@ fun pickLineFile(files: List<LineFile>, windowDp: Float, zoom: Float): LineFile?
 /** Millimetres in a PDF point, which is 1/72 inch. */
 private const val MM_PER_POINT = 25.4f / 72f
 
-/** What a drawing's page has beside its lines: 3.5 mm on each side. */
-private const val LINE_MARGINS_MM = 7f
-
 /** How much wider than its width a drawing's page may be before its lines count as not broken. */
 private const val MOST_ACROSS = 1.25f
 
@@ -62,13 +55,38 @@ private const val MOST_ACROSS = 1.25f
 fun tooWide(file: LineFile, pageWidthPoints: Float): Boolean =
     file.widthMm?.let { pageWidthPoints * MM_PER_POINT > MOST_ACROSS * it.toFloat() } == true
 
+/** One UI's side margin: lines of music never come nearer the window's edges. */
+const val LINE_MARGIN_DP = 24f
+
 /**
- * How many times the window's width a page of [file] ([pageWidthPoints] wide) is shown, so that its lines and their
- * margins fill the window: a page wider than them keeps the lines on its left, and the rest passes the right edge, to
- * be panned to. Never under 1; 1 for an old drawing.
+ * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger. The core
+ * starts at 65 %: LilyPond's 11 pt lyrics then come out at 16 dp, the app's body text.
  */
-fun lineFill(file: LineFile?, pageWidthPoints: Float): Float =
-    file?.widthMm?.let { maxOf(1f, pageWidthPoints * MM_PER_POINT / (it.toFloat() + LINE_MARGINS_MM)) } ?: 1f
+val NOTATION_SIZES = listOf(45, 55, 65, 80, 95, 115, 140, 170)
+
+/** The notation size, in percent, until the core gives one: as the core's own default. */
+const val DEFAULT_NOTATION_SIZE = 65
+
+/** The room for lines of music in a window [windowDp] wide: its width less [LINE_MARGIN_DP] on each side. */
+fun lineRoomDp(windowDp: Float): Float = (windowDp - 2 * LINE_MARGIN_DP).coerceAtLeast(1f)
+
+/**
+ * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in [roomDp]: the size,
+ * or less, so that its lines fit the room. Null for an old drawing, without a width.
+ */
+fun lineScale(file: LineFile, roomDp: Float, zoom: Float): Float? =
+    file.widthMm?.let { min(zoom, roomDp * MM_PER_DP / it.toFloat()) }
+
+/**
+ * How wide, in dp, a page of [file] ([pageWidthPoints] wide, its lines and their margins) is shown at its [lineScale].
+ * It is centred, so a window wider than the lines leaves the rest beside them. Null for an old drawing.
+ */
+fun linePageDp(file: LineFile, pageWidthPoints: Float, roomDp: Float, zoom: Float): Float? =
+    lineScale(file, roomDp, zoom)?.let { pageWidthPoints * MM_PER_POINT * it / MM_PER_DP }
+
+/** The notation size a step [larger] or smaller than [percent], from [NOTATION_SIZES]; null past the end. */
+fun notationStep(percent: Int, larger: Boolean): Int? =
+    if (larger) NOTATION_SIZES.firstOrNull { it > percent } else NOTATION_SIZES.lastOrNull { it < percent }
 
 /** Line [line] of [from] lines as the line the same way down [to] lines. */
 fun sameFraction(line: Int, from: Int, to: Int): Int =
