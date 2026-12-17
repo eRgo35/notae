@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 11 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
