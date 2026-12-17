@@ -3,6 +3,7 @@
 // in the first load. Chromium only: it is the browser with `longtask` entries and CPU throttling.
 import { writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 
 const SCORES = 1000;
@@ -19,14 +20,27 @@ async function bigLibrary(page: Page, path: string): Promise<void> {
   await expect(page.locator('.groups li')).toHaveCount(SCORES, { timeout: 120_000 });
 }
 
-/** Starts counting long tasks and list items put in the page. */
+/**
+ * Starts counting long tasks and list items put in the page, from each press on. Before it Playwright looks the button
+ * up in the page, and getByRole over a thousand scores is a long task of its own, not the app's (#197).
+ */
 async function watch(page: Page): Promise<void> {
   await page.evaluate(() => {
     const w = window as unknown as { longest: number; items: number };
-    w.longest = 0;
-    w.items = 0;
+    let pressed = Infinity;
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        pressed = performance.now();
+        w.longest = 0;
+        w.items = 0;
+      },
+      { capture: true },
+    );
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) w.longest = Math.max(w.longest, entry.duration);
+      for (const entry of list.getEntries())
+        if (entry.startTime + entry.duration > pressed)
+          w.longest = Math.max(w.longest, entry.duration);
     }).observe({ type: 'longtask' });
     new MutationObserver((records) => {
       for (const record of records)
@@ -40,11 +54,15 @@ async function watch(page: Page): Promise<void> {
 const measured = (page: Page) =>
   page.evaluate(() => {
     const w = window as unknown as { longest: number; items: number };
-    const result = { longest: w.longest, items: w.items };
-    w.longest = 0;
-    w.items = 0;
-    return result;
+    return { longest: w.longest, items: w.items };
   });
+
+/** Clicks [target] with the mouse alone: once it is found, nothing of Playwright's runs in the page. */
+async function press(page: Page, target: Locator): Promise<void> {
+  await target.click({ trial: true });
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 test.describe('stutter (#166)', () => {
   test.skip(
@@ -62,18 +80,18 @@ test.describe('stutter (#166)', () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
-    const steps: [string, () => Promise<void>][] = [
-      ['Recent', () => section('Recent').click()],
-      ['All scores', () => section('All scores').click()],
-      ['details', () => page.locator('[data-selection-id]').nth(5).click()],
-      ['next score', () => page.getByRole('button', { name: 'Next score' }).click()],
-      ['details back', () => page.getByRole('button', { name: 'Back to library' }).click()],
-      ['Settings', () => page.getByRole('button', { name: 'Settings', exact: true }).click()],
-      ['Settings back', () => page.getByRole('button', { name: 'Back to library' }).click()],
+    const steps: [string, Locator][] = [
+      ['Recent', section('Recent')],
+      ['All scores', section('All scores')],
+      ['details', page.locator('[data-selection-id]').nth(5)],
+      ['next score', page.getByRole('button', { name: 'Next score' })],
+      ['details back', page.getByRole('button', { name: 'Back to library' })],
+      ['Settings', page.getByRole('button', { name: 'Settings', exact: true })],
+      ['Settings back', page.getByRole('button', { name: 'Back to library' })],
     ];
     const results: Record<string, { longest: number; items: number }> = {};
-    for (const [name, step] of steps) {
-      await step();
+    for (const [name, target] of steps) {
+      await press(page, target);
       await page.waitForTimeout(600);
       results[name] = await measured(page);
     }

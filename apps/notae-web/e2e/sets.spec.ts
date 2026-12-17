@@ -295,6 +295,9 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
 /** The set Order with the notes One, Two and Three, in reorder mode. */
 async function orderSet(page: Page): Promise<void> {
   await imported(page);
+  // The scan's banner goes by itself some seconds on, and the rows move up with it: gone before they are measured (#195).
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.locator('section.banner')).toHaveCount(0);
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'New set' }).click();
   const dialog = page.getByRole('dialog');
@@ -319,13 +322,15 @@ const shifted = (page: Page, text: string) =>
     .filter({ hasText: text })
     .evaluate((row) => new DOMMatrix(getComputedStyle(row).transform).m42);
 
-/** The tops of [texts]' rows at every frame from now for [ms], collected in the page. */
-async function filmTops(page: Page, texts: string[], ms: number): Promise<void> {
+/**
+ * The tops of [texts]' rows at each of the next [frames] frames, collected in the page. Counted in frames, not time: a
+ * busy machine draws fewer frames in a given time (#195).
+ */
+async function filmTops(page: Page, texts: string[], frames: number): Promise<void> {
   await page.evaluate(
-    ([texts, ms]) => {
+    ([texts, frames]) => {
       const film: number[][] = [];
       (window as unknown as { film: number[][] }).film = film;
-      const began = performance.now();
       const frame = () => {
         const rows = [...document.querySelectorAll('ol.reorder li')];
         film.push(
@@ -336,11 +341,11 @@ async function filmTops(page: Page, texts: string[], ms: number): Promise<void> 
                 .getBoundingClientRect().top,
           ),
         );
-        if (performance.now() - began < ms) requestAnimationFrame(frame);
+        if (film.length < frames) requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     },
-    [texts, ms] as const,
+    [texts, frames] as const,
   );
 }
 
@@ -399,10 +404,10 @@ test('the rows a dragged row passes glide out of its way, and nothing moves twic
   const restThree = (await rows.filter({ hasText: 'Three' }).boundingBox())!.y;
 
   // Dropped: the new order arrives and Two and Three are already where it puts them, at every frame.
-  await filmTops(page, ['Two', 'Three'], 600);
+  await filmTops(page, ['Two', 'Three'], 40);
   await page.mouse.up();
   await expect(page.locator('ol.reorder .label')).toHaveText(['Two', 'Three', 'One']);
-  await page.waitForFunction(() => (window as unknown as { film: number[][] }).film.length > 20);
+  await page.waitForFunction(() => (window as unknown as { film: number[][] }).film.length >= 40);
   const film = await page.evaluate(() => (window as unknown as { film: number[][] }).film);
   for (const [two, three] of film) {
     expect(two).toBeCloseTo(restTwo, 0);

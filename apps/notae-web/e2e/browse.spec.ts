@@ -232,6 +232,11 @@ test('back from a score opened near the top keeps the place, and no score glides
   await expect(page.getByText('Page 1 of 5')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 200));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
+  // The place is where the score is on the screen, not the scroll: the import's banner above the scores may go while
+  // the score is open, and the library comes back that much shorter (#194, as #185).
+  const tile = page.locator('.groups [data-selection-id]').filter({ hasText: 'Lines' });
+  const top = () => tile.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  const place = await top();
 
   // A pointer press where the button is: a locator's click would scroll the sticky pane's button into view first.
   const button = await open.boundingBox();
@@ -250,7 +255,7 @@ test('back from a score opened near the top keeps the place, and no score glides
   // Over the first frames back: the place is kept and nothing moves.
   for (let frame = 0; frame < 5; frame++) {
     expect(await gliding()).toBe(0);
-    expect(await page.evaluate(() => window.scrollY)).toBe(200);
+    expect(await top()).toBe(place);
     await page.evaluate(() => new Promise(requestAnimationFrame));
   }
 });
