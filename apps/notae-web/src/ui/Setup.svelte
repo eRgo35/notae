@@ -178,6 +178,13 @@
     text-align: start;
     cursor: pointer;
   }
+  /* Hovered as the sidebar's rows are; the icon's circle swaps colours with the card so it stays. */
+  .card:hover {
+    background: var(--field);
+  }
+  .card:hover .mark {
+    background: var(--surface);
+  }
   .card > :global(svg:last-child) {
     color: var(--text-muted);
   }
