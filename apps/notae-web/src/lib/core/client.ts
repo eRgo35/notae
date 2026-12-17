@@ -12,6 +12,16 @@ const FLUSH_WAIT_MS = 250;
  */
 let compiled: Promise<WebAssembly.Module> | null = null;
 
+/** Compiles the core as it downloads; from its bytes if the server didn't send it as application/wasm. */
+async function compileCore(download: Promise<Response>): Promise<WebAssembly.Module> {
+  const response = await download;
+  if (response.headers.get('content-type')?.startsWith('application/wasm')) {
+    return WebAssembly.compileStreaming(response);
+  }
+  // compileStreaming refuses any other type; wasm-bindgen's own loader falls back the same way.
+  return WebAssembly.compile(await response.arrayBuffer());
+}
+
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
   snapshot: Snapshot | null = null;
@@ -51,7 +61,7 @@ export class CoreClient {
     if (compiled === null) {
       const started = window.notaeCore;
       window.notaeCore = undefined; // a response is read once: a retry downloads again
-      compiled = WebAssembly.compileStreaming(started ?? fetch(coreUrl));
+      compiled = compileCore(started ?? fetch(coreUrl));
     }
     compiled.then(
       (module) => client.send({ type: 'core', module }),

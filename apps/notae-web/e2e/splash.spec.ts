@@ -99,3 +99,16 @@ test('the app waits for its stylesheet, which comes after the splash', async ({ 
   release();
   await expect(page.locator('#splash')).toHaveCount(0);
 });
+
+test('the core starts on a server that sends it without its wasm type', async ({ page }) => {
+  // compileStreaming wants application/wasm; a plain static server may send another type.
+  await page.route(/notae_web_bg-.*\.wasm$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      body: await response.body(),
+      headers: { ...response.headers(), 'content-type': 'application/octet-stream' },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
+});
