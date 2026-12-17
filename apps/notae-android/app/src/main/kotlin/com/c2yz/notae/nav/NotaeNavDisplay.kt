@@ -75,6 +75,8 @@ import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.details.DetailsSheetOverlay
 import com.c2yz.notae.ui.details.MetadataEditor
 import com.c2yz.notae.ui.details.sheetSelection
+import com.c2yz.notae.ui.library.LocalMenuMotion
+import com.c2yz.notae.ui.library.MenuMotion
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.ui.search.SearchScreen
@@ -143,7 +145,9 @@ fun NotaeNavDisplay(
         // While it is up, what lies under it is gone for TalkBack, the keyboard and touch.
         val touring = snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null
         val under = if (touring) Modifier.closed() else Modifier
-        CompositionLocalProvider(LocalBackClaims provides claims) {
+        // How far the side menu is open, one for every screen, so a section coming in carries on from the one going (#201).
+        val menuMotion = remember { MenuMotion() }
+        CompositionLocalProvider(LocalBackClaims provides claims, LocalMenuMotion provides menuMotion) {
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.fillMaxSize().then(under),

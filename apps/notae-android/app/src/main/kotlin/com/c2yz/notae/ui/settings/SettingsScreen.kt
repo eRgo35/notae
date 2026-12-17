@@ -343,10 +343,12 @@ private fun TwoPanes(
     pageItems: LazyListScope.(SettingsPage) -> Unit,
 ) {
     val c = NotaeTheme.colors
-    Row(Modifier.fillMaxSize().padding(top = 8.dp)) {
+    // One screen on the move: the titles, the list and the page slide in together over the library (and the rail or the
+    // side menu staying put under it), and out again, so no part of it stands over the library on its own (#203).
+    Row(Modifier.fillMaxSize().screenContent(c.background).padding(top = 8.dp)) {
         Column(Modifier.weight(LIST_SHARE).fillMaxHeight()) {
             Row(
-                Modifier.screenFade().heightIn(min = 64.dp).padding(start = 12.dp, end = 12.dp),
+                Modifier.heightIn(min = 64.dp).padding(start = 12.dp, end = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -362,7 +364,7 @@ private fun TwoPanes(
                 )
             }
             OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner").padding(start = 20.dp, end = 12.dp, bottom = 8.dp))
-            Box(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 val state = rememberLazyListState()
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -377,7 +379,7 @@ private fun TwoPanes(
         }
         Column(Modifier.weight(1f - LIST_SHARE).fillMaxHeight()) {
             Row(
-                Modifier.screenFade().heightIn(min = 64.dp).padding(start = 16.dp, end = 24.dp),
+                Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -395,7 +397,7 @@ private fun TwoPanes(
                     IconButton(stringResource(R.string.settings_sync_about), painterResource(R.drawable.ic_info), toggleSyncInfo, selected = syncInfo)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
                     shown,
                     transitionSpec = { fadeIn(NotaeMotion.medium()).togetherWith(fadeOut(NotaeMotion.short())) },
