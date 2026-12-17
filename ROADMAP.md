@@ -49,13 +49,20 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 16 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [ ] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
 - [ ] [#195](https://github.com/eRgo35/notae/issues/195) test(web): WebKit sets.spec 'the rows a dragged row passes glide out of its way' is flaky
 - [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
+
+## Next: 0.23.0
+
+Merged into v0.22.0 (one release, maintainer 2026-12-15)
+
+0 of 22 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+
 - [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
 - [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 - [ ] [#199](https://github.com/eRgo35/notae/issues/199) feat(viewer): a notation size setting for the line-by-line view
@@ -70,13 +77,6 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#208](https://github.com/eRgo35/notae/issues/208) fix(tablet): opening a score from a set and going back runs several half-transitions at once
 - [ ] [#209](https://github.com/eRgo35/notae/issues/209) fix(library): the grid's scrollbar is in the wrong place and drawn over the tiles
 - [ ] [#210](https://github.com/eRgo35/notae/issues/210) fix(sets): drop the numbered badges on the set cards' thumbnails
-
-## Next: 0.23.0
-
-Merged into v0.22.0 (one release, maintainer 2026-12-15)
-
-0 of 9 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
-
 - [ ] [#211](https://github.com/eRgo35/notae/issues/211) fix(tablet): in portrait the set beside the details pane is squeezed and cut
 - [ ] [#212](https://github.com/eRgo35/notae/issues/212) feat(settings): split General into Language, Backup and About; updates as rows under Library
 - [ ] [#213](https://github.com/eRgo35/notae/issues/213) feat(site): landing page variant V1 (theme icon, Play coming soon, compact footer, depth, motion)
