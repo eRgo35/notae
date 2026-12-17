@@ -162,6 +162,8 @@ export function closeDialog(dialog: HTMLDialogElement): void {
     top: `${box.top}px`,
     width: `${box.width}px`,
     height: `${box.height}px`,
+    // A sheet dragged down (Dropdown.svelte): `box` is where it was let go.
+    translate: 'none',
   });
   dialog.after(copy);
   dialog.close();

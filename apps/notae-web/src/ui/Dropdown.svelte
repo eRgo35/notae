@@ -22,11 +22,11 @@
   // ChoiceSheet on ActionSheet.kt): a modal dialog on the bottom edge, at most 640 px wide, rounded 26 px on its top
   // corners and padded 28, with a 32 by 4 drag handle, the title in 22 px and the choices as 56 px radio rows, the list
   // scrolling once taller than the window less 200 px. It rises from the bottom edge over Medium and drops back over
-  // Short (closeDialog() in motion.ts); with less motion it fades. A tap on the scrim, Escape and Back close it, and the
-  // keyboard goes back to the button.
+  // Short (closeDialog() in motion.ts); with less motion it fades. A tap on the scrim, Escape, Back and a drag down close
+  // it, and the keyboard goes back to the button.
   import { flushSync, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { closeDialog } from '../lib/motion';
+  import { closeDialog, duration, motion } from '../lib/motion';
   import Icon from './Icon.svelte';
 
   let {
@@ -54,6 +54,9 @@
 
   /** The window's end edges the menu keeps from. */
   const EDGE = 10;
+  /** A sheet let go past this share of its height, or flung down this fast (px/ms), closes (NotaeDialog.kt's). */
+  const DISMISS_FRACTION = 0.3;
+  const FLING = 1;
 
   const id = $props.id();
   const wide = new MediaQuery('(min-width: 600px)');
@@ -139,6 +142,72 @@
     else if (event.key === 'End') to(all.length - 1);
     else if (event.key === 'Tab' && !dialog) open = false;
   }
+
+  // The sheet follows a finger down. From its list only once that is at its top, else the list scrolls; which of the two
+  // it is, is settled by the finger's first move, as a browser that has begun to scroll does not give the finger back.
+  $effect(() => {
+    const sheet = bottom;
+    if (sheet === undefined) return;
+    let from: number | null = null;
+    let dragging = false;
+    let last = { y: 0, time: 0 };
+    let speed = 0;
+    const start = (event: TouchEvent) => {
+      if (dragging) back();
+      dragging = false;
+      const list = (event.target as Element).closest('.choices');
+      const alone = event.touches.length === 1 && event.target !== sheet;
+      from = alone && (list === null || list.scrollTop <= 0) ? event.touches[0]!.clientY : null;
+      last = { y: from ?? 0, time: event.timeStamp };
+      speed = 0;
+    };
+    const move = (event: TouchEvent) => {
+      if (from === null) return;
+      const y = event.touches[0]!.clientY;
+      if (!dragging) {
+        if (y === from) return;
+        if (y < from) {
+          from = null;
+          return;
+        }
+        dragging = true;
+      }
+      event.preventDefault();
+      speed = (y - last.y) / Math.max(1, event.timeStamp - last.time);
+      last = { y, time: event.timeStamp };
+      sheet.style.translate = `0 ${Math.max(0, y - from)}px`;
+    };
+    /** Let go: back to its place. */
+    const back = () => {
+      const { translate } = sheet.style;
+      sheet.style.translate = '';
+      sheet.animate([{ translate }, { translate: 'none' }], {
+        duration: duration(motion.short),
+        easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
+      });
+    };
+    const end = (event: TouchEvent) => {
+      if (!dragging || from === null) return;
+      dragging = false;
+      const pulled = last.y - from;
+      // A finger that rested before it let go does not fling.
+      const flung = speed > FLING && event.timeStamp - last.time < 50;
+      if (event.type === 'touchend' && (flung || pulled > sheet.offsetHeight * DISMISS_FRACTION)) {
+        closeDialog(sheet);
+        sheet.style.translate = '';
+      } else back();
+    };
+    sheet.addEventListener('touchstart', start, { passive: true });
+    sheet.addEventListener('touchmove', move, { passive: false });
+    sheet.addEventListener('touchend', end);
+    sheet.addEventListener('touchcancel', end);
+    return () => {
+      sheet.removeEventListener('touchstart', start);
+      sheet.removeEventListener('touchmove', move);
+      sheet.removeEventListener('touchend', end);
+      sheet.removeEventListener('touchcancel', end);
+    };
+  });
 
   // A press anywhere else closes it, and so does the keyboard leaving it; Escape closes it wherever the keyboard is,
   // taken here, as the app's Back leaves an Escape that was handled.
