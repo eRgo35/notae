@@ -144,6 +144,8 @@ export function lineWidthFile(files: LineFile[], px: number, zoom: number): Line
 
 /** One UI's side margin, PageLayout.kt's `LINE_MARGIN_DP`: lines of music never come nearer the window's edges. */
 const LINE_MARGIN = 24;
+/** The side margin in a window under 600 px, a phone held upright, PageLayout.kt's `COMPACT_LINE_MARGIN_DP`. */
+const COMPACT_LINE_MARGIN = 8;
 
 /**
  * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger
@@ -154,9 +156,12 @@ export const NOTATION_SIZES = [45, 55, 65, 80, 95, 115, 140, 170];
 /** The notation size until the core gives one: LilyPond's 11 pt lyrics then come out at 16 px, the app's body text. */
 export const DEFAULT_NOTATION_SIZE = 65;
 
-/** The room for lines of music in a window [px] CSS pixels wide: its width less [LINE_MARGIN] on each side. */
+/**
+ * The room for lines of music in a window [px] CSS pixels wide: its width less [LINE_MARGIN] on each side, or
+ * [COMPACT_LINE_MARGIN] under 600 px.
+ */
 export function lineRoom(px: number): number {
-  return Math.max(1, px - 2 * LINE_MARGIN);
+  return Math.max(1, px - 2 * (px < 600 ? COMPACT_LINE_MARGIN : LINE_MARGIN));
 }
 
 /**

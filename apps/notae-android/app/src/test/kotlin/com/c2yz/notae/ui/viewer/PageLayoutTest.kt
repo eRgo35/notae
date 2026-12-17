@@ -180,8 +180,12 @@ class PageLayoutTest {
     private val defaultZoom = 0.65f
 
     @Test
-    fun lines_keep_a_side_margin_of_24_dp() {
-        assertEquals(312f, lineRoomDp(360f), 0.001f)
+    fun lines_keep_a_side_margin_of_8_dp_on_a_phone_and_24_dp_from_600_dp() {
+        assertEquals(344f, lineRoomDp(360f), 0.001f)
+        assertEquals(396f, lineRoomDp(412f), 0.001f)
+        assertEquals(583f, lineRoomDp(599f), 0.001f)
+        assertEquals(552f, lineRoomDp(600f), 0.001f)
+        assertEquals(752f, lineRoomDp(800f), 0.001f)
         assertEquals(1232f, lineRoomDp(1280f), 0.001f)
         assertEquals("never nothing", 1f, lineRoomDp(10f), 0.001f)
     }
@@ -190,7 +194,7 @@ class PageLayoutTest {
     fun the_default_size_picks_a_drawing_whose_lyrics_are_body_text() {
         // Phone portrait, phone, tablet portrait, tablet landscape.
         val windows = listOf(360f, 411f, 800f, 1280f)
-        assertEquals(listOf(75u, 75u, 165u, 270u), windows.map { pickLineFile(six, lineRoomDp(it), defaultZoom)?.widthMm })
+        assertEquals(listOf(75u, 90u, 165u, 270u), windows.map { pickLineFile(six, lineRoomDp(it), defaultZoom)?.widthMm })
         // Until 0.22.1 the widest of four that fit the whole window, filled to it: notes 95–113 % of print.
         val four = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf", null) }
         assertEquals(listOf(60u, 60u, 120u, 180u), windows.map { pickLineFile(four, it, 1f)?.widthMm })
