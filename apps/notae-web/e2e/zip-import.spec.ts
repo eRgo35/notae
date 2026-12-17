@@ -33,7 +33,8 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await expect(page.getByText('This file is not a ZIP.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
+  // Gone once its copy has faded out (closeDialog()).
+  await expect(page.getByText('This file is not a ZIP.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
 });
 
