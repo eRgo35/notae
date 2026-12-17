@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 19 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 20 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
@@ -70,6 +70,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#208](https://github.com/eRgo35/notae/issues/208) fix(tablet): opening a score from a set and going back runs several half-transitions at once
 - [ ] [#209](https://github.com/eRgo35/notae/issues/209) fix(library): the grid's scrollbar is in the wrong place and drawn over the tiles
 - [ ] [#210](https://github.com/eRgo35/notae/issues/210) fix(sets): drop the numbered badges on the set cards' thumbnails
+- [ ] [#211](https://github.com/eRgo35/notae/issues/211) fix(tablet): in portrait the set beside the details pane is squeezed and cut
 
 ## Later
 
