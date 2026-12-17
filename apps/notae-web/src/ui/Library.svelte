@@ -17,7 +17,7 @@
   // one; the top bar with the one search field, where the large title comes once it scrolls away; the section's
   // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
-  // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
+  // A tap on a score shows its details, in a pane on the right in a wide landscape window and in a sheet otherwise; a
   // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte), and
   // Select in the ⋮ next to search (LibraryMenu.svelte) starts the picking with none picked.
   import { flushSync, untrack } from 'svelte';
@@ -218,8 +218,10 @@
 
   /** The details are shown: not while picking, which clears them (the core's answer comes a moment later). */
   const detailsShown = $derived(selection !== null && !selecting);
+  /** The details go beside the list: a wide window in landscape; a portrait one has the sheet, however wide (#211). */
+  const besidePane = $derived(wide && !orientation.portrait);
   /** The details are open beside the list. */
-  const paneOpen = $derived(wide && detailsShown);
+  const paneOpen = $derived(besidePane && detailsShown);
   const collapsed = $derived(
     orientation.portrait
       ? snapshot.layout.sidebar_collapsed_portrait
@@ -485,7 +487,7 @@
   {:else if !selecting}
     <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}
-  <main class="list" inert={!wide && detailsShown}>
+  <main class="list" inert={!besidePane && detailsShown}>
     <header class="top" class:titled bind:this={topBar}>
       {#if setId !== null}
         <button
@@ -650,7 +652,7 @@
     {/if}
   </main>
   {#if selection !== null && detailsShown}
-    {#if wide}
+    {#if besidePane}
       <aside class="pane" out:paneOut|global>
         <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
       </aside>

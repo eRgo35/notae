@@ -375,6 +375,35 @@ test('details_is_sheet_at_800', async () => {
   await page.viewport(1440, 900);
 });
 
+/** The library at [width] × [height] with its third score chosen. */
+async function chosenAt(width: number, height: number): Promise<HTMLElement> {
+  await page.viewport(width, height);
+  await expect.poll(() => orientation.portrait).toBe(height > width);
+  const shownLibrary = many(6);
+  const row = shownLibrary.rows[2]!;
+  return render([], {
+    ...shownLibrary,
+    selection: { row, previous: null, next: null, position: null },
+  });
+}
+
+test('details_is_sheet_in_wide_portrait', async () => {
+  // #211: a portrait window never has the side pane, however wide; the sidebar stays.
+  const target = await chosenAt(960, 1500);
+  expect(target.querySelector('aside.pane')).toBeNull();
+  expect(target.querySelector('.sheet section.details h2')).not.toBeNull();
+  expect(target.querySelector('.library.split')).toBeNull();
+  expect(target.querySelector('nav.sidebar')).not.toBeNull();
+  await page.viewport(1440, 900);
+});
+
+test('details_pane_stays_in_wide_landscape', async () => {
+  const target = await chosenAt(1500, 960);
+  expect(target.querySelector('aside.pane section.details h2')).not.toBeNull();
+  expect(target.querySelector('.sheet')).toBeNull();
+  await page.viewport(1440, 900);
+});
+
 test('large_title_moves_into_bar_on_scroll', async () => {
   await page.viewport(1440, 900);
   const target = render([], many(200, { layout: { ...snapshot.layout, library_view: 'List' } }));

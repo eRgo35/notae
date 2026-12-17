@@ -18,11 +18,15 @@ class BackStackTest {
     @Test
     fun details_are_a_sheet_below_two_panes() {
         // A phone, a portrait tablet, a window just under two panes, two panes, and a wide but short window.
-        assertEquals(true, detailsAsSheet(WidthClass.COMPACT, 360, HeightClass.REGULAR))
-        assertEquals(true, detailsAsSheet(WidthClass.MEDIUM, 800, HeightClass.REGULAR))
-        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 959, HeightClass.REGULAR))
-        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 960, HeightClass.REGULAR))
-        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 1280, HeightClass.COMPACT))
+        assertEquals(true, detailsAsSheet(WidthClass.COMPACT, 360, 800, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.MEDIUM, 800, 1280, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 959, 800, HeightClass.REGULAR))
+        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 960, 800, HeightClass.REGULAR))
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 1280, 400, HeightClass.COMPACT))
+        // #211: a portrait window, however wide, has the sheet; a square one keeps the pane.
+        assertEquals(true, detailsAsSheet(WidthClass.EXPANDED, 960, 1500, HeightClass.REGULAR))
+        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 1500, 960, HeightClass.REGULAR))
+        assertEquals(false, detailsAsSheet(WidthClass.EXPANDED, 1000, 1000, HeightClass.REGULAR))
     }
 
     @Test
