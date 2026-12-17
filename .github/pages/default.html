@@ -6,16 +6,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ page.title | default: site.title }}</title>
 <link rel="icon" href="/img/icon.png">
+<script>try{var t=localStorage.getItem('notae-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/site.css">
 </head>
 <body>
 <div style="font-family:var(--body);color:var(--ink);background:var(--paper);font-size:16px">
 
 <header style="max-width:1200px;margin:0 auto;padding:20px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between">
-  <a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)"><img src="/img/icon.png" alt="" style="width:36px;height:36px;border-radius:10px"><span style="font-size:20px;font-weight:600">Notae</span></a>
+  <a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)"><img src="/img/icon.png" alt="" style="width:36px;height:36px;border-radius:10px"><span style="font-size:20px;font-weight:600">Notæ</span></a>
   <nav aria-label="Main" style="display:flex;gap:8px;align-items:center">
     <div class="links"><a href="/#features" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">Features</a><a href="/#privacy" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">Privacy</a><a href="https://github.com/eRgo35/notae" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">GitHub</a></div>
-    <a href="https://app.notae.c2yz.com" style="padding:11px 18px;border-radius:999px;background:var(--ink);color:var(--on-accent);text-decoration:none;font-weight:600;white-space:nowrap">Open the web app</a>
+    <a href="https://app.notae.c2yz.com" style="padding:11px 18px;border-radius:999px;background:var(--ink);color:var(--on-accent);text-decoration:none;font-weight:600;white-space:nowrap">Open app</a>
   </nav>
 </header>
 
@@ -25,7 +26,7 @@
 
 <footer style="border-top:1px solid var(--line)">
   <div style="max-width:1200px;margin:0 auto;padding:28px 24px;display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink-3)">
-    <span>Notae is open source under the MIT license.</span>
+    <span>Notæ is open source under the MIT license.</span>
     <nav aria-label="Footer" style="display:flex;flex-wrap:wrap;gap:20px"><a href="https://github.com/eRgo35/notae">GitHub</a><a href="/privacy/">Privacy</a><a href="https://github.com/eRgo35/notae/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/eRgo35/notae/blob/main/ROADMAP.md">Roadmap</a></nav>
   </div>
 </footer>
