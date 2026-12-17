@@ -102,7 +102,7 @@ export function glide(from: Map<Element, DOMRect>): void {
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
     element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
       duration: ms,
-      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
     });
   }
 }
