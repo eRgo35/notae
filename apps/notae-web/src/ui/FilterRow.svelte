@@ -1,11 +1,10 @@
 <script lang="ts">
   // The filters under the library's title (FilterRow.kt): on All scores, a composer's scores, Recent and Favorites
-  // the library section and the composer, each offering only what the view has (the core's lists), and the sort but
-  // on Recent, which keeps the order of opening; other lists have none. The layout is in the ⋮ next to search
-  // (LibraryMenu.svelte). Each chooser is a short radio list; a choice closes it and goes to the core.
-  import type { Action, ScoreSort, Snapshot } from '../lib/core/types';
+  // the library section and the composer, each offering only what the view has (the core's lists); other lists have
+  // none. The layout and the sort are in the ⋮ next to search (LibraryMenu.svelte, #207). Each chooser is a short
+  // radio list; a choice closes it and goes to the core.
+  import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
-  import type { StringKey } from '../lib/strings.gen';
   import ComposerChip from './ComposerChip.svelte';
   import Icon from './Icon.svelte';
 
@@ -14,16 +13,10 @@
   type Choice = { name: string; action: Action };
   type Chooser = { title: string; choices: Choice[]; chosen: number };
 
-  const SORTS: [ScoreSort, StringKey][] = [
-    ['Number', 'sort_number'],
-    ['Title', 'sort_title'],
-  ];
-
   const key = $derived(snapshot.section_key);
   const filters = $derived(
     key === 'all' || key === 'recent' || key === 'favorites' || key.startsWith('composer:'),
   );
-  const sortable = $derived(key !== 'recent');
   const sections = $derived(snapshot.library_layout?.sections ?? []);
   /** The sections the view has, with their indexes in the layout. */
   const offered = $derived(
@@ -35,7 +28,6 @@
     snapshot.library_section === null ? null : (sections[snapshot.library_section] ?? null),
   );
   const sectionName = $derived(section?.name ?? t('all_sections'));
-  const sortName = $derived(t(SORTS.find(([sort]) => sort === snapshot.layout.score_sort)![1]));
 
   let dialog = $state<HTMLDialogElement>();
   // Raw: a choice's action goes to the Worker as it is, and a proxy cannot be posted.
@@ -63,16 +55,6 @@
       ],
       chosen: offered.findIndex(({ index }) => index === snapshot.library_section) + 1,
     });
-
-  const chooseSort = () =>
-    open({
-      title: t('sort_by'),
-      choices: SORTS.map(([sort, name]) => ({
-        name: t(name),
-        action: { type: 'SetScoreSort', sort },
-      })),
-      chosen: SORTS.findIndex(([sort]) => sort === snapshot.layout.score_sort),
-    });
 </script>
 
 {#if filters}
@@ -90,17 +72,6 @@
     {/if}
     {#if snapshot.filter_composers.length > 0}
       <ComposerChip {snapshot} {send} />
-    {/if}
-    {#if sortable}
-      <button
-        type="button"
-        class="chip"
-        aria-pressed="false"
-        aria-label={t('sort_by_choice', sortName)}
-        onclick={chooseSort}
-      >
-        {sortName}<Icon name="down" />
-      </button>
     {/if}
   </div>
 {/if}

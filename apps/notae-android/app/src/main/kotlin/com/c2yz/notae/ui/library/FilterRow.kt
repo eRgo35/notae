@@ -42,11 +42,11 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /** The phone library's row of filter chips. */
 internal const val FILTER_ROW_TAG = "filter-row"
 
-/** The sheets the filter row opens, and Layout in ⋮; the composer's is [ComposerSheet], kept as before. */
-internal enum class FilterSheet { SECTION, SORT, LAYOUT }
+/** The sheets the filter row opens; the composer's is [ComposerSheet], kept as before. */
+internal enum class FilterSheet { SECTION }
 
-/** The sort and layout choices, in the order their sheets list them. */
-private val SORTS = listOf(ScoreSort.NUMBER, ScoreSort.TITLE)
+/** The sort and layout choices, in the order the ⋮'s second menus list them (#207). */
+internal val SCORE_SORTS = listOf(ScoreSort.NUMBER, ScoreSort.TITLE)
 internal val LAYOUTS = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RELAXED)
 
 /** The widest a chip's label grows (a long section name) before it ends in an ellipsis. */
@@ -54,9 +54,9 @@ internal val CHIP_LABEL_MAX = 180.dp
 
 /**
  * The filters under the title on All scores, a composer's scores, Recent and Favorites (#205): the library section and
- * the composer, each while the view has any ([Snapshot.filterSections], [Snapshot.filterComposers], [onComposers]), and
- * the sort but on Recent, which keeps the order of opening, as chips in a row that scrolls sideways rather than wraps
- * and fades at its end while more lie beyond. Each opens its sheet ([onSheet]); the layout is in ⋮.
+ * the composer, each while the view has any ([Snapshot.filterSections], [Snapshot.filterComposers], [onComposers]), as
+ * chips in a row that scrolls sideways rather than wraps and fades at its end while more lie beyond. Each opens its
+ * sheet ([onSheet]); the layout and the sort are in ⋮ (#207).
  */
 @Composable
 internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (FilterSheet) -> Unit, modifier: Modifier = Modifier) {
@@ -77,10 +77,6 @@ internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (Fi
                 val name = composer?.name ?: stringResource(R.string.all_composers)
                 DropChip(name, stringResource(R.string.choose_composer, name), selected = composer != null, maxLabelWidth = CHIP_LABEL_MAX, onClick = onComposers)
             }
-            if (snapshot.sectionKey != "recent") {
-                val sort = sortName(snapshot.layout.scoreSort)
-                DropChip(sort, stringResource(R.string.sort_by_choice, sort), selected = false) { onSheet(FilterSheet.SORT) }
-            }
         }
     }
 }
@@ -92,7 +88,7 @@ private fun offeredSections(snapshot: Snapshot): List<Pair<UInt, String>> {
 }
 
 @Composable
-private fun sortName(sort: ScoreSort): String = stringResource(if (sort == ScoreSort.TITLE) R.string.sort_title else R.string.sort_number)
+internal fun sortName(sort: ScoreSort): String = stringResource(if (sort == ScoreSort.TITLE) R.string.sort_title else R.string.sort_number)
 
 @Composable
 internal fun layoutName(view: LibraryView): String = stringResource(
@@ -104,8 +100,8 @@ internal fun layoutName(view: LibraryView): String = stringResource(
 )
 
 /**
- * The filter row's [sheet] over the whole window while it is set: the sections (All sections first), the sort or the
- * layout, as radio lists. A choice closes the sheet ([onClose]) and goes to the core; Back closes it first.
+ * The filter row's [sheet] over the whole window while it is set: the sections (All sections first), as a radio list.
+ * A choice closes the sheet ([onClose]) and goes to the core; Back closes it first.
  */
 @Composable
 internal fun FilterSheetOverlay(sheet: FilterSheet?, snapshot: Snapshot, onAction: (Action) -> Unit, onClose: () -> Unit) {
@@ -128,18 +124,6 @@ internal fun FilterSheetOverlay(sheet: FilterSheet?, snapshot: Snapshot, onActio
                         onClose,
                     ) { choose(Action.SelectLibrarySection(if (it == 0) null else sections[it - 1].first)) }
                 }
-                FilterSheet.SORT -> ChoiceSheet(
-                    stringResource(R.string.sort_by),
-                    SORTS.map { sortName(it) },
-                    SORTS.indexOf(snapshot.layout.scoreSort),
-                    onClose,
-                ) { choose(Action.SetScoreSort(SORTS[it])) }
-                FilterSheet.LAYOUT -> ChoiceSheet(
-                    stringResource(R.string.library_layout),
-                    LAYOUTS.map { layoutName(it) },
-                    LAYOUTS.indexOf(snapshot.layout.libraryView),
-                    onClose,
-                ) { choose(Action.SetLibraryView(LAYOUTS[it])) }
             }
         }
     }

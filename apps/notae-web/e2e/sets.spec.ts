@@ -495,7 +495,7 @@ test('the picked scores are downloaded as PDFs where files cannot be shared', as
   expect((await downloaded).suggestedFilename()).toMatch(/\.pdf$/);
 });
 
-test('sets are sorted by the chip, a set by its options, and Start opens its first piece', async ({
+test('sets are sorted from the ⋮, a set by its options, and Start opens its first piece', async ({
   page,
 }) => {
   await imported(page);
@@ -504,11 +504,15 @@ test('sets are sorted by the chip, a set by its options, and Start opens its fir
   await section(page, 'Sets').click();
   const names = page.locator('.cards .name');
   await expect(names).toHaveText(['Alpha', 'Zeta']);
-  await page.getByRole('button', { name: 'Sort by, Last edited' }).click();
-  await page.getByRole('dialog').getByLabel('Name').check();
+  const sortBy = async (name: string) => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Sort' }).click();
+    await page.getByRole('menuitemradio', { name }).click();
+  };
+  await expect(page.getByRole('button', { name: /^Sort by, / })).toHaveCount(0);
+  await sortBy('Name');
   await expect(names).toHaveText(['Alpha', 'Zeta']);
-  await page.getByRole('button', { name: 'Sort by, Name' }).click();
-  await page.getByRole('dialog').getByLabel('Last edited').check();
+  await sortBy('Last edited');
 
   // Pieces added to Zeta in one go, then sorted by title.
   await section(page, 'All').click();
@@ -684,9 +688,9 @@ test("Relaxed shows each set's first pages, numbered, in two columns (#190)", as
   await section(page, 'Sets').click();
 
   await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('menuitem', { name: /^Layout/ }).click();
-  await page.getByRole('radio', { name: 'Relaxed' }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitemradio', { name: 'Relaxed' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
 
   const advent = page.locator('ul.cards.relaxed li').filter({ hasText: 'Advent' });
   await expect(advent.locator('.page-number')).toHaveText(['1', '2']);

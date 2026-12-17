@@ -54,16 +54,14 @@ function choose(target: HTMLElement, label: string, choice: string): void {
   flushSync();
 }
 
-test('filter_row_dispatches_section_and_sort', () => {
+test('filter_row_dispatches_section', () => {
   const sent: Action[] = [];
   const target = render(sent);
   choose(target, 'Choose section, Pieśni', 'Adwent');
   choose(target, 'Choose section, Pieśni', 'All sections');
-  choose(target, 'Sort by, Number', 'Title');
   expect(sent).toEqual([
     { type: 'SelectLibrarySection', index: 0 },
     { type: 'SelectLibrarySection', index: null },
-    { type: 'SetScoreSort', sort: 'Title' },
   ]);
   expect(target.querySelector('dialog[open]')).toBeNull();
   // Each goes to the Worker, which takes only what can be posted.
@@ -73,7 +71,6 @@ test('filter_row_dispatches_section_and_sort', () => {
 test('no_layout_button_in_filter_row: a library without sections has no section chip', () => {
   const plain = render([], snapshot);
   expect(plain.querySelector('button[aria-label^="Choose section"]')).toBeNull();
-  expect(plain.querySelector('button[aria-label^="Sort by"]')).not.toBeNull();
 });
 
 const recent: Snapshot = {
@@ -119,10 +116,9 @@ test('favorites_filters: the same as All scores', () => {
   expect(target.querySelector('button[aria-label^="Choose composer"]')).not.toBeNull();
 });
 
-test('no_layout_button_in_filter_row: All scores keeps sections, sort and no layout', () => {
+test('no_layout_button_in_filter_row: All scores keeps sections, no sort and no layout (#207)', () => {
   const target = render([]);
   expect([...target.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
     'Choose section, Pieśni',
-    'Sort by, Number',
   ]);
 });

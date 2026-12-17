@@ -94,24 +94,29 @@ const key = (element: Element, name: string) => {
 };
 
 test('more_menu_items_per_screen: a narrow window', () => {
-  for (const key of ['all', 'composer:Mozart', 'recent', 'favorites']) {
-    const { more, names } = show(section(key));
-    click(more()!);
-    expect(names(), key).toEqual(['Select', 'Layout/Normal', 'Settings']);
+  const expected: Record<string, string[]> = {
+    all: ['Select', 'View', 'Sort', 'Settings'],
+    'composer:Mozart': ['Select', 'View', 'Sort', 'Settings'],
+    // Recent keeps the order of opening: nothing to sort.
+    recent: ['Select', 'View', 'Settings'],
+    favorites: ['Select', 'View', 'Sort', 'Settings'],
+    sets: ['View', 'Sort', 'Export sets', 'Settings'],
+  };
+  for (const [key, names] of Object.entries(expected)) {
+    const shownMenu = show(section(key));
+    click(shownMenu.more()!);
+    expect(shownMenu.names(), key).toEqual(names);
     void unmount(shown!);
     shown = null;
     vi.restoreAllMocks();
     document.body.replaceChildren();
   }
-  const { more, names } = show(section('sets'));
-  click(more()!);
-  expect(names()).toEqual(['Layout/Normal', 'Export sets', 'Settings']);
 });
 
 test('more_menu_items_per_screen: beside the side panel, no Settings', () => {
   const { more, names } = show(section('all'), true);
   click(more()!);
-  expect(names()).toEqual(['Select', 'Layout/Normal']);
+  expect(names()).toEqual(['Select', 'View', 'Sort']);
   void unmount(shown!);
   shown = null;
   vi.restoreAllMocks();
@@ -126,7 +131,7 @@ test('more_menu_items_per_screen: beside the side panel, no Settings', () => {
   document.body.replaceChildren();
   const sets = show(section('sets'), true);
   click(sets.more()!);
-  expect(sets.names()).toEqual(['Layout/Normal', 'Export sets']);
+  expect(sets.names()).toEqual(['View', 'Sort', 'Export sets']);
 });
 
 test('the narrow top bar has the ⋮ in place of the Settings button; an open set keeps it', () => {
@@ -146,22 +151,71 @@ test('the narrow top bar has the ⋮ in place of the Settings button; an open se
   expect(open.target.querySelector('header button[aria-label="Settings"]')).not.toBeNull();
 });
 
-test('Layout in the ⋮ opens the layout choice', () => {
+/** The open second menu's heading and its choices, the chosen one after a slash. */
+function submenu(target: HTMLElement): { heading: string; choices: string[] } {
+  const menu = target.querySelector('[role="menu"]')!;
+  return {
+    heading: menu.querySelector('.heading')?.textContent?.trim() ?? '',
+    choices: [...menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map(
+      (choice) =>
+        (choice.textContent?.trim() ?? '') +
+        (choice.getAttribute('aria-checked') === 'true' ? '/✓' : ''),
+    ),
+  };
+}
+
+const choice = (target: HTMLElement, name: string) =>
+  [...target.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (each) => each.textContent?.trim() === name,
+  )!;
+
+test('View in the ⋮ opens the View menu, the current one ticked, and closes on a choice', () => {
   const { target, sent, more, item } = show(section('recent'));
   click(more()!);
-  click(item('Layout'));
-  const dialog = target.querySelector<HTMLDialogElement>('dialog[open]')!;
-  expect(dialog.querySelector('h2')?.textContent).toBe('Layout');
-  const radios = [...dialog.querySelectorAll('label')];
-  expect(radios.map((label) => label.textContent?.trim())).toEqual([
-    'Compact',
-    'Normal',
-    'Relaxed',
-  ]);
-  expect(radios[1]!.querySelector('input')!.checked).toBe(true);
-  click(radios[2]!.querySelector('input')!);
+  click(item('View'));
+  expect(submenu(target)).toEqual({
+    heading: 'View',
+    choices: ['Compact', 'Normal/✓', 'Relaxed'],
+  });
+  expect(choice(target, 'Normal').querySelector('.check')).not.toBeNull();
+  click(choice(target, 'Relaxed'));
   expect(sent).toEqual([{ type: 'SetLibraryView', view: 'Relaxed' }]);
+  expect(target.querySelector('[role="menu"]')).toBeNull();
   expect(target.querySelector('dialog[open]')).toBeNull();
+});
+
+test("Sort in the ⋮ offers the scores' sorts, and on Sets the sets'", () => {
+  const scores = show(section('favorites'));
+  click(scores.more()!);
+  click(scores.item('Sort'));
+  expect(submenu(scores.target)).toEqual({ heading: 'Sort', choices: ['Number/✓', 'Title'] });
+  click(choice(scores.target, 'Title'));
+  expect(scores.sent).toEqual([{ type: 'SetScoreSort', sort: 'Title' }]);
+  expect(scores.target.querySelector('[role="menu"]')).toBeNull();
+  void unmount(shown!);
+  shown = null;
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+  const sets = show(section('sets'));
+  click(sets.more()!);
+  click(sets.item('Sort'));
+  expect(submenu(sets.target)).toEqual({
+    heading: 'Sort',
+    choices: ['Last edited/✓', 'Name', 'Date'],
+  });
+  click(choice(sets.target, 'Name'));
+  expect(sets.sent).toEqual([{ type: 'SetSetsSort', sort: 'Name' }]);
+});
+
+test('the sorts are only in the ⋮: no sort chip under the title, on scores or on Sets', () => {
+  for (const key of ['all', 'favorites', 'sets']) {
+    const { target } = show(section(key));
+    expect(target.querySelector('button[aria-label^="Sort by"]'), key).toBeNull();
+    void unmount(shown!);
+    shown = null;
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  }
 });
 
 test('Settings and Export sets in the ⋮ go to the core', () => {
@@ -231,11 +285,11 @@ test('more_menu_keyboard: arrows move, Escape closes and gives the keyboard back
   key(document.activeElement!, 'ArrowDown');
   expect(document.activeElement).toBe(items()[1]);
   key(document.activeElement!, 'End');
-  expect(document.activeElement).toBe(items()[2]);
+  expect(document.activeElement).toBe(items()[3]);
   key(document.activeElement!, 'ArrowDown');
   expect(document.activeElement).toBe(items()[0]);
   key(document.activeElement!, 'ArrowUp');
-  expect(document.activeElement).toBe(items()[2]);
+  expect(document.activeElement).toBe(items()[3]);
   const escape = key(document.activeElement!, 'Escape');
   // The app's Back leaves an Escape the menu took.
   expect(escape.defaultPrevented).toBe(true);
@@ -247,7 +301,7 @@ test('more_menu_keyboard: arrows move, Escape closes and gives the keyboard back
 test('a press outside the menu closes it', () => {
   const { target, more, items } = show(section('all'));
   click(more()!);
-  expect(items().length).toBe(3);
+  expect(items().length).toBe(4);
   target
     .querySelector('h1')!
     .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));

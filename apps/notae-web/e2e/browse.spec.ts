@@ -3,12 +3,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
 import { SAMPLES_PATH, withLibraryData } from './samples';
 
-/** Picks the library's [layout] (Compact, Normal or Relaxed) with Layout in the ⋮ next to search. */
+/** Picks the library's [layout] (Compact, Normal or Relaxed) with View in the ⋮ next to search. */
 async function chooseLayout(page: Page, layout: string): Promise<void> {
   await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('menuitem', { name: /^Layout/ }).click();
-  await page.getByRole('radio', { name: layout }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitemradio', { name: layout }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
   const lists = {
     Compact: 'ul:not(.grid)',
     Normal: 'ul.grid:not(.relaxed)',
@@ -266,8 +266,9 @@ test('scores that change order glide to their new places', async ({ page }, info
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(3);
-  await page.getByRole('button', { name: 'Sort by, Number' }).click();
-  await page.getByRole('radio', { name: 'Title' }).check();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Sort' }).click();
+  await page.getByRole('menuitemradio', { name: 'Title' }).click();
   await expect
     .poll(() =>
       page.evaluate(

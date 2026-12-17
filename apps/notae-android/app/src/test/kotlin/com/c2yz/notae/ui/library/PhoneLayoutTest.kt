@@ -1,47 +1,51 @@
 package com.c2yz.notae.ui.library
 
-import kotlin.math.abs
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.ScoreSort
+import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.ui.assertAllClickablesLabelled
@@ -49,11 +53,9 @@ import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.semantics.SemanticsActions
-import com.c2yz.notae.core.SectionTitle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -229,49 +231,51 @@ class PhoneLayoutTest {
         show(Fixture.sectioned())
         compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
         compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
-        // The layout lives in ⋮ (#186), not in the filter row.
+        // The layout and the sort live in ⋮ (#186, #207), not in the filter row.
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
 
         shown = Fixture.sectioned().copy(librarySection = 1u, layout = Fixture.layout.copy(scoreSort = ScoreSort.TITLE, libraryView = LibraryView.LIST))
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed()
-        // Past the long section's chip, the row scrolls to it.
-        compose.onNodeWithContentDescription("Sort by, Title").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
 
         shown = Fixture.library()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Choose section", substring = true).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Sort by", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose composer", substring = true).assertIsDisplayed()
     }
 
-    /** ⋮ › Layout, its value at the end of the row, opens the Compact, Normal and Relaxed sheet (#186). */
+    /** ⋮ › View opens the View menu of Compact, Normal and Relaxed, the current one ticked (#186, #207), as on a tablet. */
     @Test
-    fun layout_in_the_menu_chooses_compact_normal_or_relaxed() {
+    fun view_in_the_menu_chooses_compact_normal_or_relaxed() {
         show(Fixture.library())
 
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Normal").assertIsDisplayed()
-        compose.onNodeWithText("Layout").performClick()
-        compose.onNode(hasText("Normal") and radio).assertIsSelected()
-        compose.onNode(hasText("Relaxed") and radio).performClick()
+        compose.onNodeWithText("Normal").assertDoesNotExist()
+        compose.onNodeWithText("View").performClick()
+        compose.onNode(hasText("Normal") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Relaxed").performClick()
+        compose.onNodeWithText("Compact").assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Layout").performClick()
-        compose.onNode(hasText("Compact") and radio).performClick()
+        compose.onNodeWithText("View").performClick()
+        compose.onNodeWithText("Compact").performClick()
 
         assertEquals(listOf(Action.SetLibraryView(LibraryView.RELAXED), Action.SetLibraryView(LibraryView.LIST)), actions)
     }
 
-    /** The score tabs' ⋮ (#186): Select, Layout with its value, Settings; text only, no Export sets. */
+    /** The score tabs' ⋮ (#186, #207): Select, View, Sort (not on Recent), Settings; plain labels, no Export sets. */
     @Test
-    fun score_tabs_menu_has_select_layout_and_settings() {
+    fun score_tabs_menu_has_select_view_sort_and_settings() {
         show(Fixture.library().withView(LibraryView.RELAXED))
         for (key in listOf("all", "composer:bach", "recent", "favorites")) {
             shown = Fixture.library().withView(LibraryView.RELAXED).copy(sectionKey = key)
             compose.waitForIdle()
             compose.onNodeWithContentDescription("More options").performClick()
-            for (item in listOf("Select", "Layout", "Relaxed", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
+            for (item in listOf("Select", "View", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
+            if (key == "recent") compose.onNodeWithText("Sort").assertDoesNotExist() else compose.onNodeWithText("Sort").assertIsDisplayed()
+            compose.onNodeWithText("Relaxed").assertDoesNotExist()
             compose.onNodeWithText("Export sets").assertDoesNotExist()
             compose.onNodeWithText("Settings").performClick()
         }
@@ -279,30 +283,36 @@ class PhoneLayoutTest {
         assertEquals(List(4) { Action.OpenSettings }, actions)
     }
 
-    /** The Sets ⋮ (#186): Layout, Export sets, Settings. */
+    /** The Sets ⋮ (#186, #207): View, Sort, Export sets, Settings; the sets' order only there, no chip for it. */
     @Test
-    fun sets_menu_has_layout_export_and_settings() {
+    fun sets_menu_has_view_sort_export_and_settings() {
         show(Fixture.sets())
 
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").performClick()
-        for (item in listOf("Layout", "Normal", "Export sets", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
+        for (item in listOf("View", "Sort", "Export sets", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
         // Sets have no selection mode of their own yet.
         compose.onNodeWithText("Select").assertDoesNotExist()
         compose.onNodeWithText("Export sets").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Sort").performClick()
+        compose.onNode(hasText("Last edited") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Date").performClick()
 
-        assertEquals(listOf<Action>(Action.ExportSets), actions)
+        assertEquals(listOf(Action.ExportSets, Action.SetSetsSort(SetsSort.DATE)), actions)
     }
 
     /** A set has its own order: no filters there, nor on Recent and Favorites. */
     @Test
-    fun filters_only_on_all_scores_and_a_composer() {
+    fun filters_on_the_lists_of_scores_not_in_a_set() {
         show(Fixture.library().copy(sectionKey = "composer:bach", composerFilter = "Bach"))
-        compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
-        for (snapshot in listOf(Fixture.palmSunday(), Fixture.library().copy(sectionKey = "recent"))) {
-            shown = snapshot
-            compose.waitForIdle()
-            compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
-        }
+        compose.onNodeWithContentDescription("Choose composer, Bach").assertIsDisplayed()
+        shown = Fixture.library().copy(sectionKey = "recent")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
+        shown = Fixture.palmSunday()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose composer", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -402,7 +412,7 @@ class PhoneLayoutTest {
 
     // Screenshots (app/src/test/screenshots) of the phone layouts.
 
-    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, before: () -> Unit = {}) {
+    private fun shot(name: String, snapshot: Snapshot, dark: Boolean, popup: Boolean = false, before: () -> Unit = {}) {
         this.dark = dark
         shown = snapshot
         compose.setContent {
@@ -412,7 +422,21 @@ class PhoneLayoutTest {
         }
         before()
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("src/test/screenshots/phone-$name-${if (dark) "dark" else "light"}.png")
+        val file = "src/test/screenshots/phone-$name-${if (dark) "dark" else "light"}.png"
+        if (popup) captureScreenRoboImage(file) else compose.onRoot().captureRoboImage(file)
+    }
+
+    /** The phone's ⋮ (#207), as on a tablet, and its Sort menu. */
+    private val openMenu = { compose.onNodeWithContentDescription("More options").performClick(); Unit }
+
+    @Test fun shot_menu_light() = shot("library-menu", Fixture.library(), dark = false, popup = true, before = openMenu)
+
+    @Test fun shot_menu_dark() = shot("library-menu", Fixture.library(), dark = true, popup = true, before = openMenu)
+
+    @Test
+    fun shot_menu_sort_light() = shot("library-menu-sort", Fixture.library(), dark = false, popup = true) {
+        openMenu()
+        compose.onNodeWithText("Sort").performClick()
     }
 
     private fun Snapshot.withView(view: LibraryView) = copy(layout = layout.copy(libraryView = view))

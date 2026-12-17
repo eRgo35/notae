@@ -125,6 +125,8 @@
     <string name="filter_clear">Wyczyść: %1$s</string>
     <string name="sort_by_title">Według tytułu</string>
     <string name="library_layout">Układ</string>
+    <string name="library_view">Widok</string>
+    <string name="library_sort">Sortuj</string>
     <string name="library_layout_choice">Układ, %1$s</string>
     <string name="layout_compact">Kompaktowy</string>
     <string name="layout_normal">Normalny</string>

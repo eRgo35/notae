@@ -1,13 +1,12 @@
 <script lang="ts">
-  // The Sets section (SetsPane.kt): the sort chip (Last edited, Name or Date), then one card per set in that order,
+  // The Sets section (SetsPane.kt): one card per set in the order chosen in the ⋮ (LibraryMenu.svelte, #207),
   // with its first pages, name, date and count and when it was edited. A card opens its set; its More button offers
   // Edit set, Share and Delete set. A new order glides the cards to their places (W4). Relaxed (#190) draws each set
   // as a big card with the whole first pages of its first three pieces, numbered in set order.
-  import type { Action, LibraryView, SetCard, SetsSort } from '../lib/core/types';
+  import type { Action, LibraryView, SetCard } from '../lib/core/types';
   import { editedText, setDetail } from '../lib/format';
   import { t } from '../lib/i18n';
   import { glide } from '../lib/motion';
-  import type { StringKey } from '../lib/strings.gen';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import ShareSetDialog from './ShareSetDialog.svelte';
@@ -15,26 +14,14 @@
 
   let {
     cards,
-    sort,
     view = 'Grid',
     send,
   }: {
     cards: SetCard[];
-    sort: SetsSort;
     view?: LibraryView;
     send: (action: Action) => void;
   } = $props();
   const relaxed = $derived(view === 'Relaxed');
-
-  const SORTS: [SetsSort, StringKey][] = [
-    ['Edited', 'sets_sort_edited'],
-    ['Name', 'sets_sort_name'],
-    ['Date', 'sets_sort_date'],
-  ];
-  const sortName = $derived(
-    t(SORTS.find(([choice]) => choice === sort)?.[1] ?? 'sets_sort_edited'),
-  );
-  let sorting = $state<HTMLDialogElement>();
 
   /** A card glides from its old place when the order changes (W4, Medium). */
   function reorder(node: Element, { from }: { from: DOMRect; to: DOMRect }) {
@@ -51,17 +38,6 @@
     send(action);
   }
 </script>
-
-<div class="filters">
-  <button
-    type="button"
-    class="chip"
-    aria-label={t('sort_by_choice', sortName)}
-    onclick={() => sorting?.showModal()}
-  >
-    <Icon name="reorder" />{sortName}<Icon name="down" />
-  </button>
-</div>
 
 <div class="sets">
   <ul class="cards" class:relaxed>
@@ -129,29 +105,6 @@
   {/if}
 </Modal>
 
-<dialog bind:this={sorting} aria-labelledby="sets-sort-title">
-  <h2 id="sets-sort-title">{t('sort_by')}</h2>
-  <div class="choices" role="radiogroup" aria-labelledby="sets-sort-title">
-    {#each SORTS as [choice, name] (choice)}
-      <label>
-        <input
-          type="radio"
-          name="sets-sort"
-          checked={choice === sort}
-          onchange={() => {
-            sorting?.close();
-            send({ type: 'SetSetsSort', sort: choice });
-          }}
-        />
-        <span>{t(name)}</span>
-      </label>
-    {/each}
-  </div>
-  <div class="actions">
-    <button type="button" class="text" onclick={() => sorting?.close()}>{t('dismiss')}</button>
-  </div>
-</dialog>
-
 {#if sharing !== null}
   <ShareSetDialog
     setId={sharing.id}
@@ -162,24 +115,6 @@
 {/if}
 
 <style>
-  .filters {
-    display: flex;
-    gap: var(--space-s);
-  }
-  .chip :global(svg) {
-    width: 16px;
-    height: 16px;
-  }
-  .choices {
-    display: grid;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-m);
-    min-height: 48px;
-    cursor: pointer;
-  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

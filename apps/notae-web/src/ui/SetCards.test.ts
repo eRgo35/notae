@@ -29,7 +29,7 @@ function render(view: LibraryView): HTMLElement {
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(SetCards, {
     target,
-    props: { cards: CARDS, sort: 'Edited', view, send: () => {} },
+    props: { cards: CARDS, view, send: () => {} },
   });
   flushSync();
   return target;

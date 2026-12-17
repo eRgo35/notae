@@ -241,35 +241,6 @@ private fun Density.setCardText(nameLines: Int): Dp {
     return 88.dp + (lines - (16 + 14 + 13).dp) * 1.2f
 }
 
-/**
- * The sets' order as a chip ("Last edited ▾") that drops down the three orders, the chosen one ticked; a choice goes to
- * [onSort]. Under the title on a phone, among the header's actions on a wider window.
- */
-@Composable
-internal fun SetsSortChip(sort: SetsSort, onSort: (SetsSort) -> Unit) {
-    val c = NotaeTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val name = setsSortName(sort)
-    Box {
-        DropChip(name, stringResource(R.string.sort_by_choice, name), selected = false) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
-            SETS_SORTS.forEach { choice ->
-                val chosen = choice == sort
-                DropdownMenuItem(
-                    text = { Text(setsSortName(choice), fontSize = 16.sp) },
-                    onClick = {
-                        open = false
-                        if (!chosen) onSort(choice)
-                    },
-                    trailingIcon = if (chosen) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(24.dp)) }) else null,
-                    colors = MenuDefaults.itemColors(textColor = c.foreground, trailingIconColor = c.accent),
-                    modifier = Modifier.heightIn(min = 52.dp).semantics { selected = chosen },
-                )
-            }
-        }
-    }
-}
-
 @Composable
 internal fun setsSortName(sort: SetsSort): String = stringResource(
     when (sort) {

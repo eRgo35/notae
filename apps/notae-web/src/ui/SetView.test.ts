@@ -3,7 +3,6 @@ import golden from '../lib/core/golden-library.json';
 import { afterEach, expect, test } from 'vitest';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
-import SetCards from './SetCards.svelte';
 import SetView from './SetView.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -194,23 +193,4 @@ test('start_opens_first_piece', () => {
 test('a set of notes only has no Start', () => {
   const target = render([], entries, false);
   expect(byText(target, 'Start')).toBeUndefined();
-});
-
-test('sets_sort_chip_sends_set_sets_sort', () => {
-  setLanguage('en');
-  const sent: Action[] = [];
-  const target = document.body.appendChild(document.createElement('div'));
-  shown = mount(SetCards, {
-    target,
-    props: { cards: [], sort: 'Edited', send: (action: Action) => sent.push(action) },
-  });
-  flushSync();
-  const chip = byText(target, 'Sort by, Last edited');
-  chip.click();
-  flushSync();
-  const name = [...document.querySelectorAll('dialog[open] label')].find((l) =>
-    l.textContent?.includes('Name'),
-  )!;
-  name.querySelector('input')!.click();
-  expect(sent).toEqual([{ type: 'SetSetsSort', sort: 'Name' }]);
 });

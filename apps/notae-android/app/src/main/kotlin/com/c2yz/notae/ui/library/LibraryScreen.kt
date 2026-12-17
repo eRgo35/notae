@@ -110,9 +110,6 @@ import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.detailsKeyAction
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
-import com.c2yz.notae.ui.sets.SETS_SORTS
-import com.c2yz.notae.ui.sets.SetsSortChip
-import com.c2yz.notae.ui.sets.setsSortName
 import com.c2yz.notae.ui.sets.IncludeDrawingsItem
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
@@ -558,11 +555,11 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) { filterSheet = FilterSheet.LAYOUT } }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) { filterSheet = FilterSheet.LAYOUT }
+                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold)
                 if (filters) filterRow(Modifier)
             }
             // Beside the list of sets, the list shows them once.
@@ -580,8 +577,8 @@ private fun LargeLibrary(
 
 /**
  * The large title of a wider window, about [TITLE_SHARE] of its height, its foot in line with the header's actions:
- * Back to sets inside a set, Search, the set's or the sets' own actions, and ⋮ with Select, Layout ([onLayout]) and on
- * Sets Export sets ([menu], #186), where the actions that do not fit move too. Inside a set ⋮ has Layout; beside the list
+ * Back to sets inside a set, Search, the set's own actions, and ⋮ with Select, View, Sort and on Sets Export sets
+ * ([menu], #186, #207), where the actions that do not fit move too. Inside a set ⋮ has View; beside the list
  * of sets and in reorder mode it has only what does not fit. While selecting, "N selected" with All before it, and
  * nothing after.
  */
@@ -598,7 +595,6 @@ private fun Header(
     selection: SelectionChrome?,
     menu: LibraryMenu,
     fold: TitleFold,
-    onLayout: () -> Unit,
 ) {
     val c = NotaeTheme.colors
     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
@@ -636,22 +632,6 @@ private fun Header(
                     IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
                 }),
             )
-        }
-        if (snapshot.sectionKey == "sets") {
-            // The sets' order, while there are sets to order; in ⋮ when it does not fit, the chosen one ticked.
-            val sort = snapshot.layout.setsSort
-            if (snapshot.setCards.isNotEmpty()) {
-                add(
-                    HeaderItem("setsSort", priority = 4, pinned = false, {
-                        Box(Modifier.screenBar("setsSort")) { SetsSortChip(sort) { onAction(Action.SetSetsSort(it)) } }
-                    }) { choose ->
-                        SETS_SORTS.forEach { choice ->
-                            MenuItem(setsSortName(choice), painterResource(if (choice == sort) R.drawable.ic_check else R.drawable.ic_reorder), { choose(Action.SetSetsSort(choice)) })
-                        }
-                    },
-                )
-            }
-            // New set is the extended button at the foot of the sets (SetsPane, T4).
         }
         if (reordering) {
             val label = stringResource(R.string.picker_done)
@@ -710,8 +690,8 @@ private fun Header(
             },
     ) {
         // Reorder mode always shows the list, and beside the list of sets a set is always rows (T4): no layout to choose.
-        val ownMenu: (@Composable ColumnScope.(() -> Unit) -> Unit)? = if (selection != null || reordering || inPane) null else { close ->
-            LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
+        val ownMenu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = if (selection != null || reordering || inPane) null else { scope ->
+            LibraryMenuItems(snapshot, menu, onAction, scope)
         }
         HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.

@@ -381,17 +381,17 @@ class SetsScreenTest {
         assertEquals(rows.bottom.value - 12f, fab.bottom.value, 0.5f)
     }
 
+    /** The sets' order is in ⋮ › Sort (#206, #207): no chip for it beside the title or under it. */
     @Test
-    fun sets_sort_chip_dispatches_set_sets_sort() {
+    fun sets_sort_is_in_the_menu() {
         show(Fixture.sets())
 
-        compose.onNodeWithContentDescription("Sort by, Last edited").performClick()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Sort").performClick()
         compose.onNodeWithText("Name").performClick()
 
         assertEquals(listOf<Action>(Action.SetSetsSort(SetsSort.NAME)), actions)
-        shown = Fixture.sets().let { it.copy(layout = it.layout.copy(setsSort = SetsSort.NAME)) }
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Sort by, Name").assertExists()
     }
 
     @Test

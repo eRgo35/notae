@@ -1,26 +1,12 @@
 package com.c2yz.notae.ui.library
 
-import com.c2yz.notae.ui.components.ClaimBack
-import com.c2yz.notae.ui.components.DialogButtons
-import com.c2yz.notae.ui.components.NotaeDialog
-import com.c2yz.notae.ui.components.collapsingGaps
-import com.c2yz.notae.ui.components.AnimatedPresence
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import com.c2yz.notae.ui.theme.NotaeMotion
-import androidx.compose.animation.animateColorAsState
-import com.c2yz.notae.ui.components.backProgress
-import com.c2yz.notae.ui.components.LocalBackProgress
-import com.c2yz.notae.ui.components.AnimatedOverlay
-import androidx.navigationevent.compose.rememberNavigationEventState
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.NavigationEventInfo
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,8 +35,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,61 +44,84 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.c2yz.notae.R
-import com.c2yz.notae.nav.screenBar
-import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.core.ScoreSort
+import com.c2yz.notae.nav.screenBar
+import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.ui.components.ActionSheet
-import com.c2yz.notae.ui.components.SheetHandle
+import com.c2yz.notae.ui.components.AnimatedOverlay
+import com.c2yz.notae.ui.components.AnimatedPresence
+import com.c2yz.notae.ui.components.ClaimBack
+import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.IconButton
+import com.c2yz.notae.ui.components.LocalBackProgress
+import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
+import com.c2yz.notae.ui.components.SheetHandle
+import com.c2yz.notae.ui.components.backProgress
+import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.toCount
+import com.c2yz.notae.ui.sets.SETS_SORTS
 import com.c2yz.notae.ui.sets.SetMenu
-import com.c2yz.notae.ui.sets.SetsSortChip
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
 import com.c2yz.notae.ui.sets.setHasDrawings
+import com.c2yz.notae.ui.sets.setsSortName
+import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The bottom navigation bar's height, which the floating button keeps clear of. */
@@ -165,7 +175,7 @@ internal fun CompactLibrary(
         var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu, { filterSheet = FilterSheet.LAYOUT }) { sortSet = it }
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
@@ -173,10 +183,6 @@ internal fun CompactLibrary(
                     // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
                     if (selection == null && !inSet && filtersApply(snapshot.sectionKey)) {
                         Box(Modifier.screenBar("filters")) { FilterRow(snapshot, { onComposerSheet(true) }, { filterSheet = it }) }
-                    }
-                    // Sets have their order under the title, as the library its filters; none to order, no chip.
-                    if (snapshot.sectionKey == "sets" && snapshot.setCards.isNotEmpty()) {
-                        Box(Modifier.screenBar("setsSort")) { SetsSortChip(snapshot.layout.setsSort) { onAction(Action.SetSetsSort(it)) } }
                     }
                     OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                     PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
@@ -346,7 +352,6 @@ private fun TitleBar(
     fraction: Float,
     selection: SelectionChrome?,
     menu: LibraryMenu,
-    onLayout: () -> Unit,
     onSortSet: (ScoreSort) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -391,7 +396,7 @@ private fun TitleBar(
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
                     SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction, onSortSet)
                 } else {
-                    OverflowMenu(snapshot, menu, onLayout, onAction)
+                    OverflowMenu(snapshot, menu, onAction)
                 }
             }
         }
@@ -467,21 +472,12 @@ internal fun LargeTitle(
 
 /** ⋮: the library's own items ([LibraryMenuItems]), then Settings. Scan library lives in Settings › Library. */
 @Composable
-private fun OverflowMenu(snapshot: Snapshot, menu: LibraryMenu, onLayout: () -> Unit, onAction: (Action) -> Unit) {
-    val c = NotaeTheme.colors
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), { open = true })
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(20.dp),
-            containerColor = c.card,
-        ) {
-            val close = { open = false }
-            LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
+private fun OverflowMenu(snapshot: Snapshot, menu: LibraryMenu, onAction: (Action) -> Unit) {
+    LibraryMenuButton { scope ->
+        LibraryMenuItems(snapshot, menu, onAction, scope)
+        if (scope.page == null) {
             MenuTextItem(stringResource(R.string.screen_settings), {
-                close()
+                scope.close()
                 onAction(Action.OpenSettings)
             })
         }
@@ -489,45 +485,148 @@ private fun OverflowMenu(snapshot: Snapshot, menu: LibraryMenu, onLayout: () -> 
 }
 
 /**
- * What the library's ⋮ offers besides Layout (#186): Select ([onSelect]; null where there is nothing of the kind to
- * pick, as on Sets), disabled while no score is shown ([canSelect] false).
+ * What the library's ⋮ offers besides View and Sort (#186): Select ([onSelect]; null where there is nothing of the kind
+ * to pick, as on Sets), disabled while no score is shown ([canSelect] false).
  */
 internal class LibraryMenu(val onSelect: (() -> Unit)?, val canSelect: Boolean)
 
+/** The library ⋮'s popup, for tests. */
+internal const val LIBRARY_MENU_TAG = "library-menu"
+
+/** The second menus the library's ⋮ opens in its place (#207). */
+internal enum class LibraryMenuPage { VIEW, SORT }
+
 /**
- * The library's own ⋮ items, on a phone and a tablet (#186), text only as in One UI: Select, Layout with the layout chosen
- * at the end of its row (opening the layout sheet, [onLayout]), and on Sets Export sets. Each closes the menu ([close]).
+ * The open library ⋮: [page] is the second menu shown in its place, or null for its own items; [turnTo] shows one,
+ * [close] closes the menu.
+ */
+internal class LibraryMenuScope(val page: LibraryMenuPage?, val turnTo: (LibraryMenuPage) -> Unit, val close: () -> Unit)
+
+/** The menu's edge from the window's, as Samsung Notes' (#207). */
+private val MENU_EDGE = 10.dp
+
+/** The menu's width, as Samsung Notes' (#207). */
+internal val MENU_WIDTH = 220.dp
+
+/**
+ * The library's ⋮ (#186, #207) as Samsung Notes draws its menu: [MENU_WIDTH] wide, rounded 24 dp with a soft shadow, its
+ * top under the bar and its end edge [MENU_EDGE] from the window's, whatever the ⋮'s own margin. Its [content] draws the
+ * items for the [LibraryMenuScope]; a second menu replaces them, and closing the menu brings them back.
  */
 @Composable
-internal fun LibraryMenuItems(snapshot: Snapshot, menu: LibraryMenu, onLayout: () -> Unit, onAction: (Action) -> Unit, close: () -> Unit) {
+internal fun LibraryMenuButton(buttonModifier: Modifier = Modifier, content: @Composable ColumnScope.(LibraryMenuScope) -> Unit) {
+    val c = NotaeTheme.colors
+    var open by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<LibraryMenuPage?>(null) }
+    // The ⋮'s start and end in the window, to move the menu's end edge out to MENU_EDGE from the window's.
+    var anchor by remember { mutableStateOf(0f to 0f) }
+    val window = LocalWindowInfo.current.containerSize.width
+    val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val close = {
+        open = false
+        page = null
+    }
+    Box(Modifier.onGloballyPositioned { anchor = it.boundsInWindow().let { bounds -> bounds.left to bounds.right } }) {
+        IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), {
+            page = null
+            open = true
+        }, buttonModifier)
+        val reach = with(density) { (if (rtl) anchor.first else window - anchor.second).toDp() } - MENU_EDGE
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = close,
+            modifier = Modifier.width(MENU_WIDTH).testTag(LIBRARY_MENU_TAG),
+            offset = DpOffset(reach.coerceAtLeast(0.dp), 0.dp),
+            shape = RoundedCornerShape(24.dp),
+            containerColor = c.card,
+            tonalElevation = 0.dp,
+            shadowElevation = 8.dp,
+        ) {
+            content(LibraryMenuScope(page, { page = it }, close))
+        }
+    }
+}
+
+/**
+ * The library's own ⋮ items, on a phone and a tablet (#186, #207), plain labels as Samsung Notes': Select, View, Sort
+ * (where the view sorts: not on Recent, which keeps the order of opening, nor in a set) and on Sets Export sets. View and
+ * Sort turn to their second menu ([LibraryMenuChoices]); the others close the menu as they act.
+ */
+@Composable
+internal fun ColumnScope.LibraryMenuItems(snapshot: Snapshot, menu: LibraryMenu, onAction: (Action) -> Unit, scope: LibraryMenuScope) {
+    scope.page?.let { page ->
+        LibraryMenuChoices(snapshot, page, onAction, scope.close)
+        return
+    }
     menu.onSelect?.let { select ->
         MenuTextItem(stringResource(R.string.selection_select), {
-            close()
+            scope.close()
             select()
         }, enabled = menu.canSelect)
     }
-    MenuTextItem(stringResource(R.string.library_layout), {
-        close()
-        onLayout()
-    }, value = layoutName(snapshot.layout.libraryView))
+    MenuTextItem(stringResource(R.string.library_view), { scope.turnTo(LibraryMenuPage.VIEW) })
+    if (sorts(snapshot.sectionKey)) MenuTextItem(stringResource(R.string.library_sort), { scope.turnTo(LibraryMenuPage.SORT) })
     if (snapshot.sectionKey == "sets") {
         MenuTextItem(stringResource(R.string.settings_export), {
-            close()
+            scope.close()
             onAction(Action.ExportSets)
         })
     }
 }
 
-/** A text-only row of a ⋮ menu, as One UI draws them: a 16 sp label, and a [value] at its end in the accent colour. */
+/** Whether the view at [key] has a Sort in ⋮: All scores, a composer's, Favorites and Sets (#207). */
+internal fun sorts(key: String): Boolean = key == "all" || key == "favorites" || key == "sets" || key.startsWith(COMPOSER_PREFIX)
+
+/**
+ * A second menu of the library's ⋮ (#207): its name, small and muted, over its choices, the current one in the accent
+ * with a tick. View offers the layouts; Sort the sets' orders on Sets, the scores' elsewhere. A choice closes it ([close]).
+ */
 @Composable
-internal fun MenuTextItem(label: String, onClick: () -> Unit, value: String? = null, enabled: Boolean = true) {
+private fun LibraryMenuChoices(snapshot: Snapshot, page: LibraryMenuPage, onAction: (Action) -> Unit, close: () -> Unit) {
+    val choices: List<Triple<String, Boolean, Action>> = when {
+        page == LibraryMenuPage.VIEW -> LAYOUTS.map { Triple(layoutName(it), it == snapshot.layout.libraryView, Action.SetLibraryView(it)) }
+        snapshot.sectionKey == "sets" -> SETS_SORTS.map { Triple(setsSortName(it), it == snapshot.layout.setsSort, Action.SetSetsSort(it)) }
+        else -> SCORE_SORTS.map { Triple(sortName(it), it == snapshot.layout.scoreSort, Action.SetScoreSort(it)) }
+    }
+    val c = NotaeTheme.colors
+    Text(
+        stringResource(if (page == LibraryMenuPage.VIEW) R.string.library_view else R.string.library_sort),
+        Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 4.dp).semantics { heading() },
+        color = c.muted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Column(Modifier.selectableGroup()) {
+        choices.forEach { (label, chosen, action) ->
+            DropdownMenuItem(
+                text = { Text(label, color = if (chosen) c.accent else c.foreground, fontSize = 15.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal) },
+                onClick = {
+                    close()
+                    onAction(action)
+                },
+                trailingIcon = if (chosen) ({ Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp)) }) else null,
+                colors = MenuDefaults.itemColors(trailingIconColor = c.accent),
+                contentPadding = PaddingValues(horizontal = 22.dp),
+                modifier = Modifier.heightIn(min = 52.dp).semantics {
+                    selected = chosen
+                    role = Role.RadioButton
+                },
+            )
+        }
+    }
+}
+
+/** A text-only row of the library's ⋮, as Samsung Notes draws them: a 15 sp label in a 52 dp row, 22 dp in. */
+@Composable
+internal fun MenuTextItem(label: String, onClick: () -> Unit, enabled: Boolean = true) {
     val c = NotaeTheme.colors
     DropdownMenuItem(
-        text = { Text(label, fontSize = 16.sp) },
+        text = { Text(label, fontSize = 15.sp) },
         onClick = onClick,
-        trailingIcon = value?.let { { Text(it, color = c.accent, fontSize = 14.sp) } },
         enabled = enabled,
         colors = MenuDefaults.itemColors(textColor = c.foreground, disabledTextColor = c.muted),
+        contentPadding = PaddingValues(horizontal = 22.dp),
         modifier = Modifier.heightIn(min = 52.dp),
     )
 }
