@@ -223,6 +223,7 @@ internal fun ScoreGrid(
                                             { onMore(row) },
                                             cardHeight,
                                             selected = row.selectionId == selectedId,
+                                            anySelected = selectedId != null,
                                             cropped = cropped,
                                             checked = picked?.let { row.selectionId in it },
                                             onLongPress = onLongPress?.let { { it(row) } },
@@ -297,6 +298,7 @@ internal fun ScoreList(
                                     { onOpen(row) },
                                     { onMore(row) },
                                     selected = row.selectionId == selectedId,
+                                    anySelected = selectedId != null,
                                     checked = picked?.let { row.selectionId in it },
                                     onLongPress = onLongPress?.let { { it(row) } },
                                 ) { menu(row) }
@@ -539,9 +541,17 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((fi
 }
 
 /**
+ * Whether a score's item is blue: the [selected] one, or the set's item opened last ([justOpened]) while no score is
+ * selected ([anySelected]), so a set beside a score's details marks only that score, as the library does (#220).
+ */
+internal fun itemHighlighted(selected: Boolean, justOpened: Boolean, anySelected: Boolean): Boolean =
+    selected || (justOpened && !anySelected)
+
+/**
  * 0.3.0's `ScoreCard`: the page with the title and "number · composer" (or "Missing from library") under it, a
  * position badge inside a set, a star on a favorite and the ⋮ in the bottom corner. A missing piece cannot be opened.
- * The set's item opened last is highlighted like a selected one and carries the "Just opened" chip.
+ * The set's item opened last carries the "Just opened" chip, and is highlighted like a selected one while no score is
+ * selected ([anySelected], [itemHighlighted]).
  */
 @Composable
 internal fun ScoreCard(
@@ -550,13 +560,14 @@ internal fun ScoreCard(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    anySelected: Boolean = false,
     cropped: Boolean = false,
     checked: Boolean? = null,
     onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
-    val highlighted = selected || row.justOpened
+    val highlighted = itemHighlighted(selected, row.justOpened, anySelected)
     // No ⋮ where a long press selects the score: the selection's bar holds its actions.
     val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
@@ -607,7 +618,7 @@ internal fun ScoreCard(
 
 /**
  * 0.3.0's `ScoreRow`: one line at least 80 dp tall with the position, a small page, the text, a star on a favorite and
- * the ⋮. The set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
+ * the ⋮. The set's item opened last has the "Just opened" chip before the star, highlighted as [ScoreCard]'s is.
  */
 @Composable
 internal fun ScoreRow(
@@ -616,12 +627,13 @@ internal fun ScoreRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    anySelected: Boolean = false,
     checked: Boolean? = null,
     onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
-    val highlighted = selected || row.justOpened
+    val highlighted = itemHighlighted(selected, row.justOpened, anySelected)
     val compact = windowWidthClass() == WidthClass.COMPACT
     // No ⋮ where a long press selects the score: the selection's bar holds its actions.
     val more = onLongPress == null

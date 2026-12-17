@@ -72,6 +72,7 @@ import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.PAGE_TAG
 import com.c2yz.notae.ui.library.REORDER_TAG
+import com.c2yz.notae.ui.library.itemHighlighted
 import com.c2yz.notae.ui.library.near
 import com.c2yz.notae.ui.theme.NotaeTheme
 import java.nio.file.Files
@@ -753,6 +754,16 @@ class SetsScreenTest {
         shown = palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST))
         compose.waitForIdle()
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
+    }
+
+    /** With a score's details beside the set, only that score is blue, as in the library; the chip stays (#220). */
+    @Test
+    fun just_opened_is_blue_only_while_nothing_is_selected() {
+        assertTrue(itemHighlighted(selected = false, justOpened = true, anySelected = false))
+        assertFalse(itemHighlighted(selected = false, justOpened = true, anySelected = true))
+        assertTrue(itemHighlighted(selected = true, justOpened = false, anySelected = true))
+        assertTrue(itemHighlighted(selected = true, justOpened = true, anySelected = true))
+        assertFalse(itemHighlighted(selected = false, justOpened = false, anySelected = true))
     }
 }
 
