@@ -72,7 +72,8 @@ internal class HeaderItem(
 /**
  * The library header's row: the [leading] buttons, the [title] (at least [HEADER_TITLE_MIN] dp, then whatever is
  * left), the [trailing] buttons that fit and a ⋮ with the rest ([fitActions]). Buttons are measured at their own width;
- * the ones in ⋮ are measured but not placed.
+ * the ones in ⋮ are measured but not placed. A [menu] of its own (Select, Layout) keeps the ⋮ there always, its items
+ * first; each closes the menu ([close]) before it acts.
  */
 @Composable
 internal fun HeaderRow(
@@ -80,6 +81,7 @@ internal fun HeaderRow(
     trailing: List<HeaderItem>,
     onAction: (Action) -> Unit,
     modifier: Modifier = Modifier,
+    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     title: @Composable () -> Unit,
 ) {
     val items = leading + trailing
@@ -90,13 +92,14 @@ internal fun HeaderRow(
         val actions = items.map { item ->
             HeaderAction(item.key, (measured.getValue(item.key).maxOfOrNull { it.width } ?: 0).toDp(), item.priority, item.pinned)
         }
-        // The title has a gap on each side.
-        val (shown, over) = fitActions(actions, constraints.maxWidth.toDp() - HEADER_TITLE_MIN.dp - 8.dp)
+        // The title has a gap on each side; a ⋮ that is always there takes its room first.
+        val room = constraints.maxWidth.toDp() - HEADER_TITLE_MIN.dp - 8.dp
+        val (shown, over) = if (menu == null) fitActions(actions, room) else fitActions(actions, room - 48.dp - 4.dp, overflowWidth = 0.dp)
         val overflowItems = items.filter { it.key in over }
-        val overflow = if (overflowItems.isEmpty()) {
+        val overflow = if (overflowItems.isEmpty() && menu == null) {
             emptyList()
         } else {
-            subcompose("overflow") { HeaderOverflow(overflowItems, onAction) }.map { it.measure(loose) }
+            subcompose("overflow") { HeaderOverflow(overflowItems, onAction, menu) }.map { it.measure(loose) }
         }
         val before = leading.filter { it.key in shown }.flatMap { measured.getValue(it.key) }
         val after = trailing.filter { it.key in shown }.flatMap { measured.getValue(it.key) } + overflow
@@ -119,9 +122,9 @@ internal fun HeaderRow(
     }
 }
 
-/** ⋮ with the header actions that did not fit, each with its own label and icon. */
+/** ⋮ with the header's own [menu], then the header actions that did not fit, each with its own label and icon. */
 @Composable
-private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit) {
+private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?) {
     val c = NotaeTheme.colors
     var open by remember { mutableStateOf(false) }
     val choose = { action: Action ->
@@ -131,6 +134,7 @@ private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit) 
     Box {
         IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), { open = true }, Modifier.testTag(HEADER_OVERFLOW_TAG))
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
+            menu?.invoke(this) { open = false }
             items.forEach { it.menu(this, choose) }
         }
     }

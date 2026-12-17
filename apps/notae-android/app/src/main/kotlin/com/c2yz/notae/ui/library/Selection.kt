@@ -74,12 +74,22 @@ internal const val CHECK_CIRCLE_TAG = "checkCircle"
 
 /**
  * The scores picked by a long press (One UI's selection mode), by selection id, on a phone and a tablet alike. The
- * library keeps it per section and across a turn of the window; it is selecting while any picked score is still on screen.
+ * library keeps it per section and across a turn of the window; it is selecting while any picked score is still on screen,
+ * or from ⋮ › Select ([start], [selecting]) until [clear], with nothing picked as well.
  */
 @Stable
-class SelectionState(initial: Set<String> = emptySet()) {
+class SelectionState(initial: Set<String> = emptySet(), selecting: Boolean = false) {
     var ids: Set<String> by mutableStateOf(initial)
         private set
+
+    /** Selecting with or without picks: set by [start], ended by [clear]. */
+    var selecting: Boolean by mutableStateOf(selecting)
+        private set
+
+    /** ⋮ › Select: the selection mode with nothing picked yet. */
+    fun start() {
+        selecting = true
+    }
 
     /** Picks [id], or puts it back. */
     fun toggle(id: String) {
@@ -91,14 +101,21 @@ class SelectionState(initial: Set<String> = emptySet()) {
         ids = all.toSet()
     }
 
+    /** Leaves the selection mode: no picks, and no longer [selecting]. */
     fun clear() {
         ids = emptySet()
+        selecting = false
     }
 
     companion object {
-        /** Saves the picks, but none past [SAVED_PICKS_MAX]: they would push the activity's saved state past its limit. */
-        val Saver: Saver<SelectionState, Any> =
-            listSaver({ if (it.ids.size > SAVED_PICKS_MAX) emptyList() else it.ids.toList() }, { SelectionState(it.toSet()) })
+        /**
+         * Saves [selecting], then the picks, but none past [SAVED_PICKS_MAX]: they would push the activity's saved state
+         * past its limit.
+         */
+        val Saver: Saver<SelectionState, Any> = listSaver(
+            { listOf<Any>(it.selecting) + if (it.ids.size > SAVED_PICKS_MAX) emptyList() else it.ids.toList() },
+            { SelectionState(it.filterIsInstance<String>().toSet(), selecting = it.firstOrNull() == true) },
+        )
     }
 }
 
@@ -169,7 +186,7 @@ internal fun CheckCircle(checked: Boolean, modifier: Modifier = Modifier) {
  * The action bar while selecting (in place of a phone's bottom navigation, beside a tablet's rail): Favorite (Unfavorite
  * when every picked score is one already), Add to set, Share and Details, which needs exactly one score; on a tablet
  * Details shows it in the pane. Share is held back above [SHARE_MAX] picks ([canShare] false): it looks dimmed, and a tap
- * says why instead of sharing.
+ * says why instead of sharing. With nothing picked yet (⋮ › Select) every action is disabled ([enabled] false).
  */
 @Composable
 internal fun SelectionActions(
@@ -181,6 +198,7 @@ internal fun SelectionActions(
     onAddToSet: () -> Unit,
     onShare: () -> Unit,
     onDetails: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val c = NotaeTheme.colors
     Column(Modifier.fillMaxWidth().background(c.background)) {
@@ -193,18 +211,20 @@ internal fun SelectionActions(
                 painterResource(if (allFavorite) R.drawable.ic_star_filled else R.drawable.ic_star),
                 onFavorite,
                 item,
+                enabled = enabled,
             )
-            BarAction(stringResource(R.string.selection_add_to_set), painterResource(R.drawable.ic_folder), onAddToSet, item, enabled = canAddToSet)
+            BarAction(stringResource(R.string.selection_add_to_set), painterResource(R.drawable.ic_folder), onAddToSet, item, enabled = enabled && canAddToSet)
             val context = LocalContext.current
             val tooMany = stringResource(R.string.selection_share_too_many, SHARE_MAX)
             BarAction(
                 stringResource(R.string.selection_share),
                 painterResource(R.drawable.ic_share),
                 if (canShare) onShare else ({ Toast.makeText(context, tooMany, Toast.LENGTH_LONG).show() }),
-                item.semantics { if (!canShare) stateDescription = tooMany },
+                item.semantics { if (enabled && !canShare) stateDescription = tooMany },
+                enabled = enabled,
                 dimmed = !canShare,
             )
-            BarAction(stringResource(R.string.selection_details), painterResource(R.drawable.ic_info), onDetails, item, enabled = single)
+            BarAction(stringResource(R.string.selection_details), painterResource(R.drawable.ic_info), onDetails, item, enabled = enabled && single)
         }
     }
 }

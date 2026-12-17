@@ -196,7 +196,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     val reordering = inSet && snapshot.reordering
     // One UI's selection mode on every window (T3 on a tablet): a long press picks a score, and taps then pick or put
     // back. Each section keeps its own picks (another section starts with none); the mode lasts while a picked score is
-    // on screen.
+    // on screen, or from ⋮ › Select, with nothing picked yet, until Back or an action ends it.
     val chrome = windowChrome()
     val phone = chrome == Chrome.BOTTOM_BAR
     // A phone's grid, upright or on its side, fits its columns to the window; a tablet's are fixed.
@@ -205,7 +205,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
     val pieces = remember(entries) { entries.mapNotNull { (it as? SetEntry.Piece)?.row?.takeUnless { row -> row.missing } } }
     val picked = pieces.filter { it.selectionId in picks.ids }
     // Not inside a set: there a long press drags the row to reorder it.
-    val selecting = !reordering && !inSet && picked.isNotEmpty()
+    val selecting = !reordering && !inSet && (picks.selecting || picked.isNotEmpty())
     var addingToSet by rememberSaveable { mutableStateOf(false) }
     // How many scores the sheet adds, taken when it opens, so it does not drop to 0 while closing.
     var addingCount by rememberSaveable { mutableIntStateOf(0) }
@@ -324,12 +324,13 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
             )
         }
         val selectionChrome = if (!selecting) null else {
-            val allFavorite = picked.all { it.favorite }
-            val everything = picked.size == pieces.size
+            val allFavorite = picked.isNotEmpty() && picked.all { it.favorite }
+            val everything = picked.isNotEmpty() && picked.size == pieces.size
             SelectionChrome(
                 count = picked.size,
                 allSelected = everything,
-                onAll = { if (everything) picks.clear() else picks.selectAll(pieces.map { it.selectionId }) },
+                // All again picks none: that ends a long press's mode, and keeps Select's.
+                onAll = { picks.selectAll(if (everything) emptyList() else pieces.map { it.selectionId }) },
             ) {
                 SelectionActions(
                     allFavorite = allFavorite,
@@ -353,13 +354,22 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                         picked.firstOrNull()?.let { onAction(Action.SelectScore(it.selectionId)) }
                         picks.clear()
                     },
+                    enabled = picked.isNotEmpty(),
                 )
             }
         }
+        // ⋮ › Select on the score tabs (sets have no selection mode); starting it closes the details pane, as a pick does.
+        val menu = LibraryMenu(
+            onSelect = if (inSet || snapshot.sectionKey == "sets") null else ({
+                if (selection != null) onAction(Action.ClearSelection)
+                picks.start()
+            }),
+            canSelect = pieces.isNotEmpty(),
+        )
         // The window decides the chrome: a phone gets the bottom bar; every wider window the large title over the filter
         // row beside the rail, which a tablet in landscape unfolds into the side menu.
         if (phone) {
-            CompactLibrary(snapshot, onAction, inSet, reordering, composerSheet, { composerSheet = it }, selectionChrome, content)
+            CompactLibrary(snapshot, onAction, inSet, reordering, composerSheet, { composerSheet = it }, selectionChrome, menu, content)
         } else {
             LargeLibrary(
                 snapshot,
@@ -375,6 +385,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 inPane = inPane,
                 onComposerSheet = { composerSheet = it },
                 selection = selectionChrome,
+                menu = menu,
                 content = content,
             )
             // Over the whole window, not beside the rail.
@@ -475,6 +486,7 @@ private fun LargeLibrary(
     inPane: Boolean,
     onComposerSheet: (Boolean) -> Unit,
     selection: SelectionChrome?,
+    menu: LibraryMenu,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val slim = chrome == Chrome.SLIM_RAIL
@@ -529,11 +541,11 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, filters, selection) }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT } }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, filters, selection)
+                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT }
                 if (filters) filterRow(Modifier)
             }
             // Beside the list of sets, the list shows them once.
@@ -551,8 +563,10 @@ private fun LargeLibrary(
 
 /**
  * The large title of a wider window, about [TITLE_SHARE] of its height, its foot in line with the header's actions:
- * Back to sets inside a set, Search, the layout choice where there is no filter row, and the set's or the sets' own
- * actions, moving into ⋮ when they do not fit. While selecting, "N selected" with All before it, and nothing after.
+ * Back to sets inside a set, Search, the set's or the sets' own actions, and ⋮ with Select, Layout ([onLayout]) and on
+ * Sets Export sets ([menu], #186), where the actions that do not fit move too. Inside a set ⋮ has Layout; beside the list
+ * of sets and in reorder mode it has only what does not fit. While selecting, "N selected" with All before it, and
+ * nothing after.
  */
 @Composable
 private fun Header(
@@ -564,19 +578,19 @@ private fun Header(
     inSet: Boolean,
     inPane: Boolean,
     reordering: Boolean,
-    filters: Boolean,
     selection: SelectionChrome?,
+    menu: LibraryMenu,
+    onLayout: () -> Unit,
 ) {
     val c = NotaeTheme.colors
     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
     val hasDrawings = setHasDrawings(snapshot, setId)
     var includeDrawings by remember(setId) { mutableStateOf(false) }
-    val view = snapshot.layout.libraryView
     val reorderLabel = stringResource(R.string.set_reorder)
     // An empty set has nothing to order or share; one item has no order to change.
     val canReorder = setCanReorder(snapshot)
     val canShare = setCanShare(snapshot)
-    // R2: the actions that do not fit beside the title move into ⋮: Share first, then the view choice and Reorder;
+    // R2: the actions that do not fit beside the title move into ⋮: Share first, then Reorder;
     // Back and Search stay, and so do New set, Add and Done unless nothing else fits.
     val leading = buildList {
         if (selection != null) {
@@ -603,19 +617,6 @@ private fun Header(
                 HeaderItem("search", priority = 9, pinned = true, {
                     IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
                 }),
-            )
-        }
-        // The layout choice sits in the filter row where there is one. Reorder mode always shows the list; the saved
-        // choice comes back with Done. Beside the list of sets a set is always rows (T4), so there is no choice.
-        if (!reordering && !filters && !inPane) {
-            add(
-                HeaderItem("view", priority = 2, pinned = false, {
-                    LayoutButton(view, Modifier.screenBar("view")) { onAction(Action.SetLibraryView(it)) }
-                }) { choose ->
-                    LAYOUTS.forEach { choice ->
-                        MenuItem(layoutName(choice), painterResource(if (choice == view) R.drawable.ic_check else layoutIcon(choice)), { choose(Action.SetLibraryView(choice)) })
-                    }
-                },
             )
         }
         if (snapshot.sectionKey == "sets") {
@@ -681,7 +682,11 @@ private fun Header(
     // A short window keeps every dp for the scores: its title takes only the room it needs.
     val titleArea = if (slim) 0.dp else (LocalConfiguration.current.screenHeightDp * TITLE_SHARE).dp
     Box(Modifier.fillMaxWidth().heightIn(min = titleArea).testTag(LARGE_TITLE_TAG), contentAlignment = Alignment.BottomStart) {
-        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp)) {
+        // Reorder mode always shows the list, and beside the list of sets a set is always rows (T4): no layout to choose.
+        val ownMenu: (@Composable ColumnScope.(() -> Unit) -> Unit)? = if (selection != null || reordering || inPane) null else { close ->
+            LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
+        }
+        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.
             Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp)) {
                 LargeTitle(

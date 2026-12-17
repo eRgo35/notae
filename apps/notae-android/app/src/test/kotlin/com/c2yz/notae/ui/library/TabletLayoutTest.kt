@@ -192,19 +192,6 @@ class TabletLayoutTest {
         assertFalse("the label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.hasVisualOverflow)
     }
 
-    /** Upright beside the unfolded menu in Polish, the layout button stays in the filter row, not scrolled off it (device check #4). */
-    @Test
-    @Config(qualifiers = "pl-w800dp-h1280dp-xhdpi")
-    fun portrait_menu_keeps_the_layout_button_in_the_filter_row() {
-        val long = Fixture.sectioned("Uroczystości i święta Pańskie", "Boże Narodzenie").copy(librarySection = 0u)
-        show(long.copy(layout = library.layout.copy(sidebarCollapsedPortrait = false)))
-        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
-
-        val row = compose.onNodeWithTag(FILTER_ROW_TAG).getBoundsInRoot()
-        val button = compose.onNodeWithContentDescription("Układ", substring = true).assertIsDisplayed().getBoundsInRoot()
-        assertTrue("the layout button $button within the filter row $row", button.left >= row.left && button.right <= row.right)
-    }
-
     /** Upright and unfolded under two panes (#163), the details are a sheet over the library: the menu stays. */
     @Test
     @Config(qualifiers = "w900dp-h1400dp-xhdpi")
