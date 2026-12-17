@@ -675,7 +675,9 @@ test.describe('menus and dialogs (W1, #214)', () => {
 
   test('the ⋮ menu grows from its button in 150 ms', async ({ page }) => {
     await imported(page);
-    await page.getByRole('button', { name: 'More options' }).click();
+    await caughtOpening(page, '[role=menu]', () =>
+      page.getByRole('button', { name: 'More options' }).click(),
+    );
     const { seen, durations, easings } = await animationFrames(
       page,
       '[role=menu]',
