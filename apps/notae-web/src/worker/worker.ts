@@ -657,7 +657,7 @@ function addTried(core: WebCore, keys: string[]): void {
   core.write_data(BACKFILL_TRIED_FILE, new TextEncoder().encode(JSON.stringify([...kept])));
 }
 
-async function handle(core: WebCore, m: ToWorker): Promise<void> {
+async function handle(core: WebCore, m: Exclude<ToWorker, { type: 'core' }>): Promise<void> {
   switch (m.type) {
     case 'importZip':
       await importZip(core, m.file);
@@ -761,8 +761,12 @@ async function handle(core: WebCore, m: ToWorker): Promise<void> {
   }
 }
 
+/** The core the page compiled, from its first message: the Worker does not download it again. */
+let received: (module: WebAssembly.Module) => void = () => {};
+const compiled = new Promise<WebAssembly.Module>((resolve) => (received = resolve));
+
 async function start(): Promise<WebCore> {
-  await init();
+  await init({ module_or_path: await compiled });
   // The pool must be SQLite's default VFS before the core opens a database: opened earlier,
   // SQLite would silently use another VFS and keep nothing.
   await installStorage();
@@ -794,6 +798,11 @@ const ready = start();
 ready.catch(fatal);
 
 onmessage = async (event: MessageEvent<ToWorker>) => {
+  const m = event.data;
+  if (m.type === 'core') {
+    received(m.module);
+    return;
+  }
   let core: WebCore;
   try {
     core = await ready;
@@ -801,7 +810,7 @@ onmessage = async (event: MessageEvent<ToWorker>) => {
     return; // start() failed and said so
   }
   try {
-    await handle(core, event.data);
+    await handle(core, m);
     pump(core);
   } catch (error) {
     fatal(error);

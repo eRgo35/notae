@@ -35,6 +35,8 @@ export type LinkStatus = {
 };
 
 export type ToWorker =
+  /** The core, compiled by the page from the download index.html starts (#177): sent once, before the Worker can start. */
+  | { type: 'core'; module: WebAssembly.Module }
   | { type: 'dispatch'; action: Action }
   /** The page is being hidden or closed: what was written goes to the disk now, not in a moment. With an id, answered. */
   | { type: 'flush'; id?: number }

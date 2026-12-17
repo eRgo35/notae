@@ -1,9 +1,16 @@
 // The main thread's side of the core's Worker.
+import coreUrl from '../../wasm/pkg/notae_web_bg.wasm?url';
 import type { FromWorker, ToWorker } from '../protocol';
 import type { QrMatrix, QrPayload, Row, Snapshot } from './types';
 
 /** How long stop() waits for the Worker's flush before it terminates the Worker anyway. */
 const FLUSH_WAIT_MS = 250;
+
+/**
+ * The core, compiled here and sent to each Worker (#177). index.html starts its download before any script runs (the
+ * preload in vite.config.ts); this fetch takes that download, so it is not made again and not left unused.
+ */
+let compiled: Promise<WebAssembly.Module> | null = null;
 
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
@@ -40,7 +47,16 @@ export class CoreClient {
     const worker = new Worker(new URL('../../worker/worker.ts', import.meta.url), {
       type: 'module',
     });
-    return new CoreClient(worker, onMessage);
+    const client = new CoreClient(worker, onMessage);
+    compiled ??= WebAssembly.compileStreaming(fetch(coreUrl));
+    compiled.then(
+      (module) => client.send({ type: 'core', module }),
+      (error: unknown) => {
+        compiled = null; // the next Worker tries again
+        if (!client.#stopped) onMessage({ type: 'fatal', message: String(error) });
+      },
+    );
+    return client;
   }
 
   send(m: ToWorker): void {
