@@ -57,7 +57,8 @@ test('the filter row has no layout or sort button; View is in the ⋮', async ({
 
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('menuitem', { name: 'View' }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toHaveAttribute(
+  // A window from 600 px wide starts Relaxed until a layout is chosen (#207).
+  await expect(page.getByRole('menuitemradio', { name: 'Relaxed' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
@@ -151,5 +152,27 @@ test('the ⋮ menu by keyboard: arrows, Enter, and Escape back to the ⋮', asyn
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   // The View menu opens with the keyboard on the current layout.
-  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toBeFocused();
+  await expect(page.getByRole('menuitemradio', { name: 'Relaxed' })).toBeFocused();
+});
+
+test('a window under 600 px starts Normal, and a chosen layout stays when it widens (#207)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await imported(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.getByRole('menuitemradio', { name: 'Normal' }).click();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
 });

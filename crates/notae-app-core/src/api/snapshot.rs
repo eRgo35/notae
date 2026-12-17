@@ -1223,7 +1223,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             import_status: extras.import_status.cloned(),
         },
         layout: LayoutPrefs {
-            library_view: prefs.library_view,
+            library_view: model.library_view(),
             score_sort: prefs.score_sort,
             sets_sort: prefs.sets_sort,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,

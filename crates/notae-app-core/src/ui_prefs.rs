@@ -314,8 +314,11 @@ impl ViewerScale {
 /// silently changes landscape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiPrefs {
-    /// Grid, list or relaxed grid.
+    /// Grid, list or relaxed grid, as last chosen; it applies once [`Self::library_view_chosen`].
     pub library_view: LibraryView,
+    /// Whether the user picked the layout. Until then it follows the window
+    /// ([`crate::ui::UiModel::library_view`]).
+    pub library_view_chosen: bool,
     /// How All and a composer's scores are ordered.
     pub score_sort: ScoreSort,
     /// How the Sets section orders its set cards.
@@ -369,6 +372,7 @@ impl Default for UiPrefs {
     fn default() -> Self {
         Self {
             library_view: LibraryView::Grid,
+            library_view_chosen: false,
             score_sort: ScoreSort::Number,
             sets_sort: SetsSort::Edited,
             library_section: None,
@@ -406,12 +410,18 @@ impl UiPrefs {
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let mut prefs = Self::default();
+        let mut chosen = None;
         for (key, raw) in text.lines().filter_map(|line| line.split_once('=')) {
             let (key, value) = (key.trim(), raw.trim());
             match key {
                 "library_view" => {
                     if let Some(view) = LibraryView::from_key(value) {
                         prefs.library_view = view;
+                    }
+                }
+                "library_view_chosen" => {
+                    if let Some(value) = parse_bool(value) {
+                        chosen = Some(value);
                     }
                 }
                 "score_sort" => {
@@ -497,6 +507,9 @@ impl UiPrefs {
                 _ => {}
             }
         }
+        // A file from before the choice was recorded wrote Grid whether or not it was picked, and
+        // nothing else unless it was.
+        prefs.library_view_chosen = chosen.unwrap_or(prefs.library_view != LibraryView::Grid);
         prefs
     }
 
@@ -504,8 +517,9 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
+            self.library_view_chosen,
             self.score_sort.key(),
             self.sets_sort.key(),
             self.library_section

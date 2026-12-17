@@ -7,8 +7,8 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -30,6 +30,7 @@ import com.c2yz.notae.core.QrPayload
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.nav.ReportCompactWindow
 import com.c2yz.notae.nav.windowDetailsAsSheet
 import com.c2yz.notae.platform.PdfPageSource
 import com.c2yz.notae.platform.displayName
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         val systemSendsHome = systemSendsHome()
         setContent {
             val snapshot by model.snapshot.collectAsState()
+            ReportCompactWindow(model::dispatch)
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
             // A phone, a phone on its side and a tablet under the two panes show the selection as the details sheet; one

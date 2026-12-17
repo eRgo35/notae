@@ -51,6 +51,14 @@ fn a_snapshot_serializes_with_tagged_enums() {
     assert_eq!(value["library_section"], json!(null));
     assert_eq!(value["show_tour"], json!(false));
 
+    // Until a layout is chosen, it follows the window: Relaxed from 600 dp, Normal below.
+    core.dispatch(action(r#"{"type":"SetCompactWindow","compact":false}"#));
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+    assert_eq!(value["layout"]["library_view"], json!("Relaxed"));
+    core.dispatch(action(r#"{"type":"SetCompactWindow","compact":true}"#));
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+    assert_eq!(value["layout"]["library_view"], json!("Grid"));
+
     core.dispatch(action(r#"{"type":"SetScoreSort","sort":"Title"}"#));
     core.dispatch(action(r#"{"type":"SetLibraryView","view":"Relaxed"}"#));
     let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");

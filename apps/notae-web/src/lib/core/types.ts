@@ -448,6 +448,7 @@ export type Action =
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
   | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
   | { type: 'SetOverlaySetOnly'; set_id: string; item_id: string; set_only: boolean }
+  | { type: 'SetCompactWindow'; compact: boolean }
   | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
   | { type: 'SelectScore'; selection_id: string }
   | { type: 'ClearSelection' }

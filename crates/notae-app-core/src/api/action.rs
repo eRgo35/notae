@@ -185,6 +185,12 @@ pub enum Action {
         /// Whether the item keeps marks of its own.
         set_only: bool,
     },
+    /// The window is now under 600 dp wide (`compact`) or not; the library's default layout
+    /// follows it until one is chosen.
+    SetCompactWindow {
+        /// Whether the window is under 600 dp wide.
+        compact: bool,
+    },
     /// "Hide sidebar" / "Show sidebar".
     SetSidebarCollapsed {
         /// Whether the window is in portrait.

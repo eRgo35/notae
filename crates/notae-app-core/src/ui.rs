@@ -182,6 +182,8 @@ pub struct UiModel {
     section: LibrarySection,
     /// Recent's or Favorites' own section and composer filters, cleared when the view changes.
     view_filter: ViewFilter,
+    /// Whether the window is under 600 dp wide, as the app last said; `None` until it does.
+    compact_window: Option<bool>,
     recent: RecentScores,
     recent_file: Option<StoreFile>,
     favorites: Favorites,
@@ -241,6 +243,7 @@ impl UiModel {
             pending_remove_item: None,
             section: LibrarySection::All,
             view_filter: ViewFilter::default(),
+            compact_window: None,
             recent: RecentScores::default(),
             recent_file: None,
             favorites: Favorites::default(),
@@ -1687,17 +1690,36 @@ impl UiModel {
         &self.ui_prefs
     }
 
-    /// Chooses the library layout for every section and persists a change.
+    /// Chooses the library layout for every section, which from then on no longer follows the
+    /// window, and persists a change.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
     pub fn set_library_view(&mut self, view: LibraryView) -> std::io::Result<()> {
-        if self.ui_prefs.library_view == view {
+        if self.ui_prefs.library_view_chosen && self.ui_prefs.library_view == view {
             return Ok(());
         }
         self.ui_prefs.library_view = view;
+        self.ui_prefs.library_view_chosen = true;
         self.save_ui_prefs()
+    }
+
+    /// The library's layout: the user's choice once made, else the window's default, Relaxed
+    /// from 600 dp wide (a tablet, a wide browser window) and Normal below it or before the
+    /// window is known (#207).
+    #[must_use]
+    pub fn library_view(&self) -> LibraryView {
+        match (self.ui_prefs.library_view_chosen, self.compact_window) {
+            (true, _) => self.ui_prefs.library_view,
+            (false, Some(false)) => LibraryView::Relaxed,
+            (false, _) => LibraryView::Grid,
+        }
+    }
+
+    /// Notes whether the window is under 600 dp wide, for the default layout. Not saved.
+    pub fn set_compact_window(&mut self, compact: bool) {
+        self.compact_window = Some(compact);
     }
 
     /// Chooses how All and a composer's scores are ordered and persists a change.

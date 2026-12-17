@@ -1285,6 +1285,7 @@ impl CoreState {
                 item_id,
                 set_only,
             } => model.set_overlay_set_only(&set_id, &item_id, set_only),
+            Action::SetCompactWindow { compact } => model.set_compact_window(compact),
             Action::SetSidebarCollapsed {
                 portrait,
                 collapsed,

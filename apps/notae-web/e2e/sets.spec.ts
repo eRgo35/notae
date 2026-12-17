@@ -450,6 +450,7 @@ test('a long press picks scores, which go to a set together', async ({ page }) =
 
   // Held 500 ms: picking starts, and the click that ends the press does not show the details.
   const gaudete = tile(page, /Gaudete/);
+  await gaudete.scrollIntoViewIfNeeded();
   const box = (await gaudete.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
