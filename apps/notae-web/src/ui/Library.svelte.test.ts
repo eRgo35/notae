@@ -1,8 +1,10 @@
 import { flushSync, mount, unmount } from 'svelte';
+import { page } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
+import { orientation } from '../lib/orientation.svelte';
 import Library from './Library.svelte';
 
 const snapshot = golden as Snapshot;
@@ -192,6 +194,9 @@ test('Export sets from the ⋮ shows how the export went, there among the sets',
 });
 
 test('the details pane slides back out to the right as it closes (#214)', async () => {
+  // A landscape window: a portrait one shows the details in a sheet (#211).
+  await page.viewport(1440, 900);
+  await expect.poll(() => orientation.portrait).toBe(false);
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
       ({
