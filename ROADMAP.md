@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 14 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 15 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
@@ -65,6 +65,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#203](https://github.com/eRgo35/notae/issues/203) fix(tablet): the transition into and out of Settings overlaps the library (regression)
 - [ ] [#204](https://github.com/eRgo35/notae/issues/204) feat(brand): show the name as Notæ in the apps
 - [ ] [#205](https://github.com/eRgo35/notae/issues/205) feat(library): the section and composer filters on Recent and Favorites
+- [ ] [#206](https://github.com/eRgo35/notae/issues/206) fix(library): Sets puts its sort chip beside the title; put it in the filter row as elsewhere
 
 ## Later
 
