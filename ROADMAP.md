@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-2 of 14 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+2 of 16 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
@@ -65,6 +65,8 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#180](https://github.com/eRgo35/notae/issues/180) Android: Back from a set flashes the empty "no sets yet" state
 - [ ] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
 - [ ] [#182](https://github.com/eRgo35/notae/issues/182) Motion: use One UI's basic curve instead of Material's emphasized
+- [ ] [#183](https://github.com/eRgo35/notae/issues/183) Web: the samples' composers are missing, while Android shows them
+- [ ] [#184](https://github.com/eRgo35/notae/issues/184) Web: a set in the side menu is indented 10 px off the labels above it
 
 ## Later
 
