@@ -254,3 +254,16 @@ test('a press outside the menu closes it', () => {
   flushSync();
   expect(items()).toEqual([]);
 });
+
+test('Escape closes the menu even when the keyboard has not reached it', () => {
+  const { more, items } = show(section('all'));
+  const button = more()!;
+  button.click();
+  expect(items().length).toBeGreaterThan(0);
+  // A screen still sliding in can keep the focus off the menu's items.
+  (document.activeElement as HTMLElement | null)?.blur();
+  const escape = key(document.body, 'Escape');
+  expect(escape.defaultPrevented).toBe(true);
+  expect(items()).toEqual([]);
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+});

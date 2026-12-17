@@ -101,12 +101,7 @@
     else if (event.key === 'ArrowUp') to(at - 1);
     else if (event.key === 'Home') to(0);
     else if (event.key === 'End') to(all.length - 1);
-    else if (event.key === 'Escape') {
-      // Taken here: the app's Back leaves an Escape that was handled.
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    } else if (event.key === 'Tab') open = false;
+    else if (event.key === 'Tab') open = false;
   }
 
   // A press anywhere else closes it, and so does the keyboard leaving it.
@@ -117,11 +112,21 @@
       if (at !== null && (menu?.contains(at) === true || button?.contains(at) === true)) return;
       open = false;
     };
+    // Escape closes it wherever the keyboard is, as a screen still sliding in can keep the focus off its items. Taken
+    // here: the app's Back leaves an Escape that was handled.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('focusin', away, true);
+    document.addEventListener('keydown', escape, true);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('focusin', away, true);
+      document.removeEventListener('keydown', escape, true);
     };
   });
 </script>
