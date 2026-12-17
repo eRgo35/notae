@@ -912,6 +912,8 @@ pub struct LayoutPrefs {
     pub native_notation: bool,
     /// The line-by-line view is black on white paper rather than in the app's colours.
     pub white_paper: bool,
+    /// How big the line-by-line view draws its notes, in percent of their printed size.
+    pub notation_size: u16,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1228,6 +1230,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_version: prefs.viewer_version.clone(),
             native_notation: prefs.native_notation,
             white_paper: prefs.white_paper,
+            notation_size: prefs.notation_size,
         },
         library_layout: model.library_layout().map(Into::into),
         library_section: model.library_section(),

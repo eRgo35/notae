@@ -1851,6 +1851,22 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Sets how big the line-by-line view draws its notes, in percent of their printed size, and
+    /// persists a change; a size outside [`crate::ui_prefs::NOTATION_SIZES`] is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_notation_size(&mut self, percent: u16) -> std::io::Result<()> {
+        if self.ui_prefs.notation_size == percent
+            || !crate::ui_prefs::NOTATION_SIZES.contains(&percent)
+        {
+            return Ok(());
+        }
+        self.ui_prefs.notation_size = percent;
+        self.save_ui_prefs()
+    }
+
     /// Sets the app's language from a locale tag (an unsupported one follows the system), and
     /// persists a change. `chosen` is true when the user picked it, which counts as a change to
     /// sync; false when the app reports the language it already uses.
