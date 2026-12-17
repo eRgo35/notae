@@ -224,9 +224,10 @@
     fromSearch = snapshot?.screen.type === 'Search' && next.screen.type === 'Library';
     snapshot = next;
     if (!next.show_tour) {
-      // The core has it (when this page finished it: no tour is shown before a library either). General's Show the
-      // tour brings it back.
-      if (tourFinished && tourUnstored) keepTourUnstored(false);
+      // Past Loading and Setup (where the core never shows the tour), false is the core's own record: it has the
+      // finished tour, whichever page finished it. General's Show the tour brings it back.
+      const recorded = next.screen.type !== 'Loading' && next.screen.type !== 'Setup';
+      if (recorded && tourUnstored) keepTourUnstored(false);
       tourFinished = false;
     } else if (tourUnstored && !tourFinished) {
       // Finished in a page that went before its Worker had read it.
