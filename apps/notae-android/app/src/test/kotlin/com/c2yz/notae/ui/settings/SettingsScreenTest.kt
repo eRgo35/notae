@@ -591,10 +591,10 @@ class SettingsScreenTest {
     fun polish_main_page() {
         show(settings())
 
-        for (text in listOf("Biblioteka", "Otwieranie nut", "Linia po linii", "Inna aplikacja", "Biała strona", "Domyślna skala", "Widok biblioteki", "Ogólne")) {
+        for (text in listOf("Biblioteka", "Otwieranie nut", "Widok nut", "Inna aplikacja", "Biała strona", "Domyślna skala", "Widok biblioteki", "Ogólne")) {
             compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
         }
-        for (label in listOf("Linia po linii", "Inna aplikacja", "Kompaktowy")) {
+        for (label in listOf("Widok nut", "Inna aplikacja", "Kompaktowy")) {
             val layout = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
             val text = layout.first()
