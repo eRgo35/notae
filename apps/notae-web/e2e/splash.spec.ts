@@ -11,10 +11,11 @@ test('index.html shows the splash before any script runs', async ({ request }) =
   expect(html.indexOf('id="app"')).toBeLessThan(splash);
   expect(html.slice(splash)).toMatch(/^[^]*?<svg[^]*?Notae/);
   expect(html).toMatch(/<style>[^]*?\.splash/);
-  // The core's download starts from the page, as early as the app's script.
+  // The core's download starts from the page as it is parsed, by a script the CSP lets in by its hash.
   expect(html).toMatch(
-    /<link rel="preload" href="\/assets\/notae_web_bg-[\w-]+\.wasm" as="fetch" crossorigin>/,
+    /<script>window\.notaeCore = fetch\("\/assets\/notae_web_bg-[\w-]+\.wasm"\);<\/script>/,
   );
+  expect(html).toMatch(/script-src 'self' 'sha256-[\w+/=]+'/);
 });
 
 test.describe('without JavaScript', () => {
@@ -60,10 +61,10 @@ test('the app takes the splash away, and its loading screen looks the same', asy
   await expect(page.locator('#splash')).toHaveCount(0);
 });
 
-test('the core is downloaded once, and the preload is used', async ({ page }) => {
-  const warnings: string[] = [];
+test('the core is downloaded once, by the page', async ({ page }) => {
+  const refused: string[] = [];
   page.on('console', (message) => {
-    if (message.text().includes('preload')) warnings.push(message.text());
+    if (/Content.Security.Policy|preload/i.test(message.text())) refused.push(message.text());
   });
   await page.goto('/');
   await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
@@ -79,7 +80,22 @@ test('the core is downloaded once, and the preload is used', async ({ page }) =>
   );
   expect(byPage.filter((name) => name.endsWith('.wasm'))).toHaveLength(1);
   expect(workers.flat().filter((name) => name.endsWith('.wasm'))).toEqual([]);
-  // Chrome warns of a preload nobody took a few seconds after the load event.
-  await page.waitForTimeout(3500);
-  expect(warnings).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test('the app waits for its stylesheet, which comes after the splash', async ({ page }) => {
+  // WebKit runs the app's script without waiting for a stylesheet in the body, as Chrome and Firefox do; laid out
+  // unstyled, the library kept wrong measures (browse.spec.ts: the place kept on Back).
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/\/assets\/index-[\w-]+\.css$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#splash')).toBeVisible();
+  await page.waitForTimeout(1500); // the app's script is in long before this
+  await expect(page.locator('#splash')).toBeVisible();
+  release();
+  await expect(page.locator('#splash')).toHaveCount(0);
 });
