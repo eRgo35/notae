@@ -400,6 +400,106 @@ class ScreenMotionTest {
         assertTrue("the set is gone", bounds(rows).isEmpty())
     }
 
+    /**
+     * #208: on two panes a score tapped in the set beside the sets brings its details in as the library does: the set
+     * takes the list's place at once and the details pane slides in from the end, the one thing that moves; Back slides the
+     * pane out to the end over the set back beside the sets. No frame draws the set twice, and no screen slides or
+     * cross-fades its title over another.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun a_score_opens_from_a_set_and_back_in_one_motion_on_two_panes() {
+        val setTitle = hasText("Niedziela Palmowa") and hasAnyAncestor(hasTestTag(LARGE_TITLE_TAG))
+        val setsTitle = hasText("Sets") and hasAnyAncestor(hasTestTag(LARGE_TITLE_TAG))
+        val body = hasTestTag(DETAILS_BODY_TAG)
+        val setRows = hasTestTag(REORDER_TAG)
+        val chosen = palm.copy(
+            selection = Selection(
+                row = palm.rows[1],
+                previous = palm.rows[0].selectionId,
+                next = palm.rows.getOrNull(2)?.selectionId,
+                position = PositionOf(2u, palm.rows.size.toUInt()),
+            ),
+        )
+        show(chosen)
+        val gridOpen = bounds(grid).single()
+        val bodyOpen = bounds(body).single()
+        val titleOpen = bounds(setTitle).single()
+        snapshot = palm
+        finish()
+        val rowsAtRest = bounds(setRows).single()
+        val cardAtRest = bounds(palmCard).single()
+
+        // Forward, a frame at a time.
+        compose.mainClock.autoAdvance = false
+        snapshot = chosen
+        val opening = List(PANEL_FRAMES * 2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            Frame(bounds(grid), shown(body), bounds(setTitle), bounds(setsTitle), bounds(setRows), bounds(palmCard))
+        }
+        finish()
+        // The set is in the list's place from the first frame the change shows, as a still grid under its own title.
+        val moving = opening.dropWhile { it.body.isEmpty() }
+        assertTrue("the details come in: $opening", moving.isNotEmpty())
+        // Until the details start to move, the sets and the set stay as they were, so neither place stands empty.
+        opening.take(opening.size - moving.size).forEach { frame ->
+            assertEquals("all at rest until the details move: $frame", listOf(cardAtRest) to listOf(rowsAtRest), frame.cards to frame.rows)
+        }
+        moving.forEach { frame ->
+            assertEquals("the set's grid stays still: $frame", listOf(gridOpen), frame.grid)
+            assertEquals("the set's title shows once, still: $frame", listOf(titleOpen), frame.setTitle)
+            assertTrue("the sets are gone: $frame", frame.setsTitle.isEmpty() && frame.cards.isEmpty())
+            assertTrue("the set's rows are not drawn twice: $frame", frame.rows.isEmpty())
+            assertEquals("the pane keeps its top: $frame", bodyOpen.top, frame.body.single().top)
+        }
+        val lefts = moving.map { it.body.single().left }
+        assertTrue("the pane comes in from the end: $lefts", lefts.first() > bodyOpen.left + 100f)
+        assertTrue("the pane only moves toward its place: $lefts", lefts.zipWithNext().all { (a, b) -> b <= a })
+        assertEquals("the pane ends in its place", bodyOpen.left, lefts.last())
+
+        // Back, a frame at a time: the exact reverse.
+        compose.mainClock.autoAdvance = false
+        snapshot = palm
+        val closing = List(PANEL_FRAMES * 2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            Frame(bounds(grid), shown(body), bounds(setTitle), bounds(setsTitle), bounds(setRows), bounds(palmCard))
+        }
+        finish()
+        // Until the details start to move, everything stays as it was; the sets come back on the frame they start.
+        val changing = closing.dropWhile { it.cards.isEmpty() }
+        closing.take(closing.size - changing.size).forEach { frame ->
+            assertEquals("all at rest until the details move: $frame", Triple(listOf(gridOpen), listOf(bodyOpen), listOf(titleOpen)), Triple(frame.grid, frame.body, frame.setTitle))
+        }
+        assertTrue("the details move as the sets come back: ${changing.first()}", changing.first().body.single().left > bodyOpen.left)
+        val leaving = changing.takeWhile { it.body.isNotEmpty() }
+        assertTrue("the details leave over some frames: $closing", leaving.size > 2)
+        changing.forEach { frame ->
+            assertEquals("the sets are back in place at once: $frame", listOf(cardAtRest), frame.cards)
+            assertEquals("the set is back beside them, still: $frame", listOf(rowsAtRest), frame.rows)
+            assertTrue("the set's title shows at most once: $frame", frame.setTitle.size <= 1)
+        }
+        val backLefts = leaving.map { it.body.single().left }
+        assertTrue("the pane leaves to the end: $backLefts", backLefts.zipWithNext().all { (a, b) -> b >= a } && backLefts.last() > bodyOpen.left + 100f)
+        assertTrue("the details are gone", bounds(body).isEmpty())
+
+        film("set-score-in-landscape") { snapshot = chosen }
+        film("set-score-out-landscape") { snapshot = palm }
+    }
+
+    /** Where [matcher] nodes show, leaving out one clipped away entirely, which has no size. */
+    private fun shown(matcher: SemanticsMatcher): List<Rect> = bounds(matcher).filter { it.width > 0f }
+
+    private data class Frame(
+        val grid: List<Rect>,
+        val body: List<Rect>,
+        val setTitle: List<Rect>,
+        val setsTitle: List<Rect>,
+        val rows: List<Rect>,
+        val cards: List<Rect>,
+    )
+
     // Upright, where a set is a screen of its own; on two panes it opens beside the sets (T4, ListDetailTest).
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
