@@ -596,6 +596,8 @@ pub struct SettingsInfo {
     pub export: Option<ExportStatus>,
     /// The outcome of the last import, until Settings is opened or another import starts.
     pub import_status: Option<ImportStatus>,
+    /// When sets and favorites were last exported from this device, in unix ms; `None` when never.
+    pub last_export: Option<i64>,
 }
 
 /// The outcome of an export.
@@ -1213,6 +1215,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             latest_scan: status.latest_rescan.map(Into::into),
             export: extras.export.cloned(),
             import_status: extras.import_status.cloned(),
+            last_export: Some(prefs.last_export).filter(|ms| *ms > 0),
         },
         layout: LayoutPrefs {
             library_view: prefs.library_view,

@@ -363,6 +363,9 @@ pub struct UiPrefs {
     /// When the user last changed a synced setting (Open scores in, the version, native notation,
     /// the language), in unix ms; 0 when never.
     pub settings_modified: i64,
+    /// When sets and favorites were last exported from this device, in unix ms; 0 when never.
+    /// Device-local, not synced.
+    pub last_export: i64,
 }
 
 impl Default for UiPrefs {
@@ -388,6 +391,7 @@ impl Default for UiPrefs {
             white_paper: false,
             language: String::new(),
             settings_modified: 0,
+            last_export: 0,
         }
     }
 }
@@ -492,6 +496,11 @@ impl UiPrefs {
                         prefs.settings_modified = ms;
                     }
                 }
+                "last_export" => {
+                    if let Ok(ms) = value.parse::<i64>() {
+                        prefs.last_export = ms;
+                    }
+                }
                 // Not trimmed: a name may end in a space.
                 "viewer_version" => prefs.viewer_version = VersionChoice::from_key(raw),
                 _ => {}
@@ -504,7 +513,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
             self.library_view.key(),
             self.score_sort.key(),
             self.sets_sort.key(),
@@ -530,6 +539,7 @@ impl UiPrefs {
             self.white_paper,
             self.language,
             self.settings_modified,
+            self.last_export,
         )
     }
 

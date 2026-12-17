@@ -147,6 +147,7 @@
     "export": null,
     "import_status": null,
     "indexed_count": 2,
+    "last_export": null,
     "latest_scan": {
       "added": 2,
       "conflicts": 0,

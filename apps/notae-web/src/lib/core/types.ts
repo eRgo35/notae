@@ -249,6 +249,8 @@ export type SettingsInfo = {
   latest_scan: ScanSummary | null;
   export: ExportStatus | null;
   import_status: ImportStatus | null;
+  /** When sets and favorites were last exported from this device, in unix ms; null when never. */
+  last_export: number | null;
 };
 
 export type ExportStatus = { type: 'Exported' } | { type: 'Failed'; detail: string };
