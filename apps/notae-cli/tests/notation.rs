@@ -214,14 +214,22 @@ fn every_source_is_drawn_at_every_width() {
     assert_eq!(
         listed(dir.path(), "1 - A.pdf"),
         [
-            "chant-120.pdf",
-            "chant-180.pdf",
+            "chant-110.pdf",
+            "chant-135.pdf",
+            "chant-165.pdf",
+            "chant-200.pdf",
             "chant-270.pdf",
             "chant-60.pdf",
-            "modern-120.pdf",
-            "modern-180.pdf",
+            "chant-75.pdf",
+            "chant-90.pdf",
+            "modern-110.pdf",
+            "modern-135.pdf",
+            "modern-165.pdf",
+            "modern-200.pdf",
             "modern-270.pdf",
             "modern-60.pdf",
+            "modern-75.pdf",
+            "modern-90.pdf",
         ]
     );
     let wide = folder(dir.path(), "1 - A.pdf").join("modern-270.pdf");
@@ -275,7 +283,7 @@ fn a_drawing_of_one_width_is_kept_until_it_is_drawn_again() {
     build(dir.path(), Some(&engraver));
     assert_eq!(engraver.drawn(), ["1 - A.ly"]);
     assert_eq!(notation(dir.path(), "1 - A.pdf").widths, NOTATION_WIDTHS);
-    assert_eq!(listed(dir.path(), "1 - A.pdf").len(), 4);
+    assert_eq!(listed(dir.path(), "1 - A.pdf").len(), NOTATION_WIDTHS.len());
     assert!(!listed(dir.path(), "1 - A.pdf").contains(&"modern.pdf".to_owned()));
 }
 
@@ -490,7 +498,7 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         ("2 - B.pdf", "b"),
         (
             "sources/2 - B.ly",
-            "wide at 60, wide at 120, wide at 180, wide at 270",
+            "wide at 60, wide at 75, wide at 90, wide at 110, wide at 135, wide at 165, wide at 200, wide at 270",
         ),
         CHANT_STYLE,
     ]);
@@ -501,24 +509,36 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         [
             "\"1 - A.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 120 mm: a page is 170 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 180 mm: a page is 230 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 75 mm: a page is 125 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 90 mm: a page is 140 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 110 mm: a page is 160 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 135 mm: a page is 185 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 165 mm: a page is 215 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 200 mm: a page is 250 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 270 mm: a page is 320 mm wide",
         ]
     );
     // A score lists one set of widths, so its chant goes without 60 mm too.
     let a = notation(dir.path(), "1 - A.pdf");
-    assert_eq!(a.widths, [120, 180, 270]);
+    assert_eq!(a.widths, NOTATION_WIDTHS[1..]);
     assert!(a.chant.is_some() && a.modern.is_some());
     assert_eq!(
         listed(dir.path(), "1 - A.pdf"),
         [
-            "chant-120.pdf",
-            "chant-180.pdf",
+            "chant-110.pdf",
+            "chant-135.pdf",
+            "chant-165.pdf",
+            "chant-200.pdf",
             "chant-270.pdf",
-            "modern-120.pdf",
-            "modern-180.pdf",
+            "chant-75.pdf",
+            "chant-90.pdf",
+            "modern-110.pdf",
+            "modern-135.pdf",
+            "modern-165.pdf",
+            "modern-200.pdf",
             "modern-270.pdf",
+            "modern-75.pdf",
+            "modern-90.pdf",
         ]
     );
     assert_eq!(scores(dir.path())[1].notation, None);
@@ -539,14 +559,14 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
 fn check_warns_about_a_drawing_wider_than_its_width() {
     let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "a")]);
     build(dir.path(), Some(&FakeEngraver::default()));
-    let file = folder(dir.path(), "1 - A.pdf").join("modern-120.pdf");
-    fs::write(&file, "wide at 120").expect("write");
+    let file = folder(dir.path(), "1 - A.pdf").join("modern-110.pdf");
+    fs::write(&file, "wide at 110").expect("write");
     let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(
         report.warnings,
         [
-            "\"1 - A.pdf\": modern-120.pdf is 170 mm wide, too wide for 120 mm lines; run `notae build --notation`"
+            "\"1 - A.pdf\": modern-110.pdf is 160 mm wide, too wide for 110 mm lines; run `notae build --notation`"
         ]
     );
 }
