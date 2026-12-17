@@ -61,6 +61,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#199](https://github.com/eRgo35/notae/issues/199) feat(viewer): a notation size setting for the line-by-line view
 - [ ] [#200](https://github.com/eRgo35/notae/issues/200) fix(details): switching scores in the tablet details pane overlaps the old and new content
 - [ ] [#201](https://github.com/eRgo35/notae/issues/201) fix(tablet): the rail jumps and the side menu breaks the screen when it opens and closes
+- [ ] [#202](https://github.com/eRgo35/notae/issues/202) fix(tablet): the library's large title no longer collapses on scroll
 
 ## Later
 
