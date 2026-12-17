@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-18 of 22 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+18 of 21 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
@@ -71,8 +71,13 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [x] [#191](https://github.com/eRgo35/notae/issues/191) feat(site): a designed home page for notae.c2yz.com
 - [ ] [#185](https://github.com/eRgo35/notae/issues/185) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is flaky
 - [ ] [#188](https://github.com/eRgo35/notae/issues/188) fix(sets): other rows make room while a piece is dragged
-- [ ] [#189](https://github.com/eRgo35/notae/issues/189) feat(tour): pictures and words that match the apps
 - [ ] [#190](https://github.com/eRgo35/notae/issues/190) feat(sets): a Relaxed look for the sets list
+
+## Next: 0.22.2
+
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/26)).
+
+- [ ] [#189](https://github.com/eRgo35/notae/issues/189) feat(tour): pictures and words that match the apps
 
 ## Later
 
