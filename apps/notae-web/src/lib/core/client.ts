@@ -1,9 +1,26 @@
 // The main thread's side of the core's Worker.
+import coreUrl from '../../wasm/pkg/notae_web_bg.wasm?url';
 import type { FromWorker, ToWorker } from '../protocol';
 import type { QrMatrix, QrPayload, Row, Snapshot } from './types';
 
 /** How long stop() waits for the Worker's flush before it terminates the Worker anyway. */
 const FLUSH_WAIT_MS = 250;
+
+/**
+ * The core, compiled here and sent to each Worker (#177), from the download index.html's inline script started
+ * (vite.config.ts), so it is downloaded once; without that script (the dev server), from a fetch of its own.
+ */
+let compiled: Promise<WebAssembly.Module> | null = null;
+
+/** Compiles the core as it downloads; from its bytes if the server didn't send it as application/wasm. */
+async function compileCore(download: Promise<Response>): Promise<WebAssembly.Module> {
+  const response = await download;
+  if (response.headers.get('content-type')?.startsWith('application/wasm')) {
+    return WebAssembly.compileStreaming(response);
+  }
+  // compileStreaming refuses any other type; wasm-bindgen's own loader falls back the same way.
+  return WebAssembly.compile(await response.arrayBuffer());
+}
 
 export class CoreClient {
   /** The newest snapshot; an older revision arriving late is dropped. */
@@ -40,7 +57,20 @@ export class CoreClient {
     const worker = new Worker(new URL('../../worker/worker.ts', import.meta.url), {
       type: 'module',
     });
-    return new CoreClient(worker, onMessage);
+    const client = new CoreClient(worker, onMessage);
+    if (compiled === null) {
+      const started = window.notaeCore;
+      window.notaeCore = undefined; // a response is read once: a retry downloads again
+      compiled = compileCore(started ?? fetch(coreUrl));
+    }
+    compiled.then(
+      (module) => client.send({ type: 'core', module }),
+      (error: unknown) => {
+        compiled = null; // the next Worker tries again
+        if (!client.#stopped) onMessage({ type: 'fatal', message: String(error) });
+      },
+    );
+    return client;
   }
 
   send(m: ToWorker): void {

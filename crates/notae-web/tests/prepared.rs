@@ -207,3 +207,90 @@ fn invalid_manifests_are_refused_and_keep_the_old_one() {
     }
     assert_eq!(fixture.library().manifest_json(), saved);
 }
+
+/// Data files whose reads all fail, as OPFS can while another tab holds the pool.
+#[derive(Debug)]
+struct Unreadable(SqliteDataFiles);
+
+impl DataFiles for Unreadable {
+    fn read(&self, _name: &str) -> std::io::Result<Option<Vec<u8>>> {
+        Err(std::io::Error::other("the disk said no"))
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+        self.0.write(name, bytes)
+    }
+    fn exists(&self, name: &str) -> std::io::Result<bool> {
+        self.0.exists(name)
+    }
+    fn remove(&self, name: &str) -> std::io::Result<()> {
+        self.0.remove(name)
+    }
+    fn remove_all(&self, prefix: &str) -> std::io::Result<()> {
+        self.0.remove_all(prefix)
+    }
+    fn list(&self, prefix: &str) -> std::io::Result<Vec<String>> {
+        self.0.list(prefix)
+    }
+    fn locator(&self, name: &str) -> String {
+        self.0.locator(name)
+    }
+    fn path(&self, name: &str) -> Option<std::path::PathBuf> {
+        self.0.path(name)
+    }
+}
+
+/// The detail of an `Unavailable` root, failing on anything else.
+fn unavailable(result: Result<(), PlatformError>) -> String {
+    match result {
+        Err(PlatformError::Unavailable { detail }) => detail,
+        other => panic!("expected an unavailable root, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_unparsable_manifest_is_unreadable_not_missing() {
+    let fixture = Fixture::new();
+    for garbage in [&b"{ not json"[..], manifest(2, &[]).as_bytes()] {
+        fixture
+            .files
+            .write("web/library-manifest.json", garbage)
+            .expect("written");
+        let library = fixture.library();
+
+        let detail = unavailable(library.check_root(handle()));
+        assert!(detail.contains("library"), "{detail}");
+        assert_eq!(library.manifest_json(), None);
+        assert!(library.enumerate(handle()).is_err());
+        // The record is kept: nothing is deleted because it could not be read.
+        assert!(
+            fixture
+                .files
+                .exists("web/library-manifest.json")
+                .expect("exists")
+        );
+
+        // Importing again replaces it.
+        library.set(&sample_manifest(), None).expect("valid");
+        library.check_root(handle()).expect("the root is back");
+    }
+}
+
+#[test]
+fn a_manifest_that_cannot_be_read_is_unreadable_not_missing() {
+    let fixture = Fixture::new();
+    let files = Arc::new(Unreadable(Fixture::open(&fixture.dir)));
+    let library = PreparedLibrary::load(files as Arc<dyn DataFiles>);
+
+    let detail = unavailable(library.check_root(handle()));
+    assert!(detail.contains("the disk said no"), "{detail}");
+    assert_eq!(library.manifest_json(), None);
+}
+
+#[test]
+fn a_missing_manifest_is_no_library() {
+    let library = Fixture::new().library();
+    assert_eq!(
+        library.check_root(handle()),
+        Err(PlatformError::PermissionLost)
+    );
+}

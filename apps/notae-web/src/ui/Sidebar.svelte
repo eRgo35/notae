@@ -200,9 +200,13 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
   }
+  /* A block, not a flex row: a long name ends in an ellipsis. */
   .set {
+    display: block;
     min-height: 32px;
-    padding-inline-start: 46px;
+    line-height: 32px;
+    /* Under the sections' names: their padding, a 24 px icon and the 12 px gap after it. */
+    padding-inline-start: calc(var(--space-m) + 24px + 12px);
     overflow: hidden;
     color: var(--text-muted);
     text-overflow: ellipsis;

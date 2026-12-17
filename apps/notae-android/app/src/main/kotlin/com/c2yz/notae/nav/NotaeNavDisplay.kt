@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -509,12 +511,15 @@ private class ListDetailScene(
             val end = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
             // The list takes its layout for where the change goes as it starts, opening or closing, and the pane slides
             // over it. Not animated: a grid re-flowing its columns at each step of a moving width loses its place.
+            // Opening, it narrows on the frame the pane starts to move, not the one that composes it: the pane's slide
+            // only starts two frames later, and the narrow list stood beside nothing until then (#179).
+            val beside by remember(pane) { derivedStateOf { pane.targetState && (pane.currentState || pane.playTimeNanos > 0L) } }
             val sideWidth = maxWidth * LIST_SHARE
-            val listWidth = if (pane.targetState) sideWidth else maxWidth
+            val listWidth = if (beside) sideWidth else maxWidth
             val paneWidth = maxWidth - sideWidth
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.testTag(LIST_PANE_TAG).width(listWidth).fillMaxHeight()) {
-                    CompositionLocalProvider(LocalBesidePane provides pane.targetState) { list.Content() }
+                    CompositionLocalProvider(LocalBesidePane provides beside) { list.Content() }
                 }
                 if (pane.currentState || pane.targetState) {
                     Box(Modifier.align(Alignment.TopEnd).testTag(DETAIL_PANE_TAG).width(paneWidth).fillMaxHeight().clipToBounds()) {

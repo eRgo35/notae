@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as selectedState
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -40,8 +39,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /**
  * One UI's drawer row: at least 52 high (above the 48 dp target), a full pill (26 radius), 14 padding and spacing, optional
  * 22 dp icon, 16 sp label (semi-bold when selected) on up to two lines, so a long label wraps rather than ends in "…",
- * and an optional 14 sp count. The label and count take [labelAlpha], read while
- * drawing, so a sliding menu fades its text and not its icons.
+ * and an optional 14 sp count.
  */
 @Composable
 fun SidebarItem(
@@ -51,7 +49,6 @@ fun SidebarItem(
     icon: Painter? = null,
     count: Int? = null,
     selected: Boolean = false,
-    labelAlpha: () -> Float = { 1f },
 ) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(26.dp)
@@ -76,7 +73,7 @@ fun SidebarItem(
         if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = ink)
         Text(
             label,
-            Modifier.weight(1f).graphicsLayer { alpha = labelAlpha() },
+            Modifier.weight(1f),
             color = ink,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -85,7 +82,6 @@ fun SidebarItem(
         if (count != null) {
             Text(
                 count.toString(),
-                Modifier.graphicsLayer { alpha = labelAlpha() },
                 color = if (selected) c.onAccentSoft else c.muted,
                 style = TextStyle(fontFamily = FontFamily.Default, fontSize = 14.sp),
             )

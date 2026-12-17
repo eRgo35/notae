@@ -13,9 +13,116 @@
     <link rel="icon" type="image/png" href="/icons/icon-512.png" />
     <link rel="apple-touch-icon" href="/icons/icon-512.png" />
     <title>Notae</title>
+    <!-- The splash (#177): drawn before any script or stylesheet comes, and kept by the app's loading screen
+         (src/ui/Loading.svelte), so this is the one place its look is. Colours as src/look.css. -->
+    <style>
+      body {
+        margin: 0;
+        background: #f6f7f9;
+        color: #1a1c1e;
+      }
+      .splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        font-family: system-ui, sans-serif;
+      }
+      .splash svg {
+        width: 96px;
+        height: 96px;
+        border-radius: 22px;
+      }
+      .splash-name {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 600;
+      }
+      .splash-line {
+        position: relative;
+        overflow: hidden;
+        width: 128px;
+        height: 4px;
+        margin-top: 16px;
+        border-radius: 2px;
+        background: #dde8fb;
+      }
+      .splash-line::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 40%;
+        border-radius: inherit;
+        background: #1a64d6;
+        animation: splash-line 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes splash-line {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(250%);
+        }
+      }
+      .splash-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #111214;
+          color: #e6e7ea;
+        }
+        .splash-line {
+          background: #1f3355;
+        }
+        .splash-line::before {
+          background: #7eb0ff;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-line::before {
+          display: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div id="splash" class="splash">
+        <svg viewBox="0 0 512 512" aria-hidden="true">
+          <rect width="512" height="512" fill="#153976" />
+          <rect
+            x="158"
+            y="168"
+            width="150"
+            height="198"
+            rx="14"
+            fill="#4e90fb"
+            transform="rotate(-9 233 267)"
+          />
+          <path
+            d="M204 138H305L360 193V336A14 14 0 0 1 346 350H204A14 14 0 0 1 190 336V152A14 14 0 0 1 204 138Z"
+            fill="#fbfafa"
+          />
+          <path d="M305 138V179A14 14 0 0 0 319 193H360Z" fill="#5b96fa" />
+          <g fill="#2d71f0">
+            <ellipse cx="250" cy="302" rx="33" ry="25" transform="rotate(-25 250 302)" />
+            <path d="M273 196H288V238C306 240 324 250 330 272C342 222 296 212 288 196Z" />
+            <rect x="273" y="196" width="15" height="106" />
+          </g>
+        </svg>
+        <p class="splash-name">Notae</p>
+        <div class="splash-line"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -72,30 +72,57 @@ fn is_listed(path: &str) -> bool {
     !skipped && !hidden && path.to_ascii_lowercase().ends_with(".pdf")
 }
 
+/// What the data files hold for the prepared library.
+enum Record {
+    /// No library was prepared, or it was cleared: the root is lost.
+    Missing,
+    /// The manifest is there but could not be read or parsed; why. It is kept, not deleted.
+    Unreadable(String),
+    /// The library.
+    Loaded(Manifest),
+}
+
+impl Record {
+    /// The library's files; none without a loaded manifest.
+    fn files(&self) -> &[ManifestFile] {
+        match self {
+            Record::Loaded(manifest) => &manifest.files,
+            Record::Missing | Record::Unreadable(_) => &[],
+        }
+    }
+}
+
 /// The library the browser prepared, kept in the data files so it outlives a reload.
 pub struct PreparedLibrary {
     files: Arc<dyn DataFiles>,
-    manifest: Mutex<Option<Manifest>>,
+    record: Mutex<Record>,
 }
 
 impl PreparedLibrary {
-    /// Reads `web/library-manifest.json`; missing or unparsable → no library (logged).
+    /// Reads `web/library-manifest.json`. Missing → no library; unreadable or unparsable →
+    /// the root is unavailable and says why ([`PlatformError::Unavailable`]).
     pub fn load(files: Arc<dyn DataFiles>) -> Self {
-        let manifest = match files.read(MANIFEST_FILE) {
+        let record = match files.read(MANIFEST_FILE) {
             Ok(Some(bytes)) => serde_json::from_slice::<Manifest>(&bytes)
                 .map_err(|error| error.to_string())
                 .and_then(|manifest| manifest.validate().map(|()| manifest))
-                .inspect_err(|error| eprintln!("notae: ignoring {MANIFEST_FILE}: {error}"))
-                .ok(),
-            Ok(None) => None,
+                .map_or_else(
+                    |error| {
+                        Record::Unreadable(format!("the library's manifest is damaged: {error}"))
+                    },
+                    Record::Loaded,
+                ),
+            Ok(None) => Record::Missing,
             Err(error) => {
-                eprintln!("notae: cannot read {MANIFEST_FILE}: {error}");
-                None
+                Record::Unreadable(format!("cannot read the library's manifest: {error}"))
             }
         };
+        if let Record::Unreadable(detail) = &record {
+            eprintln!("notae: {MANIFEST_FILE}: {detail}");
+        }
         Self {
             files,
-            manifest: Mutex::new(manifest),
+            record: Mutex::new(record),
         }
     }
 
@@ -118,7 +145,7 @@ impl PreparedLibrary {
         self.files
             .write(MANIFEST_FILE, &bytes)
             .map_err(|error| error.to_string())?;
-        *self.lock() = Some(manifest);
+        *self.lock() = Record::Loaded(manifest);
         Ok(())
     }
 
@@ -128,27 +155,33 @@ impl PreparedLibrary {
     /// When the data files cannot be removed.
     pub fn clear(&self) -> io::Result<()> {
         self.files.remove(MANIFEST_FILE)?;
-        *self.lock() = None;
+        *self.lock() = Record::Missing;
         self.files.remove(SIDECAR_COPY)
     }
 
-    /// The current manifest as JSON, `None` without a library.
+    /// The current manifest as JSON, `None` without a library or with an unreadable one.
     pub fn manifest_json(&self) -> Option<String> {
-        let manifest = self.lock();
-        serde_json::to_string(manifest.as_ref()?).ok()
+        match &*self.lock() {
+            Record::Loaded(manifest) => serde_json::to_string(manifest).ok(),
+            Record::Missing | Record::Unreadable(_) => None,
+        }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Manifest>> {
-        self.manifest.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Record> {
+        self.record.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The manifest of the root `handle`; the root is lost without one or for another handle.
-    fn manifest(&self, handle: &str) -> Result<MutexGuard<'_, Option<Manifest>>, PlatformError> {
-        let manifest = self.lock();
-        if handle == LIBRARY_HANDLE && manifest.is_some() {
-            Ok(manifest)
-        } else {
-            Err(PlatformError::PermissionLost)
+    /// The manifest of the root `handle`; the root is lost without one or for another handle,
+    /// and unavailable when the manifest could not be read.
+    fn manifest(&self, handle: &str) -> Result<MutexGuard<'_, Record>, PlatformError> {
+        let record = self.lock();
+        match &*record {
+            _ if handle != LIBRARY_HANDLE => Err(PlatformError::PermissionLost),
+            Record::Missing => Err(PlatformError::PermissionLost),
+            Record::Unreadable(detail) => Err(PlatformError::Unavailable {
+                detail: detail.clone(),
+            }),
+            Record::Loaded(_) => Ok(record),
         }
     }
 }
@@ -161,8 +194,8 @@ impl PlatformLibrary for PreparedLibrary {
     fn enumerate(&self, handle: String) -> Result<Vec<DocumentEntry>, PlatformError> {
         let manifest = self.manifest(&handle)?;
         Ok(manifest
+            .files()
             .iter()
-            .flat_map(|manifest| &manifest.files)
             .filter(|file| is_listed(&file.path))
             .map(|file| DocumentEntry {
                 path: file.path.clone(),
@@ -181,8 +214,8 @@ impl PlatformLibrary for PreparedLibrary {
     fn hash(&self, handle: String, path: String) -> Result<DocumentContent, PlatformError> {
         let manifest = self.manifest(&handle)?;
         let hex = manifest
+            .files()
             .iter()
-            .flat_map(|manifest| &manifest.files)
             .find(|file| file.path == path)
             .and_then(|file| file.sha256.clone());
         Ok(

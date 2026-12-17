@@ -27,10 +27,46 @@ function testConnectSrc(mode: string): Plugin {
   };
 }
 
+/**
+ * A first visit on a slow phone (#177). index.html's splash paints as soon as the page is in: the stylesheet moves
+ * below it, where it holds back only what comes after it (the app's script still waits for it). And the core's
+ * download starts from the page, not seconds later from the Worker, once the app's script, the tab lock and the
+ * Worker's own script are in: an inline script starts it, and src/lib/core/client.ts takes that response, compiles it
+ * and sends it to the Worker.
+ */
+function firstVisit(): Plugin {
+  return {
+    name: 'notae-first-visit',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html, { bundle }) {
+        const core = Object.keys(bundle ?? {}).find((name) =>
+          /\/notae_web_bg-[\w-]+\.wasm$/.test(name),
+        );
+        const style = /\s*(<link rel="stylesheet"[^>]*>)/.exec(html);
+        if (core === undefined || style === null || !html.includes("script-src 'self'"))
+          throw new Error('notae-first-visit: no core, stylesheet or script-src');
+        // Inline, so the download starts as the page is parsed; CSP lets in exactly this script, by its hash.
+        // Not a preload: WebKit does not hand a preload to the page's fetch() and downloads the core twice.
+        const script = `window.notaeCore = fetch(${JSON.stringify(`/${core}`)});`;
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script));
+        const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+        return html
+          .replace("script-src 'self'", `script-src 'self' 'sha256-${hash}'`)
+          .replace('</title>', `</title>\n    <script>${script}</script>`)
+          .replace(style[0], '')
+          .replace('</body>', `  ${style[1]}\n  </body>`);
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     svelte(),
     testConnectSrc(mode),
+    firstVisit(),
     // Installable, and offline from the precache alone: no runtime caching, so the service worker
     // never touches the library link's requests (cross-origin) or anything not built into the app.
     // src/ui/UpdatePrompt.svelte registers it and asks before a new version takes over.

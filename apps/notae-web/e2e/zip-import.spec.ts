@@ -145,3 +145,13 @@ test('a folder without PDFs, or one the browser cannot open, says so about the f
   await page.getByRole('button', { name: /^Folder on this computer/ }).click();
   await expect(page.getByText(/^The folder could not be read: /)).toBeVisible();
 });
+
+test('the prepared samples package shows its composers (#183)', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .locator('input[type=file][accept*=".zip"]')
+    .setInputFiles('../../docs/store/notae-samples.ntz');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Silent Night' })).toContainText(
+    'Franz Xaver Gruber',
+  );
+});
