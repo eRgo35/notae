@@ -114,6 +114,8 @@ fun NotaeNavDisplay(
     syncQr: () -> QrMatrix? = { null },
     // The details pane's pages (#160); MainActivity opens them from the library, the default shows the first page only.
     detailsPages: DetailsPages? = null,
+    // Settings → About: this build's; tests pass a fixed one so their screenshots do not change with each release.
+    about: AboutInfo = ABOUT,
 ) {
     // Spec goal 11 and #163: a phone, a tablet under two panes and a short window show the details as a sheet over the
     // screen below; from two panes they are the pane beside the library.
@@ -131,7 +133,7 @@ fun NotaeNavDisplay(
         val besideList = twoPane && isListRoute(backStack.getOrNull(backStack.size - 2))
         // Navigation 3 remembers the entries until the back stack changes, so they read the newest snapshot from
         // here instead of keeping the one they were built with (a banner, a star or new rows change no key).
-        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip, syncActions, syncWords, syncQr, detailsPages))
+        val shown = rememberUpdatedState(Shown(snapshot, onAction, voiceAvailable, besideList, backStack, zip, syncActions, syncWords, syncQr, detailsPages, about))
         val order = rememberUpdatedState(snapshot.sections.map { it.key } + snapshot.composers.map { it.key })
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val dropPixels = with(LocalDensity.current) { DROP.roundToPx() }
@@ -340,6 +342,7 @@ private data class Shown(
     val syncWords: () -> String? = { null },
     val syncQr: () -> QrMatrix? = { null },
     val detailsPages: DetailsPages? = null,
+    val about: AboutInfo = ABOUT,
 )
 
 /**
@@ -408,7 +411,7 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     }
     Route.Settings -> NavEntry(key) {
         val it = shownFor(key, shown)
-        ScreenFrame(motion) { SettingsScreen(it.snapshot, it.onAction, ABOUT, zip = it.zip, syncActions = it.syncActions, syncWords = it.syncWords, syncQr = it.syncQr) }
+        ScreenFrame(motion) { SettingsScreen(it.snapshot, it.onAction, it.about, zip = it.zip, syncActions = it.syncActions, syncWords = it.syncWords, syncQr = it.syncQr) }
     }
     Route.Licenses -> NavEntry(key) {
         val (_, onAction) = shownFor(key, shown)

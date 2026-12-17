@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import com.c2yz.notae.ui.settings.AboutInfo
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SectionTitle
@@ -64,7 +65,7 @@ class ScreenMotionTest {
 
     private fun show(first: Snapshot) {
         snapshot = first
-        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = { backed = true }) } }
+        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = { backed = true }, about = AboutInfo(version = "0.5.0", build = "abc1234")) } }
         compose.waitForIdle()
     }
 
