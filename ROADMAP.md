@@ -49,13 +49,13 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-4 of 16 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+5 of 16 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
+- [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
 - [x] [#176](https://github.com/eRgo35/notae/issues/176) Verification: motion filmstrips, web phone and tablet profiles, medium-width window
 - [x] [#182](https://github.com/eRgo35/notae/issues/182) Motion: use One UI's basic curve instead of Material's emphasized
-- [ ] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [ ] [#172](https://github.com/eRgo35/notae/issues/172) web: an unreadable prepared-library manifest is treated as no library
 - [ ] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
 - [ ] [#174](https://github.com/eRgo35/notae/issues/174) test(web): the tour test reloads before the core has stored the finished tour
