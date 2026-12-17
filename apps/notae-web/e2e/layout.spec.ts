@@ -127,3 +127,31 @@ test('nothing is wider than a 375 px window: library, details, set and settings'
   await expect(page.getByRole('heading', { name: 'Settings' }).first()).toBeVisible();
   await fitsWidth(page, 375);
 });
+
+test('the open sidebar lines its set names up with its section names (#184)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await imported(page);
+  await page
+    .locator('input[type=file][accept*=".json"]')
+    .setInputFiles('../../docs/store/demo-data.json');
+  await page
+    .getByRole('dialog', { name: 'Import 1 set?' })
+    .getByRole('button', { name: 'Import' })
+    .click();
+  const nav = page.locator('nav.sidebar');
+  const set = nav.locator('.set', { hasText: 'Christmas Midnight Mass' });
+  await expect(set).toBeVisible();
+  const section = nav
+    .getByRole('button', { name: /^All scores/ })
+    .locator('.label')
+    .first();
+  // The set's name is the button's text, so its left edge is where a range around that text starts.
+  const textLeft = () =>
+    set.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getBoundingClientRect().left;
+    });
+  const labelLeft = async () => (await section.boundingBox())?.x ?? 0;
+  await expect.poll(async () => Math.round(await textLeft())).toBe(Math.round(await labelLeft()));
+});
