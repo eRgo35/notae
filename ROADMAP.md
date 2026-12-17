@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-5 of 22 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+5 of 23 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
@@ -73,6 +73,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#188](https://github.com/eRgo35/notae/issues/188) fix(sets): other rows make room while a piece is dragged
 - [ ] [#189](https://github.com/eRgo35/notae/issues/189) feat(tour): pictures and words that match the apps
 - [ ] [#190](https://github.com/eRgo35/notae/issues/190) feat(sets): a Relaxed look for the sets list
+- [ ] [#191](https://github.com/eRgo35/notae/issues/191) feat(site): a designed home page for notae.c2yz.com
 
 ## Later
 
