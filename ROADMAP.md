@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-2 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+2 of 13 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
@@ -61,6 +61,9 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#176](https://github.com/eRgo35/notae/issues/176) Verification: motion filmstrips, web phone and tablet profiles, medium-width window
 - [ ] [#177](https://github.com/eRgo35/notae/issues/177) Web: a first visit on a slow phone shows only "Loading library…" for seconds
 - [ ] [#178](https://github.com/eRgo35/notae/issues/178) Web: the welcome screen's source rows don't react to the mouse
+- [ ] [#179](https://github.com/eRgo35/notae/issues/179) Android: opening details on a tablet leaves a blank gap before the pane slides in
+- [ ] [#180](https://github.com/eRgo35/notae/issues/180) Android: Back from a set flashes the empty "no sets yet" state
+- [ ] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
 
 ## Later
 
