@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -769,6 +770,48 @@ class ScreenMotionTest {
         snapshot = selecting(ave, recent)
         finish()
         film("menu-section-beside-details-landscape") { snapshot = Fixture.library() }
+    }
+
+    /**
+     * #203: on two panes, Settings comes in beside the side menu as one screen: its title, its list and its page move
+     * together on every frame of the change, opening and back, so its list never stands over the library's grid
+     * mid-screen and its title never draws over the menu's head in place while the rest is still on its way.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun settings_come_in_beside_the_menu_as_one_screen() {
+        val settings = Fixture.library().copy(screen = Screen.Settings)
+        val parts = mapOf(
+            "the title" to (hasText("Settings") and isHeading()),
+            "the list" to hasText("About Notae"),
+            "the page" to hasText("Where the scores come from"),
+        )
+        show(settings)
+        val rest = parts.mapValues { (_, it) -> bounds(it).single() }
+        snapshot = Fixture.library()
+        finish()
+        for ((change, next) in listOf("Settings opening" to settings, "Settings closing" to Fixture.library())) {
+            compose.mainClock.autoAdvance = false
+            snapshot = next
+            val frames = List(PANEL_FRAMES * 2) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                // How far each part is from its place, where it shows whole.
+                parts.mapValues { (name, matcher) ->
+                    bounds(matcher).singleOrNull()?.takeIf { it.width == rest.getValue(name).width && it.width > 0f }?.let { it.left - rest.getValue(name).left }
+                }
+            }
+            finish()
+            assertTrue("$change: Settings moves: $frames", frames.any { frame -> frame.values.any { it != null && it > 100f } })
+            frames.forEachIndexed { index, frame ->
+                val offsets = frame.values.filterNotNull()
+                assertTrue("$change, frame $index: Settings' parts move as one: $frame", offsets.isEmpty() || offsets.max() - offsets.min() <= 2f)
+            }
+        }
+        snapshot = Fixture.library()
+        finish()
+        film("settings-in-landscape") { snapshot = settings }
+        film("settings-back-landscape") { snapshot = Fixture.library() }
     }
 
     /** The large title's area, and where the filter row starts. */
