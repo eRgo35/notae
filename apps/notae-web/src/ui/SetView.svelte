@@ -281,8 +281,9 @@
         type="button"
         class="text"
         onclick={() => {
+          const id = note.item_id;
           acting = null;
-          send({ type: 'RemoveSetItem', item_id: note.item_id });
+          send({ type: 'RemoveSetItem', item_id: id });
         }}
       >
         {t('score_remove_from_set')}
@@ -291,8 +292,9 @@
         type="button"
         class="primary"
         onclick={() => {
+          const chosen = note;
           acting = null;
-          editing = note;
+          editing = chosen;
         }}
       >
         {t('note_edit')}

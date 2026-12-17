@@ -247,3 +247,28 @@ test('a set of notes only has no Start', () => {
   const target = render([], entries, false);
   expect(byText(target, 'Start')).toBeUndefined();
 });
+
+test("a note's Remove from set sends its id", () => {
+  const sent: Action[] = [];
+  const target = render(sent, entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
+  flushSync();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  [...dialog.querySelectorAll('button')]
+    .find((b) => b.textContent?.trim() === 'Remove from set')!
+    .click();
+  flushSync();
+  expect(sent).toContainEqual({ type: 'RemoveSetItem', item_id: 'id-B' });
+});
+
+test("a note's Edit note opens the editor with its text", () => {
+  const target = render([], entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
+  flushSync();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  [...dialog.querySelectorAll('button')]
+    .find((b) => b.textContent?.trim() === 'Edit note')!
+    .click();
+  flushSync();
+  expect(document.querySelector<HTMLTextAreaElement>('dialog[open] textarea')?.value).toBe('B');
+});
