@@ -452,7 +452,7 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   const native = page.getByRole('radio', { name: 'Line by line' });
   await native.click();
   await expect(native).toBeChecked();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await page.getByRole('listitem').first().getByRole('button').click();
   await page.getByRole('button', { name: 'Open score' }).click();
 

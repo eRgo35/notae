@@ -85,17 +85,17 @@ test('sets and favourites go out in the export file and come back in', async ({ 
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await page.getByRole('button', { name: /^General/ }).click();
+  await page.getByRole('button', { name: /^Backup/ }).click();
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export sets' }).click();
+  await page.getByRole('button', { name: /^Export sets and favorites/ }).click();
   const file = await downloaded;
   expect(file.suggestedFilename()).toMatch(/\.json$/);
   const path = test.info().outputPath('export.json');
   await file.saveAs(path);
-  await expect(page.getByText('Favorites and sets exported')).toBeVisible();
+  await expect(page.getByText(/^Save to a file · last export /)).toBeVisible();
 
   // Gone, then back from the file.
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(page.locator('main.viewer')).toBeHidden();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'More actions for Lent' }).click();
@@ -104,7 +104,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.getByText('No sets yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: /^General/ }).click();
+  await page.getByRole('button', { name: /^Backup/ }).click();
   // The picker opens in the click itself: Safari opens none after a round trip to the Worker.
   await page.evaluate(() => {
     const click = HTMLInputElement.prototype.click;
@@ -114,7 +114,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
     };
   });
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import sets' }).click();
+  await page.getByRole('button', { name: /^Import sets and favorites/ }).click();
   await expect(page.locator('body')).toHaveAttribute('data-picked-in', 'click');
   await (
     await chooser
@@ -127,7 +127,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(confirm.getByRole('heading', { name: 'Import 1 set?' })).toBeVisible();
   await confirm.getByRole('button', { name: 'Import' }).click();
   await expect(page.getByText('Favorites and sets imported')).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(section(page, 'Sets')).toContainText('1');
   await expect(section(page, 'Favorites')).toContainText('1');
 });

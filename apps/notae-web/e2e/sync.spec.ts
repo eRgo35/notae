@@ -29,7 +29,7 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 async function closeSettings(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(card(page)).toBeHidden();
 }
 
