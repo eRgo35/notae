@@ -16,6 +16,7 @@ uniffi::setup_scaffolding!();
 
 pub mod api;
 pub mod backup;
+pub mod bar_notes;
 pub mod clock;
 pub mod data_files;
 pub mod favorites;

@@ -955,7 +955,9 @@ pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notati
         chant: row.get("notation_chant")?,
         modern: row.get("notation_modern")?,
         widths,
-        bars: row.get::<_, Option<bool>>("notation_bars")?.unwrap_or(false),
+        bars: row
+            .get::<_, Option<bool>>("notation_bars")?
+            .unwrap_or(false),
     };
     Ok((notation.chant.is_some() || notation.modern.is_some()).then_some(notation))
 }

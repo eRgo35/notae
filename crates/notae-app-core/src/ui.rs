@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use notae_domain::Layout;
 
+use crate::bar_notes::BarNotes;
 use crate::clock::{unix_now, unix_now_ms};
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
@@ -190,6 +191,8 @@ pub struct UiModel {
     favorites_file: Option<StoreFile>,
     score_notes: ScoreNotes,
     score_notes_file: Option<StoreFile>,
+    bar_notes: BarNotes,
+    bar_notes_file: Option<StoreFile>,
     sets: SetStore,
     sets_file: Option<StoreFile>,
     /// The set whose deletion waits for the user's confirmation.
@@ -250,6 +253,8 @@ impl UiModel {
             favorites_file: None,
             score_notes: ScoreNotes::default(),
             score_notes_file: None,
+            bar_notes: BarNotes::default(),
+            bar_notes_file: None,
             sets: SetStore::empty(),
             sets_file: None,
             pending_delete_set: None,
@@ -492,13 +497,16 @@ impl UiModel {
     }
 
     /// Keeps every store, the drawings and the thumbnails in `files`, under their standard
-    /// names (`recent.txt`, `favorites.json`, `score-notes.json`, `sets.json`, `ui-prefs.txt`,
-    /// `overlays/`, `thumbnails/`), and loads the stores.
+    /// names (`recent.txt`, `favorites.json`, `score-notes.json`, `bar-notes.json`, `sets.json`,
+    /// `ui-prefs.txt`, `overlays/`, `thumbnails/`), and loads the stores.
     pub fn set_data_files(&mut self, files: Arc<dyn DataFiles>) {
         let file = |name: &str| StoreFile::new(Arc::clone(&files), name);
         self.set_recent_file(file("recent.txt"));
         self.set_favorites_file(file("favorites.json"));
         self.set_score_notes_file(file("score-notes.json"));
+        let bar_notes = file("bar-notes.json");
+        self.bar_notes = BarNotes::load(&bar_notes);
+        self.bar_notes_file = Some(bar_notes);
         // Before the UI preferences, which reopen a saved set only if it still exists.
         self.set_sets_file(file("sets.json"));
         self.overlays = Some(OverlayStore::new(Arc::clone(&files)));
@@ -614,6 +622,47 @@ impl UiModel {
             && let Err(error) = self.score_notes.save(file)
         {
             eprintln!("notae: cannot save score notes: {error}");
+        }
+    }
+
+    /// Every bar note.
+    #[must_use]
+    pub fn bar_notes(&self) -> &BarNotes {
+        &self.bar_notes
+    }
+
+    /// Stores the note on `bar` of the score with `key`; blank text removes it. A key that is
+    /// not in the library changes nothing.
+    pub fn set_bar_note(&mut self, key: &str, bar: u32, text: &str) {
+        let Some(path) = self
+            .search_rows
+            .iter()
+            .find(|row| row.note_key == key)
+            .map(|row| row.relative_path.clone())
+        else {
+            return;
+        };
+        let piece = PieceRef {
+            key: key.to_owned(),
+            path,
+        };
+        if self.bar_notes.set(piece, bar, text, unix_now_ms()) {
+            self.save_bar_notes();
+        }
+    }
+
+    /// Removes the note on `bar` of the score with `key`.
+    pub fn remove_bar_note(&mut self, key: &str, bar: u32) {
+        if self.bar_notes.remove(key, bar) {
+            self.save_bar_notes();
+        }
+    }
+
+    fn save_bar_notes(&self) {
+        if let Some(file) = &self.bar_notes_file
+            && let Err(error) = self.bar_notes.save(file)
+        {
+            eprintln!("notae: cannot save bar notes: {error}");
         }
     }
 
@@ -777,8 +826,8 @@ impl UiModel {
         &self.sets
     }
 
-    /// The suggested file name and the text of the export (favorites, sets, score notes) made at
-    /// `now`.
+    /// The suggested file name and the text of the export (favorites, sets, score notes,
+    /// drawings, bar notes) made at `now`.
     #[must_use]
     pub fn export_sets(&self, now: u64) -> (String, String) {
         (
@@ -793,6 +842,7 @@ impl UiModel {
                     .as_ref()
                     .map(OverlayStore::all_scores)
                     .unwrap_or_default(),
+                &self.bar_notes,
             ),
         )
     }
@@ -823,6 +873,7 @@ impl UiModel {
             &mut self.favorites,
             &mut self.sets,
             &mut self.score_notes,
+            &mut self.bar_notes,
             backup,
         );
         if let Some(file) = &self.favorites_file
@@ -832,6 +883,7 @@ impl UiModel {
         }
         self.save_sets();
         self.save_score_notes();
+        self.save_bar_notes();
         self.relink_saved_pieces();
     }
 
@@ -1618,6 +1670,9 @@ impl UiModel {
         }
         if self.score_notes.relink(&library) {
             self.save_score_notes();
+        }
+        if self.bar_notes.relink(&library) {
+            self.save_bar_notes();
         }
         if let Some(store) = &self.overlays {
             for marks in store.all_scores() {
