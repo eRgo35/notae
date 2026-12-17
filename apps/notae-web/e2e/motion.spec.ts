@@ -703,7 +703,7 @@ test.describe('menus and dialogs (W1, #214)', () => {
   }, info) => {
     await withComposers(page, info.outputPath('composers.ntz'));
     const chip = page.getByRole('button', { name: /^Choose composer/ });
-    await chip.click();
+    await caughtOpening(page, '[role=menu]', () => chip.click());
     await expect(page.getByRole('dialog')).toHaveCount(0);
     const { seen, durations, easings } = await animationFrames(
       page,
@@ -739,7 +739,9 @@ test.describe('menus and dialogs (W1, #214)', () => {
     await imported(page);
     await page.locator('.groups li').first().click();
     await page.getByRole('button', { name: 'Open score' }).click();
-    await page.getByRole('button', { name: 'Page layout and size' }).click();
+    await caughtOpening(page, 'dialog.menu[open]', () =>
+      page.getByRole('button', { name: 'Page layout and size' }).click(),
+    );
     const { seen, durations } = await animationFrames(page, 'dialog.menu[open]', [0, 75, 150]);
     expect(durations).toEqual([150]);
     const end = seen.at(-1)!;
@@ -944,7 +946,9 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
   test("a filter chip's choices only fade in", async ({ page }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await withComposers(page, info.outputPath('composers.ntz'));
-    await page.getByRole('button', { name: /^Choose composer/ }).click();
+    await caughtOpening(page, '[role=menu]', () =>
+      page.getByRole('button', { name: /^Choose composer/ }).click(),
+    );
     const chooser = await animationFrames(page, '[role=menu]', [0, 60, 120]);
     for (const frame of chooser.seen) expect(frame.width).toBe(chooser.seen.at(-1)!.width);
     expect(chooser.seen[0]!.opacity).toBe(0);
