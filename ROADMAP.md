@@ -51,8 +51,9 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Merged into v0.22.0 (one release, maintainer 2026-12-15)
 
-0 of 29 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+1 of 29 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
 
+- [x] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [ ] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
@@ -78,7 +79,6 @@ Merged into v0.22.0 (one release, maintainer 2026-12-15)
 - [ ] [#214](https://github.com/eRgo35/notae/issues/214) feat(web): screen transitions like the Android app
 - [ ] [#215](https://github.com/eRgo35/notae/issues/215) feat(viewer): text notes on bars in the line-by-line view, with a list per score
 - [ ] [#216](https://github.com/eRgo35/notae/issues/216) test(web): Library 'back in a long section it is drawn in parts again' fails in most full runs
-- [ ] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
 - [ ] [#218](https://github.com/eRgo35/notae/issues/218) Side menu: "Wszystkie utwory" wraps to two lines on the tablet
 - [ ] [#219](https://github.com/eRgo35/notae/issues/219) Library beside details: the filter row is cut at the pane's edge instead of scrolling
 - [ ] [#220](https://github.com/eRgo35/notae/issues/220) Set beside score details: two cards highlighted blue at once
