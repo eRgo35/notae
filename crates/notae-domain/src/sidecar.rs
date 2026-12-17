@@ -19,14 +19,17 @@ pub const SIDECAR_THUMBNAILS: &str = ".notae/thumbnails";
 pub const SIDECAR_NOTATION: &str = ".notae/notation";
 
 /// The line widths, in millimetres, `notae build --notation` draws every source at: from a phone in
-/// portrait to a large screen, each about a fifth wider than the one before, so the apps' notation
-/// size steps finely. A library from before lists fewer; the apps take whatever widths it lists.
-pub const NOTATION_WIDTHS: [u32; 8] = [60, 75, 90, 110, 135, 165, 200, 270];
+/// portrait to a large screen, a fifth to a quarter wider each step up to 110 mm, where the
+/// apps' notation size steps finely, then wider steps for tablets and large screens, to keep
+/// the package small. A library from before lists other widths (up to eight); the apps take
+/// whatever widths it lists.
+pub const NOTATION_WIDTHS: [u32; 6] = [60, 75, 90, 110, 165, 270];
 
 /// The narrowest and widest width a `notation` may list, in millimetres.
 const NOTATION_WIDTH_RANGE: std::ops::RangeInclusive<u32> = 20..=1000;
 
-/// The most widths a `notation` may list.
+/// The most widths a `notation` may list: eight, as libraries built before the six of
+/// [`NOTATION_WIDTHS`] list.
 const MAX_NOTATION_WIDTHS: usize = 8;
 
 /// The whole `library.json` document.
@@ -500,12 +503,20 @@ mod tests {
     }
 
     #[test]
-    fn notation_widths_step_about_a_fifth_up_to_the_limit() {
-        assert_eq!(
-            NOTATION_WIDTHS.as_slice(),
-            [60, 75, 90, 110, 135, 165, 200, 270]
-        );
-        assert_eq!(NOTATION_WIDTHS.len(), MAX_NOTATION_WIDTHS);
+    fn notation_widths_are_six_and_stay_under_the_limit_older_libraries_reach() {
+        assert_eq!(NOTATION_WIDTHS.as_slice(), [60, 75, 90, 110, 165, 270]);
+        assert!(NOTATION_WIDTHS.len() < MAX_NOTATION_WIDTHS);
+    }
+
+    #[test]
+    fn eight_widths_from_an_earlier_build_still_read() {
+        let mut e = entry(None);
+        e.notation = Some(Notation {
+            chant: Some("aa".to_owned()),
+            modern: None,
+            widths: vec![60, 75, 90, 110, 135, 165, 200, 270],
+        });
+        assert!(e.notation().is_ok());
     }
 
     #[test]

@@ -111,7 +111,7 @@ This is the file to write if you make a package without the `notae` tool. UTF-8,
       ],
       "notation": {
         "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231",
-        "widths": [60, 75, 90, 110, 135, 165, 200, 270]
+        "widths": [60, 75, 90, 110, 165, 270]
       }
     }
   ],
@@ -191,10 +191,12 @@ colour. So give the pages of a drawing one width and no wide margins. List each 
 
 | Width | For |
 | --- | --- |
-| 60 mm | a phone in portrait |
-| 120 mm | a phone in landscape, a tablet in portrait |
-| 180 mm | a tablet in landscape |
-| 270 mm | a large screen |
+| 60, 75, 90, 110 mm | a phone in portrait, from the largest notation size to the smallest |
+| 165 mm | a phone in landscape, a tablet in portrait |
+| 270 mm | a tablet in landscape, a large screen |
+
+`notae build --notation` draws these six. A library may list up to eight widths, from 20 to 1000 mm, rising; one from
+0.18.0 to 0.22 lists four (60, 120, 180 and 270 mm).
 
 A library from 0.17.0 has `chant.pdf` and `modern.pdf` at one width and no `widths`; the apps still show them.
 
@@ -212,14 +214,14 @@ folder below `sources/`.
 - A MusicXML file is checked before it is drawn, and one with anything in it that Notae does not know is refused. Still
   draw only files from people you trust.
 - A source that cannot be drawn is a warning, and the score is left without that drawing.
-- Every source is drawn at the four widths. LilyPond breaks the lines anew at each width and ignores the source's
+- Every source is drawn at the six widths. LilyPond breaks the lines anew at each width and ignores the source's
   `\break`s, which are for its paper; it may break at every bar line, also where the source forbids it
   (`\autoLineBreaksOff`). A line still wider than the width, such as words that do not wrap or a bar too wide, is
   drawn smaller.
 - A drawing with a page more than 10 mm wider than its width is a warning and is left out at that width. A score
   lists one set of widths, so its other drawing goes without that width too. `notae check` warns about such a page.
 - Only a drawing whose source changed is drawn again, also when a file it names or a shared `.ily` or `.sty` changed.
-  A drawing of 0.17.0, at one width, is drawn again at the four widths.
+  A drawing of 0.17.0, at one width, or one at other widths, is drawn again at the six widths.
 - Without `--notation`, `notae build` keeps the drawings that are still current, also those of 0.17.0 at one width,
   and removes those whose source changed or is gone.
 

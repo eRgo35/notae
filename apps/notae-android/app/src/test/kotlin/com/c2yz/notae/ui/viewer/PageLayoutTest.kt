@@ -174,7 +174,7 @@ class PageLayoutTest {
     }
 
     /** The widths `notae build --notation` draws since 0.22.2. */
-    private val eight = listOf(60u, 75u, 90u, 110u, 135u, 165u, 200u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf") }
+    private val six = listOf(60u, 75u, 90u, 110u, 165u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf") }
 
     /** The notation size until one is chosen, as the core gives it: lyrics of 11 pt at 65 % are 16 dp, the app's body text. */
     private val defaultZoom = 0.65f
@@ -190,12 +190,12 @@ class PageLayoutTest {
     fun the_default_size_picks_a_drawing_whose_lyrics_are_body_text() {
         // Phone portrait, phone, tablet portrait, tablet landscape.
         val windows = listOf(360f, 411f, 800f, 1280f)
-        assertEquals(listOf(75u, 75u, 165u, 270u), windows.map { pickLineFile(eight, lineRoomDp(it), defaultZoom)?.widthMm })
+        assertEquals(listOf(75u, 75u, 165u, 270u), windows.map { pickLineFile(six, lineRoomDp(it), defaultZoom)?.widthMm })
         // Until 0.22.1 the widest of four that fit the whole window, filled to it: notes 95–113 % of print.
         val four = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf") }
         assertEquals(listOf(60u, 60u, 120u, 180u), windows.map { pickLineFile(four, it, 1f)?.widthMm })
         for (window in windows) {
-            val file = pickLineFile(eight, lineRoomDp(window), defaultZoom)!!
+            val file = pickLineFile(six, lineRoomDp(window), defaultZoom)!!
             assertEquals("$window dp: shown at the size chosen", defaultZoom, lineScale(file, lineRoomDp(window), defaultZoom)!!, 0.001f)
         }
     }
@@ -227,8 +227,8 @@ class PageLayoutTest {
     @Test
     fun stepping_up_on_a_tablet_takes_narrower_drawings() {
         val room = lineRoomDp(1280f)
-        val picked = NOTATION_SIZES.map { pickLineFile(eight, room, it / 100f)?.widthMm }
-        assertEquals(listOf(270u, 270u, 270u, 200u, 200u, 165u, 135u, 110u), picked)
+        val picked = NOTATION_SIZES.map { pickLineFile(six, room, it / 100f)?.widthMm }
+        assertEquals(listOf(270u, 270u, 270u, 165u, 165u, 165u, 110u, 110u), picked)
         // An old library of four widths still steps through what it has.
         val four = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf") }
         assertEquals(listOf(270u, 180u, 120u), listOf(65, 95, 140).map { pickLineFile(four, room, it / 100f)?.widthMm })

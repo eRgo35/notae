@@ -215,17 +215,13 @@ fn every_source_is_drawn_at_every_width() {
         listed(dir.path(), "1 - A.pdf"),
         [
             "chant-110.pdf",
-            "chant-135.pdf",
             "chant-165.pdf",
-            "chant-200.pdf",
             "chant-270.pdf",
             "chant-60.pdf",
             "chant-75.pdf",
             "chant-90.pdf",
             "modern-110.pdf",
-            "modern-135.pdf",
             "modern-165.pdf",
-            "modern-200.pdf",
             "modern-270.pdf",
             "modern-60.pdf",
             "modern-75.pdf",
@@ -498,7 +494,7 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         ("2 - B.pdf", "b"),
         (
             "sources/2 - B.ly",
-            "wide at 60, wide at 75, wide at 90, wide at 110, wide at 135, wide at 165, wide at 200, wide at 270",
+            "wide at 60, wide at 75, wide at 90, wide at 110, wide at 165, wide at 270",
         ),
         CHANT_STYLE,
     ]);
@@ -512,9 +508,7 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
             "\"2 - B.pdf\": the modern notation is left out at 75 mm: a page is 125 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 90 mm: a page is 140 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 110 mm: a page is 160 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 135 mm: a page is 185 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 165 mm: a page is 215 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 200 mm: a page is 250 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 270 mm: a page is 320 mm wide",
         ]
     );
@@ -526,16 +520,12 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         listed(dir.path(), "1 - A.pdf"),
         [
             "chant-110.pdf",
-            "chant-135.pdf",
             "chant-165.pdf",
-            "chant-200.pdf",
             "chant-270.pdf",
             "chant-75.pdf",
             "chant-90.pdf",
             "modern-110.pdf",
-            "modern-135.pdf",
             "modern-165.pdf",
-            "modern-200.pdf",
             "modern-270.pdf",
             "modern-75.pdf",
             "modern-90.pdf",
