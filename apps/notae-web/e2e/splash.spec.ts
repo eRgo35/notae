@@ -82,3 +82,20 @@ test('the core is downloaded once, by the page', async ({ page }) => {
   expect(workers.flat().filter((name) => name.endsWith('.wasm'))).toEqual([]);
   expect(refused).toEqual([]);
 });
+
+test('the app waits for its stylesheet, which comes after the splash', async ({ page }) => {
+  // WebKit runs the app's script without waiting for a stylesheet in the body, as Chrome and Firefox do; laid out
+  // unstyled, the library kept wrong measures (browse.spec.ts: the place kept on Back).
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/\/assets\/index-[\w-]+\.css$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#splash')).toBeVisible();
+  await page.waitForTimeout(1500); // the app's script is in long before this
+  await expect(page.locator('#splash')).toBeVisible();
+  release();
+  await expect(page.locator('#splash')).toHaveCount(0);
+});
