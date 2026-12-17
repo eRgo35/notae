@@ -579,10 +579,10 @@
     <string name="settings_layout_hint">Kompaktowy: lista. Normalny: siatka z górną połową każdej strony. Swobodny: cała strona.</string>
     <string name="settings_backup">Kopia zapasowa</string>
     <string name="settings_backup_hint">Zestawy, ich notatki i ulubione, zapisane w pliku, który zachowujesz. Same nuty zostają w bibliotece.</string>
-    <string name="settings_export_sets">Eksportuj sety i ulubione</string>
+    <string name="settings_export_sets">Eksportuj zestawy i ulubione</string>
     <string name="settings_export_sets_hint">Zapisz do pliku · ostatni eksport %1$s</string>
     <string name="settings_export_never">Jeszcze nie eksportowano</string>
-    <string name="settings_import_sets">Importuj sety i ulubione</string>
+    <string name="settings_import_sets">Importuj zestawy i ulubione</string>
     <string name="settings_import_sets_hint">Z pliku wyeksportowanego na dowolnym urządzeniu</string>
     <string name="settings_updates">Aktualizacje</string>
     <string name="link_check_for_updates">Sprawdź aktualizacje</string>
