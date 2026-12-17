@@ -21,6 +21,7 @@
   import type {
     Action,
     LayoutPrefs,
+    LineFile,
     Overlay,
     Viewer,
     VersionName,
@@ -40,9 +41,12 @@
   import { openScore, pageSizes } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import {
-    lineFill,
+    linePageWidth,
+    lineRoom,
+    lineScale,
     linesFile,
     lineWidthFile,
+    notationStep,
     pageCssSize,
     resolveLook,
     rowsFor,
@@ -274,17 +278,32 @@
     return usable.length > 0 ? usable : null;
   });
   const hasLines = $derived(lineFiles !== null);
-  // The one for the window's width. The browser's zoom is in its CSS pixels already, so the zoom
-  // here is 1: zooming the page in picks a narrower drawing.
-  const linePick = $derived(lineFiles === null ? null : lineWidthFile(lineFiles, innerWidth, 1));
+  // The notes' size, a part of their printed size; the browser's zoom is in its CSS pixels already.
+  const notationZoom = $derived(layout.notation_size / 100);
+  /** The room for the lines: the window less One UI's side margins. */
+  const room = $derived(lineRoom(innerWidth));
+  // The widest drawing whose lines fit the room at that size.
+  const linePick = $derived(
+    lineFiles === null ? null : lineWidthFile(lineFiles, room, notationZoom),
+  );
   const linesPath = $derived(linePick?.path ?? null);
   /** The open notation file; until it is open, the PDF stays. */
   let lines = $state.raw<Opened | null>(null);
+  /** The drawing open and its page's width in points, for its size on screen. */
+  let linesDrawn = $state.raw<{ file: LineFile; points: number } | null>(null);
   /**
-   * How it is drawn: for a width, so as wide as the window, its lines and margins across it
-   * (lineFill); an old drawing keeps its cap.
+   * A drawing for a width is shown at the notation size, or smaller to fit the room, centred
+   * (linePageWidth); an old drawing (null) keeps its cap.
    */
-  let linesFit = $state.raw({ fill: false, across: 1 });
+  const lineWidth = $derived(
+    linesDrawn === null
+      ? null
+      : linePageWidth(linesDrawn.file, linesDrawn.points, room, notationZoom),
+  );
+  /** The scale the notes are shown at; null for an old drawing. */
+  const shownScale = $derived(
+    linesDrawn === null ? null : lineScale(linesDrawn.file, room, notationZoom),
+  );
   let linePages = $state<LinePages>();
   /**
    * The line being read, from 0, of how many, and the piece and version it belongs to: another starts at its first
@@ -309,7 +328,7 @@
           tooWideFiles = new Set([...untrack(() => tooWideFiles), pick.path]);
         else {
           lines = file;
-          linesFit = { fill: pick.width_mm !== null, across: lineFill(pick, width) };
+          linesDrawn = { file: pick, points: width };
         }
       },
       () => {
@@ -1050,8 +1069,7 @@
             doc={lines.doc}
             sizes={lines.sizes}
             start={startLine(lines)}
-            fill={linesFit.fill}
-            across={linesFit.across}
+            width={lineWidth}
             white={layout.white_paper}
             onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
             onBeyond={beyond}
@@ -1179,6 +1197,33 @@
           }}
         />
       </label>
+    {/if}
+    {#if lines !== null && shownScale !== null}
+      {@const percent = Math.round(notationZoom * 100)}
+      {@const smaller = notationStep(percent, false)}
+      {@const larger = shownScale < notationZoom - 0.005 ? null : notationStep(percent, true)}
+      <div class="stepper">
+        <span id="notation-size">{t('viewer_view_notation_size')}</span>
+        <button
+          type="button"
+          aria-label={t('viewer_view_notation_smaller')}
+          disabled={smaller === null}
+          onclick={() => smaller !== null && send({ type: 'SetNotationSize', percent: smaller })}
+        >
+          −
+        </button>
+        <output aria-labelledby="notation-size">
+          {t('viewer_view_percent', Math.round(shownScale * 100))}
+        </output>
+        <button
+          type="button"
+          aria-label={t('viewer_view_notation_larger')}
+          disabled={larger === null}
+          onclick={() => larger !== null && send({ type: 'SetNotationSize', percent: larger })}
+        >
+          +
+        </button>
+      </div>
     {/if}
   {/if}
   {#if !linesOn || linesPath === null}
@@ -1587,6 +1632,42 @@
     min-height: 48px;
     padding: 0 var(--space-m);
     cursor: pointer;
+  }
+  /* Notation size: − value +, as One UI's text-size stepper. */
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 48px;
+    padding: 0 var(--space-xs) 0 var(--space-m);
+  }
+  .stepper span {
+    flex: 1;
+  }
+  .stepper output {
+    min-width: 4ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .stepper button {
+    width: 48px;
+    height: 48px;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .stepper button:hover:not(:disabled) {
+    background: var(--field);
+  }
+  .stepper button:disabled {
+    color: var(--text-muted);
+    opacity: 0.4;
+    cursor: default;
   }
   .choice {
     display: flex;

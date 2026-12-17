@@ -2,9 +2,14 @@ import { expect, test } from 'vitest';
 import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
-  lineFill,
+  DEFAULT_NOTATION_SIZE,
+  linePageWidth,
+  lineRoom,
+  lineScale,
   linesFile,
   lineWidthFile,
+  NOTATION_SIZES,
+  notationStep,
   tooWide,
   MOBILE_CANVAS_PIXELS,
   pageCssSize,
@@ -157,12 +162,66 @@ test('a drawing over a quarter wider than its width is too wide: its lines did n
   expect(tooWide({ width_mm: null, path: 'm.pdf' }, points(1470))).toBe(false);
 });
 
-test('a page wider than its lines passes the right edge, so its lines fill the window', () => {
-  const drawn = { width_mm: 120, path: 'm-120.pdf' };
-  expect(lineFill(drawn, points(127))).toBeCloseTo(1);
-  expect(lineFill(drawn, points(100))).toBe(1);
-  expect(lineFill(drawn, points(127 * 1.15))).toBeCloseTo(1.15);
-  expect(lineFill({ width_mm: null, path: 'm.pdf' }, points(300))).toBe(1);
+const eight = [60, 75, 90, 110, 135, 165, 200, 270].map((width_mm) => ({
+  width_mm,
+  path: `m-${width_mm}.pdf`,
+}));
+const fourOld = [60, 120, 180, 270].map((width_mm) => ({ width_mm, path: `m-${width_mm}.pdf` }));
+
+test('lines keep a side margin of 24 px', () => {
+  expect(lineRoom(360)).toBe(312);
+  expect(lineRoom(1280)).toBe(1232);
+  expect(lineRoom(10)).toBe(1);
+});
+
+test('the default size picks a drawing whose lyrics are body text, shown at that size', () => {
+  expect(DEFAULT_NOTATION_SIZE).toBe(65);
+  const zoom = DEFAULT_NOTATION_SIZE / 100;
+  const windows = [360, 411, 800, 1280];
+  expect(windows.map((w) => lineWidthFile(eight, lineRoom(w), zoom)?.width_mm)).toEqual([
+    75, 75, 165, 270,
+  ]);
+  // Until 0.22.1: the widest of four that fit the whole window, filled to it.
+  expect(windows.map((w) => lineWidthFile(fourOld, w, 1)?.width_mm)).toEqual([60, 60, 120, 180]);
+  for (const w of windows) {
+    const file = lineWidthFile(eight, lineRoom(w), zoom)!;
+    expect(lineScale(file, lineRoom(w), zoom)).toBeCloseTo(zoom);
+  }
+});
+
+test('a drawing is shown at its size, centred, never past the margins', () => {
+  const wide = { width_mm: 270, path: 'm-270.pdf' };
+  expect((lineScale(wide, 1232, 0.65)! * 270) / 0.15875).toBeCloseTo(1105.5, 0);
+  expect(linePageWidth(wide, points(277), 1232, 0.65)).toBeCloseTo((277 * 0.65) / 0.15875, 0);
+  // Too big for the room: shrunk until its lines fit it.
+  const narrowest = { width_mm: 60, path: 'm-60.pdf' };
+  expect(lineScale(narrowest, 312, 1.7)).toBeCloseTo((312 * 0.15875) / 60);
+  expect(lineScale({ width_mm: null, path: 'm.pdf' }, 312, 0.65)).toBeNull();
+  expect(linePageWidth({ width_mm: null, path: 'm.pdf' }, points(100), 312, 0.65)).toBeNull();
+});
+
+test('the size steps about a fifth at a time and stops at the ends', () => {
+  expect(notationStep(65, true)).toBe(80);
+  expect(notationStep(65, false)).toBe(55);
+  expect(notationStep(83, true)).toBe(95);
+  expect(notationStep(83, false)).toBe(80);
+  expect(notationStep(NOTATION_SIZES.at(-1)!, true)).toBeNull();
+  expect(notationStep(NOTATION_SIZES[0]!, false)).toBeNull();
+  for (let i = 1; i < NOTATION_SIZES.length; i++) {
+    const ratio = NOTATION_SIZES[i]! / NOTATION_SIZES[i - 1]!;
+    expect(ratio).toBeGreaterThanOrEqual(1.15);
+    expect(ratio).toBeLessThanOrEqual(1.3);
+  }
+});
+
+test('stepping up on a tablet takes narrower drawings; an old library steps through its four', () => {
+  const room = lineRoom(1280);
+  expect(NOTATION_SIZES.map((p) => lineWidthFile(eight, room, p / 100)?.width_mm)).toEqual([
+    270, 270, 270, 200, 200, 165, 135, 110,
+  ]);
+  expect([65, 95, 140].map((p) => lineWidthFile(fourOld, room, p / 100)?.width_mm)).toEqual([
+    270, 180, 120,
+  ]);
 });
 
 test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {

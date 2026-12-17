@@ -458,9 +458,31 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
 
   const first = page.getByRole('img', { name: 'Line 1 of 5' });
   await expect(first).toBeVisible();
-  // A drawing made for a width fills the window's.
-  const across = await page.evaluate(() => document.querySelector('.lines')!.clientWidth);
-  expect((await first.boundingBox())?.width).toBeCloseTo(across, 0);
+  // A drawing made for a width is centred at the notation size, 24 px or more from the edges, on the
+  // app's background, not a white sheet.
+  const area = await page.evaluate(() => {
+    const lines = document.querySelector('.lines')!;
+    const box = lines.getBoundingClientRect();
+    return {
+      left: box.left,
+      right: box.left + lines.clientWidth,
+      bg: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+  const before = (await first.boundingBox())!;
+  expect(before.x - area.left).toBeGreaterThanOrEqual(24);
+  expect(before.x - area.left).toBeCloseTo(area.right - before.x - before.width, 0);
+  await expect(page.locator('.lines')).toHaveCSS('background-color', area.bg);
+  expect(area.bg).not.toBe('rgb(255, 255, 255)');
+  // Larger notation: the core keeps it, and the notes grow.
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await expect(page.locator('.stepper output')).toHaveText('65%');
+  await page.getByRole('button', { name: 'Larger notation' }).click();
+  await expect(page.locator('.stepper output')).toHaveText('80%');
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(async () => (await first.boundingBox())?.height ?? 0)
+    .toBeGreaterThan(before.height * 1.1);
 
   /** The colours of the first line's opaque pixels, how many are clear, and the text colour. */
   const colours = () =>
