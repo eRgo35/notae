@@ -24,8 +24,14 @@ export type Snapshot = {
   settings: SettingsInfo;
   layout: LayoutPrefs;
   library_layout: LibraryLayout | null;
-  /** Index into `library_layout.sections` that All and a composer's scores are narrowed to. */
+  /** Index into `library_layout.sections` that the view is narrowed to. */
   library_section: number | null;
+  /** Indexes into `library_layout.sections` the section chip offers: those the view has. */
+  filter_sections: number[];
+  /** The composers the composer chip offers: those the view has. */
+  filter_composers: ComposerEntry[];
+  /** The composer the view is narrowed to. */
+  composer_filter: string | null;
   reordering: boolean;
   set_dialog: SetDialog | null;
   remove_item: RemoveItemConfirmation | null;
@@ -426,6 +432,7 @@ export type Action =
   | { type: 'SetScoreSort'; sort: ScoreSort }
   | { type: 'SetSetsSort'; sort: SetsSort }
   | { type: 'SelectLibrarySection'; index: number | null }
+  | { type: 'SelectComposerFilter'; name: string | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
@@ -444,6 +451,7 @@ export type Action =
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
   | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
   | { type: 'SetOverlaySetOnly'; set_id: string; item_id: string; set_only: boolean }
+  | { type: 'SetCompactWindow'; compact: boolean }
   | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
   | { type: 'SelectScore'; selection_id: string }
   | { type: 'ClearSelection' }
@@ -544,6 +552,9 @@ export const SNAPSHOT_KEYS = [
   'layout',
   'library_layout',
   'library_section',
+  'filter_sections',
+  'filter_composers',
+  'composer_filter',
   'reordering',
   'set_dialog',
   'remove_item',

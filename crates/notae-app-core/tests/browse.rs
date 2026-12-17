@@ -944,3 +944,144 @@ fn a_composer_field_naming_several_people_lists_each_without_their_part() {
         ["Anima Christi", "Panis angelicus"]
     );
 }
+
+/// Opens `keys` in turn, so Recent lists them newest first.
+fn open_in_turn(model: &mut UiModel, keys: &str) {
+    for key in keys.chars() {
+        model
+            .record_opened(&key.to_string().repeat(64))
+            .expect("no file");
+    }
+}
+
+fn composer_names(model: &UiModel) -> Vec<String> {
+    model
+        .filter_composers()
+        .into_iter()
+        .map(|composer| composer.name)
+        .collect()
+}
+
+#[test]
+fn recent_filters_by_section_and_composer_and_keeps_its_order() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    open_in_turn(&mut model, "ebca");
+    model
+        .select_section(LibrarySection::Recent)
+        .expect("no file");
+    assert_eq!(visible(&model), "acbe");
+
+    model.select_library_section(Some(1)).expect("no file");
+    assert_eq!(model.library_section(), Some(1));
+    assert_eq!(visible(&model), "cb", "only 101-200, newest first");
+    assert_eq!(
+        model.ui_prefs().library_section,
+        None,
+        "All's section stays its own"
+    );
+
+    model
+        .select_composer_filter(Some("bach".to_owned()))
+        .expect("no file");
+    assert_eq!(visible(&model), "b", "the section and the composer combine");
+    assert_eq!(model.section(), &LibrarySection::Recent, "still Recent");
+    assert_eq!(model.composer_filter().as_deref(), Some("Bach"));
+
+    model.select_composer_filter(None).expect("no file");
+    assert_eq!(visible(&model), "cb");
+    assert_eq!(model.composer_filter(), None);
+}
+
+#[test]
+fn recent_and_favorites_filters_reset_when_the_view_changes() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    open_in_turn(&mut model, "ebca");
+    model
+        .select_section(LibrarySection::Recent)
+        .expect("no file");
+    model.select_library_section(Some(1)).expect("no file");
+    model
+        .select_composer_filter(Some("Bach".to_owned()))
+        .expect("no file");
+
+    model
+        .select_section(LibrarySection::Favorites)
+        .expect("no file");
+    assert_eq!(model.library_section(), None);
+    assert_eq!(model.composer_filter(), None);
+    model
+        .select_section(LibrarySection::Recent)
+        .expect("no file");
+    assert_eq!(visible(&model), "acbe", "back to every recent score");
+}
+
+#[test]
+fn favorites_filter_and_follow_the_sort() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    for key in ['c', 'a', 'd'] {
+        model
+            .toggle_favorite(&key.to_string().repeat(64))
+            .expect("no file");
+    }
+    model
+        .select_section(LibrarySection::Favorites)
+        .expect("no file");
+    assert_eq!(visible(&model), "adc", "by number");
+
+    model
+        .set_score_sort(notae_app_core::ui_prefs::ScoreSort::Title)
+        .expect("no file");
+    assert_eq!(visible(&model), "acd", "Barka, Psalm 1, Zdrowaś");
+
+    model.select_library_section(Some(0)).expect("no file");
+    assert_eq!(visible(&model), "ad");
+    model
+        .select_composer_filter(Some("Gelineau".to_owned()))
+        .expect("no file");
+    assert_eq!(visible(&model), "", "no Gelineau among Pieśni");
+}
+
+#[test]
+fn filter_lists_hold_only_what_the_view_has() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    assert_eq!(model.filter_sections(), vec![0, 1], "All has every section");
+    assert_eq!(composer_names(&model), ["Bach", "Gelineau"]);
+
+    open_in_turn(&mut model, "ea");
+    model
+        .select_section(LibrarySection::Recent)
+        .expect("no file");
+    assert_eq!(model.filter_sections(), vec![0], "201 is in no section");
+    assert_eq!(composer_names(&model), ["Bach"]);
+
+    // Narrowing by one filter leaves the other's list whole.
+    model.select_library_section(Some(0)).expect("no file");
+    assert_eq!(composer_names(&model), ["Bach"]);
+    assert_eq!(model.filter_sections(), vec![0]);
+}
+
+#[test]
+fn a_composer_filter_on_all_opens_the_composers_scores() {
+    let mut model = UiModel::new();
+    take(&mut model, OperationEvent::LibraryLayout(Some(hymnal())));
+    model.set_search_rows(hymns());
+    model
+        .select_composer_filter(Some("Gelineau".to_owned()))
+        .expect("no file");
+    assert_eq!(
+        model.section(),
+        &LibrarySection::Composer("Gelineau".to_owned())
+    );
+    assert_eq!(model.composer_filter().as_deref(), Some("Gelineau"));
+    assert_eq!(model.filter_sections(), vec![0, 1], "as on All");
+    model.select_composer_filter(None).expect("no file");
+    assert_eq!(model.section(), &LibrarySection::All);
+}

@@ -122,6 +122,9 @@
     <string name="filter_clear">Clear %1$s</string>
     <string name="sort_by_title">By title</string>
     <string name="library_layout">Layout</string>
+    <!-- The library ⋮: View opens the layouts, Sort the sorts (#207). -->
+    <string name="library_view">View</string>
+    <string name="library_sort">Sort</string>
     <string name="library_layout_choice">Layout, %1$s</string>
     <string name="layout_compact">Compact</string>
     <string name="layout_normal">Normal</string>

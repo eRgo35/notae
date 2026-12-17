@@ -610,7 +610,7 @@
         {send}
       />
     {:else if inSets && snapshot.set_cards.length > 0}
-      <SetCards cards={snapshot.set_cards} sort={snapshot.layout.sets_sort} {view} {send} />
+      <SetCards cards={snapshot.set_cards} {view} {send} />
     {:else if (inSets && snapshot.set_cards.length === 0) || snapshot.rows.length === 0}
       <div class="empty">
         {#if key === 'all' && snapshot.banner.busy}

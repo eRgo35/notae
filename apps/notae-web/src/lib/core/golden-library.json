@@ -21,9 +21,12 @@
       "type": "Finished"
     }
   },
+  "composer_filter": null,
   "composers": [],
   "delete_set": null,
   "details_over_search": false,
+  "filter_composers": [],
+  "filter_sections": [],
   "import_available": true,
   "import_confirmation": null,
   "language": "",

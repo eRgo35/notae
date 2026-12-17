@@ -1245,6 +1245,7 @@ impl CoreState {
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
             Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
             Action::SetSetsSort { sort } => log_prefs(model.set_sets_sort(sort)),
+            Action::SelectComposerFilter { name } => log_prefs(model.select_composer_filter(name)),
             Action::SelectLibrarySection { index } => {
                 log_prefs(model.select_library_section(index));
             }
@@ -1285,6 +1286,7 @@ impl CoreState {
                 item_id,
                 set_only,
             } => model.set_overlay_set_only(&set_id, &item_id, set_only),
+            Action::SetCompactWindow { compact } => model.set_compact_window(compact),
             Action::SetSidebarCollapsed {
                 portrait,
                 collapsed,

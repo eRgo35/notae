@@ -269,18 +269,22 @@ pub fn section_rows(
     }
 }
 
-/// Narrows `rows` of All or a composer to the numbers of `range` (a section of the library's
-/// layout), then orders them by `sort`. By number they keep their order, which is the
-/// sections' ([`section_rows`]); by title they are compared in Unicode lower case and stably,
-/// whatever their section. Other sections' rows are returned as they are.
+/// Narrows `rows` of All, a composer, Recent or Favorites to the numbers of `range` (a section
+/// of the library's layout) and, on Recent and Favorites, to the scores naming `composer`
+/// (ignoring case). All, a composer and Favorites are then ordered by `sort`: by number they
+/// keep their order, which is the sections' ([`section_rows`]); by title they are compared in
+/// Unicode lower case and stably, whatever their section. Recent keeps its order, newest first.
+/// Other sections' rows are returned as they are.
 #[must_use]
 pub fn narrow_rows(
     mut rows: Vec<SearchRow>,
     section: &LibrarySection,
     range: Option<&Section>,
+    composer: Option<&str>,
     sort: ScoreSort,
 ) -> Vec<SearchRow> {
-    if !matches!(section, LibrarySection::All | LibrarySection::Composer(_)) {
+    let filtered = matches!(section, LibrarySection::Recent | LibrarySection::Favorites);
+    if !filtered && !matches!(section, LibrarySection::All | LibrarySection::Composer(_)) {
         return rows;
     }
     if let Some(range) = range {
@@ -291,10 +295,41 @@ pub fn narrow_rows(
                 .is_some_and(|number| (range.from..=range.to).contains(&number))
         });
     }
-    if sort == ScoreSort::Title {
+    if let Some(composer) = composer.filter(|_| filtered) {
+        let composer = composer.to_lowercase();
+        rows.retain(|row| {
+            row.composer_or_artist
+                .as_deref()
+                .is_some_and(|field| names(field, &composer))
+        });
+    }
+    if sort == ScoreSort::Title && *section != LibrarySection::Recent {
         rows.sort_by_cached_key(|row| title_key(&row.title));
     }
     rows
+}
+
+/// Indexes of the sections of `layout` that hold at least one of `rows`, in layout order.
+#[must_use]
+pub fn sections_present(rows: &[SearchRow], layout: Option<&Layout>) -> Vec<u32> {
+    let Some(layout) = layout else {
+        return Vec::new();
+    };
+    let mut present = vec![false; layout.sections.len()];
+    for number in rows
+        .iter()
+        .filter_map(|row| row.id.as_deref().and_then(|id| id.parse::<u32>().ok()))
+    {
+        if let Some(index) = layout.section_of(number) {
+            present[index] = true;
+        }
+    }
+    present
+        .iter()
+        .enumerate()
+        .filter(|(_, here)| **here)
+        .filter_map(|(index, _)| u32::try_from(index).ok())
+        .collect()
 }
 
 /// A key that sorts titles and names ignoring case, in Polish alphabet order: each of ą ć ę ł

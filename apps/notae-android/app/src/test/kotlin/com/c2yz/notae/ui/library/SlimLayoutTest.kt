@@ -108,7 +108,7 @@ class SlimLayoutTest {
         compose.onNode(hasText("Composers") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertExists()
         compose.onNodeWithText("Bach").performClick()
 
-        assertEquals(Action.SelectSection("composer:bach"), actions.last())
+        assertEquals(Action.SelectComposerFilter("Bach"), actions.last())
     }
 
     @Test

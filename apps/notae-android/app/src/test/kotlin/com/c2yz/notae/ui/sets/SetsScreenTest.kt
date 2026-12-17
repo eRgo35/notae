@@ -3,9 +3,6 @@ package com.c2yz.notae.ui.sets
 import android.text.InputType
 import android.view.View
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -14,24 +11,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onChildAt
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -46,7 +46,6 @@ import com.c2yz.notae.core.AddPicker
 import com.c2yz.notae.core.AddToSetSheet
 import com.c2yz.notae.core.CoreListener
 import com.c2yz.notae.core.DeleteSetConfirmation
-import com.c2yz.notae.core.RemoveItemConfirmation
 import com.c2yz.notae.core.DocumentContent
 import com.c2yz.notae.core.DocumentEntry
 import com.c2yz.notae.core.Effect
@@ -54,6 +53,7 @@ import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.NotaeCore
 import com.c2yz.notae.core.PickerRow
 import com.c2yz.notae.core.PlatformLibrary
+import com.c2yz.notae.core.RemoveItemConfirmation
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SetChoice
 import com.c2yz.notae.core.SetDialog
@@ -62,17 +62,21 @@ import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
+import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.Fixture
-import com.c2yz.notae.ui.library.LibraryScreen
-import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
+import com.c2yz.notae.ui.library.LibraryScreen
+import com.c2yz.notae.ui.library.PAGE_TAG
+import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.near
-import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.theme.NotaeTheme
+import java.nio.file.Files
+import java.util.Locale
+import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,9 +87,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.nio.file.Files
-import java.util.Locale
-import java.util.TimeZone
 
 /** The Sets list, the set view, the set dialogs, the add-to-set sheet and the add picker. */
 @RunWith(RobolectricTestRunner::class)
@@ -381,17 +382,17 @@ class SetsScreenTest {
         assertEquals(rows.bottom.value - 12f, fab.bottom.value, 0.5f)
     }
 
+    /** The sets' order is in ⋮ › Sort (#206, #207): no chip for it beside the title or under it. */
     @Test
-    fun sets_sort_chip_dispatches_set_sets_sort() {
+    fun sets_sort_is_in_the_menu() {
         show(Fixture.sets())
 
-        compose.onNodeWithContentDescription("Sort by, Last edited").performClick()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Sort").performClick()
         compose.onNodeWithText("Name").performClick()
 
         assertEquals(listOf<Action>(Action.SetSetsSort(SetsSort.NAME)), actions)
-        shown = Fixture.sets().let { it.copy(layout = it.layout.copy(setsSort = SetsSort.NAME)) }
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("Sort by, Name").assertExists()
     }
 
     @Test
@@ -413,16 +414,16 @@ class SetsScreenTest {
         assertEquals(listOf(Action.OpenSet("palm"), Action.NewSet, Action.EditSet("palm")), actions)
     }
 
+    /** Relaxed set cards draw their first three pages in the set's order, with no number on them (#210). */
     @Test
-    fun relaxed_sets_show_the_first_pages_of_their_first_three_pieces_numbered() {
+    fun relaxed_sets_show_the_first_pages_of_their_first_three_pieces_unnumbered() {
         val sets = Fixture.sets()
         show(sets.copy(setCards = Fixture.stackCards(listOf(null, null, null)), layout = sets.layout.copy(libraryView = LibraryView.RELAXED)))
 
-        // Palm Sunday's three pages, the wedding's one, Advent's two; notes only and the empty set draw no numbered page.
-        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-1", useUnmergedTree = true).assertCountEquals(3)
-        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-2", useUnmergedTree = true).assertCountEquals(2)
-        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-3", useUnmergedTree = true).assertCountEquals(1)
-        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-4", useUnmergedTree = true).assertCountEquals(0)
+        // Palm Sunday's three pages, the wedding's one, Advent's two; notes only and the empty set draw none.
+        compose.onAllNodesWithTag(PAGE_TAG, useUnmergedTree = true).assertCountEquals(6)
+        val numbered = SemanticsMatcher("a page number") { SemanticsProperties.TestTag in it.config && it.config[SemanticsProperties.TestTag].startsWith("set-page-number") }
+        compose.onAllNodes(numbered, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithText("Mar 29, 2026 · 9 items", useUnmergedTree = true).assertIsDisplayed()
     }
 

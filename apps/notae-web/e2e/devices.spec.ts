@@ -34,7 +34,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the ⋮ next to search: its items, Layout, and Select with nothing picked (#187)', async ({
+test('the ⋮ next to search: its items, View, and Select with nothing picked (#187, #207)', async ({
   page,
 }) => {
   await page.goto('/');
@@ -43,7 +43,7 @@ test('the ⋮ next to search: its items, Layout, and Select with nothing picked 
     timeout: 30_000,
   });
   await expect(page.getByRole('listitem')).toHaveCount(12);
-  // The filter row keeps its chips; the layout is in the ⋮.
+  // The filter row keeps its chips; the layout and the sort are in the ⋮.
   await expect(page.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
 
   const more = page.getByRole('button', { name: 'More options' });
@@ -52,13 +52,13 @@ test('the ⋮ next to search: its items, Layout, and Select with nothing picked 
   // Settings is in the ⋮ only where the window has no side panel with it.
   const sidePanel = (page.viewportSize()?.width ?? 0) >= 960;
   await expect(items).toHaveText(
-    sidePanel ? ['Select', /^Layout\s*Normal$/] : ['Select', /^Layout\s*Normal$/, 'Settings'],
+    sidePanel ? ['Select', 'View', 'Sort'] : ['Select', 'View', 'Sort', 'Settings'],
   );
   await fitsWidth(page);
 
-  await page.getByRole('menuitem', { name: /^Layout/ }).tap();
-  await page.getByRole('radio', { name: 'Compact' }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).tap();
+  await page.getByRole('menuitemradio', { name: 'Compact' }).tap();
+  await expect(page.getByRole('menu')).toBeHidden();
   await expect(page.locator('.groups ul.grid')).toHaveCount(0);
 
   await more.tap();
@@ -92,9 +92,9 @@ test('Relaxed sets take one column on a phone and two on a tablet (#190)', async
     await page.getByRole('button', { name: 'Back to sets' }).tap();
   }
   await page.getByRole('button', { name: 'More options' }).tap();
-  await page.getByRole('menuitem', { name: /^Layout/ }).tap();
-  await page.getByRole('radio', { name: 'Relaxed' }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).tap();
+  await page.getByRole('menuitemradio', { name: 'Relaxed' }).tap();
+  await expect(page.getByRole('menu')).toBeHidden();
 
   const cards = page.locator('ul.cards.relaxed li');
   await expect(cards).toHaveCount(2);

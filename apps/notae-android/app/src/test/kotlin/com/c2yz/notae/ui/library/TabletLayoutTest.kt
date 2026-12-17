@@ -227,7 +227,7 @@ class TabletLayoutTest {
         // The composer chip opens the composers, as on the phone.
         compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
         compose.onNode(hasText("Schubert") and hasText("1")).performClick()
-        assertEquals(Action.SelectSection("composer:schubert"), actions.last())
+        assertEquals(Action.SelectComposerFilter("Schubert"), actions.last())
     }
 
     @Test
