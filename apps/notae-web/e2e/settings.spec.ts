@@ -41,8 +41,7 @@ test('the tour comes once over a new library, and General shows it again', async
   await expect(tour).toBeHidden();
   await expect(page.locator('.kept')).not.toHaveAttribute('inert');
 
-  // Shown once: not again after a reload. The tour closes before the core stores it; let it land (#174).
-  await page.waitForTimeout(1000);
+  // Shown once: not again after a reload, even one before the core has stored it (#174).
   await page.reload();
   await expect(page.locator('.groups li')).toHaveCount(12);
   await expect(tour).toBeHidden();
@@ -81,6 +80,39 @@ test('the tour closes on its last card at once, before the core has answered', a
   // Once the core has it, the tour stays gone.
   await page.waitForTimeout(4500);
   await expect(tour).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.groups li')).toHaveCount(12);
+  await expect(tour).toBeHidden();
+});
+
+test('a reload right after Skip keeps the tour finished, though the core never heard of it', async ({
+  page,
+}) => {
+  // A busy Worker: the first page's TourFinished never reaches it before the reload ends that page (#174).
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('held') !== null) return;
+    sessionStorage.setItem('held', '1');
+    const real = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker['postMessage']>
+    ) {
+      const m = args[0] as { type?: string; action?: { type?: string } };
+      if (m?.type === 'dispatch' && m.action?.type === 'TourFinished') return;
+      real.apply(this, args);
+    } as Worker['postMessage'];
+  });
+  await keepTour(page);
+  await imported(page);
+  const tour = page.getByRole('dialog');
+  await tour.getByRole('button', { name: 'Skip' }).click();
+  await expect(tour).toBeHidden();
+
+  await page.reload();
+  await expect(page.locator('.groups li')).toHaveCount(12);
+  await expect(tour).toBeHidden();
+  // The page kept the choice until its core stored it; then a reload finds it in the core.
+  await expect.poll(() => page.evaluate(() => localStorage.length)).toBe(0);
   await page.reload();
   await expect(page.locator('.groups li')).toHaveCount(12);
   await expect(tour).toBeHidden();

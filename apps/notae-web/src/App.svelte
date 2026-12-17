@@ -44,6 +44,12 @@
    * busy Worker or a screen change can hold back.
    */
   let tourFinished = $state(false);
+  /**
+   * The tour was finished and the core may not have stored it: kept in the browser too, since a reload drops what the
+   * Worker has not read yet. The next page tells the core again (#174).
+   */
+  const TOUR_UNSTORED_KEY = 'notae-tour-unstored';
+  let tourUnstored = readTourUnstored();
   /** The first-run tour, over the library only, once an import's dialog is gone. */
   const tourShown = $derived(
     libraryShown && snapshot?.show_tour === true && importState === null && !tourFinished,
@@ -217,14 +223,40 @@
   function show(next: Snapshot): void {
     fromSearch = snapshot?.screen.type === 'Search' && next.screen.type === 'Library';
     snapshot = next;
-    // The core has it: General's Show the tour brings it back.
-    if (!next.show_tour) tourFinished = false;
+    if (!next.show_tour) {
+      // The core has it (when this page finished it: no tour is shown before a library either). General's Show the
+      // tour brings it back.
+      if (tourFinished && tourUnstored) keepTourUnstored(false);
+      tourFinished = false;
+    } else if (tourUnstored && !tourFinished) {
+      // Finished in a page that went before its Worker had read it.
+      tourFinished = true;
+      dispatch({ type: 'TourFinished' });
+    }
     if (library === null && next.screen.type === 'Library') warmPdfjs();
     library = keptLibrary(library, next);
     chooseLanguage(next.language);
     const syncShown = next.screen.type === 'Settings' || next.screen.type === 'Setup';
     if (next.sync.phase !== 'Off' || !syncShown) syncRefused = null;
     keepThumbnails(thumbnailNames([next, library]));
+  }
+
+  function readTourUnstored(): boolean {
+    try {
+      return localStorage.getItem(TOUR_UNSTORED_KEY) !== null;
+    } catch {
+      return false; // no storage: a reload may show the tour again
+    }
+  }
+
+  function keepTourUnstored(unstored: boolean): void {
+    tourUnstored = unstored;
+    try {
+      if (unstored) localStorage.setItem(TOUR_UNSTORED_KEY, '1');
+      else localStorage.removeItem(TOUR_UNSTORED_KEY);
+    } catch (error) {
+      console.warn('notae: cannot keep the finished tour in the browser:', error);
+    }
   }
 
   /** Shows Notae in the language of the setting [tag]: '' follows the browser. */
@@ -640,7 +672,10 @@
   {#if tourShown}
     <Tour
       send={(action) => {
-        if (action.type === 'TourFinished') tourFinished = true;
+        if (action.type === 'TourFinished') {
+          tourFinished = true;
+          keepTourUnstored(true);
+        }
         dispatch(action);
       }}
     />
