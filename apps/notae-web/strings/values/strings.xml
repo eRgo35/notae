@@ -45,7 +45,6 @@
     <string name="web_draw_set_only_off_text">This set’s own marks are removed.</string>
     <string name="web_draw_set_only_off_confirm">Use the score’s marks</string>
     <!-- The tour's cards on the web, for a mouse as much as for a finger (Android's tour_* speak of touch only). -->
-    <string name="web_tour_select_title">Select several</string>
-    <string name="web_tour_select_body">Choose Select in a score’s details, then pick more scores. Add the selection to a set, share it or favorite it.</string>
+    <string name="web_tour_select_body">Choose Select in the ⋮ menu, then pick more scores. Add the selection to a set, share it or favorite it.</string>
     <string name="web_tour_reading_body">Turn a page at its edge or with the arrow keys. Use Line by line to read notation one line at a time.</string>
 </resources>

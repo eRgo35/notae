@@ -1,11 +1,14 @@
 <script lang="ts">
-  // The first-run tour (#164, T7, Tour.kt): four cards (the library, press and hold to select, sets, reading) over
-  // the library. Skip on every card and Next on the last send TourFinished; Back returns a card (none before the
-  // first). Escape and the browser's Back (which reaches an open dialog as its cancel, lib/history.ts) return a card
-  // too, and on the first finish the tour as Skip does. A modal dialog named by its card: what is under it takes no
-  // clicks, keys or reading, and a polite live region reads out each new card.
+  // The first-run tour (#164, #189, T7, Tour.kt): four cards (the library, selecting several, sets, reading) over the
+  // library, with One UI's buttons: a flat Skip, the dots and a flat Next › in one bar, and on the last card the dots
+  // over one full-width Done; Skip and Done send TourFinished. There is no Back button: Escape, the browser's Back
+  // (which reaches an open dialog as its cancel, lib/history.ts) and a finger's swipe towards the end return a card,
+  // and the first two on the first card finish the tour as Skip does. A swipe towards the start is Next, never past the
+  // last card. A modal dialog named by its card: what is under it takes no clicks, keys or reading, and a polite live
+  // region reads out each new card. The pictures are small copies of the real screens, in the app's own words.
   import type { Action } from '../lib/core/types';
-  import { t } from '../lib/i18n';
+  import { setDetail } from '../lib/format';
+  import { t, tp } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
   import Icon from './Icon.svelte';
 
@@ -17,25 +20,50 @@
     body: StringKey;
   }[] = [
     { id: 'library', title: 'tour_library_title', body: 'tour_library_body' },
-    { id: 'select', title: 'web_tour_select_title', body: 'web_tour_select_body' },
+    { id: 'select', title: 'tour_select_title', body: 'web_tour_select_body' },
     { id: 'sets', title: 'tour_sets_title', body: 'tour_sets_body' },
     { id: 'reading', title: 'tour_reading_title', body: 'web_tour_reading_body' },
   ];
 
+  /** The library's own words in the pictures: a section, a set and its pieces, as a choir's library has them. */
+  const SECTION = 'Pieśni';
+  const SET = 'Pasterka';
+  const SET_DATE = '2026-12-24';
+  const PIECES = [
+    ['Wśród nocnej ciszy', 'Pieśni · 12'],
+    ['Adeste Fideles', 'Pieśni · 1'],
+    ['Transeamus', '119 · Schola'],
+  ] as const;
+
+  /** How far a finger goes across the card, in CSS pixels, before it turns it. */
+  const SWIPE = 48;
+
   let index = $state(0);
-  /** Which way the last change went: Next brings a card in from the end, Back from the start. */
+  /** Which way the last change went: Next brings a card in from the end, a step back from the start. */
   let way = $state<1 | -1>(1);
   let dialog = $state<HTMLDialogElement>();
   let nextButton = $state<HTMLButtonElement>();
+  let doneButton = $state<HTMLButtonElement>();
   let finished = false;
+  /** Where a finger came down on the card, or null. */
+  let downAt: number | null = null;
   const card = $derived(CARDS[index]!);
+  const last = $derived(index === CARDS.length - 1);
   const position = $derived(t('tour_position', index + 1, CARDS.length));
 
   $effect(() => {
     if (dialog !== undefined && !dialog.open) dialog.showModal();
   });
 
-  /** Once only: a double Skip, or Skip then Next, must not finish it twice. */
+  // Next is gone on the last card and Done on the others: the keyboard must not fall to the page under the dialog.
+  $effect(() => {
+    const target = last ? doneButton : nextButton;
+    if (dialog?.open && target !== undefined && !dialog.contains(document.activeElement)) {
+      target.focus();
+    }
+  });
+
+  /** Once only: a double Skip, or Skip then Done, must not finish it twice. */
   function finish(): void {
     if (finished) return;
     finished = true;
@@ -43,15 +71,12 @@
   }
 
   function next(): void {
-    if (index === CARDS.length - 1) {
-      finish();
-      return;
-    }
+    if (last) return;
     way = 1;
     index++;
   }
 
-  /** Back, Escape and the browser's Back: a card back, or out of the tour from the first. */
+  /** Escape and the browser's Back: a card back, or out of the tour from the first. */
   function back(): void {
     if (index === 0) {
       finish();
@@ -59,8 +84,6 @@
     }
     way = -1;
     index--;
-    // Back is disabled on the first card: the keyboard must not fall to the page under the dialog.
-    if (index === 0) nextButton?.focus();
   }
 
   function keyDown(event: KeyboardEvent): void {
@@ -79,6 +102,20 @@
   function closed(): void {
     if (!finished) finish();
   }
+
+  // A finger's swipe (not a mouse's drag): towards the start of the line reads on, towards the end goes back.
+  function pointerDown(event: PointerEvent): void {
+    downAt = event.pointerType === 'mouse' ? null : event.clientX;
+  }
+
+  function pointerUp(event: PointerEvent): void {
+    if (downAt === null) return;
+    const rtl = dialog !== undefined && getComputedStyle(dialog).direction === 'rtl';
+    const along = (downAt - event.clientX) * (rtl ? -1 : 1);
+    downAt = null;
+    if (along > SWIPE) next();
+    else if (along < -SWIPE && index > 0) back();
+  }
 </script>
 
 <dialog
@@ -90,62 +127,102 @@
   oncancel={cancel}
   onclose={closed}
 >
-  <div class="top">
-    <button type="button" class="text skip" onclick={finish}>{t('tour_skip')}</button>
-  </div>
-  <div class="middle">
+  <div
+    class="middle"
+    role="presentation"
+    onpointerdown={pointerDown}
+    onpointerup={pointerUp}
+    onpointercancel={() => (downAt = null)}
+  >
     {#key index}
       <div class="card" style:--way={way}>
         <h1 id="tour-title">{t(card.title)}</h1>
         <p id="tour-body">{t(card.body)}</p>
         <div class="picture {card.id}" aria-hidden="true">
           {#if card.id === 'library'}
-            <div class="search"><Icon name="search" /><span class="line"></span></div>
-          {:else if card.id === 'select'}
-            <div class="head"><span class="check on"></span><span class="line strong"></span></div>
-          {/if}
-          {#if card.id === 'library' || card.id === 'select'}
-            <div class="thumbs">
-              {#each [0, 1, 2, 3, 4, 5] as i (i)}
-                <div class="thumb">
-                  {#if card.id === 'select'}
-                    <span class="check" class:on={i === 0 || i === 4}></span>
-                    {#if i === 4}<span class="press"></span>{/if}
-                  {/if}
-                </div>
+            <div class="bar">
+              <span class="heading">
+                <b>{t('section_all')}</b>
+                <small>{tp('library_scores', 223, 223)}</small>
+              </span>
+              <Icon name="search" /><Icon name="more" />
+            </div>
+            <div class="chips">
+              {#each ['all_sections', 'all_composers', 'sort_number'] as const as chip (chip)}
+                <span class="chip">{t(chip)}<Icon name="down" /></span>
               {/each}
             </div>
-          {:else if card.id === 'sets'}
-            {#each [0, 1, 2] as i (i)}
-              <div class="set">
-                <span class="mark"><Icon name="sets" /></span>
-                <span class="lines">
-                  <span class="line strong"></span><span class="line"></span>
+            <span class="section">{SECTION}</span>
+            <div class="thumbs">
+              {#each [0, 1, 2] as i (i)}<span class="thumb"></span>{/each}
+            </div>
+            <div class="menu">
+              <span>{t('selection_select')}</span>
+              <span>{t('library_layout')}<em>{t('layout_relaxed')}</em></span>
+              <span>{t('screen_settings')}</span>
+            </div>
+          {:else if card.id === 'select'}
+            <b class="heading">{tp('selection_count', 2, 2)}</b>
+            <span class="all"><span class="check"></span>{t('selection_all')}</span>
+            <div class="thumbs">
+              {#each [0, 1, 2, 3, 4, 5] as i (i)}
+                <span class="thumb">
+                  <span class="check" class:on={i === 0 || i === 2}>
+                    {#if i === 0 || i === 2}<Icon name="check" />{/if}
+                  </span>
                 </span>
+              {/each}
+            </div>
+            <div class="actions">
+              <span><Icon name="star" />{t('selection_favorite')}</span>
+              <span><Icon name="sets" />{t('selection_add_to_set')}</span>
+              <span><Icon name="share" />{t('selection_share')}</span>
+              <!-- One score's details only: with two picked it waits, as on the real bar. -->
+              <span class="off"><Icon name="info" />{t('selection_details')}</span>
+            </div>
+          {:else if card.id === 'sets'}
+            <span class="heading">
+              <b>{SET}</b>
+              <small>{setDetail(SET_DATE, PIECES.length)}</small>
+            </span>
+            {#each PIECES as [title, detail], i (title)}
+              <div class="piece">
+                <span class="ordinal">{i + 1}</span>
+                <span class="words"><b>{title}</b><small>{detail}</small></span>
+                <span class="page"></span>
               </div>
             {/each}
           {:else}
-            <div class="page">
-              {#each [0, 1, 2, 3] as i (i)}<span class="staff"></span>{/each}
-              <span class="edge"><Icon name="next" /></span>
+            <small class="counter">{t('viewer_page_of', 2, 4)}</small>
+            <div class="reader">
+              <span class="edge"></span>
+              <span class="page">
+                {#each [0, 1, 2, 3] as i (i)}<span class="staff" class:on={i === 1}></span>{/each}
+              </span>
+              <span class="edge touched"></span>
             </div>
           {/if}
         </div>
       </div>
     {/key}
-    <div class="dots" role="img" aria-label={position}>
-      {#each CARDS as shown, i (shown.id)}
-        <span class:on={i === index}></span>
-      {/each}
-    </div>
   </div>
-  <div class="bottom">
-    <button type="button" class="pill" disabled={index === 0} onclick={back}>
-      {t('tour_back')}
-    </button>
-    <button type="button" class="pill primary" bind:this={nextButton} onclick={next}>
-      {t('tour_next')}
-    </button>
+  <div class="bottom" class:last>
+    {#if last}
+      <div class="dots" role="img" aria-label={position}>
+        {#each CARDS as shown, i (shown.id)}<span class:on={i === index}></span>{/each}
+      </div>
+      <button type="button" class="pill primary" bind:this={doneButton} onclick={finish}>
+        {t('tour_done')}
+      </button>
+    {:else}
+      <button type="button" class="text skip" onclick={finish}>{t('tour_skip')}</button>
+      <div class="dots" role="img" aria-label={position}>
+        {#each CARDS as shown, i (shown.id)}<span class:on={i === index}></span>{/each}
+      </div>
+      <button type="button" class="text next" bind:this={nextButton} onclick={next}>
+        {t('tour_next')}<Icon name="next" />
+      </button>
+    {/if}
   </div>
   <p class="sr" aria-live="polite">{t(card.title)}. {position}</p>
 </dialog>
@@ -167,14 +244,6 @@
     flex-direction: column;
     gap: 0;
   }
-  .top {
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--space-s) var(--space-l) 0;
-  }
-  .skip {
-    color: var(--text);
-  }
   .middle {
     display: flex;
     flex: 1;
@@ -183,7 +252,9 @@
     justify-content: center;
     min-height: 0;
     overflow: auto;
-    padding: 0 var(--space-l);
+    padding: var(--space-l) var(--space-l) 0;
+    /* The browser scrolls up and down; a sideways swipe is the tour's. */
+    touch-action: pan-y;
   }
   .card {
     display: flex;
@@ -205,140 +276,246 @@
     line-height: 1.45;
   }
   .picture {
+    position: relative;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     width: min(420px, 100%);
     height: 280px;
-    padding: 22px;
+    padding: 16px 18px;
+    overflow: hidden;
     border-radius: 28px;
     background: var(--surface);
+    color: var(--text);
+    text-align: start;
+    white-space: nowrap;
   }
-  .line {
-    display: block;
-    width: 96px;
-    height: 8px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--text-muted) 40%, transparent);
-  }
-  .line.strong {
-    width: 80px;
-    background: color-mix(in srgb, var(--text) 70%, transparent);
-  }
-  .search {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 18px;
-    background: var(--field);
-    color: var(--text-muted);
-  }
-  .search :global(svg) {
+  .picture :global(svg) {
+    flex: none;
     width: 18px;
     height: 18px;
   }
-  .head {
+  .heading {
+    display: grid;
+    flex: 1;
+    line-height: 1.25;
+  }
+  .heading b,
+  b.heading {
+    flex: none;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  small {
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+  .bar {
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  .chips {
+    display: flex;
+    gap: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    font-size: 10px;
+  }
+  .chip :global(svg) {
+    width: 10px;
+    height: 10px;
+  }
+  .section {
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
   }
   .thumbs {
     display: grid;
     flex: 1;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: 8px;
   }
-  .thumb {
+  .thumb,
+  .page {
     position: relative;
-    border-radius: 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 6px;
     background:
       repeating-linear-gradient(
           transparent 0 9px,
           color-mix(in srgb, var(--text-muted) 60%, transparent) 9px 10px
         )
-        12% 30% / 76% 60% no-repeat,
-      var(--field);
+        12% 40% / 76% 60% no-repeat,
+      var(--paper);
+  }
+  .menu {
+    position: absolute;
+    top: 50px;
+    inset-inline-end: 18px;
+    display: grid;
+    width: 150px;
+    padding: 4px 0;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    font-size: 11px;
+  }
+  .menu span {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 12px;
+  }
+  .menu em {
+    color: var(--accent);
+    font-size: 10px;
+    font-style: normal;
   }
   .check {
     display: inline-block;
     box-sizing: border-box;
-    width: 22px;
-    height: 22px;
-    border: 2px solid var(--text-muted);
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--text-muted);
     border-radius: 50%;
   }
   .thumb .check {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    top: 4px;
+    inset-inline-end: 4px;
   }
   .check.on {
+    display: inline-grid;
+    place-items: center;
     border-color: var(--accent);
     background: var(--accent);
+    color: var(--on-accent);
   }
-  .press {
-    position: absolute;
-    inset: 50% auto auto 50%;
-    width: 48px;
-    height: 48px;
-    border: 2px solid var(--accent);
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--accent) 25%, transparent);
-    transform: translate(-50%, -50%);
+  .check.on :global(svg) {
+    width: 11px;
+    height: 11px;
   }
-  .set {
+  .all {
+    display: inline-grid;
+    justify-items: center;
+    align-self: flex-start;
+    font-size: 9px;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: 8px;
+  }
+  .actions span {
+    display: grid;
+    justify-items: center;
+  }
+  .actions :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  .actions .off {
+    color: var(--text-muted);
+  }
+  .piece {
     display: flex;
     flex: 1;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
+    min-height: 0;
   }
-  .set .mark {
+  .ordinal {
     display: grid;
+    flex: none;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
     background: var(--accent-soft);
     color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
   }
-  .lines {
+  .words {
     display: grid;
-    gap: 8px;
+    flex: 1;
+    font-size: 13px;
+    line-height: 1.25;
   }
-  .page {
-    position: relative;
+  .words b {
+    font-weight: 500;
+  }
+  .words small {
+    font-size: 10px;
+  }
+  .piece .page {
+    height: 100%;
+    aspect-ratio: 0.75;
+  }
+  .counter {
+    align-self: flex-end;
+    font-size: 10px;
+  }
+  .reader {
     display: flex;
     flex: 1;
-    flex-direction: column;
-    justify-content: space-evenly;
-    padding: 12px 56px 12px 16px;
-    border-radius: 12px;
-    background: var(--paper);
-    box-shadow: var(--page-shadow);
-  }
-  .staff {
-    height: 18px;
-    background: repeating-linear-gradient(#55555b 0 1px, transparent 1px 4px);
+    gap: 10px;
+    min-height: 0;
   }
   .edge {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
     display: grid;
+    flex: 0.3;
     place-items: center;
-    width: 44px;
-    border-radius: 0 12px 12px 0;
+    border: 1.5px dashed var(--accent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  }
+  .edge.touched::after {
+    content: '';
+    width: 30px;
+    height: 30px;
+    box-sizing: border-box;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
     background: color-mix(in srgb, var(--accent) 25%, transparent);
-    color: var(--accent);
+  }
+  .reader .page {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    height: 100%;
+    aspect-ratio: 0.75;
+    margin-inline: auto;
+    padding: 6px;
+    background: var(--paper);
+  }
+  .staff {
+    height: 9px;
+    border-radius: 3px;
+    background: repeating-linear-gradient(
+      color-mix(in srgb, var(--text-muted) 60%, transparent) 0 1px,
+      transparent 1px 4px
+    );
+  }
+  /* The staff Widok nut (Line by line) picks out. */
+  .staff.on {
+    outline: 1px solid var(--accent);
+    background:
+      repeating-linear-gradient(var(--accent) 0 1px, transparent 1px 4px), var(--accent-soft);
   }
   .dots {
     display: flex;
     gap: 6px;
-    margin-top: 40px;
   }
   .dots span {
     width: 8px;
@@ -351,29 +528,52 @@
     background: var(--accent);
   }
   .bottom {
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 40px 28px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 12px var(--space-l) 24px;
   }
-  .pill {
-    min-height: 44px;
-    padding: 0 20px;
+  .bottom.last {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-m);
+  }
+  .text {
+    min-height: 48px;
+    padding: 0 var(--space-m);
     border: none;
-    border-radius: 22px;
-    background: var(--field);
-    color: var(--text);
+    border-radius: 24px;
+    background: none;
     font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
     cursor: pointer;
   }
+  .skip {
+    justify-self: start;
+    color: var(--text);
+  }
+  .next {
+    display: inline-flex;
+    justify-self: end;
+    align-items: center;
+    gap: 2px;
+    color: var(--accent);
+  }
+  .next :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
   .pill.primary {
-    align-self: auto;
+    width: min(560px, 100%);
+    min-height: 52px;
+    border: none;
+    border-radius: 26px;
     background: var(--accent);
     color: var(--on-accent);
+    font: inherit;
     font-weight: 600;
-  }
-  .pill:disabled {
-    opacity: 0.4;
-    cursor: default;
+    cursor: pointer;
   }
   @media (max-width: 599.98px) {
     h1 {
@@ -383,13 +583,14 @@
       margin-bottom: var(--space-l);
     }
     .picture {
-      height: 190px;
+      height: 200px;
     }
-    .dots {
-      margin-top: var(--space-l);
+    /* A phone shows one row of thumbnails, so the words keep their size. */
+    .select .thumb:nth-child(n + 4) {
+      display: none;
     }
     .bottom {
-      padding: 12px var(--space-m) var(--space-m);
+      padding: 12px var(--space-s) var(--space-m);
     }
   }
   /* A new card comes in from the side it travels from (Medium, emphasized), as Android's. */

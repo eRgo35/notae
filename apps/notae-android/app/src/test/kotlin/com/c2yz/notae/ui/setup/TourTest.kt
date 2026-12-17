@@ -20,7 +20,14 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import kotlin.math.abs
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.nav.NotaeNavDisplay
@@ -38,7 +45,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The first-run tour: four cards, Skip on each, Back and Next; over the library only; screenshots on a phone and a tablet. */
+/**
+ * The first-run tour: four cards with One UI's buttons (#189): a flat Skip, the dots and a flat Next in one bar, no Back
+ * button (the swipe and the system Back go back), one full-width Done on the last card; over the library only;
+ * screenshots on a phone and a tablet.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
@@ -49,7 +60,7 @@ class TourTest {
     private var finished = 0
     private var run by mutableIntStateOf(0)
 
-    private val titles = listOf("Your library", "Press and hold to select", "Sets", "Reading")
+    private val titles = listOf("Your library", "Select several", "Sets", "Reading")
 
     private fun show(dark: Boolean = false) {
         var density = Density(1f)
@@ -67,23 +78,29 @@ class TourTest {
         compose.waitForIdle()
     }
 
+    private fun swipe(next: Boolean) {
+        compose.onRoot().performTouchInput { if (next) swipeLeft() else swipeRight() }
+        compose.waitForIdle()
+    }
+
     @Test
-    fun tour_has_four_cards_in_order() {
+    fun tour_has_four_cards_in_order_each_with_its_picture() {
         show()
 
         titles.forEachIndexed { index, title ->
             compose.onNodeWithText(title).assertIsDisplayed()
             compose.onNodeWithContentDescription("Card ${index + 1} of 4").assertExists()
+            compose.onNodeWithTag(TOUR_PICTURE_TAGS[index]).assertIsDisplayed()
             if (index < titles.lastIndex) click("Next")
         }
         assertEquals(0, finished)
     }
 
     @Test
-    fun skip_on_every_card_finishes() {
+    fun skip_on_each_card_before_the_last_finishes() {
         show()
 
-        for (card in titles.indices) {
+        for (card in 0 until titles.lastIndex) {
             repeat(card) { click("Next") }
             compose.onNodeWithText(titles[card]).assertIsDisplayed()
             click("Skip")
@@ -99,43 +116,70 @@ class TourTest {
 
         click("Next")
 
-        val title = hasText("Press and hold to select")
+        val title = hasText("Select several")
         compose.onNode(title and SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
-        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Press and hold to select")).assertExists()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Select several")).assertExists()
     }
 
+    /** One UI's tours have no Back button: the swipe and the system Back go back. */
     @Test
-    fun next_on_last_finishes() {
+    fun no_card_has_a_back_button() {
+        show()
+
+        repeat(4) { card ->
+            compose.onNodeWithText("Back").assertDoesNotExist()
+            if (card < 3) click("Next")
+        }
+    }
+
+    /** The last card: only the dots and one full-width Done (no Skip, no Next). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun the_last_card_has_one_full_width_done() {
         show()
 
         repeat(3) { click("Next") }
-        assertEquals(0, finished)
-        // The last card ends the tour with Done, not Next (device check #16).
         compose.onNodeWithText("Next").assertDoesNotExist()
+        compose.onNodeWithText("Skip").assertDoesNotExist()
+        val window = compose.onRoot().getBoundsInRoot()
+        val done = compose.onNodeWithText("Done").getBoundsInRoot()
+        assertTrue("Done $done spans the window $window", done.width >= window.width - 48.dp)
         click("Done")
 
         assertEquals(1, finished)
     }
 
+    /** Skip at the start, the dots in the middle, Next at the end: one bar at the bottom. */
     @Test
-    fun back_returns_a_card() {
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun skip_dots_and_next_share_the_bottom_bar() {
         show()
 
-        click("Next")
-        compose.onNodeWithText("Press and hold to select").assertIsDisplayed()
-        click("Back")
-
-        compose.onNodeWithText("Your library").assertIsDisplayed()
+        val window = compose.onRoot().getBoundsInRoot()
+        val skip = compose.onNodeWithText("Skip").getBoundsInRoot()
+        val dots = compose.onNodeWithContentDescription("Card 1 of 4").getBoundsInRoot()
+        val next = compose.onNodeWithText("Next").getBoundsInRoot()
+        assertTrue("Skip $skip before the dots $dots", skip.right <= dots.left)
+        assertTrue("the dots $dots before Next $next", dots.right <= next.left)
+        for ((name, part) in listOf("Skip" to skip, "dots" to dots, "Next" to next)) {
+            assertTrue("$name $part in the bottom quarter of $window", part.top >= window.bottom - window.height / 4)
+        }
+        val middle = (dots.left + dots.right) / 2
+        assertTrue("the dots $dots centred in $window", abs((middle - (window.left + window.right) / 2).value) < 2f)
     }
 
     @Test
-    fun back_on_first_does_nothing() {
+    fun swiping_moves_between_cards_and_never_out_of_the_tour() {
         show()
 
-        compose.onNodeWithText("Back").performClick()
-        compose.waitForIdle()
-
+        swipe(next = false)
         compose.onNodeWithText("Your library").assertIsDisplayed()
+        swipe(next = true)
+        compose.onNodeWithText("Select several").assertIsDisplayed()
+        swipe(next = false)
+        compose.onNodeWithText("Your library").assertIsDisplayed()
+        repeat(4) { swipe(next = true) }
+        compose.onNodeWithText("Reading").assertIsDisplayed()
         assertEquals(0, finished)
     }
 
@@ -147,26 +191,38 @@ class TourTest {
         click("Next")
         compose.onNodeWithText("Skip").assertInsideWindow(compose)
         compose.onNodeWithText("Next").assertInsideWindow(compose)
-        compose.onNodeWithText("Back").assertInsideWindow(compose)
+        repeat(2) { click("Next") }
+        compose.onNodeWithText("Done").assertInsideWindow(compose)
     }
 
-    /** A phone on its side: every card's picture and dots sit between Skip and the Back/Next row (device check #6). */
+    /** A phone on its side: every card's picture sits above the bottom bar and inside the window (device check #6). */
     @Test
     @Config(qualifiers = "pl-w800dp-h360dp-xhdpi")
     fun phone_on_its_side_fits_each_card() {
         show()
 
         repeat(4) { card ->
-            val skip = compose.onNodeWithText("Pomiń").getBoundsInRoot()
-            val back = compose.onNodeWithText("Wstecz").getBoundsInRoot()
-            val picture = compose.onNodeWithTag(TOUR_PICTURE_TAG).getBoundsInRoot()
+            val bar = compose.onNodeWithText(if (card < 3) "Dalej" else "Gotowe").getBoundsInRoot()
+            val picture = compose.onNodeWithTag(TOUR_PICTURE_TAGS[card]).getBoundsInRoot()
             val dots = compose.onNodeWithContentDescription("Karta ${card + 1} z\u00A04").getBoundsInRoot()
-            for ((name, part) in listOf("picture" to picture, "dots" to dots)) {
-                assertTrue("card ${card + 1}: the $name $part above Back $back", part.bottom <= back.top)
-                assertTrue("card ${card + 1}: the $name $part below Skip $skip", part.top >= skip.bottom)
-            }
+            assertTrue("card ${card + 1}: the picture $picture above the bar $bar", picture.bottom <= bar.top)
+            assertTrue("card ${card + 1}: the picture $picture inside the window", picture.top >= 0.dp)
+            assertTrue("card ${card + 1}: the dots $dots above or beside the bar $bar", dots.bottom <= bar.bottom)
             if (card < 3) click("Dalej")
         }
+    }
+
+    /** Polish: "Zaznaczanie kilku", and the line view is "Widok nut" as in the viewer (N2), never "Linia po linii". */
+    @Test
+    @Config(qualifiers = "pl-w360dp-h640dp-xhdpi")
+    fun polish_names_select_several_and_the_line_view_as_the_apps_do() {
+        show()
+
+        click("Dalej")
+        compose.onNodeWithText("Zaznaczanie kilku").assertIsDisplayed()
+        repeat(2) { click("Dalej") }
+        compose.onNodeWithText("Widok nut", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Linia po linii", substring = true).assertDoesNotExist()
     }
 
     // In the shell: over the library while the core asks for it, and its end is the core's TourFinished.
@@ -203,7 +259,7 @@ class TourTest {
         val actions = mutableListOf<Action>()
         shell(Screen.Library, actions)
         click("Next")
-        compose.onNodeWithText("Press and hold to select").assertIsDisplayed()
+        compose.onNodeWithText("Select several").assertIsDisplayed()
 
         systemBack()
         compose.onNodeWithText("Your library").assertIsDisplayed()
@@ -232,11 +288,11 @@ class TourTest {
         compose.onNodeWithText("Skip").assertDoesNotExist()
     }
 
-    // Screenshots: card 2 of 4, as the board shows it.
+    // Screenshots: card 2 of 4, as the board shows it, and on a phone the other cards too (their pictures, #189).
 
-    private fun shot(name: String, dark: Boolean) {
+    private fun shot(name: String, dark: Boolean, card: Int = 1) {
         show(dark)
-        click("Next")
+        repeat(card) { click("Next") }
         compose.onRoot().captureRoboImage("src/test/screenshots/tour-$name-${if (dark) "dark" else "light"}.png")
     }
 
@@ -247,10 +303,32 @@ class TourTest {
     fun shot_tablet_dark() = shot("tablet", dark = true)
 
     @Test
+    fun shot_tablet_reading_light() = shot("tablet-reading", dark = false, card = 3)
+
+    @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun shot_phone_light() = shot("phone", dark = false)
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun shot_phone_dark() = shot("phone", dark = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun shot_phone_library_dark() = shot("phone-library", dark = true, card = 0)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun shot_phone_sets_light() = shot("phone-sets", dark = false, card = 2)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun shot_phone_reading_light() = shot("phone-reading", dark = false, card = 3)
+
+    @Test
+    @Config(qualifiers = "pl-w800dp-h360dp-xhdpi")
+    fun shot_phone_landscape_pl_light() {
+        show()
+        compose.onRoot().captureRoboImage("src/test/screenshots/tour-phone-landscape-pl-light.png")
+    }
 }
