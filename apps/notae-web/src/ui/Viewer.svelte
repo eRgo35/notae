@@ -647,16 +647,20 @@
    * While the screen changes (a view transition, motion.ts screenChange), the browser gives every tap to the page's
    * root, so one on the pages as the viewer comes in did not turn (#168): it is taken where it lands. Only then (not as
    * it leaves), only a single click (not the second of a double), and only on the pages: its place is the one in the
-   * sliding picture of the new screen, so within the slide's shift off their side it counts at their edge, and further
-   * out not at all.
+   * sliding picture of the new screen (W1 #214: it slides in from the right), so within a little shift off their side
+   * it counts at their edge, and further out not at all.
    */
   function rootTapped(event: MouseEvent): void {
-    if (event.target !== document.documentElement || !areaBox) return;
-    if (document.documentElement.dataset.screenChange !== 'forward' || event.detail > 1) return;
+    const root = document.documentElement;
+    if (event.target !== root || !areaBox) return;
+    if (root.dataset.screenChange !== 'over' || event.detail > 1) return;
     if (document.querySelector('dialog[open]') !== null) return;
     const box = areaBox.getBoundingClientRect();
     if (event.clientY < box.top || event.clientY > box.bottom) return;
-    const x = event.clientX - box.left;
+    // Where the sliding picture of the new screen is now: none where the browser draws no view transition.
+    const sliding = getComputedStyle(root, '::view-transition-new(root)').transform;
+    const shift = sliding === '' || sliding === 'none' ? 0 : new DOMMatrix(sliding).e;
+    const x = event.clientX - shift - box.left;
     if (x < -motion.shift || x > box.width + motion.shift) return;
     tapAt(Math.min(Math.max(x, 0), box.width), box.width);
   }
@@ -1629,6 +1633,24 @@
   }
   dialog.menu::backdrop {
     background: none;
+  }
+  /* It grows from its button, above its end, fading in (W1, #214); with less motion it only fades. */
+  dialog.menu[open] {
+    transform-origin: top right;
+    animation: menu-in var(--motion-quick) var(--ease-emphasized);
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes menu-in {
+      from {
+        opacity: 0;
+      }
+    }
   }
   .menu h2 {
     margin: var(--space-s) var(--space-m) var(--space-xs);

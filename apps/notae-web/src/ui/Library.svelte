@@ -879,7 +879,11 @@
   ul.grid.relaxed li {
     contain-intrinsic-size: auto 18rem;
   }
-  /* The details pane on the right (W1): it slides in from the end (W4, Medium). */
+  /* The details pane on the right (W1): it slides in whole from the window's edge, as the Android app's (#214,
+     Medium); the page does not scroll sideways while it is off the edge. */
+  .library.split {
+    overflow-x: clip;
+  }
   .pane {
     position: sticky;
     top: 0;
@@ -892,8 +896,7 @@
   }
   @keyframes pane-in {
     from {
-      opacity: 0;
-      transform: translateX(var(--motion-shift));
+      transform: translateX(100%);
     }
   }
   /* A narrow window: the details are a sheet at most 640 px wide, over a scrim, sliding up (W4, Medium). */
@@ -968,7 +971,10 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pane,
+    /* Less motion: the pane fades in where it stands. */
+    .pane {
+      animation: fade-in var(--motion-short) linear both;
+    }
     .sheet {
       animation: none;
     }

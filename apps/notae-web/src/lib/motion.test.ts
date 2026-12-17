@@ -23,6 +23,7 @@ test('tokens_match_android', () => {
   // NotaeMotion (Motion.kt, Tokens.kt) and the screen fades of the W4 motion spec.
   expect(motion).toEqual({
     short: 120,
+    quick: 150,
     medium: 220,
     long: 300,
     fadeOut: 90,
@@ -32,6 +33,7 @@ test('tokens_match_android', () => {
   const style = getComputedStyle(document.documentElement);
   const token = (name: string) => style.getPropertyValue(name).trim();
   expect(token('--motion-short')).toBe('120ms');
+  expect(token('--motion-quick')).toBe('150ms');
   expect(token('--motion-medium')).toBe('220ms');
   expect(token('--motion-long')).toBe('300ms');
   expect(token('--motion-fade-out')).toBe('90ms');
