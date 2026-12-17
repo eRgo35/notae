@@ -154,7 +154,7 @@ internal fun gridColumns(chrome: Chrome, paneOpen: Boolean, selecting: Boolean, 
 }
 
 /** The side menu's width (T1). */
-private val SIDE_PANEL_WIDTH = 248.dp
+private val SIDE_PANEL_WIDTH = 268.dp
 
 /** The side menu and the gap after it. */
 private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp

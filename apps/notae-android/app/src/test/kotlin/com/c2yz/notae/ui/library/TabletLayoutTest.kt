@@ -184,12 +184,23 @@ class TabletLayoutTest {
     fun polish_menu_label_is_whole_in_large_text() = menuLabelWhole()
 
     private fun menuLabelWhole() {
+        val text = menuLabelLayout()
+        assertFalse("the label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.hasVisualOverflow)
+    }
+
+    /** At font scale 1.0 the 268 dp menu fits "Wszystkie utwory" on one line beside its count (#218). */
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun polish_menu_label_is_one_line() {
+        assertEquals(1, menuLabelLayout().lineCount)
+    }
+
+    private fun menuLabelLayout(): TextLayoutResult {
         show(library)
         val label = compose.onNode(hasText("Wszystkie utwory") and hasAnyAncestor(hasTestTag(SIDE_PANEL_TAG)), useUnmergedTree = true)
         val layout = mutableListOf<TextLayoutResult>()
         label.assertIsDisplayed().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-        val text = layout.first()
-        assertFalse("the label is cut short", (0 until text.lineCount).any { text.isLineEllipsized(it) } || text.hasVisualOverflow)
+        return layout.first()
     }
 
     /** Upright and unfolded under two panes (#163), the details are a sheet over the library: the menu stays. */
