@@ -49,10 +49,15 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
+- [ ] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
+- [ ] [#195](https://github.com/eRgo35/notae/issues/195) test(web): WebKit sets.spec 'the rows a dragged row passes glide out of its way' is flaky
+- [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
+- [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
+- [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 
 ## Later
 
