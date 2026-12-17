@@ -146,29 +146,32 @@ test('closing the score leaves the library where it was, with the details beside
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
   // The grid has fewer columns beside the details, and the score stays in view.
   await expect(score).toBeInViewport();
-  const scrolledWith = await page.evaluate(() => document.documentElement.scrollTop);
-  // Scrolled a little, as a reader does: the place to come back to is not where the card was put.
-  await page.mouse.move(300, 300);
-  await page.mouse.wheel(0, -150);
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollTop))
-    .toBeLessThan(scrolledWith);
-  // WebKit scrolls on for a moment after the wheel: the place counts once it rests.
-  const beside = await page.evaluate(async () => {
-    const root = document.documentElement;
-    let last = -1;
-    while (root.scrollTop !== last) {
-      last = root.scrollTop;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    return last;
-  });
+  // Once the details have slid in: a click on Open score while it still moves is retried by Playwright, which scrolls
+  // the page to it, away from the place measured below (#185).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  // Read on a little: the place to come back to is not where the card was put. At once, not by the wheel, whose
+  // smooth scroll WebKit can hold up on a busy machine for longer than any wait for it to rest (#185).
+  await page.evaluate(() => window.scrollBy({ top: 150, behavior: 'instant' }));
+  // The place is where the score is on the screen, not the scroll: scores out of view are laid out at an estimated
+  // height (content-visibility), which can change while the score is open (#185).
+  const top = () => score.evaluate((element) => Math.round(element.getBoundingClientRect().top));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  const place = await top();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
   await expect(score).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(beside);
+  await expect.poll(top).toBe(place);
 });
 
 test('keys and taps on the outer thirds turn the pages', async ({ page }) => {

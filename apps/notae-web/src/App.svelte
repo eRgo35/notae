@@ -82,6 +82,12 @@
   let backfill: AbortController | null = null;
   /** Where the library was scrolled when another screen came over it: the page is that screen's until it goes. */
   let placeOfLibrary = 0;
+  /**
+   * The first score on the screen as another screen came over the library, and its top on the screen. The scores above
+   * it may come back at other heights (content-visibility keeps only an estimate of a score out of view), so the place
+   * is put back by it, not by the scroll alone (#185).
+   */
+  let scoreAtPlace: { id: string; top: number } | null = null;
   /** Another screen is over the library, or was until this update. */
   let libraryAway = false;
   /** Where Search was scrolled when a score opened over it: Search is built again when the score closes. */
@@ -258,6 +264,16 @@
     } catch (error) {
       console.warn('notae: cannot keep the finished tour in the browser:', error);
     }
+  }
+
+  /** The first score in [box] that is on the screen, with its top on the screen. */
+  function firstScoreOnScreen(box: HTMLElement | undefined): { id: string; top: number } | null {
+    for (const score of box?.querySelectorAll<HTMLElement>('[data-selection-id]') ?? []) {
+      const { top, bottom } = score.getBoundingClientRect();
+      const id = score.dataset.selectionId;
+      if (bottom > 0 && id !== undefined) return { id, top };
+    }
+    return null;
   }
 
   /** Shows Notae in the language of the setting [tag]: '' follows the browser. */
@@ -485,6 +501,7 @@
   $effect.pre(() => {
     if (libraryShown) return;
     placeOfLibrary = window.scrollY;
+    scoreAtPlace = firstScoreOnScreen(untrack(() => keptBox));
     libraryAway = true;
     const active = document.activeElement;
     opener =
@@ -496,8 +513,15 @@
   $effect(() => {
     if (!libraryShown || !libraryAway) return;
     libraryAway = false;
-    if (placeOfLibrary !== 0) window.scrollTo(0, placeOfLibrary);
+    if (placeOfLibrary !== 0) {
+      window.scrollTo(0, placeOfLibrary);
+      const at = scoreAtPlace;
+      const score =
+        at && untrack(() => keptBox)?.querySelector(`[data-selection-id="${CSS.escape(at.id)}"]`);
+      if (at && score) window.scrollBy(0, score.getBoundingClientRect().top - at.top);
+    }
     placeOfLibrary = 0;
+    scoreAtPlace = null;
     // The screen that had the keyboard is gone: open details get it back, as when they opened; else what opened it.
     const from = opener;
     opener = null;

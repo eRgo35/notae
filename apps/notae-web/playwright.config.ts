@@ -14,7 +14,13 @@ const desktopIgnore = ['perf.spec.ts', 'devices.spec.ts'];
 export default defineConfig({
   testDir: 'e2e',
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
-  use: { baseURL: `http://127.0.0.1:${port}`, serviceWorkers: 'block' },
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    serviceWorkers: 'block',
+    // In CI, a failed test keeps its trace and a screenshot in test-results/, which ci.yml uploads (#173).
+    trace: env.CI ? 'retain-on-failure' : 'off',
+    screenshot: env.CI ? 'only-on-failure' : 'off',
+  },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: desktopIgnore },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: desktopIgnore },

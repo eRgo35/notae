@@ -172,6 +172,13 @@ jobs:
         run: pnpm build
       - name: Playwright in Chromium, Firefox and WebKit
         run: pnpm e2e
+      - name: Keep the Playwright traces and screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: apps/notae-web/test-results
+          if-no-files-found: ignore
 
   gradle:
     name: Gradle gates
