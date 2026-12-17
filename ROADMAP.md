@@ -81,6 +81,7 @@ Merged into v0.22.0 (one release, maintainer 2026-12-15)
 - [ ] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
 - [ ] [#218](https://github.com/eRgo35/notae/issues/218) Side menu: "Wszystkie utwory" wraps to two lines on the tablet
 - [ ] [#219](https://github.com/eRgo35/notae/issues/219) Library beside details: the filter row is cut at the pane's edge instead of scrolling
+- [ ] [#220](https://github.com/eRgo35/notae/issues/220) Set beside score details: two cards highlighted blue at once
 
 ## Later
 
