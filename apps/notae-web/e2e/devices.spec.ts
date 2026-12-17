@@ -74,3 +74,37 @@ test('the ⋮ next to search: its items, Layout, and Select with nothing picked 
   await expect(page.getByRole('heading', { name: /selected$/ })).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(12);
 });
+
+test('Relaxed sets take one column on a phone and two on a tablet (#190)', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole('navigation').getByRole('button', { name: /^Sets/ }).tap();
+  for (const name of ['Advent', 'Lent']) {
+    await page.getByRole('button', { name: 'New set' }).tap();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', { name: 'Save set' }).tap();
+    await expect(dialog).toBeHidden();
+    // A new set opens.
+    await page.getByRole('button', { name: 'Back to sets' }).tap();
+  }
+  await page.getByRole('button', { name: 'More options' }).tap();
+  await page.getByRole('menuitem', { name: /^Layout/ }).tap();
+  await page.getByRole('radio', { name: 'Relaxed' }).check();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  const cards = page.locator('ul.cards.relaxed li');
+  await expect(cards).toHaveCount(2);
+  const [first, second] = [
+    (await cards.nth(0).boundingBox())!,
+    (await cards.nth(1).boundingBox())!,
+  ];
+  const phone = (page.viewportSize()?.width ?? 0) < 600;
+  // A phone stacks the cards; a tablet sets them side by side.
+  if (phone) expect(second.y).toBeGreaterThan(first.y);
+  else expect(second.y).toBeCloseTo(first.y, 0);
+  await fitsWidth(page);
+});
