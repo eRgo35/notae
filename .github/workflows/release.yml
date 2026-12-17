@@ -1,7 +1,7 @@
 name: Release
 
 # Cuts a signed Android release from a pushed `vX.Y.Z` tag (docs/android-release.md). It checks
-# the tag and that CI already passed on the tagged commit (it does not run the gates again), builds
+# the tag (the gates run locally before the tag is pushed: scripts/pre-push-gates.sh), builds
 # the release APK and AAB signed with the repository's release key, verifies both against the
 # pinned certificate and attaches the APK to the GitHub Release with the notes in
 # docs/release-notes/vX.Y.Z.md. The AAB is kept as the workflow artifact `notae-vX.Y.Z` and, when
@@ -37,13 +37,11 @@ env:
 
 jobs:
   preflight:
-    name: Check the tag, version, notes, secrets and CI
+    name: Check the tag, version, notes and secrets
     if: github.event_name == 'push'
     runs-on: ${{ vars.LOCAL_RUNNER == 'on' && github.event_name != 'pull_request' && fromJSON('["self-hosted","notae"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
-      actions: read
-      checks: read
     steps:
       - name: Check that the signing secrets and the library key are configured
         env:
@@ -72,17 +70,6 @@ jobs:
           [ -f "docs/release-notes/$TAG.md" ] || { echo "::error::missing docs/release-notes/$TAG.md"; exit 1; }
           git fetch -q origin main
           git merge-base --is-ancestor HEAD origin/main || { echo "::error::tag $TAG is not on main"; exit 1; }
-      - name: Check that CI passed on the tagged commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # Each of ci.yml's jobs has a successful check run on the commit. The check runs, not the list of workflow
-        # runs, which GitHub indexes late during an Actions incident.
-        run: |
-          for job in "Rust checks" "Rust tests and coverage" "Gradle gates"; do
-            passed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -f check_name="$job" \
-              --jq '[.check_runs[] | select(.conclusion == "success")] | length')
-            [ "$passed" -ge 1 ] || { echo "::error::CI job \"$job\" has not passed on $GITHUB_SHA; let CI pass on main (or run it with gh workflow run ci.yml), then delete and push the tag again"; exit 1; }
-          done
 
   release:
     name: Build, sign, verify and publish
@@ -151,6 +138,22 @@ jobs:
             exit 1
           fi
           cp "$aab" "dist/notae-${TAG#v}.aab"
+      - name: Check 16 KB page alignment
+        # `shell: bash` adds pipefail, so a failed llvm-readelf fails the check.
+        shell: bash
+        run: |
+          apk=apps/notae-android/app/build/outputs/apk/release/app-release.apk
+          readelf=$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          unzip -o -q "$apk" 'lib/arm64-v8a/*.so' -d "$RUNNER_TEMP/apk-libs"
+          for so in "$RUNNER_TEMP"/apk-libs/lib/arm64-v8a/*.so; do
+            if "$readelf" -l -W "$so" | awk '$1 == "LOAD" && $NF != "0x4000" && $NF != "0x10000" { bad = 1 } END { exit bad }'; then
+              echo "16 KB aligned: ${so##*/}"
+            else
+              echo "::error::${so##*/} has a LOAD segment aligned below 16 KB"
+              exit 1
+            fi
+          done
       - name: Keep the APK and AAB as workflow artifacts
         uses: actions/upload-artifact@v7
         with:

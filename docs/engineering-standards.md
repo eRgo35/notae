@@ -93,8 +93,8 @@ CI also checks that the release APK is 16 KB-aligned (`zipalign -c -P 16` and ev
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | push to `main`, pull requests, manual, and called by `release.yml`; push and PR runs skip changes to only Markdown or `docs/` | Four jobs with `contents: read`. **Rust checks** and **Rust tests and coverage**: the `cargo` gates above and the license notices. **Web gates**: the six `pnpm` gates above, after installing Node from `.nvmrc`, pnpm through corepack, `wasm-bindgen` and Playwright's Chromium, Firefox and WebKit (with their system libraries; this job always runs on GitHub's machines, as Playwright's WebKit does not run on the maintainer's Fedora runner), plus `pnpm build`; the pnpm store is cached (keyed on `pnpm-lock.yaml`). **Gradle gates**: the Gradle command above, then the 16 KB check; it uploads the Roborazzi diffs when a gate fails. Superseded branch/PR runs are cancelled; `main` runs are not. The Rust job frees preinstalled runner directories and sets `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0`; the Cargo registry and git sources are cached (keyed on `Cargo.lock`), `target/` is not. |
-| `release.yml` | push of a `v*` tag | Checks the tag (`vX.Y.Z`, equal to the workspace version, on `main`, with release notes) and the signing secrets, checks that CI passed on the tagged commit, builds the APK and AAB signed with the release key, verifies them against the pinned certificate, publishes the GitHub Release with the APK and keeps the AAB as a workflow artifact for Google Play. See [`android-release.md`](android-release.md). |
+| `scripts/pre-push-gates.sh` | local pre-push hook, on pushing a `v*` tag | Runs `scripts/check.sh full` on this machine and stops the push when a gate fails. GitHub runs no gates (removed 2026-12-17: its runners failed timing-sensitive tests that pass here). |
+| `release.yml` | push of a `v*` tag | Checks the tag (`vX.Y.Z`, equal to the workspace version, on `main`, with release notes) and the signing secrets, builds the APK and AAB, checks the 16 KB page alignment signed with the release key, verifies them against the pinned certificate, publishes the GitHub Release with the APK and keeps the AAB as a workflow artifact for Google Play. See [`android-release.md`](android-release.md). |
 | `audit.yml` | weekly, manual | `cargo deny check advisories` so new RustSec entries surface without code changes; never blocks a release. |
 | `dependabot.yml` | weekly | Grouped Cargo and GitHub Actions update PRs, merged by hand. |
 
@@ -107,7 +107,7 @@ The workflows use first-party `actions/*`, pinned by major version, and one thir
 | BASE-001 | pass | important | `AGENTS.md` is canonical and points to these commands. |
 | BASE-002 | pass | blocking | `rust-toolchain.toml` pins Rust 1.98.1, rustfmt, and clippy. |
 | BASE-003 | pass | blocking | Root `Cargo.lock` is present. |
-| BASE-004 | pass | blocking | `scripts/check.sh` runs the documented gates, including the Gradle gates, without hidden flags; CI runs all of them plus the 16 KB check. |
+| BASE-004 | pass | blocking | `scripts/check.sh` runs the documented gates, including the Gradle gates, without hidden flags; the pre-push hook runs them before a release tag; `release.yml` adds the 16 KB check. |
 | BASE-005 | pass | advisory | `cargo fmt --check` runs in `scripts/check.sh` and in CI. |
 | BASE-006 | pass | important | Clippy warnings are denied across all targets. |
 | BASE-007 | pass | important | Workspace and production-only Clippy passes provide static analysis. |

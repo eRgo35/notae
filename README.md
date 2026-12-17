@@ -3,7 +3,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/eRgo35/notae/actions/workflows/ci.yml"><img src="https://github.com/eRgo35/notae/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/eRgo35/notae/releases/latest"><img src="https://img.shields.io/github/v/release/eRgo35/notae" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
   <a href="#android"><img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64-3DDC84?logo=android&amp;logoColor=white" alt="Android 8.0+ (API 26), arm64"></a>

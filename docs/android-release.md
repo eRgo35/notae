@@ -60,8 +60,8 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
 
 1. On `main`, bump `[workspace.package] version` in the root `Cargo.toml` and the `version = "…"` of every internal path dependency in the crates' `Cargo.toml` files, then regenerate the lockfile (`cargo update --workspace`). The Gradle build reads `versionName` from that version and derives `versionCode` as `(1 << 24) | major << 16 | minor << 8 | patch` (`apps/notae-android/buildSrc/src/main/kotlin/VersionCode.kt`, the formula every release has used), so the code rises with every semantic-version increase. Version 0.2.2 is `16777730`, 0.5.0 is `16778496`.
 2. Check the version's milestone (`vX.Y.Z`): every issue in it is closed, and any that is not is moved to the next version's milestone (create it if needed; `docs/agents/issue-tracker.md`). Update the released-versions paragraph of `ROADMAP.md`; its planned part follows the milestones by itself. Add `docs/release-notes/vX.Y.Z.md`. It becomes the hand-written section of the GitHub Release; GitHub's generated notes are appended after it. State what was and was not verified on a physical device. From 0.21.0 the notes have a "Web app" section that describes the web changes of that release (the web app is released with the Android app, so it no longer says it is updated separately).
-3. Run `scripts/check.sh full`, then commit (`chore(release): vX.Y.Z`), push `main` and wait for CI to pass.
-4. Tag that commit and push the tag:
+3. Commit (`chore(release): vX.Y.Z`) and push `main`. GitHub runs no gates.
+4. Tag that commit and push the tag. The pre-push hook (`scripts/pre-push-gates.sh`) runs `scripts/check.sh full` here first and stops the push if a gate fails:
 
    ```sh
    git tag -a vX.Y.Z -m "Notae vX.Y.Z"
@@ -69,8 +69,8 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
    ```
 
 5. `release.yml` then:
-   - refuses, before building anything, when a release secret is missing, the tag is not `vMAJOR.MINOR.PATCH`, does not equal `v` plus the workspace version at the tag, has no release notes at the tag, is not on `main`, or is on a commit `ci.yml` has not passed on (step 3's run; it does not run the gates again);
-   - builds the signed release APK and AAB;
+   - refuses, before building anything, when a release secret is missing, the tag is not `vMAJOR.MINOR.PATCH`, does not equal `v` plus the workspace version at the tag, has no release notes at the tag, or is not on `main`;
+   - builds the signed release APK and AAB and checks the APK's 16 KB page alignment;
    - runs `scripts/verify-release-apk.sh`, which checks `versionName`, `versionCode`, `apksigner verify` (v2 scheme), that the certificate is not the Android debug certificate and that it equals the pinned fingerprint, and writes `notae-X.Y.Z-arm64.apk` plus `.sha256`; then checks the AAB's certificate;
    - keeps the APK, its checksum and `notae-X.Y.Z.aab` as workflow artifacts (the AAB is for a store upload; it is not attached to the release);
    - publishes the GitHub Release with the hand-written notes followed by GitHub's generated notes, and the APK and its `.sha256` attached.
@@ -157,7 +157,7 @@ gh variable set LOCAL_RUNNER --body on
 ```
 
 - Jobs go to it only for pushes to `main`, tags and manual runs, and only while the repository variable
-  `LOCAL_RUNNER` is `on` (`ci.yml`, `release.yml`). Pull requests and the web job always run on GitHub's machines.
+  `LOCAL_RUNNER` is `on` (`release.yml`). Off since 2026-12-17.
 - The repository requires approval before any outside contributor's pull request runs a workflow, since a pull
   request can change the workflow it runs.
 - When the machine is off, `gh variable set LOCAL_RUNNER --body off` sends everything back to GitHub; jobs queued
