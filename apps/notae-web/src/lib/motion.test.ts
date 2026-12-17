@@ -1,6 +1,14 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import '../look.css';
-import { duration, glide, motion, places, reducedMotion, screenChange } from './motion';
+import {
+  closeDialog,
+  duration,
+  glide,
+  motion,
+  places,
+  reducedMotion,
+  screenChange,
+} from './motion';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -167,4 +175,44 @@ test('a view transition the browser aborts leaves no promise unhandled', async (
   } finally {
     window.removeEventListener('unhandledrejection', listen);
   }
+});
+
+test('close_dialog: it closes at once, and a copy of it fades and scales down where it stood (#214)', async () => {
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.innerHTML = '<h2 id="title">Delete set?</h2><button>Delete</button>';
+  dialog.showModal();
+  for (const animation of dialog.getAnimations()) animation.finish();
+  const box = dialog.getBoundingClientRect();
+  closeDialog(dialog);
+  // The dialog itself is closed: what closing it does (its close event, the keyboard back) happens at once.
+  expect(dialog.open).toBe(false);
+  const copy = document.querySelector<HTMLDialogElement>('dialog.leaving')!;
+  expect(copy).not.toBe(dialog);
+  expect(copy.matches(':popover-open')).toBe(true);
+  expect(copy.inert).toBe(true);
+  expect(copy.getAttribute('aria-hidden')).toBe('true');
+  expect(copy.querySelector('[id]')).toBeNull();
+  expect(copy.querySelector('h2')?.textContent).toBe('Delete set?');
+  const at = copy.getBoundingClientRect();
+  expect([at.left, at.top, at.width, at.height]).toEqual([
+    box.left,
+    box.top,
+    box.width,
+    box.height,
+  ]);
+  // Its way in played backwards: Medium, emphasized.
+  const [out] = copy.getAnimations();
+  const timing = out!.effect!.getComputedTiming();
+  expect(timing.duration).toBe(motion.medium);
+  expect(timing.direction).toBe('reverse');
+  for (const animation of copy.getAnimations({ subtree: true })) animation.finish();
+  await vi.waitFor(() => expect(copy.isConnected).toBe(false));
+  dialog.remove();
+});
+
+test('close_dialog: a closed dialog stays as it is', () => {
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  closeDialog(dialog);
+  expect(document.querySelector('dialog.leaving')).toBeNull();
+  dialog.remove();
 });

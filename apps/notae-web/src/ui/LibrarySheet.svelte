@@ -1,6 +1,7 @@
 <script lang="ts">
   // The Library sheet: the library's name, the link it is kept up to date from (how the last check
   // went, Check now, Stop updating), a ZIP or link to replace it with, and Scan library.
+  import { closeDialog } from '../lib/motion';
   import { linkStatusText } from '../lib/format';
   import { t } from '../lib/i18n';
   import type { LinkStatus } from '../lib/protocol';
@@ -40,11 +41,19 @@
   $effect(() => {
     if (dialog === undefined) return;
     if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) closeDialog(dialog);
   });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="library-sheet-title" onclose={onClose}>
+<dialog
+  bind:this={dialog}
+  aria-labelledby="library-sheet-title"
+  oncancel={(event) => {
+    event.preventDefault();
+    if (dialog !== undefined) closeDialog(dialog);
+  }}
+  onclose={onClose}
+>
   <h2 id="library-sheet-title">{name ?? t('web_library')}</h2>
   {#if link !== null}
     <section class="link">
@@ -77,7 +86,9 @@
     <button type="button" class="text" disabled={!rescanEnabled} onclick={onRescan}>
       {t('library_scan')}
     </button>
-    <button type="button" class="text" onclick={() => dialog?.close()}>{t('dismiss')}</button>
+    <button type="button" class="text" onclick={() => dialog !== undefined && closeDialog(dialog)}>
+      {t('dismiss')}
+    </button>
   </div>
 </dialog>
 

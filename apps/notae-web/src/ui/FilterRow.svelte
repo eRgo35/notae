@@ -4,6 +4,7 @@
   // none. The layout and the sort are in the ⋮ next to search (LibraryMenu.svelte, #207). Each chooser is a short
   // radio list dropping down from its chip (Dropdown.svelte, #214); on a phone it is a dialog, as the Android phone
   // keeps its sheet. A choice closes it and goes to the core.
+  import { closeDialog } from '../lib/motion';
   import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import ComposerChip from './ComposerChip.svelte';
@@ -41,7 +42,7 @@
   }
 
   function choose(action: Action): void {
-    dialog?.close();
+    if (dialog?.open === true) closeDialog(dialog);
     send(action);
   }
 
@@ -82,7 +83,14 @@
   </div>
 {/if}
 
-<dialog bind:this={dialog} aria-labelledby="filter-title">
+<dialog
+  bind:this={dialog}
+  oncancel={(event) => {
+    event.preventDefault();
+    if (dialog !== undefined) closeDialog(dialog);
+  }}
+  aria-labelledby="filter-title"
+>
   {#if chooser !== null}
     <h2 id="filter-title">{chooser.title}</h2>
     <div class="choices" role="radiogroup" aria-labelledby="filter-title">
@@ -99,7 +107,11 @@
       {/each}
     </div>
     <div class="actions">
-      <button type="button" class="text" onclick={() => dialog?.close()}>
+      <button
+        type="button"
+        class="text"
+        onclick={() => dialog !== undefined && closeDialog(dialog)}
+      >
         {t('dismiss')}
       </button>
     </div>

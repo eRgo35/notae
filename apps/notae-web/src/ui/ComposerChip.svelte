@@ -3,6 +3,7 @@
   // `ComposerChip` and `ComposerSheet`): a chip with the composer shown, which opens the view's
   // composers as a radio list, All composers first, each with its count: dropping down from the chip
   // (Dropdown.svelte, #214), on a phone in a dialog, as the Android phone keeps its sheet.
+  import { closeDialog } from '../lib/motion';
   import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import Dropdown from './Dropdown.svelte';
@@ -18,7 +19,7 @@
   const name = $derived(current?.name ?? t('all_composers'));
 
   function choose(composer: string | null): void {
-    dialog?.close();
+    if (dialog?.open === true) closeDialog(dialog);
     send({ type: 'SelectComposerFilter', name: composer });
   }
 </script>
@@ -43,7 +44,14 @@
   {name}
 </Dropdown>
 
-<dialog bind:this={dialog} aria-labelledby="composer-title">
+<dialog
+  bind:this={dialog}
+  oncancel={(event) => {
+    event.preventDefault();
+    if (dialog !== undefined) closeDialog(dialog);
+  }}
+  aria-labelledby="composer-title"
+>
   <h2 id="composer-title">{t('library_composers')}</h2>
   <div class="choices" role="radiogroup" aria-labelledby="composer-title">
     <label>
@@ -69,7 +77,7 @@
     {/each}
   </div>
   <div class="actions">
-    <button type="button" class="text" onclick={() => dialog?.close()}>
+    <button type="button" class="text" onclick={() => dialog !== undefined && closeDialog(dialog)}>
       {t('dismiss')}
     </button>
   </div>

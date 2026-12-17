@@ -138,3 +138,64 @@ export function glide(from: Map<Element, DOMRect>): void {
     });
   }
 }
+
+/**
+ * Closes [dialog] as the Android app's do (#214): the reverse of its way in (look.css `dialog-in`), fading and scaling
+ * down where it stands over its scrim fading out; with less motion it only fades. The dialog itself closes at once, so
+ * its close event, the keyboard going back and whatever its owner does next happen as before; what is seen leaving is a
+ * copy of it, over the page (a popover) but out of reach of the pointer, the keyboard and screen readers, taken away
+ * once it has gone.
+ */
+export function closeDialog(dialog: HTMLDialogElement): void {
+  if (!dialog.open) return;
+  const box = dialog.getBoundingClientRect();
+  const copy = dialog.cloneNode(true) as HTMLDialogElement;
+  copy.removeAttribute('open');
+  copy.removeAttribute('id');
+  for (const named of copy.querySelectorAll('[id]')) named.removeAttribute('id');
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.popover = 'manual';
+  copy.classList.add('leaving');
+  Object.assign(copy.style, {
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+  });
+  dialog.after(copy);
+  dialog.close();
+  copy.showPopover();
+  const gone = () => copy.remove();
+  Promise.all(copy.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(
+    gone,
+    gone,
+  );
+}
+
+/**
+ * The details pane's way out (Library.svelte's `out:`, #214): its way in (`pane-in`) played backwards, sliding back to
+ * the window's edge over Medium, emphasized; with less motion it fades out over Short, as it faded in. It leaves the
+ * grid at once, so the list widens under it, and stays where it stood, over the list, until it has gone.
+ */
+export function paneOut(node: HTMLElement): { duration: number } {
+  const box = node.getBoundingClientRect();
+  Object.assign(node.style, {
+    position: 'fixed',
+    top: `${box.top}px`,
+    left: `${box.left}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    zIndex: '1',
+  });
+  const fade = reducedMotion();
+  const ms = fade ? motion.short : motion.medium;
+  const frames = fade
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { transform: 'translateX(100%)', easing: 'cubic-bezier(0.22, 0.25, 0, 1)' },
+        { transform: 'none' },
+      ];
+  node.animate(frames, { duration: ms, direction: 'reverse', fill: 'both' });
+  return { duration: ms };
+}

@@ -391,6 +391,29 @@ async function animationFrames(page: Page, selector: string, frames: number[]) {
 
 const EMPHASIZED = 'cubic-bezier(0.22, 0.25, 0, 1)';
 
+/**
+ * Runs [trigger] and holds still the way out (an animation played in reverse) [selector]'s element starts with, so
+ * animationFrames() can step it: a closing pane or dialog is gone once its way out ends.
+ */
+async function caughtLeaving(page: Page, selector: string, trigger: () => Promise<void>) {
+  await page.evaluate((sel) => {
+    const w = window as unknown as { caught: Promise<void> };
+    w.caught = new Promise((resolve) => {
+      const look = () => {
+        const el = document.querySelector(sel);
+        const animations = el?.getAnimations() ?? [];
+        if (animations.some((a) => a.effect?.getComputedTiming().direction === 'reverse')) {
+          for (const animation of animations) animation.pause();
+          resolve();
+        } else requestAnimationFrame(look);
+      };
+      look();
+    });
+  }, selector);
+  await trigger();
+  await page.evaluate(() => (window as unknown as { caught: Promise<void> }).caught);
+}
+
 for (const width of [1280, 390]) {
   test.describe(`screens like the Android app at ${width} px (W1, #214)`, () => {
     test.use({ viewport: { width, height: 800 } });
@@ -555,6 +578,30 @@ test.describe('the details pane (W1, #214)', () => {
     }
   });
 
+  test('it slides back out to the right edge as it closes', async ({ page }) => {
+    await imported(page);
+    await page.locator('.groups li').first().click();
+    const pane = page.locator('aside.pane');
+    await expect(pane).toBeVisible();
+    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    const rest = (await pane.boundingBox())!;
+    await caughtLeaving(page, 'aside.pane', () =>
+      page.getByRole('button', { name: 'Back to library' }).click(),
+    );
+    const { seen, easings } = await animationFrames(page, 'aside.pane', [0, 55, 110, 165, 220]);
+    expect(easings).toContain(EMPHASIZED);
+    expect(seen[0]!.x).toBeCloseTo(rest.x, 0);
+    // Off the window's edge, by its whole width.
+    expect(seen.at(-1)!.x).toBeGreaterThanOrEqual(rest.x + rest.width - 1);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!.x).toBeGreaterThan(seen[i - 1]!.x);
+    for (const frame of seen) {
+      expect(frame.opacity).toBe(1);
+      expect(frame.y).toBe(rest.y);
+      expect(frame.overflow).toBe(0);
+    }
+    await expect(pane).toHaveCount(0);
+  });
+
   test('a new score fades the old one out, then itself in, under a still bar', async ({ page }) => {
     await imported(page);
     await page.locator('.groups li').first().click();
@@ -706,6 +753,41 @@ test.describe('menus and dialogs (W1, #214)', () => {
     }
   });
 
+  test('a dialog fades and scales down where it stood as it closes', async ({ page }) => {
+    await imported(page);
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    const rest = (await dialog.boundingBox())!;
+    await caughtLeaving(page, 'dialog.leaving', () =>
+      dialog.getByRole('button', { name: 'Close' }).click(),
+    );
+    // The dialog itself is closed at once; what is seen leaving is its copy.
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const { seen, durations } = await animationFrames(
+      page,
+      'dialog.leaving',
+      [0, 55, 110, 165, 220],
+    );
+    expect(durations).toEqual([220]);
+    expect(seen[0]!.width).toBeCloseTo(rest.width, 0);
+    expect(seen[0]!.opacity).toBe(1);
+    expect(seen.at(-1)!.width / rest.width).toBeCloseTo(0.92, 2);
+    expect(seen.at(-1)!.opacity).toBe(0);
+    for (let i = 1; i < seen.length; i++) {
+      expect(seen[i]!.width).toBeLessThan(seen[i - 1]!.width);
+      expect(seen[i]!.opacity).toBeLessThan(seen[i - 1]!.opacity);
+    }
+    for (const frame of seen) {
+      expect(frame.x + frame.width / 2).toBeCloseTo(rest.x + rest.width / 2, 0);
+      expect(frame.y + frame.height / 2).toBeCloseTo(rest.y + rest.height / 2, 0);
+    }
+    await expect(page.locator('dialog.leaving')).toHaveCount(0);
+    // The keyboard is back where it was.
+    await expect(page.getByRole('button', { name: 'Library', exact: true })).toBeFocused();
+  });
+
   test('the tour slides between its steps', async ({ page }) => {
     await keepTour(page);
     await imported(page);
@@ -785,5 +867,32 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
     const chooser = await animationFrames(page, '[role=menu]', [0, 60, 120]);
     for (const frame of chooser.seen) expect(frame.width).toBe(chooser.seen.at(-1)!.width);
     expect(chooser.seen[0]!.opacity).toBe(0);
+  });
+
+  test('the pane and a dialog only fade out', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await imported(page);
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    const sheet = page.locator('dialog[open]');
+    await sheet.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    await caughtLeaving(page, 'dialog.leaving', () =>
+      sheet.getByRole('button', { name: 'Close' }).click(),
+    );
+    const dialog = await animationFrames(page, 'dialog.leaving', [0, 110, 220]);
+    for (const frame of dialog.seen) expect(frame.width).toBe(dialog.seen[0]!.width);
+    expect(dialog.seen[0]!.opacity).toBe(1);
+    expect(dialog.seen.at(-1)!.opacity).toBe(0);
+
+    await page.locator('.groups li').first().click();
+    const pane = page.locator('aside.pane');
+    await expect(pane).toBeVisible();
+    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    await caughtLeaving(page, 'aside.pane', () =>
+      page.getByRole('button', { name: 'Back to library' }).click(),
+    );
+    const out = await animationFrames(page, 'aside.pane', [0, 60, 120]);
+    for (const frame of out.seen) expect(frame.x).toBe(out.seen[0]!.x);
+    expect(out.seen[0]!.opacity).toBe(1);
+    expect(out.seen.at(-1)!.opacity).toBe(0);
   });
 });

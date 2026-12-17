@@ -219,6 +219,21 @@ test('set_menu: with fewer than two entries both sorts are off', () => {
   expect(items.map((item) => item.disabled)).toEqual([true, true]);
 });
 
+test('a dialog fades out with what it showed (#214)', () => {
+  const target = render([], entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][0]!.click();
+  flushSync();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  expect(dialog.querySelector('.quote')?.textContent).toBe('A');
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  flushSync();
+  expect(dialog.open).toBe(false);
+  // Its copy leaves with the note and its actions on it, not an empty box.
+  const copy = document.querySelector<HTMLDialogElement>('dialog.leaving')!;
+  expect(copy.querySelector('h2')?.textContent).toBe('Edit note');
+  expect(copy.querySelector('.quote')?.textContent).toBe('A');
+});
+
 test('start_opens_first_piece', () => {
   const sent: Action[] = [];
   const target = render(sent, pieces, false);

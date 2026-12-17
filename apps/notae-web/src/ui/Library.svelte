@@ -24,7 +24,7 @@
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { glide, places } from '../lib/motion';
+  import { glide, paneOut, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
@@ -651,7 +651,7 @@
   </main>
   {#if selection !== null && detailsShown}
     {#if wide}
-      <aside class="pane">
+      <aside class="pane" out:paneOut|global>
         <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
       </aside>
     {:else}
