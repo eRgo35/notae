@@ -48,32 +48,46 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.22.1
+## Next: 0.23.0
 
-22 of 22 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+Merged into v0.22.0 (one release, maintainer 2026-12-15)
 
-- [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
-- [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
-- [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
-- [x] [#172](https://github.com/eRgo35/notae/issues/172) web: an unreadable prepared-library manifest is treated as no library
-- [x] [#174](https://github.com/eRgo35/notae/issues/174) test(web): the tour test reloads before the core has stored the finished tour
-- [x] [#175](https://github.com/eRgo35/notae/issues/175) test(web): WebKit sync.spec ascannedcodejoinsonceconfirmed is flaky
-- [x] [#176](https://github.com/eRgo35/notae/issues/176) Verification: motion filmstrips, web phone and tablet profiles, medium-width window
-- [x] [#177](https://github.com/eRgo35/notae/issues/177) Web: a first visit on a slow phone shows only "Loading library…" for seconds
-- [x] [#178](https://github.com/eRgo35/notae/issues/178) Web: the welcome screen's source rows don't react to the mouse
-- [x] [#179](https://github.com/eRgo35/notae/issues/179) Android: opening details on a tablet leaves a blank gap before the pane slides in
-- [x] [#180](https://github.com/eRgo35/notae/issues/180) Android: Back from a set flashes the empty "no sets yet" state
-- [x] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
-- [x] [#182](https://github.com/eRgo35/notae/issues/182) Motion: use One UI's basic curve instead of Material's emphasized
-- [x] [#183](https://github.com/eRgo35/notae/issues/183) Web: the samples' composers are missing, while Android shows them
-- [x] [#184](https://github.com/eRgo35/notae/issues/184) Web: a set in the side menu is indented 10 px off the labels above it
-- [x] [#185](https://github.com/eRgo35/notae/issues/185) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is flaky
-- [x] [#186](https://github.com/eRgo35/notae/issues/186) feat(android): Layout and Select in the ⋮ menu on every score tab
-- [x] [#187](https://github.com/eRgo35/notae/issues/187) feat(web): Layout and Select in the ⋮ menu, as on Android
-- [x] [#188](https://github.com/eRgo35/notae/issues/188) fix(sets): other rows make room while a piece is dragged
-- [x] [#189](https://github.com/eRgo35/notae/issues/189) feat(tour): pictures and words that match the apps
-- [x] [#190](https://github.com/eRgo35/notae/issues/190) feat(sets): a Relaxed look for the sets list
-- [x] [#191](https://github.com/eRgo35/notae/issues/191) feat(site): a designed home page for notae.c2yz.com
+1 of 25 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+
+- [x] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
+- [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
+- [ ] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
+- [ ] [#195](https://github.com/eRgo35/notae/issues/195) test(web): WebKit sets.spec 'the rows a dragged row passes glide out of its way' is flaky
+- [ ] [#199](https://github.com/eRgo35/notae/issues/199) feat(viewer): a notation size setting for the line-by-line view
+- [ ] [#200](https://github.com/eRgo35/notae/issues/200) fix(details): switching scores in the tablet details pane overlaps the old and new content
+- [ ] [#201](https://github.com/eRgo35/notae/issues/201) fix(tablet): the rail jumps and the side menu breaks the screen when it opens and closes
+- [ ] [#202](https://github.com/eRgo35/notae/issues/202) fix(tablet): the library's large title no longer collapses on scroll
+- [ ] [#203](https://github.com/eRgo35/notae/issues/203) fix(tablet): the transition into and out of Settings overlaps the library (regression)
+- [ ] [#204](https://github.com/eRgo35/notae/issues/204) feat(brand): show the name as Notæ in the apps
+- [ ] [#205](https://github.com/eRgo35/notae/issues/205) feat(library): the section and composer filters on Recent and Favorites
+- [ ] [#206](https://github.com/eRgo35/notae/issues/206) fix(library): Sets puts its sort chip beside the title; put it in the filter row as elsewhere
+- [ ] [#207](https://github.com/eRgo35/notae/issues/207) fix(library): the ⋮ menu looks like Samsung Notes' menu
+- [ ] [#208](https://github.com/eRgo35/notae/issues/208) fix(tablet): opening a score from a set and going back runs several half-transitions at once
+- [ ] [#209](https://github.com/eRgo35/notae/issues/209) fix(library): the grid's scrollbar is in the wrong place and drawn over the tiles
+- [ ] [#210](https://github.com/eRgo35/notae/issues/210) fix(sets): drop the numbered badges on the set cards' thumbnails
+- [ ] [#211](https://github.com/eRgo35/notae/issues/211) fix(tablet): in portrait the set beside the details pane is squeezed and cut
+- [ ] [#212](https://github.com/eRgo35/notae/issues/212) feat(settings): split General into Language, Backup and About; updates as rows under Library
+- [ ] [#213](https://github.com/eRgo35/notae/issues/213) feat(site): landing page variant V1 (theme icon, Play coming soon, compact footer, depth, motion)
+- [ ] [#214](https://github.com/eRgo35/notae/issues/214) feat(web): screen transitions like the Android app
+- [ ] [#215](https://github.com/eRgo35/notae/issues/215) feat(viewer): text notes on bars in the line-by-line view, with a list per score
+- [ ] [#216](https://github.com/eRgo35/notae/issues/216) test(web): Library 'back in a long section it is drawn in parts again' fails in most full runs
+- [ ] [#218](https://github.com/eRgo35/notae/issues/218) Side menu: "Wszystkie utwory" wraps to two lines on the tablet
+- [ ] [#219](https://github.com/eRgo35/notae/issues/219) Library beside details: the filter row is cut at the pane's edge instead of scrolling
+- [ ] [#220](https://github.com/eRgo35/notae/issues/220) Set beside score details: two cards highlighted blue at once
+
+## Next: 0.24.0
+
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/28)).
+
+- [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
+- [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
+- [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
+- [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 
 ## Later
 
