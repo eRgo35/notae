@@ -8,21 +8,27 @@ const port = 4173;
 const prebuilt = env.NOTAE_E2E_PREBUILT === '1';
 const preview = `node_modules/.bin/vite preview --outDir dist-e2e --host 127.0.0.1 --port ${port} --strictPort`;
 
+// perf.spec.ts runs in its own project, devices.spec.ts in the phone and tablet ones.
+const desktopIgnore = ['perf.spec.ts', 'devices.spec.ts'];
+
 export default defineConfig({
   testDir: 'e2e',
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
   use: { baseURL: `http://127.0.0.1:${port}`, serviceWorkers: 'block' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: 'perf.spec.ts' },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: 'perf.spec.ts' },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: desktopIgnore },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: desktopIgnore },
     // WebKit gets a persistent context, which has OPFS (e2e/fixtures.ts).
     // GitHub's slow runners make some WebKit tests flaky (#171, #173, #175): two retries there, none locally.
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testIgnore: 'perf.spec.ts',
+      testIgnore: desktopIgnore,
       retries: env.CI ? 2 : 0,
     },
+    // A Samsung phone and tablet (portrait, 600-840 wide), with touch and their pixel density.
+    { name: 'phone', use: { ...devices['Galaxy S24'] }, testMatch: 'devices.spec.ts' },
+    { name: 'tablet', use: { ...devices['Galaxy Tab S9'] }, testMatch: 'devices.spec.ts' },
     // The stutter limits (#166) time long tasks, so they run once the other browsers' tests are done, not
     // beside them on a busy machine.
     {
