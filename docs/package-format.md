@@ -214,6 +214,9 @@ folder below `sources/`.
 - A MusicXML file is checked before it is drawn, and one with anything in it that Notae does not know is refused. Still
   draw only files from people you trust.
 - A source that cannot be drawn is a warning, and the score is left without that drawing.
+- Each drawing is then compressed with qpdf (`qpdf --object-streams=generate --recompress-flate --compression-level=9
+  --deterministic-id`), which leaves what it shows as it was. Without qpdf the build still draws and warns once; a
+  drawing qpdf cannot compress is a warning and is kept as drawn.
 - Every source is drawn at the six widths. LilyPond breaks the lines anew at each width and ignores the source's
   `\break`s, which are for its paper; it may break at every bar line, also where the source forbids it
   (`\autoLineBreaksOff`). A line still wider than the width, such as words that do not wrap or a bar too wide, is

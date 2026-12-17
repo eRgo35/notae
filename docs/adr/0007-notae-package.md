@@ -77,8 +77,8 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
 ## Consequences
 
 - The PC tool uses two new crates, `zip` and `clap`. Neither reaches the Android app or the web app.
-- The tool runs other programs (poppler, Tesseract, LilyPond, LuaLaTeX with Gregorio) and names a missing one only when
-  a command needs it. `notae doctor` lists them all.
+- The tool runs other programs (poppler, Tesseract, LilyPond, LuaLaTeX with Gregorio, qpdf) and names a missing one only
+  when a command needs it; without qpdf, the drawings are kept uncompressed. `notae doctor` lists them all.
 - The line breaks are fixed on the PC, so a narrow phone shows smaller notes rather than shorter lines. Drawings belong
   to the pages of the score's PDF and are not shown in the line-by-line view.
 - The same library always gives the same package, byte for byte, so an update from a link fetches only what changed.

@@ -51,6 +51,10 @@ impl FontChecker for Fakes {
 struct FakeEngraver {
     drawn: Mutex<Vec<String>>,
     missing: Option<&'static str>,
+    /// The drawings compressed, by the text in them when they were.
+    compressed: Mutex<Vec<String>>,
+    /// Whether qpdf is missing.
+    no_qpdf: bool,
 }
 
 impl FakeEngraver {
@@ -96,6 +100,20 @@ impl Engraver for FakeEngraver {
 
     fn missing(&self, _format: Format) -> Option<&'static str> {
         self.missing
+    }
+
+    fn compress(&self, pdf: &Path) -> Result<(), String> {
+        assert!(!self.no_qpdf, "compressed without qpdf");
+        let text = fs::read_to_string(pdf).map_err(|e| e.to_string())?;
+        if text.contains("unsqueezable") {
+            return Err("qpdf failed: squeezed".to_owned());
+        }
+        self.compressed.lock().expect("lock").push(text);
+        Ok(())
+    }
+
+    fn can_compress(&self) -> bool {
+        !self.no_qpdf
     }
 }
 
@@ -720,6 +738,14 @@ impl Engraver for Panics {
     fn missing(&self, _format: Format) -> Option<&'static str> {
         None
     }
+
+    fn compress(&self, _pdf: &Path) -> Result<(), String> {
+        panic!("on purpose")
+    }
+
+    fn can_compress(&self) -> bool {
+        true
+    }
 }
 
 #[test]
@@ -854,6 +880,92 @@ fn musicxml_draws_modern_notation() {
     assert_eq!(engraver.drawn(), ["1 - A.musicxml", "2 - B.MXL"]);
     build(dir.path(), Some(&engraver));
     assert!(engraver.drawn().is_empty());
+}
+
+#[test]
+fn every_drawing_is_compressed_at_every_width() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "c'4"),
+        ("sources/1 - A.tex", CHANT),
+        CHANT_STYLE,
+    ]);
+    let engraver = FakeEngraver::default();
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let mut compressed = std::mem::take(&mut *engraver.compressed.lock().expect("lock"));
+    compressed.sort();
+    let mut wanted: Vec<String> = ["gregorio", "lilypond"]
+        .into_iter()
+        .flat_map(|program| {
+            NOTATION_WIDTHS.map(|width| {
+                let text = if program == "lilypond" { "c'4" } else { CHANT };
+                if width == NOTATION_WIDTHS[0] {
+                    format!("{program}: {text}")
+                } else {
+                    format!("{program} {width}: {text}")
+                }
+            })
+        })
+        .collect();
+    wanted.sort();
+    assert_eq!(compressed, wanted);
+}
+
+#[test]
+fn a_drawing_qpdf_cannot_compress_is_kept_as_drawn() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "unsqueezable"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+    ]);
+    let report = build(dir.path(), Some(&FakeEngraver::default()));
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        ["\"1 - A.pdf\": the modern notation is not compressed: qpdf failed: squeezed"]
+    );
+    assert_eq!(
+        notation(dir.path(), "1 - A.pdf").widths,
+        NOTATION_WIDTHS,
+        "drawn at every width"
+    );
+    assert_eq!(
+        fs::read_to_string(pdf(dir.path(), "1 - A.pdf", "modern")).expect("pdf"),
+        "lilypond: unsqueezable"
+    );
+}
+
+#[test]
+fn without_qpdf_the_drawings_are_kept_as_drawn_with_one_warning() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "a"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+    ]);
+    let engraver = FakeEngraver {
+        no_qpdf: true,
+        ..FakeEngraver::default()
+    };
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        ["qpdf is not installed; the drawings are not compressed"]
+    );
+    assert_eq!(
+        report.notes.last().map(String::as_str),
+        Some("notation: 2 drawn, 0 unchanged, 0 without notes, 0 failed, not compressed: no qpdf")
+    );
+    assert_eq!(
+        fs::read_to_string(pdf(dir.path(), "2 - B.pdf", "modern")).expect("pdf"),
+        "lilypond: b"
+    );
+    // Nothing to draw, nothing to say.
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
 }
 
 #[test]
@@ -1039,6 +1151,33 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
         narrow.0 > wide.0 + 2 && narrow.1 < wide.1 / 3.0,
         "{narrow:?} {wide:?}"
     );
+}
+
+/// Needs LilyPond, qpdf and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs LilyPond and qpdf"]
+fn qpdf_makes_a_real_drawing_smaller_the_same_each_time() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let tune = format!("{{ {} }}", "c'4 d' e' f' ".repeat(24));
+    write(dir.path(), &[("sources/1 - A.ly", &tune)]);
+    let source = dir.path().join("sources/1 - A.ly");
+    let out = dir.path().join("modern-60.pdf");
+    Programs.lilypond(&source, 60, &out).expect("draws");
+    let drawn = fs::read(&out).expect("pdf");
+    let pages = widths(&out);
+    Programs.compress(&out).expect("compresses");
+    let small = fs::read(&out).expect("pdf");
+    assert!(
+        small.len() < drawn.len(),
+        "{} → {}",
+        drawn.len(),
+        small.len()
+    );
+    assert_eq!(widths(&out), pages);
+    assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 2);
+    fs::write(&out, &drawn).expect("write");
+    Programs.compress(&out).expect("compresses");
+    assert_eq!(fs::read(&out).expect("pdf"), small);
 }
 
 /// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
