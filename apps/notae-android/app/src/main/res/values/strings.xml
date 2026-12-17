@@ -269,13 +269,6 @@
     <string name="settings_failures_hint">PDFs Notae could not open. Check that they open on a computer, then scan again.</string>
     <string name="settings_about">About Notae</string>
     <string name="settings_version">Version</string>
-    <string name="settings_build">Build</string>
-    <string name="settings_license">License</string>
-    <string name="settings_license_name" translatable="false">MIT License</string>
-    <string name="settings_repository">Repository</string>
-    <string name="settings_repository_url" translatable="false">https://github.com/eRgo35/notae</string>
-    <string name="settings_local_note">Your library stays on this device. Notae uses the network only for the library link and, when you turn it on, for encrypted sync with the server you choose.</string>
-    <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_no_browser">No app can open the link</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="licenses_back">Back to settings</string>
@@ -456,7 +449,6 @@
     <string name="just_opened">Just opened</string>
     <string name="score_label_favorite">%1$s, Favorite</string>
     <string name="score_label_just_opened">%1$s, Just opened</string>
-    <string name="settings_import">Import sets</string>
     <string name="settings_imported">Favorites and sets imported</string>
     <string name="settings_import_failed">Could not import sets: %1$s</string>
     <string name="import_error_not_notae">this is not a Notae sets file</string>
@@ -570,10 +562,20 @@
     <string name="settings_scale_auto">Automatic</string>
     <string name="settings_library_view">Library view</string>
     <string name="settings_layout_hint">Compact: a list. Normal: a grid of the top half of each page. Relaxed: the whole page.</string>
-    <string name="settings_general">General</string>
-    <string name="settings_sets_hint">Back up to a file</string>
-    <string name="settings_export_short">Export</string>
-    <string name="settings_import_short">Import</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_hint">Sets, their notes and favorites, saved to a file you keep. Scores themselves stay in the library.</string>
+    <string name="settings_export_sets">Export sets and favorites</string>
+    <!-- %1$s: the date of the last export, as "Dec 2, 2026". -->
+    <string name="settings_export_sets_hint">Save to a file · last export %1$s</string>
+    <string name="settings_export_never">Not exported yet</string>
+    <string name="settings_import_sets">Import sets and favorites</string>
+    <string name="settings_import_sets_hint">From a file exported on any device</string>
+    <string name="settings_updates">Updates</string>
+    <string name="link_check_for_updates">Check for updates</string>
+    <string name="link_checking_short">Checking…</string>
+    <string name="link_stop_hint">Keep the scores, forget the link</string>
+    <string name="settings_tour">Tour</string>
+    <string name="settings_show_tour_hint">A short walk through the app</string>
     <string name="settings_version_value">Version %1$s</string>
     <string name="settings_library_source">Where the scores come from</string>
     <string name="settings_source_folder_title">Folder on this device</string>

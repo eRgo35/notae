@@ -231,7 +231,7 @@
     snapshot = next;
     if (!next.show_tour) {
       // Past Loading and Setup (where the core never shows the tour), false is the core's own record: it has the
-      // finished tour, whichever page finished it. General's Show the tour brings it back.
+      // finished tour, whichever page finished it. About's Show the tour brings it back.
       const recorded = next.screen.type !== 'Loading' && next.screen.type !== 'Setup';
       if (recorded && tourUnstored) keepTourUnstored(false);
       tourFinished = false;

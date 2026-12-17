@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Settings as list and detail (W3, SettingsScreen.kt): the six entries with their value lines on the left, the
-  // chosen page on the right, the first chosen when Settings opens. A narrow window shows the list, then the chosen
-  // page alone with its own Back to the list.
+  // Settings as list and detail (W3, SettingsScreen.kt): the entries in their groups with their value lines on the
+  // left (Library and Sync; Opening scores, Library view and Language; Backup; About Notae), the chosen page on the
+  // right, the first chosen when Settings opens. A narrow window shows the list, then the chosen page alone with its
+  // own Back to the list.
   import { flushSync } from 'svelte';
   import type { Action, Snapshot, SyncError } from '../lib/core/types';
   import { syncStatusText } from '../lib/format';
@@ -42,14 +43,20 @@
     install?: boolean;
   } = $props();
 
-  const ENTRIES: [SettingsPage, StringKey][] = [
-    ['library', 'settings_library'],
-    ['sync', 'settings_sync'],
-    ['opening', 'settings_opening_scores'],
-    ['view', 'settings_library_view'],
-    ['general', 'settings_general'],
-    ['about', 'settings_about'],
+  const GROUPS: [SettingsPage, StringKey][][] = [
+    [
+      ['library', 'settings_library'],
+      ['sync', 'settings_sync'],
+    ],
+    [
+      ['opening', 'settings_opening_scores'],
+      ['view', 'settings_library_view'],
+      ['language', 'settings_language'],
+    ],
+    [['backup', 'settings_backup']],
+    [['about', 'settings_about']],
   ];
+  const ENTRIES = GROUPS.flat();
 
   // List and page side by side from 960 px, as the library's details pane.
   const wideQuery = matchMedia('(min-width: 960px)');
@@ -93,12 +100,18 @@
         const view = VIEWS.find(([v]) => v === snapshot.layout.library_view);
         return view === undefined ? '' : t(view[1]);
       }
-      case 'general': {
+      case 'language': {
         const language = LANGUAGES.find(([tag]) => tag === snapshot.language) ?? LANGUAGES[0]!;
         return t(language[1]);
       }
+      case 'backup':
+        return t('settings_sets');
       case 'about':
-        return t('settings_version_value', __NOTAE_VERSION__);
+        return t(
+          'settings_pair',
+          t('settings_version_value', __NOTAE_VERSION__),
+          t('settings_tour'),
+        );
     }
   }
 
@@ -170,17 +183,21 @@
         </button>
         <h1 id="settings-title">{t('screen_settings')}</h1>
       </header>
-      {#each ENTRIES as [entry, label] (entry)}
-        <button
-          type="button"
-          class="entry"
-          data-entry={entry}
-          aria-current={page === entry ? 'page' : undefined}
-          onclick={() => choose(entry)}
-        >
-          <span class="name">{t(label)}</span>
-          <span class="value">{value(entry)}</span>
-        </button>
+      {#each GROUPS as group, index (index)}
+        <div class="group">
+          {#each group as [entry, label] (entry)}
+            <button
+              type="button"
+              class="entry"
+              data-entry={entry}
+              aria-current={page === entry ? 'page' : undefined}
+              onclick={() => choose(entry)}
+            >
+              <span class="name">{t(label)}</span>
+              <span class="value">{value(entry)}</span>
+            </button>
+          {/each}
+        </div>
       {/each}
     </nav>
   {/if}
@@ -255,6 +272,10 @@
   .list {
     display: grid;
     align-content: start;
+    gap: var(--space-s);
+  }
+  .group {
+    display: grid;
     gap: 2px;
   }
   .wide .list {
@@ -282,16 +303,15 @@
     text-align: start;
     cursor: pointer;
   }
-  /* The narrow list is a card of rows, as on a phone. */
-  .settings:not(.wide) .entry {
-    border-radius: 0;
+  /* The narrow list is a card of rows per group, as on a phone. */
+  .settings:not(.wide) .group {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
     background: var(--surface);
   }
-  .settings:not(.wide) .entry:nth-child(2) {
-    border-radius: var(--radius) var(--radius) 0 0;
-  }
-  .settings:not(.wide) .entry:last-child {
-    border-radius: 0 0 var(--radius) var(--radius);
+  .settings:not(.wide) .entry {
+    border-radius: 0;
   }
   .settings:not(.wide) .entry + .entry {
     border-top: 1px solid var(--line);

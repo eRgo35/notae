@@ -272,7 +272,7 @@ object Fixture {
         search = SearchBox("", SearchScope.EVERYTHING),
         banner = Banner(message = null, busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = false),
         rescanEnabled = true,
-        settings = SettingsInfo(libraryName = null, indexedCount = 0u, noTextCount = 0u, latestScan = null, export = null, importStatus = null),
+        settings = SettingsInfo(libraryName = null, indexedCount = 0u, noTextCount = 0u, latestScan = null, export = null, importStatus = null, lastExport = null),
         layout = layout,
         libraryLayout = null,
         librarySection = null,

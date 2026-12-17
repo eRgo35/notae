@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -78,8 +79,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.nio.file.Files
 
 /**
- * Settings: the main page of cards (Library, Sync, Opening scores, Library view, General) and its Library, Library
- * status, Sync and About pages, which Back leaves for the main page.
+ * Settings: the list of entries (Library and Sync; Opening scores, Library view and Language; Backup; About Notae) and
+ * a page for each, which Back leaves for the list; Library status is under Library.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -121,31 +122,30 @@ class SettingsScreenTest {
     // The main page.
 
     @Test
-    fun main_page_lists_the_cards_in_order() {
+    fun main_page_lists_the_entries_in_order() {
         show(settings())
 
         val order = listOf(
             "Library", "Folder · NotaeRef", "Sync", "Off",
-            "Opening scores", "Notae", "Line by line", "Other app", "White page", "Default scale",
-            "Library view", "Compact", "Normal", "Relaxed",
-            "General", "Language", "Sets and favorites", "Export", "Import", "About Notae",
+            "Opening scores", "Notae · Automatic", "Library view", "Normal", "Language", "System default",
+            "Backup", "Sets and favorites", "About Notae", "Version 0.5.0 · Tour",
         )
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
         assertEquals("in order: $order\n$tops", tops.sorted(), tops)
-        compose.onNodeWithText("20 scores", useUnmergedTree = true).assertExists()
         // Off, the switch is a button to the Sync page.
         compose.onNode(hasContentDescription("Sync") and isToggleable()).assertDoesNotExist()
-        compose.onNodeWithText("Version 0.5.0", useUnmergedTree = true).assertExists()
+        // General is gone; the settings themselves are on their pages.
+        compose.onNodeWithText("General").assertDoesNotExist()
+        compose.onNodeWithText("White page").assertDoesNotExist()
+        compose.onNodeWithText("Export sets and favorites").assertDoesNotExist()
     }
 
     @Test
-    fun general_show_tour_dispatches() {
+    fun about_show_tour_dispatches() {
         show(settings())
+        open("About Notae")
 
-        val tour = compose.scrollListTo("Show the tour")
-        val about = compose.onNodeWithText("About Notae", useUnmergedTree = true).getBoundsInRoot().top
-        val general = compose.onNodeWithText("General", useUnmergedTree = true).getBoundsInRoot().top
-        assertTrue(tour.getBoundsInRoot().top in general..about)
+        compose.onNodeWithText("A short walk through the app").assertIsDisplayed()
         open("Show the tour")
 
         // The tour shows over the library: Settings closes at once (device check #3).
@@ -154,9 +154,11 @@ class SettingsScreenTest {
 
     @Test
     fun the_title_and_group_labels_are_headings() {
-        show(settings())
+        show(settings(), zip = linkZip(LinkResult.UP_TO_DATE))
 
-        for (heading in listOf("Settings", "Opening scores", "Library view", "General")) {
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
+        open("Library")
+        for (heading in listOf("Library", "Where the scores come from", "Updates", "Status")) {
             compose.onNode(hasText(heading) and isHeading()).assertExists()
         }
     }
@@ -164,6 +166,7 @@ class SettingsScreenTest {
     @Test
     fun opening_scores_notae_is_chosen_without_native_notation() {
         show(settings())
+        open("Opening scores")
 
         compose.onNode(hasText("Notae") and isSelectable()).assertIsSelected()
         shown = settings().withLayout { it.copy(nativeNotation = true) }
@@ -177,6 +180,7 @@ class SettingsScreenTest {
     @Test
     fun opening_scores_line_by_line_dispatches_notae_and_native_on() {
         show(settings().withLayout { it.copy(openScoresIn = OpenScoresIn.SYSTEM_APP) })
+        open("Opening scores")
 
         compose.onNodeWithText("Line by line").performClick()
 
@@ -186,6 +190,7 @@ class SettingsScreenTest {
     @Test
     fun opening_scores_notae_dispatches_notae_and_native_off() {
         show(settings().withLayout { it.copy(nativeNotation = true) })
+        open("Opening scores")
 
         compose.onNodeWithText("Notae").performClick()
 
@@ -195,6 +200,7 @@ class SettingsScreenTest {
     @Test
     fun other_app_dispatches_system_app() {
         show(settings())
+        open("Opening scores")
 
         compose.onNodeWithText("Other app").performClick()
 
@@ -204,6 +210,7 @@ class SettingsScreenTest {
     @Test
     fun white_page_dispatches_set_white_paper() {
         show(settings())
+        open("Opening scores")
 
         compose.onNode(hasText("White page") and isToggleable()).assertIsOff().performClick()
         shown = settings().withLayout { it.copy(whitePaper = true) }
@@ -216,6 +223,7 @@ class SettingsScreenTest {
     @Test
     fun default_scale_dispatches_set_viewer_look_with_scale() {
         show(settings().withLayout { it.copy(viewerLayout = ViewerLayout.SCROLL, viewerPages = ViewerPages.TWO, viewerScale = ViewerScale.FitPage) })
+        open("Opening scores")
 
         compose.onNodeWithText("Fit page").assertIsDisplayed()
         compose.onNodeWithText("Default scale").performClick()
@@ -235,6 +243,7 @@ class SettingsScreenTest {
     @Test
     fun default_scale_offers_fits_and_the_viewers_percentages() {
         show(settings())
+        open("Opening scores")
 
         compose.onNodeWithText("Automatic").performClick()
         for (option in listOf("Fit page", "Fit width", "Fit height", "50%", "75%", "100%", "125%", "150%", "200%")) {
@@ -245,6 +254,7 @@ class SettingsScreenTest {
     @Test
     fun layout_dispatches_set_library_view() {
         show(settings())
+        open("Library view")
 
         compose.onNode(hasText("Normal") and isSelectable()).assertIsSelected()
         compose.onNodeWithText("Compact").performClick()
@@ -255,21 +265,25 @@ class SettingsScreenTest {
 
     @Test
     @Config(sdk = [30, 34])
-    fun language_dropdown_sets_the_appcompat_locale_and_tells_the_core() {
+    fun language_page_sets_the_appcompat_locale_and_tells_the_core() {
         // From API 33 AppCompat reaches Android's LocaleManager through a live AppCompat activity, as MainActivity is.
         Robolectric.buildActivity(AppCompatActivity::class.java).setup()
         setAppLanguage("")
         show(settings())
+        open("Language")
 
-        compose.onNodeWithText("System default").performClick()
-        compose.onNodeWithText("Polski").performClick()
+        // Three choices; System default says which language the system has.
+        compose.onNode(hasText("System default") and isSelectable()).assertIsSelected().assert(hasText("English"))
+        compose.onNode(hasText("English") and isSelectable() and !hasText("System default")).assertExists()
+        compose.onNode(hasText("Polski") and isSelectable()).performClick()
+        compose.waitForIdle()
 
         assertEquals("pl", AppCompatDelegate.getApplicationLocales().toLanguageTags())
         assertEquals(listOf<Action>(Action.SetLanguage("pl", chosen = true)), actions)
     }
 
     @Test
-    fun export_emits_write_export() {
+    fun export_emits_write_export_and_shows_the_date() {
         val listener = RecordingListener()
         val dir = Files.createTempDirectory("notae-settings").toFile()
         val core = testCore(dir.path, NoPlatform, listener)
@@ -278,8 +292,11 @@ class SettingsScreenTest {
                 actions += action
                 core.dispatch(action)
             }
+            open("Backup")
+            compose.onNodeWithText("Sets, their notes and favorites, saved to a file you keep. Scores themselves stay in the library.").assertIsDisplayed()
+            compose.onNodeWithText("Not exported yet", useUnmergedTree = true).assertIsDisplayed()
 
-            compose.scrollListTo("Export").performClick()
+            compose.onNodeWithText("Export sets and favorites").performClick()
             compose.waitUntil {
                 listener.rethrow()
                 listener.effects.isNotEmpty()
@@ -289,10 +306,11 @@ class SettingsScreenTest {
             val export = listener.effects.single() as Effect.WriteExport
             assertTrue(export.suggestedName, Regex("""notae-sets-\d{4}-\d{2}-\d{2}\.json""").matches(export.suggestedName))
 
-            // The platform saved it: the core's next snapshot shows the outcome under the row.
+            // The platform saved it: the core's next snapshot has its date, under the row.
             core.fileWritten(null)
             shown = settings().copy(settings = listener.snapshots.last().settings.copy(libraryName = "NotaeRef"))
-            compose.scrollListTo("Favorites and sets exported").assertIsDisplayed()
+            val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date())
+            compose.onNodeWithText("Save to a file · last export $day", useUnmergedTree = true).assertIsDisplayed()
             listener.rethrow()
         } finally {
             core.close()
@@ -303,9 +321,11 @@ class SettingsScreenTest {
     @Test
     fun import_and_export_failure_show_under_the_row() {
         show(settings(export = ExportStatus.Failed("disk full")))
+        open("Backup")
 
-        compose.scrollListTo("Could not export sets: disk full").assertIsDisplayed()
-        compose.onNodeWithText("Import").performClick()
+        compose.onNodeWithText("Could not export sets: disk full", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("From a file exported on any device", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Import sets and favorites").performClick()
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
     }
 
@@ -341,20 +361,21 @@ class SettingsScreenTest {
     fun back_from_sub_page_returns_to_main_not_library() {
         show(settings())
 
-        for (row in listOf("Library", "Sync", "About Notae")) {
+        // Every entry opens its own page, and Back comes back to the list.
+        for (row in listOf("Library", "Sync", "Opening scores", "Library view", "Language", "Backup", "About Notae")) {
             open(row)
-            compose.onNodeWithText("Opening scores").assertDoesNotExist()
+            compose.onNodeWithText("Folder · NotaeRef").assertDoesNotExist()
             back()
-            compose.onNodeWithText("Opening scores").assertIsDisplayed()
+            compose.onNodeWithText("Folder · NotaeRef", useUnmergedTree = true).assertIsDisplayed()
         }
         // The back arrow and Escape do the same on a page.
         open("Library")
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Opening scores").assertIsDisplayed()
+        compose.onNodeWithText("Folder · NotaeRef", useUnmergedTree = true).assertIsDisplayed()
         open("Library")
         compose.onRoot().performKeyInput { pressKey(Key.Escape) }
         compose.waitForIdle()
-        compose.onNodeWithText("Opening scores").assertIsDisplayed()
+        compose.onNodeWithText("Folder · NotaeRef", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(emptyList<Action>(), actions)
     }
 
@@ -367,17 +388,18 @@ class SettingsScreenTest {
         back()
         compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
         back()
-        compose.onNodeWithText("Opening scores").assertIsDisplayed()
+        compose.onNodeWithText("Folder · NotaeRef", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
     fun library_page_shows_only_chosen_source_options() {
-        // A folder: Change, nothing of a link or a ZIP.
+        // A folder: Change, nothing of a link or a ZIP, and no Updates.
         show(settings())
         open("Library")
         compose.onNode(hasText("Folder on this device") and isSelectable()).assertIsSelected()
         compose.onNodeWithText("Change").performClick()
-        compose.onNodeWithText("Check now").assertDoesNotExist()
+        compose.onNodeWithText("Check for updates").assertDoesNotExist()
+        compose.onNodeWithText("Updates").assertDoesNotExist()
         compose.onNodeWithText("Import").assertDoesNotExist()
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
 
@@ -388,20 +410,25 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun library_page_of_a_link_shows_its_address_check_now_and_stop() {
+    fun library_page_of_a_link_shows_its_address_and_updates_under_the_card() {
         val calls = mutableListOf<String>()
         show(settings(), zip = linkZip(LinkResult.UP_TO_DATE, check = { calls += "check" }, stop = { calls += "stop" }))
         compose.onNodeWithText("Link · czyz.icu/nutki", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Up to date · checked 5 minutes ago", useUnmergedTree = true).assertExists()
         open("Library")
 
         compose.onNode(hasText("Link") and isSelectable()).assertIsSelected()
         compose.onNodeWithText("https://czyz.icu/nutki").assertIsDisplayed()
-        compose.onNodeWithText("Up to date · checked 5 minutes ago").assertIsDisplayed()
         compose.onNodeWithText("Change").assertDoesNotExist()
-        compose.onNodeWithText("Check now").performClick()
-        compose.onNodeWithText("Stop updating").performClick()
+        // The card has no buttons: the updates are rows of their own group under it.
+        compose.onNodeWithText("Check now").assertDoesNotExist()
+        val card = compose.onNode(hasText("ZIP file") and isSelectable()).getBoundsInRoot().bottom
+        val updates = compose.scrollListTo("Updates").getBoundsInRoot().top
+        assertTrue("Updates under the card", updates > card)
+        compose.scrollListTo("Check for updates").assert(hasText("Up to date · checked 5 minutes ago")).performClick()
+        compose.scrollListTo("Stop updating").assert(hasText("Keep the scores, forget the link")).performClick()
         assertEquals(listOf("check", "stop"), calls)
+        val status = compose.scrollListTo("Library status").getBoundsInRoot().top
+        assertTrue("Status after Updates", status > updates)
     }
 
     @Test
@@ -417,11 +444,19 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun a_check_says_checking_until_it_ends() {
+        show(settings(), zip = linkZip(LinkResult.CHECKING))
+        open("Library")
+
+        compose.scrollListTo("Check for updates").assert(hasText("Checking…")).assertIsNotEnabled()
+    }
+
+    @Test
     fun a_failed_check_says_so() {
         show(settings(), zip = linkZip(LinkResult.OFFLINE))
         open("Library")
 
-        compose.onNodeWithText("No connection at the last check.").assertIsDisplayed()
+        compose.scrollListTo("No connection at the last check.").assertIsDisplayed()
     }
 
     @Test
@@ -429,7 +464,7 @@ class SettingsScreenTest {
         show(settings(), zip = linkZip(LinkResult.LATER))
         open("Library")
 
-        compose.onNodeWithText("The server is busy. Notae will try again later.").assertIsDisplayed()
+        compose.scrollListTo("The server is busy. Notae will try again later.").assertIsDisplayed()
     }
 
     @Test
@@ -437,7 +472,7 @@ class SettingsScreenTest {
         show(settings(), zip = ZipImports(null, {}, {}, {}, {}, link = LinkStatus("https://czyz.icu/nutki", 0L, LinkResult.CHECKING, 40_000_000, 80_000_000)))
         open("Library")
 
-        compose.onNodeWithText("Downloading new scores…").assertIsDisplayed()
+        compose.scrollListTo("Downloading new scores…").assertIsDisplayed()
         compose.onNodeWithText("40 MB of 80 MB").assertIsDisplayed()
     }
 
@@ -463,17 +498,19 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun about_page_shows_the_build_and_its_links() {
+    fun about_page_has_version_tour_and_licences() {
         show(settings())
         open("About Notae")
 
-        compose.onNodeWithText("0.5.0").assertIsDisplayed()
-        compose.onNodeWithText("abc1234").assertIsDisplayed()
-        compose.onNodeWithText("MIT License").assertIsDisplayed()
-        compose.onNodeWithText("https://github.com/eRgo35/notae").assertIsDisplayed()
-        compose.scrollListTo("Privacy policy").performClick()
-        compose.scrollListTo("Open-source licenses").performClick()
-        assertEquals(listOf(Action.OpenPrivacyPolicy, Action.OpenLicenses), actions)
+        val order = listOf("Version", "0.5.0", "Show the tour", "Open-source licenses")
+        val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
+        assertEquals("in order: $order\n$tops", tops.sorted(), tops)
+        // Version is not an action.
+        compose.onNode(hasText("Version") and hasClickAction()).assertDoesNotExist()
+        compose.onNodeWithText("Privacy policy").assertDoesNotExist()
+        compose.onNodeWithText("abc1234").assertDoesNotExist()
+        open("Open-source licenses")
+        assertEquals(listOf<Action>(Action.OpenLicenses), actions)
     }
 
     @Test
@@ -563,7 +600,10 @@ class SettingsScreenTest {
     fun segmented_controls_name_their_group() {
         show(settings())
 
+        open("Opening scores")
         compose.onNodeWithContentDescription("Opening scores").assertExists()
+        back()
+        open("Library view")
         compose.onNodeWithContentDescription("Layout").assertExists()
     }
 
@@ -574,14 +614,18 @@ class SettingsScreenTest {
     fun segmented_labels_wrap_between_words_at_large_text() {
         show(settings())
 
-        for (label in listOf("Notae", "Line by line", "Other app", "Compact", "Normal", "Relaxed")) {
-            val layout = mutableListOf<TextLayoutResult>()
-            compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-            val text = layout.first()
-            for (line in 0 until text.lineCount - 1) {
-                val end = text.getLineEnd(line)
-                assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ')
+        for ((page, labels) in listOf("Opening scores" to listOf("Notae", "Line by line", "Other app"), "Library view" to listOf("Compact", "Normal", "Relaxed"))) {
+            open(page)
+            for (label in labels) {
+                val layout = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+                val text = layout.first()
+                for (line in 0 until text.lineCount - 1) {
+                    val end = text.getLineEnd(line)
+                    assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ')
+                }
             }
+            back()
         }
         compose.onRoot().captureRoboImage("src/test/screenshots/settings-fs13-phone-light.png")
     }
@@ -591,26 +635,39 @@ class SettingsScreenTest {
     fun polish_main_page() {
         show(settings())
 
-        for (text in listOf("Biblioteka", "Otwieranie nut", "Widok nut", "Inna aplikacja", "Biała strona", "Domyślna skala", "Widok biblioteki", "Ogólne")) {
+        for (text in listOf("Biblioteka", "Otwieranie nut", "Widok biblioteki", "Język", "Kopia zapasowa")) {
             compose.onNodeWithText(text, useUnmergedTree = true).assertExists()
         }
-        for (label in listOf("Widok nut", "Inna aplikacja", "Kompaktowy")) {
+        compose.onRoot().captureRoboImage("src/test/screenshots/settings-fs13-phone-pl.png")
+        open("Otwieranie nut")
+        for (label in listOf("Widok nut", "Inna aplikacja")) {
             val layout = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
             val text = layout.first()
             for (line in 0 until text.lineCount - 1) {
                 val end = text.getLineEnd(line)
-                assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ' || label[end - 1] == ' ')
+                assertTrue("$label breaks inside a word at $end", label[end - 1] == ' ' || label[end] == ' ' || label[end - 1] == ' ')
             }
         }
-        // One label size across the page: Kompaktowy does not shrink its control alone.
-        val sizes = listOf("Notae", "Kompaktowy").map { label ->
+        // One label size across the two controls: Kompaktowy does not shrink its control alone.
+        fun size(label: String): Any {
             val layout = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-            layout.first().layoutInput.style.fontSize
+            return layout.first().layoutInput.style.fontSize
         }
-        assertEquals(sizes[0], sizes[1])
-        compose.onRoot().captureRoboImage("src/test/screenshots/settings-fs13-phone-pl.png")
+        val notae = size("Notae")
+        back()
+        open("Widok biblioteki")
+        assertEquals(notae, size("Kompaktowy"))
+        back()
+        // The Polish names of the new pages and rows.
+        open("Kopia zapasowa")
+        compose.onNodeWithText("Eksportuj sety i\u00a0ulubione").assertIsDisplayed()
+        compose.onNodeWithText("Importuj sety i\u00a0ulubione").assertIsDisplayed()
+        back()
+        open("O\u00a0aplikacji Notae")
+        compose.onNodeWithText("Pokaż przewodnik").assertIsDisplayed()
+        compose.onNodeWithText("Licencje open source").assertIsDisplayed()
     }
 
     @Test
@@ -619,12 +676,12 @@ class SettingsScreenTest {
         show(settings())
 
         val window = compose.onRoot().getBoundsInRoot()
-        val card = compose.onNode(hasText("Library") and hasClickAction(), useUnmergedTree = false).getBoundsInRoot()
-        // The cards end 12 dp before the window's edge, the scrollbar's margin.
-        assertEquals(12f, (window.right - card.right).value, 0.5f)
+        val entry = compose.onNode(hasText("Library") and hasClickAction(), useUnmergedTree = false).getBoundsInRoot()
+        // The cards end 12 dp before the window's edge, the scrollbar's margin; an entry sits 8 dp inside its card.
+        assertEquals(20f, (window.right - entry.right).value, 0.5f)
     }
 
-    // A tablet: the list of six entries on the left, the chosen page on the right (#162).
+    // A tablet: the list of entries on the left, the chosen page on the right (#162).
 
     /** The list's entry [title], chosen or not: its row is selectable, the page's title beside it is not. */
     private fun entry(title: String) = compose.onNode(hasText(title) and isSelectable())
@@ -639,8 +696,9 @@ class SettingsScreenTest {
             "Sync" to "Off",
             "Opening scores" to "Notae · Automatic",
             "Library view" to "Normal",
-            "General" to "System default · Sets and favorites",
-            "About Notae" to "Version 0.5.0",
+            "Language" to "System default",
+            "Backup" to "Sets and favorites",
+            "About Notae" to "Version 0.5.0 · Tour",
         )
         val tops = entries.map { (title, value) ->
             entry(title).assertIsDisplayed().assert(hasText(value))
@@ -654,15 +712,33 @@ class SettingsScreenTest {
         compose.onNodeWithText("Where the scores come from").assertIsDisplayed()
         // The settings themselves are on their pages, not in the list.
         compose.onNodeWithText("White page").assertDoesNotExist()
+        compose.onNodeWithText("General").assertDoesNotExist()
     }
 
-    /** Two panes have "Show the tour" on the General page, as the phone has it under General (device check #2). */
+    /** Each page's title and its cards start on one left edge (#212). */
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun two_panes_general_shows_the_tour() {
+    @Config(qualifiers = "w1600dp-h1000dp-xhdpi")
+    fun a_pages_title_and_cards_share_their_left_edge() {
         show(settings())
 
-        entry("General").performClick()
+        val title = compose.onNode(hasText("Library") and isHeading()).getBoundsInRoot().left
+        val card = compose.onNode(hasText("Folder on this device") and isSelectable()).getBoundsInRoot().left
+        assertEquals(title.value, card.value, 0.5f)
+        entry("About Notae").performClick()
+        compose.waitForIdle()
+        val about = compose.onNode(hasText("About Notae") and isHeading()).getBoundsInRoot().left
+        val version = compose.onNodeWithText("Version", useUnmergedTree = true).getBoundsInRoot().left
+        // The row's text is 20 dp into its card.
+        assertEquals(about.value, version.value - 20f, 0.5f)
+    }
+
+    /** Two panes have "Show the tour" on the About page, as the phone has it (device check #2). */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun two_panes_about_shows_the_tour() {
+        show(settings())
+
+        entry("About Notae").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Show the tour").assertIsDisplayed().performClick()
         compose.waitForIdle()
@@ -679,13 +755,13 @@ class SettingsScreenTest {
         compose.waitForIdle()
         entry("About Notae").assertIsSelected()
         compose.onNode(hasText("About Notae") and isHeading()).assertIsDisplayed()
-        compose.onNodeWithText("abc1234").assertIsDisplayed()
+        compose.onNodeWithText("Show the tour").assertIsDisplayed()
         compose.onNodeWithText("Where the scores come from").assertDoesNotExist()
 
         entry("Opening scores").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("White page").assertIsDisplayed()
-        compose.onNodeWithText("abc1234").assertDoesNotExist()
+        compose.onNodeWithText("Show the tour").assertDoesNotExist()
         // The list stays: no route is pushed, nothing goes to the core.
         entry("Library").assertIsDisplayed()
         assertEquals(emptyList<Action>(), actions)
@@ -729,13 +805,14 @@ class SettingsScreenTest {
     fun medium_window_keeps_sub_screens() {
         show(settings())
 
-        // The phone's main page of cards, and its pages one at a time.
-        compose.onNodeWithText("White page").assertIsDisplayed()
+        // The phone's list, and its pages one at a time.
         compose.onNode(isSelectable() and hasText("Library")).assertDoesNotExist()
-        open("Sync")
         compose.onNodeWithText("White page").assertDoesNotExist()
-        back()
+        open("Opening scores")
         compose.onNodeWithText("White page").assertIsDisplayed()
+        compose.onNodeWithText("Folder · NotaeRef").assertDoesNotExist()
+        back()
+        compose.onNodeWithText("Folder · NotaeRef", useUnmergedTree = true).assertIsDisplayed()
     }
 
     // Screenshots (app/src/test/screenshots).
@@ -790,6 +867,22 @@ class SettingsScreenTest {
 
     @Test fun shot_about_phone_light() = shot("settings-about", settings(), phone = true, dark = false, page = listOf("About Notae"))
 
+    @Test fun shot_about_tablet_dark() = shot("settings-about", settings(), phone = false, dark = true) {
+        entry("About Notae").performClick()
+    }
+
+    @Test fun shot_backup_tablet_light() = shot("settings-backup", settings().let { it.copy(settings = it.settings.copy(lastExport = EXPORTED)) }, phone = false, dark = false) {
+        entry("Backup").performClick()
+    }
+
+    @Test fun shot_backup_phone_dark() = shot("settings-backup", settings(), phone = true, dark = true, page = listOf("Backup"))
+
+    @Test fun shot_language_tablet_light() = shot("settings-language", settings(), phone = false, dark = false) {
+        entry("Language").performClick()
+    }
+
+    @Test fun shot_language_phone_light() = shot("settings-language", settings(), phone = true, dark = false, page = listOf("Language"))
+
     /** Sync on against a server, last synced five minutes ago, everything syncing. */
     private fun syncOn(): Snapshot = settings().let {
         it.copy(sync = it.sync.copy(phase = SyncPhase.ON, server = "https://sync.example.com", lastSuccessMs = System.currentTimeMillis() - 330_000L))
@@ -819,13 +912,15 @@ class SettingsScreenTest {
 
     private companion object {
         val ABOUT = AboutInfo(version = "0.5.0", build = "abc1234")
+        /** 2 December 2026, noon UTC: the Backup shots' last export. */
+        const val EXPORTED = 1_796_212_800_000L
         val SCAN = ScanSummary(added = 3u, updated = 1u, moved = 0u, deleted = 2u, conflicts = 1u, failures = 0u, sidecarIgnored = false, packageProblems = 0u)
 
         /** The parity fixture's Settings: the NotaeRef folder with its 20 scores, before any scan this session. */
         fun settings(scan: ScanSummary? = null, export: ExportStatus? = null): Snapshot = Fixture.library().copy(
             screen = Screen.Settings,
             banner = Fixture.library().banner.copy(message = null),
-            settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = scan, export = export, importStatus = null),
+            settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = scan, export = export, importStatus = null, lastExport = null),
         )
 
         fun Snapshot.withLayout(change: (com.c2yz.notae.core.LayoutPrefs) -> com.c2yz.notae.core.LayoutPrefs): Snapshot = copy(layout = change(layout))

@@ -124,9 +124,9 @@ class ImportTest {
     fun import_sets_asks_for_a_file_and_shows_the_outcome() {
         show(settings)
 
-        // On a tablet's two panes, Sets and favorites is on the General page.
-        compose.onNode(hasText("General") and isSelectable()).performClick()
-        compose.onNodeWithText("Import").performClick()
+        // On a tablet's two panes, Import sets and favorites is on the Backup page.
+        compose.onNode(hasText("Backup") and isSelectable()).performClick()
+        compose.onNodeWithText("Import sets and favorites").performClick()
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
 
         shown = settings.withImport(ImportStatus.Imported)

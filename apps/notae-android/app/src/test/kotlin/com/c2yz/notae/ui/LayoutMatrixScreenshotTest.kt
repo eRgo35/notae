@@ -96,7 +96,7 @@ class LayoutMatrixScreenshotTest(private val state: String, private val window: 
     companion object {
         private val settings = Fixture.library().copy(
             screen = Screen.Settings,
-            settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = null, export = null, importStatus = null),
+            settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = null, export = null, importStatus = null, lastExport = null),
         )
 
         private fun selecting(from: Snapshot, index: Int): Snapshot = from.copy(
