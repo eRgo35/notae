@@ -24,6 +24,7 @@ Use these every time the task matches, so each session works the same way.
 | Code: features and fixes | `superpowers:test-driven-development`; `superpowers:systematic-debugging` for bugs |
 | Checking any UI change on the tablet and phone emulators (motion frame by frame, the web app on phone, tablet and desktop), with `impeccable`, `unslop-anything` and `jury` | `notae-ui-verify` |
 | Compose APIs, Material 3 motion, adaptive layout | `compose-expert` |
+| Where a symbol is defined, who calls it, what a file holds (Rust, Kotlin, Svelte, TS) | `graphify` CLI: `graphify update .` (offline, ~20 s), then `graphify def|callers|callees|outline|importers <name>`; free-text `graphify query` is weaker, check its answer with `rg` |
 | A list of bugs or findings to fix, or sweeping solved issues | `notae-fix-batch` |
 | Dependabot, dependency or SDK bumps | `notae-deps-bump` |
 | Cutting a release (GitHub and Play internal), the local CI runner | `notae-release` |

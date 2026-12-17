@@ -32,3 +32,5 @@
 .unslop-anything/
 # The Samsung One UI design guidelines, mirrored for reference (not ours to redistribute).
 /docs/oneui/
+# graphify's code graph (graphify update .), local to each checkout.
+/graphify-out/
