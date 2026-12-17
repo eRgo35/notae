@@ -79,6 +79,14 @@ pub struct Snapshot {
     /// Index into [`LibraryLayout::sections`] of the section All and a composer's scores are
     /// narrowed to; `None` when every score shows, also when the layout lacks the chosen one.
     pub library_section: Option<u32>,
+    /// Indexes into [`LibraryLayout::sections`] the section chip offers: the sections holding a
+    /// score of the view (every one on All and a composer's scores).
+    pub filter_sections: Vec<u32>,
+    /// The composers the composer chip offers: those of the view's scores, sorted ignoring case.
+    pub filter_composers: Vec<ComposerEntry>,
+    /// The composer the view is narrowed to: a composer's scores, or Recent's or Favorites'
+    /// composer filter.
+    pub composer_filter: Option<String>,
     /// Reorder mode is on in the open set: Kotlin shows its items as a list with move
     /// controls, whatever [`LayoutPrefs::library_view`] says.
     pub reordering: bool,
@@ -596,6 +604,8 @@ pub struct SettingsInfo {
     pub export: Option<ExportStatus>,
     /// The outcome of the last import, until Settings is opened or another import starts.
     pub import_status: Option<ImportStatus>,
+    /// When sets and favorites were last exported from this device, in unix ms; `None` when never.
+    pub last_export: Option<i64>,
 }
 
 /// The outcome of an export.
@@ -719,6 +729,20 @@ pub struct Viewer {
     pub versions: Vec<ViewerVersion>,
     /// The score's native notation, line by line, by version; `None` when the library has none.
     pub notes: Option<ViewerNotes>,
+    /// The user's notes on bars of the score, by bar. The app shows them over a drawing that
+    /// has a bar map ([`LineFile::bars`]).
+    pub bar_notes: Vec<ViewerBarNote>,
+}
+
+/// A note on one bar of the open score.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct ViewerBarNote {
+    /// The bar's number, as the bar map counts it, from 1.
+    pub bar: u32,
+    /// The note's text.
+    pub text: String,
+    /// When the text last changed, in unix ms.
+    pub modified: i64,
 }
 
 /// Where a score's native notation is: PDFs with one line of music per page, each kind drawn at
@@ -742,6 +766,9 @@ pub struct LineFile {
     pub width_mm: Option<u32>,
     /// The library path of the PDF.
     pub path: String,
+    /// The library path of the drawing's bar map ([`notae_domain::BarMap`]), when it has one:
+    /// where each bar is on each line, for notes on bars.
+    pub bars: Option<String>,
 }
 
 /// A version of a score: its name and its pages, in order.
@@ -810,13 +837,23 @@ fn viewer_versions(
 
 /// The files of `notation` for the score whose SHA-256 is `note_key`.
 fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
+    let path = |name: &str| format!("{SIDECAR_NOTATION}/{note_key}/{name}");
+    let bar_maps = notation.bar_maps();
     let files = |kind| {
         notation
             .files(kind)
             .into_iter()
             .map(|(width_mm, name)| LineFile {
                 width_mm,
-                path: format!("{SIDECAR_NOTATION}/{note_key}/{name}"),
+                path: path(&name),
+                bars: (kind == NotationKind::Modern)
+                    .then(|| {
+                        bar_maps
+                            .iter()
+                            .find(|(width, _)| Some(*width) == width_mm)
+                            .map(|(_, map)| path(map))
+                    })
+                    .flatten(),
             })
             .collect()
     };
@@ -912,6 +949,8 @@ pub struct LayoutPrefs {
     pub native_notation: bool,
     /// The line-by-line view is black on white paper rather than in the app's colours.
     pub white_paper: bool,
+    /// How big the line-by-line view draws its notes, in percent of their printed size.
+    pub notation_size: u16,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1155,6 +1194,16 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     .notation
                     .as_ref()
                     .map(|notation| viewer_notes(&row.note_key, notation));
+                let bar_notes = model
+                    .bar_notes()
+                    .of(&row.note_key)
+                    .into_iter()
+                    .map(|note| ViewerBarNote {
+                        bar: note.bar,
+                        text: note.text.clone(),
+                        modified: note.modified,
+                    })
+                    .collect();
                 let row = lookup.row(row);
                 Viewer {
                     uri,
@@ -1179,6 +1228,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     modern_from_page,
                     versions,
                     notes,
+                    bar_notes,
                 }
             }),
         selection: model.selected_row().map(|row| {
@@ -1213,9 +1263,10 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             latest_scan: status.latest_rescan.map(Into::into),
             export: extras.export.cloned(),
             import_status: extras.import_status.cloned(),
+            last_export: Some(prefs.last_export).filter(|ms| *ms > 0),
         },
         layout: LayoutPrefs {
-            library_view: prefs.library_view,
+            library_view: model.library_view(),
             score_sort: prefs.score_sort,
             sets_sort: prefs.sets_sort,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,
@@ -1228,9 +1279,21 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_version: prefs.viewer_version.clone(),
             native_notation: prefs.native_notation,
             white_paper: prefs.white_paper,
+            notation_size: prefs.notation_size,
         },
         library_layout: model.library_layout().map(Into::into),
         library_section: model.library_section(),
+        filter_sections: model.filter_sections(),
+        filter_composers: model
+            .filter_composers()
+            .into_iter()
+            .map(|composer| ComposerEntry {
+                key: browse::LibrarySection::Composer(composer.name.clone()).key(),
+                name: composer.name,
+                count: count(composer.count),
+            })
+            .collect(),
+        composer_filter: model.composer_filter(),
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),
         remove_item: model

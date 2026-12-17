@@ -9,7 +9,7 @@ use notae_cli::{
     Engraver, FontChecker, FontsError, Format, PageCounter, Programs, Renderer, Report, check_with,
     pack_with, run, unpack,
 };
-use notae_domain::{NOTATION_WIDTHS, Notation, SidecarEntry, SidecarFile};
+use notae_domain::{BarMap, NOTATION_WIDTHS, Notation, SidecarEntry, SidecarFile};
 
 struct Fakes;
 
@@ -46,11 +46,16 @@ impl FontChecker for Fakes {
     }
 }
 
-/// Writes the program's name and the source as the "PDF"; fails for a source that says "broken".
+/// Writes the program's name and the source as the "PDF", and for LilyPond a bar map when the
+/// source says "bars"; fails for a source that says "broken".
 #[derive(Default)]
 struct FakeEngraver {
     drawn: Mutex<Vec<String>>,
     missing: Option<&'static str>,
+    /// The drawings compressed, by the text in them when they were.
+    compressed: Mutex<Vec<String>>,
+    /// Whether qpdf is missing.
+    no_qpdf: bool,
 }
 
 impl FakeEngraver {
@@ -67,6 +72,11 @@ impl FakeEngraver {
             format!("{program} {width}")
         };
         fs::write(out, format!("{program}: {text}")).map_err(|e| e.to_string())?;
+        // A bar map beside the drawing, when the source asks for one.
+        if program.starts_with("lilypond") && text.contains("bars") {
+            let map = format!(r#"{{"lines":[[{{"bar":1,"from":0.1,"to":0.{}}}]]}}"#, width);
+            fs::write(out.with_extension("bars.json"), map).map_err(|e| e.to_string())?;
+        }
         if text.contains("broken") {
             return Err("boom".to_owned());
         }
@@ -96,6 +106,20 @@ impl Engraver for FakeEngraver {
 
     fn missing(&self, _format: Format) -> Option<&'static str> {
         self.missing
+    }
+
+    fn compress(&self, pdf: &Path) -> Result<(), String> {
+        assert!(!self.no_qpdf, "compressed without qpdf");
+        let text = fs::read_to_string(pdf).map_err(|e| e.to_string())?;
+        if text.contains("unsqueezable") {
+            return Err("qpdf failed: squeezed".to_owned());
+        }
+        self.compressed.lock().expect("lock").push(text);
+        Ok(())
+    }
+
+    fn can_compress(&self) -> bool {
+        !self.no_qpdf
     }
 }
 
@@ -214,18 +238,90 @@ fn every_source_is_drawn_at_every_width() {
     assert_eq!(
         listed(dir.path(), "1 - A.pdf"),
         [
-            "chant-120.pdf",
-            "chant-180.pdf",
+            "chant-110.pdf",
+            "chant-165.pdf",
             "chant-270.pdf",
             "chant-60.pdf",
-            "modern-120.pdf",
-            "modern-180.pdf",
+            "chant-75.pdf",
+            "chant-90.pdf",
+            "modern-110.pdf",
+            "modern-165.pdf",
             "modern-270.pdf",
             "modern-60.pdf",
+            "modern-75.pdf",
+            "modern-90.pdf",
         ]
     );
     let wide = folder(dir.path(), "1 - A.pdf").join("modern-270.pdf");
     assert_eq!(fs::read_to_string(wide).expect("file"), "lilypond 270: c'4");
+}
+
+#[test]
+fn a_modern_drawing_with_bar_maps_lists_them_and_keeps_them() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "c'4 bars"),
+        ("sources/1 - A.tex", CHANT),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "c'4"),
+        CHANT_STYLE,
+    ]);
+    let report = build(dir.path(), Some(&FakeEngraver::default()));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let with = notation(dir.path(), "1 - A.pdf");
+    assert!(with.bars);
+    let files = listed(dir.path(), "1 - A.pdf");
+    for width in NOTATION_WIDTHS {
+        assert!(
+            files.contains(&format!("modern-{width}.bars.json")),
+            "{files:?}"
+        );
+        assert!(
+            !files.contains(&format!("chant-{width}.bars.json")),
+            "{files:?}"
+        );
+    }
+    let map = folder(dir.path(), "1 - A.pdf").join("modern-90.bars.json");
+    assert_eq!(
+        fs::read_to_string(&map).expect("map"),
+        r#"{"lines":[[{"bar":1,"from":0.1,"to":0.90}]]}"#
+    );
+    // A drawing without bar maps says so.
+    assert!(!notation(dir.path(), "2 - B.pdf").bars);
+    assert!(
+        !listed(dir.path(), "2 - B.pdf")
+            .iter()
+            .any(|f| f.ends_with(".json"))
+    );
+
+    // Kept without the flag; drawn again when a bar map is gone.
+    build(dir.path(), None);
+    assert!(notation(dir.path(), "1 - A.pdf").bars);
+    assert!(map.is_file());
+    fs::remove_file(&map).expect("remove");
+    let engraver = FakeEngraver::default();
+    build(dir.path(), Some(&engraver));
+    assert_eq!(engraver.drawn(), ["1 - A.ly"]);
+    assert!(map.is_file());
+}
+
+#[test]
+fn pack_and_clean_take_the_bar_maps_too() {
+    let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "bars")]);
+    build(dir.path(), Some(&FakeEngraver::default()));
+    let out = tempfile::tempdir().expect("tmp");
+    let package = out.path().join("a.ntz");
+    let report = pack_with(dir.path(), &package, &[(3, 3)], &Fakes, &Fakes).expect("pack");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let copy = out.path().join("copy");
+    unpack(&package, &copy).expect("unpack");
+    assert!(
+        folder(&copy, "1 - A.pdf")
+            .join("modern-60.bars.json")
+            .is_file()
+    );
+    clean(dir.path()).expect("clean");
+    assert!(!dir.path().join(".notae").exists());
 }
 
 /// A library built by 0.17.0: one drawing of `1 - A.ly`, in `modern.pdf`, without widths.
@@ -275,7 +371,7 @@ fn a_drawing_of_one_width_is_kept_until_it_is_drawn_again() {
     build(dir.path(), Some(&engraver));
     assert_eq!(engraver.drawn(), ["1 - A.ly"]);
     assert_eq!(notation(dir.path(), "1 - A.pdf").widths, NOTATION_WIDTHS);
-    assert_eq!(listed(dir.path(), "1 - A.pdf").len(), 4);
+    assert_eq!(listed(dir.path(), "1 - A.pdf").len(), NOTATION_WIDTHS.len());
     assert!(!listed(dir.path(), "1 - A.pdf").contains(&"modern.pdf".to_owned()));
 }
 
@@ -490,7 +586,7 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         ("2 - B.pdf", "b"),
         (
             "sources/2 - B.ly",
-            "wide at 60, wide at 120, wide at 180, wide at 270",
+            "wide at 60, wide at 75, wide at 90, wide at 110, wide at 165, wide at 270",
         ),
         CHANT_STYLE,
     ]);
@@ -501,24 +597,30 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
         [
             "\"1 - A.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 60 mm: a page is 110 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 120 mm: a page is 170 mm wide",
-            "\"2 - B.pdf\": the modern notation is left out at 180 mm: a page is 230 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 75 mm: a page is 125 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 90 mm: a page is 140 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 110 mm: a page is 160 mm wide",
+            "\"2 - B.pdf\": the modern notation is left out at 165 mm: a page is 215 mm wide",
             "\"2 - B.pdf\": the modern notation is left out at 270 mm: a page is 320 mm wide",
         ]
     );
     // A score lists one set of widths, so its chant goes without 60 mm too.
     let a = notation(dir.path(), "1 - A.pdf");
-    assert_eq!(a.widths, [120, 180, 270]);
+    assert_eq!(a.widths, NOTATION_WIDTHS[1..]);
     assert!(a.chant.is_some() && a.modern.is_some());
     assert_eq!(
         listed(dir.path(), "1 - A.pdf"),
         [
-            "chant-120.pdf",
-            "chant-180.pdf",
+            "chant-110.pdf",
+            "chant-165.pdf",
             "chant-270.pdf",
-            "modern-120.pdf",
-            "modern-180.pdf",
+            "chant-75.pdf",
+            "chant-90.pdf",
+            "modern-110.pdf",
+            "modern-165.pdf",
             "modern-270.pdf",
+            "modern-75.pdf",
+            "modern-90.pdf",
         ]
     );
     assert_eq!(scores(dir.path())[1].notation, None);
@@ -539,14 +641,14 @@ fn a_drawing_wider_than_its_width_is_left_out_at_that_width() {
 fn check_warns_about_a_drawing_wider_than_its_width() {
     let dir = library(&[("1 - A.pdf", "a"), ("sources/1 - A.ly", "a")]);
     build(dir.path(), Some(&FakeEngraver::default()));
-    let file = folder(dir.path(), "1 - A.pdf").join("modern-120.pdf");
-    fs::write(&file, "wide at 120").expect("write");
+    let file = folder(dir.path(), "1 - A.pdf").join("modern-110.pdf");
+    fs::write(&file, "wide at 110").expect("write");
     let report = check_with(dir.path(), &Fakes, &Fakes).expect("check");
     assert!(report.errors.is_empty(), "{:?}", report.errors);
     assert_eq!(
         report.warnings,
         [
-            "\"1 - A.pdf\": modern-120.pdf is 170 mm wide, too wide for 120 mm lines; run `notae build --notation`"
+            "\"1 - A.pdf\": modern-110.pdf is 160 mm wide, too wide for 110 mm lines; run `notae build --notation`"
         ]
     );
 }
@@ -594,6 +696,7 @@ fn entries_without_notation_keep_their_bytes() {
         chant: None,
         modern: Some("ab".to_owned()),
         widths: Vec::new(),
+        bars: false,
     });
     let json = serde_json::to_string(&entry).expect("json");
     assert!(json.ends_with(r#","notation":{"modern":"ab"}}"#), "{json}");
@@ -710,6 +813,14 @@ impl Engraver for Panics {
     fn missing(&self, _format: Format) -> Option<&'static str> {
         None
     }
+
+    fn compress(&self, _pdf: &Path) -> Result<(), String> {
+        panic!("on purpose")
+    }
+
+    fn can_compress(&self) -> bool {
+        true
+    }
 }
 
 #[test]
@@ -732,7 +843,7 @@ fn a_closed_stderr_does_not_stop_the_build() {
         ("pdftoppm", "for a; do :; done; echo png > \"$a.png\""),
         (
             "lilypond",
-            "sleep 0.3; echo line > lines.pdf; : > line-sizes",
+            "sleep 0.3; echo line > lines.pdf; : > line-sizes; : > line-bars",
         ),
         ("pdfinfo", "echo 'Page    1 size: 100 x 50 pts'"),
     ];
@@ -844,6 +955,92 @@ fn musicxml_draws_modern_notation() {
     assert_eq!(engraver.drawn(), ["1 - A.musicxml", "2 - B.MXL"]);
     build(dir.path(), Some(&engraver));
     assert!(engraver.drawn().is_empty());
+}
+
+#[test]
+fn every_drawing_is_compressed_at_every_width() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "c'4"),
+        ("sources/1 - A.tex", CHANT),
+        CHANT_STYLE,
+    ]);
+    let engraver = FakeEngraver::default();
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let mut compressed = std::mem::take(&mut *engraver.compressed.lock().expect("lock"));
+    compressed.sort();
+    let mut wanted: Vec<String> = ["gregorio", "lilypond"]
+        .into_iter()
+        .flat_map(|program| {
+            NOTATION_WIDTHS.map(|width| {
+                let text = if program == "lilypond" { "c'4" } else { CHANT };
+                if width == NOTATION_WIDTHS[0] {
+                    format!("{program}: {text}")
+                } else {
+                    format!("{program} {width}: {text}")
+                }
+            })
+        })
+        .collect();
+    wanted.sort();
+    assert_eq!(compressed, wanted);
+}
+
+#[test]
+fn a_drawing_qpdf_cannot_compress_is_kept_as_drawn() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "unsqueezable"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+    ]);
+    let report = build(dir.path(), Some(&FakeEngraver::default()));
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        ["\"1 - A.pdf\": the modern notation is not compressed: qpdf failed: squeezed"]
+    );
+    assert_eq!(
+        notation(dir.path(), "1 - A.pdf").widths,
+        NOTATION_WIDTHS,
+        "drawn at every width"
+    );
+    assert_eq!(
+        fs::read_to_string(pdf(dir.path(), "1 - A.pdf", "modern")).expect("pdf"),
+        "lilypond: unsqueezable"
+    );
+}
+
+#[test]
+fn without_qpdf_the_drawings_are_kept_as_drawn_with_one_warning() {
+    let dir = library(&[
+        ("1 - A.pdf", "a"),
+        ("sources/1 - A.ly", "a"),
+        ("2 - B.pdf", "b"),
+        ("sources/2 - B.ly", "b"),
+    ]);
+    let engraver = FakeEngraver {
+        no_qpdf: true,
+        ..FakeEngraver::default()
+    };
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(
+        report.warnings,
+        ["qpdf is not installed; the drawings are not compressed"]
+    );
+    assert_eq!(
+        report.notes.last().map(String::as_str),
+        Some("notation: 2 drawn, 0 unchanged, 0 without notes, 0 failed, not compressed: no qpdf")
+    );
+    assert_eq!(
+        fs::read_to_string(pdf(dir.path(), "2 - B.pdf", "modern")).expect("pdf"),
+        "lilypond: b"
+    );
+    // Nothing to draw, nothing to say.
+    let report = build(dir.path(), Some(&engraver));
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
 }
 
 #[test]
@@ -1010,7 +1207,8 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
     let widths = widths(&out);
     assert_eq!(widths.len(), 3, "{widths:?}");
     assert!(widths.iter().all(|w| *w == widths[0]), "{widths:?}");
-    assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 2);
+    // The sources, the drawing and its bar map.
+    assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 3);
 
     // A long tune takes more lines, on narrower pages, when the lines are narrow.
     let long = format!("tune = {{ {} }}", "c'4 d' e' f' ".repeat(24));
@@ -1029,6 +1227,83 @@ fn renders_a_real_score_with_no_blank_page_and_one_width() {
         narrow.0 > wide.0 + 2 && narrow.1 < wide.1 / 3.0,
         "{narrow:?} {wide:?}"
     );
+}
+
+/// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs LilyPond"]
+fn a_real_score_gets_a_bar_map_of_its_lines() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let first = "c'4 d' e' f' ".repeat(24);
+    let second = "g'2 a' ".repeat(4);
+    write(
+        dir.path(),
+        &[(
+            "sources/1 - A.ly",
+            &format!(
+                "\\version \"2.24.0\"\n\\markup \"Title\"\n\\score {{ {{ {first} }} }}\n\
+                 \\markup \"Verse 2\"\n\\score {{ {{ {second} }} }}\n"
+            ),
+        )],
+    );
+    let source = dir.path().join("sources/1 - A.ly");
+    for width in [60, 270] {
+        let out = dir.path().join(format!("modern-{width}.pdf"));
+        Programs.lilypond(&source, width, &out).expect("draws");
+        let text = fs::read_to_string(dir.path().join(format!("modern-{width}.bars.json")))
+            .expect("bar map");
+        let map = BarMap::from_json(&text).expect("parses");
+        assert_eq!(map.lines.len(), widths(&out).len(), "{width}: {text}");
+        // Words have no bars.
+        assert!(map.lines[0].is_empty(), "{width}: {text}");
+        // Every bar once, in order, through both pieces.
+        let mut bars: Vec<u32> = map.lines.iter().flatten().map(|span| span.bar).collect();
+        bars.dedup();
+        assert_eq!(bars, (1..=28).collect::<Vec<_>>(), "{width}: {text}");
+        for line in map.lines.iter().filter(|line| !line.is_empty()) {
+            // The bars run left to right, one after another, across the line inside its margins.
+            for pair in line.windows(2) {
+                assert!(
+                    (pair[0].to - pair[1].from).abs() < 0.001,
+                    "{width}: {line:?}"
+                );
+            }
+            assert!(
+                line.iter().all(|span| span.from < span.to),
+                "{width}: {line:?}"
+            );
+            let (first, last) = (line[0], line[line.len() - 1]);
+            assert!(first.from > 0.01 && first.from < 0.2, "{width}: {line:?}");
+            assert!(last.to > 0.3 && last.to < 0.99, "{width}: {line:?}");
+        }
+    }
+}
+
+/// Needs LilyPond, qpdf and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs LilyPond and qpdf"]
+fn qpdf_makes_a_real_drawing_smaller_the_same_each_time() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let tune = format!("{{ {} }}", "c'4 d' e' f' ".repeat(24));
+    write(dir.path(), &[("sources/1 - A.ly", &tune)]);
+    let source = dir.path().join("sources/1 - A.ly");
+    let out = dir.path().join("modern-60.pdf");
+    Programs.lilypond(&source, 60, &out).expect("draws");
+    let drawn = fs::read(&out).expect("pdf");
+    let pages = widths(&out);
+    Programs.compress(&out).expect("compresses");
+    let small = fs::read(&out).expect("pdf");
+    assert!(
+        small.len() < drawn.len(),
+        "{} → {}",
+        drawn.len(),
+        small.len()
+    );
+    assert_eq!(widths(&out), pages);
+    assert_eq!(fs::read_dir(dir.path()).expect("list").count(), 3);
+    fs::write(&out, &drawn).expect("write");
+    Programs.compress(&out).expect("compresses");
+    assert_eq!(fs::read(&out).expect("pdf"), small);
 }
 
 /// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
@@ -1133,6 +1408,8 @@ fn renders_real_musicxml_at_the_width_it_is_asked_for() {
         }
         fs::remove_file(&source).expect("remove");
         fs::remove_file(&out).expect("remove");
+        // A MusicXML drawing has a bar map too.
+        fs::remove_file(out.with_extension("bars.json")).expect("bar map");
     }
     for (name, content, why) in [
         ("empty.musicxml", "", "musicxml2ly failed"),

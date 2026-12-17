@@ -66,7 +66,7 @@ pub use snapshot::{
     Row, ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection,
     SetCard, SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen,
     SharedSetReview, Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, VersionName,
-    Viewer, ViewerNotes, ViewerVersion,
+    Viewer, ViewerBarNote, ViewerNotes, ViewerVersion,
 };
 
 use crate::backup::{BackupError, ImportFile};
@@ -256,7 +256,10 @@ impl NotaeCore {
         let snapshot = {
             let mut state = self.shared.lock();
             state.export = Some(match error {
-                None => ExportStatus::Exported,
+                None => {
+                    log_prefs(state.model.record_export());
+                    ExportStatus::Exported
+                }
                 Some(detail) => ExportStatus::Failed { detail },
             });
             state.next_snapshot()
@@ -1245,6 +1248,7 @@ impl CoreState {
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
             Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
             Action::SetSetsSort { sort } => log_prefs(model.set_sets_sort(sort)),
+            Action::SelectComposerFilter { name } => log_prefs(model.select_composer_filter(name)),
             Action::SelectLibrarySection { index } => {
                 log_prefs(model.select_library_section(index));
             }
@@ -1261,6 +1265,7 @@ impl CoreState {
             }
             Action::SetNativeNotation { on } => log_prefs(model.set_native_notation(on)),
             Action::SetWhitePaper { on } => log_prefs(model.set_white_paper(on)),
+            Action::SetNotationSize { percent } => log_prefs(model.set_notation_size(percent)),
             Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::TourFinished => log_prefs(model.set_tour_shown(true)),
@@ -1284,6 +1289,7 @@ impl CoreState {
                 item_id,
                 set_only,
             } => model.set_overlay_set_only(&set_id, &item_id, set_only),
+            Action::SetCompactWindow { compact } => model.set_compact_window(compact),
             Action::SetSidebarCollapsed {
                 portrait,
                 collapsed,
@@ -1297,6 +1303,12 @@ impl CoreState {
                 }
             }
             Action::SaveScoreNote { note_key, text } => model.set_score_note(&note_key, &text),
+            Action::SaveBarNote {
+                note_key,
+                bar,
+                text,
+            } => model.set_bar_note(&note_key, bar, &text),
+            Action::DeleteBarNote { note_key, bar } => model.remove_bar_note(&note_key, bar),
             Action::OpenPdf {
                 relative_path,
                 note_key,

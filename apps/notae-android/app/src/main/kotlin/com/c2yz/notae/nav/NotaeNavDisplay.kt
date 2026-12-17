@@ -5,6 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
@@ -75,6 +78,8 @@ import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.details.DetailsSheetOverlay
 import com.c2yz.notae.ui.details.MetadataEditor
 import com.c2yz.notae.ui.details.sheetSelection
+import com.c2yz.notae.ui.library.LocalMenuMotion
+import com.c2yz.notae.ui.library.MenuMotion
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.ui.search.SearchScreen
@@ -124,7 +129,7 @@ fun NotaeNavDisplay(
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
     val claims = remember { BackClaims() }
     Box(modifier.shellFrame()) {
-        // #160: two panes from TWO_PANE_WIDTH on a window that is not short, the same rule the library's grid follows
+        // #160: two panes from TWO_PANE_WIDTH on a landscape window that is not short (#211), the same rule the library's grid follows
         // (windowDetailsAsSheet). The window's size, not this box's: it shrinks with the keyboard, which would drop the
         // library pane behind an editor while it is typed in.
         val twoPane = !asSheet
@@ -143,7 +148,9 @@ fun NotaeNavDisplay(
         // While it is up, what lies under it is gone for TalkBack, the keyboard and touch.
         val touring = snapshot.showTour && snapshot.screen == Screen.Library && snapshot.viewer == null
         val under = if (touring) Modifier.closed() else Modifier
-        CompositionLocalProvider(LocalBackClaims provides claims) {
+        // How far the side menu is open, one for every screen, so a section coming in carries on from the one going (#201).
+        val menuMotion = remember { MenuMotion() }
+        CompositionLocalProvider(LocalBackClaims provides claims, LocalMenuMotion provides menuMotion) {
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.fillMaxSize().then(under),
@@ -492,16 +499,18 @@ private class ListDetailSceneStrategy(private val twoPane: Boolean) : SceneStrat
 }
 
 /**
- * Keyed by the list, so choosing another score, or opening and closing the details, changes the detail pane, not the
- * scene. The library takes 38 % of the width (two columns) and the details 62 % (#160, T2); without details the library
- * has the whole width, with no placeholder in the pane's place.
+ * Keyed by the stack's root, so choosing another score, or opening and closing the details, changes the detail pane, not
+ * the scene; a score tapped in the set beside the sets too (#208): the set takes the list's place at once and the details
+ * slide in over the pane, and Back slides them out over the set back beside the sets, one motion each way. The library
+ * takes 38 % of the width (two columns) and the details 62 % (#160, T2); without details the library has the whole
+ * width, with no placeholder in the pane's place.
  */
 private class ListDetailScene(
     private val list: NavEntry<NavKey>,
     private val detail: NavEntry<NavKey>?,
     override val previousEntries: List<NavEntry<NavKey>>,
 ) : Scene<NavKey> {
-    override val key: Any = list.contentKey
+    override val key: Any = previousEntries.firstOrNull()?.contentKey ?: list.contentKey
     override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail)
     override val content: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -520,18 +529,33 @@ private class ListDetailScene(
             val sideWidth = maxWidth * LIST_SHARE
             val listWidth = if (beside) sideWidth else maxWidth
             val paneWidth = maxWidth - sideWidth
+            val paneShows = pane.currentState || pane.targetState
+            // #208: whether the pane shows a score's details over it, sliding them in over the set beside the sets and
+            // out again; made anew as the pane opens, so details it opens with are in place at once.
+            val overState = remember(paneShows) { MutableTransitionState(isDetails(detail ?: last.entry)) }
+            if (detail != null) overState.targetState = isDetails(detail)
+            val over = rememberTransition(overState, label = "details over the set")
+            // As the list narrowing above: the list's place and the pane keep what they show until the details start to
+            // move, two frames after the change is composed, so neither stands empty until then.
+            val waiting by remember(over) { derivedStateOf { over.currentState != over.targetState && over.playTimeNanos == 0L } }
+            val lastList = remember { LastDetail() }
+            val shownList = lastList.entry?.takeIf { waiting } ?: list
+            lastList.entry = shownList
+            // The set beside the sets, drawn in the pane under the details while the list's place shows the sets.
+            val set = listOf(detail, list, last.entry).firstOrNull { it != null && SetPane in it.metadata }
+                ?.takeIf { SetsList in shownList.metadata }
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.testTag(LIST_PANE_TAG).width(listWidth).fillMaxHeight()) {
-                    CompositionLocalProvider(LocalBesidePane provides beside) { list.Content() }
+                    CompositionLocalProvider(LocalBesidePane provides beside) { shownList.Content() }
                 }
-                if (pane.currentState || pane.targetState) {
+                if (paneShows) {
                     Box(Modifier.align(Alignment.TopEnd).testTag(DETAIL_PANE_TAG).width(paneWidth).fillMaxHeight().clipToBounds()) {
                         pane.AnimatedVisibility(
                             visible = { it },
                             enter = slideInHorizontally(NotaeMotion.medium()) { it * end },
                             exit = slideOutHorizontally(NotaeMotion.medium()) { it * end },
                         ) {
-                            CompositionLocalProvider(LocalInDetailPane provides true) { last.entry?.Content() }
+                            CompositionLocalProvider(LocalInDetailPane provides true) { PaneLayers(set, over, last) }
                         }
                     }
                 }
@@ -562,4 +586,29 @@ internal val LocalBesidePane = compositionLocalOf<Boolean?> { null }
 internal val LocalInDetailPane = compositionLocalOf { false }
 
 /** Not state: a new detail always comes with a recomposition. */
-private class LastDetail(var entry: NavEntry<NavKey>? = null)
+private class LastDetail(var entry: NavEntry<NavKey>? = null, var details: NavEntry<NavKey>? = null)
+
+/** Whether [entry] is a score's details, which slide over the set in the pane. */
+private fun isDetails(entry: NavEntry<NavKey>?): Boolean = entry != null && DetailPane in entry.metadata
+
+/**
+ * What the detail pane draws while it shows: the [set] beside the sets, under a score's details. Between the two (a score
+ * tapped in the set, and Back to it) only the details move, sliding in from the end of the line over the pane and out
+ * again over the set, as [over] goes; the set is drawn once, here or in the list's place, never in both (#208). The pane
+ * opening or closing with either moves as a whole, so the layers stand still in it.
+ */
+@Composable
+private fun PaneLayers(set: NavEntry<NavKey>?, over: Transition<Boolean>, last: LastDetail) {
+    last.entry?.takeIf { isDetails(it) }?.let { last.details = it }
+    val end = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    Box(Modifier.fillMaxSize()) {
+        set?.Content()
+        over.AnimatedVisibility(
+            visible = { it },
+            enter = slideInHorizontally(NotaeMotion.medium()) { it * end },
+            exit = slideOutHorizontally(NotaeMotion.medium()) { it * end },
+        ) {
+            last.details?.Content()
+        }
+    }
+}

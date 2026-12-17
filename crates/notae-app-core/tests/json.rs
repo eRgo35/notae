@@ -51,6 +51,14 @@ fn a_snapshot_serializes_with_tagged_enums() {
     assert_eq!(value["library_section"], json!(null));
     assert_eq!(value["show_tour"], json!(false));
 
+    // Until a layout is chosen, it follows the window: Relaxed from 600 dp, Normal below.
+    core.dispatch(action(r#"{"type":"SetCompactWindow","compact":false}"#));
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+    assert_eq!(value["layout"]["library_view"], json!("Relaxed"));
+    core.dispatch(action(r#"{"type":"SetCompactWindow","compact":true}"#));
+    let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
+    assert_eq!(value["layout"]["library_view"], json!("Grid"));
+
     core.dispatch(action(r#"{"type":"SetScoreSort","sort":"Title"}"#));
     core.dispatch(action(r#"{"type":"SetLibraryView","view":"Relaxed"}"#));
     let value = serde_json::to_value(core.snapshot()).expect("the snapshot serializes");
@@ -112,6 +120,12 @@ fn actions_parse_from_json() {
     assert_eq!(
         action(r#"{"type":"SelectLibrarySection","index":null}"#),
         Action::SelectLibrarySection { index: None }
+    );
+    assert_eq!(
+        action(r#"{"type":"SelectComposerFilter","name":"Bach"}"#),
+        Action::SelectComposerFilter {
+            name: Some("Bach".to_owned())
+        }
     );
     assert_eq!(
         action(r#"{"type":"SearchScopeChanged","scope":"Titles"}"#),

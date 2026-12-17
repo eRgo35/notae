@@ -53,7 +53,7 @@ class ShortWindowTest {
 
     private val settings = Fixture.library().copy(
         screen = Screen.Settings,
-        settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = null, export = null, importStatus = null),
+        settings = SettingsInfo(libraryName = "NotaeRef", indexedCount = 20u, noTextCount = 0u, latestScan = null, export = null, importStatus = null, lastExport = null),
     )
 
     /** The title's height in sp lines: one line of [sp] text is about 1.17 [sp] tall. */

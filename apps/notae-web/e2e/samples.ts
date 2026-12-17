@@ -40,7 +40,7 @@ export function withoutLast(zip: Uint8Array, count: number): Uint8Array {
 
 /** What an `.ntz` without library data says after its import. */
 export const NO_LIBRARY_DATA =
-  'Notae found no library data in this package, so titles and numbers come from the file names.';
+  'Notæ found no library data in this package, so titles and numbers come from the file names.';
 
 /** A score and what its entry in the library data says besides its path, size and hash. */
 export type PackageScore = { name: string; data: Uint8Array; entry?: Record<string, unknown> };

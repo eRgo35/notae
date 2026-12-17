@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { watchCompactWindow } from './lib/compact-window';
   import { flushSync, untrack } from 'svelte';
   import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
@@ -8,7 +9,7 @@
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
   import { download, exportFile, shareScores, shareSet } from './lib/share';
-  import { screenChange } from './lib/motion';
+  import { closeDialog, screenChange, type ScreenMotion } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
@@ -27,7 +28,7 @@
   import Viewer from './ui/Viewer.svelte';
   import { opfsDir } from './worker/dir';
 
-  type Block = { message: string; action: 'take_over' | 'reload' | null };
+  type Block = { title?: string; message: string; action: 'take_over' | 'reload' | null };
 
   let block = $state<Block | null>(null);
   let snapshot = $state.raw<Snapshot | null>(null);
@@ -74,6 +75,8 @@
   let guard: Guard | null = null;
   /** Stops the browser's Back from going to the core. */
   let uninstallBack: (() => void) | null = null;
+  /** Stops telling the core the window's width class (#207). */
+  let unwatchCompact: (() => void) | null = null;
   let settingsView = $state<Settings>();
   let libraryView = $state<Library>();
   /** The generation folder under `notae-library/` the library's files are in. */
@@ -103,7 +106,8 @@
     guard = await acquireTab();
     guard.onTaken(() => stop({ message: t('web_taken_over'), action: 'reload' }));
     if (guard.state === 'held') run();
-    else block = { message: t('web_other_tab'), action: 'take_over' };
+    else
+      block = { title: t('web_other_tab'), message: t('web_other_tab_why'), action: 'take_over' };
   }
 
   function run(): void {
@@ -117,11 +121,14 @@
     );
     setThumbnailReader((name) => started.readData(name));
     started.send({ type: 'syncForeground' });
+    unwatchCompact = watchCompactWindow((action) => started.send({ type: 'dispatch', action }));
   }
 
   function stop(next: Block): void {
     uninstallBack?.();
     uninstallBack = null;
+    unwatchCompact?.();
+    unwatchCompact = null;
     backfill?.abort();
     backfill = null;
     client?.stop();
@@ -187,16 +194,32 @@
     Search: 1,
     Settings: 1,
     Licenses: 2,
-    Viewer: 3,
   };
   const screenOf = (s: Snapshot) => (s.viewer !== null ? 'Viewer' : s.screen.type);
 
-  /** Which way the page travels from [from] to [to]: null when it stays or either is not a screen that moves. */
-  function travel(from: Snapshot | null, to: Snapshot): 'forward' | 'back' | null {
+  /** The library's sections the side menu picks among, which cross-fade (W1, #214). */
+  const MENU_SECTIONS = ['all', 'recent', 'favorites', 'sets'];
+  const isSet = (key: string) => key.startsWith('set:');
+
+  /**
+   * How the page moves from [from] to [to]: null when it stays or either is not a screen that moves. A score comes
+   * over the screen it opens from and goes away the same way; so does a set, beside the side menu (W1, #214).
+   */
+  function travel(from: Snapshot | null, to: Snapshot): ScreenMotion | null {
     if (from === null) return null;
-    const [a, b] = [depth[screenOf(from)], depth[screenOf(to)]];
-    if (a === undefined || b === undefined || screenOf(from) === screenOf(to)) return null;
-    return b < a ? 'back' : 'forward';
+    const [a, b] = [screenOf(from), screenOf(to)];
+    if (a !== b && b === 'Viewer') return 'over';
+    if (a !== b && a === 'Viewer') return 'away';
+    if (a === 'Library' && b === 'Library') {
+      const [was, now] = [from.section_key, to.section_key];
+      if (was === now) return null;
+      if (!isSet(was) && isSet(now)) return 'over-content';
+      if (isSet(was) && now === 'sets') return 'away-content';
+      return MENU_SECTIONS.includes(now) ? 'fade' : null;
+    }
+    const [da, db] = [depth[a], depth[b]];
+    if (da === undefined || db === undefined || a === b) return null;
+    return db < da ? 'back' : 'forward';
   }
 
   /** The snapshot a screen change will show once the old screen is captured; later ones replace it. */
@@ -231,7 +254,7 @@
     snapshot = next;
     if (!next.show_tour) {
       // Past Loading and Setup (where the core never shows the tour), false is the core's own record: it has the
-      // finished tour, whichever page finished it. General's Show the tour brings it back.
+      // finished tour, whichever page finished it. About's Show the tour brings it back.
       const recorded = next.screen.type !== 'Loading' && next.screen.type !== 'Setup';
       if (recorded && tourUnstored) keepTourUnstored(false);
       tourFinished = false;
@@ -377,7 +400,7 @@
 
   function replace(): void {
     const picked = chosen;
-    replaceDialog.close();
+    closeDialog(replaceDialog);
     if (picked !== null) importPicked(picked);
   }
 
@@ -480,17 +503,17 @@
     state?.kind === 'failed' || state?.kind === 'linkFailed';
 
   function chooseAnother(): void {
-    importDialog?.close();
+    closeImport();
     chooseZip();
   }
 
   function openInBrowser(url: string): void {
-    importDialog?.close();
+    closeImport();
     window.open(url, '_blank', 'noopener');
   }
 
   function tryAgain(url: string, keepUpdated: boolean): void {
-    importDialog?.close();
+    closeImport();
     downloadLink(url, keepUpdated);
   }
 
@@ -541,10 +564,19 @@
     placeOfSearch = 0;
   });
 
+  /** Closes the import's dialog, fading it out (closeDialog()). */
+  function closeImport(): void {
+    if (importDialog !== undefined) closeDialog(importDialog);
+  }
+
+  // Before the page changes, so the dialog fades out with what it said.
+  $effect.pre(() => {
+    if (importState === null && importDialog?.open === true) closeDialog(importDialog);
+  });
+
   $effect(() => {
     if (importDialog === undefined) return;
     if (importState !== null && !importDialog.open) importDialog.showModal();
-    if (importState === null && importDialog.open) importDialog.close();
     // The dialog opened without a button, so the keyboard is on the dialog itself until its first one, Close, comes.
     if (!importRunning(importState)) importDialog.querySelector('button')?.focus();
   });
@@ -621,6 +653,7 @@
   <!-- Keyed: a new block gets a button that was not pressed yet. -->
   {#key block}
     <Blocked
+      title={block.title ?? null}
       message={block.message}
       action={block.action === 'take_over'
         ? t('web_take_over')
@@ -750,11 +783,18 @@
   onchange={importChosen}
 />
 
-<dialog bind:this={replaceDialog} onclose={() => (chosen = null)}>
+<dialog
+  bind:this={replaceDialog}
+  oncancel={(event) => {
+    event.preventDefault();
+    closeDialog(replaceDialog);
+  }}
+  onclose={() => (chosen = null)}
+>
   <h2>{t('zip_replace_question', chosen?.name ?? '')}</h2>
   <p class="message">{t('zip_replace_detail')}</p>
   <div class="actions">
-    <button type="button" class="text" onclick={() => replaceDialog.close()}>
+    <button type="button" class="text" onclick={() => closeDialog(replaceDialog)}>
       {t('set_cancel')}
     </button>
     <button type="button" class="primary" onclick={replace}>{t('zip_replace')}</button>
@@ -765,7 +805,8 @@
   bind:this={importDialog}
   aria-busy={importRunning(importState) ? true : undefined}
   oncancel={(event) => {
-    if (importRunning(importState)) event.preventDefault();
+    event.preventDefault();
+    if (!importRunning(importState)) closeImport();
   }}
   onclose={() => (importState = null)}
 >
@@ -777,13 +818,13 @@
       <TransferProgress read={importState.read} total={importState.total} />
     {:else if importState.kind === 'noLibraryData'}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
       </div>
     {:else if importState.kind === 'failed'}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
         <button type="button" class="primary" onclick={chooseAnother}>
@@ -793,7 +834,7 @@
     {:else if importState.kind === 'linkFailed'}
       {@const failed = importState}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
         {#if failed.reason === 'not_zip'}

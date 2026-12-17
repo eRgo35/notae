@@ -72,8 +72,8 @@ internal class HeaderItem(
 /**
  * The library header's row: the [leading] buttons, the [title] (at least [HEADER_TITLE_MIN] dp, then whatever is
  * left), the [trailing] buttons that fit and a ⋮ with the rest ([fitActions]). Buttons are measured at their own width;
- * the ones in ⋮ are measured but not placed. A [menu] of its own (Select, Layout) keeps the ⋮ there always, its items
- * first; each closes the menu ([close]) before it acts.
+ * the ones in ⋮ are measured but not placed. A [menu] of its own (Select, View, Sort) keeps the ⋮ there always, its
+ * items first; each closes the menu ([LibraryMenuScope.close]) before it acts.
  */
 @Composable
 internal fun HeaderRow(
@@ -81,7 +81,7 @@ internal fun HeaderRow(
     trailing: List<HeaderItem>,
     onAction: (Action) -> Unit,
     modifier: Modifier = Modifier,
-    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
+    menu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = null,
     title: @Composable () -> Unit,
 ) {
     val items = leading + trailing
@@ -122,19 +122,19 @@ internal fun HeaderRow(
     }
 }
 
-/** ⋮ with the header's own [menu], then the header actions that did not fit, each with its own label and icon. */
+/**
+ * ⋮ with the header's own [menu], then the header actions that did not fit, each with its own label and icon; a second
+ * menu of the header's own (#207) shows alone.
+ */
 @Composable
-private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit, menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)?) {
-    val c = NotaeTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val choose = { action: Action ->
-        open = false
-        onAction(action)
-    }
-    Box {
-        IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), { open = true }, Modifier.testTag(HEADER_OVERFLOW_TAG))
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(20.dp), containerColor = c.card) {
-            menu?.invoke(this) { open = false }
+private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit, menu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)?) {
+    LibraryMenuButton(Modifier.testTag(HEADER_OVERFLOW_TAG)) { scope ->
+        menu?.invoke(this, scope)
+        if (scope.page == null) {
+            val choose = { action: Action ->
+                scope.close()
+                onAction(action)
+            }
             items.forEach { it.menu(this, choose) }
         }
     }

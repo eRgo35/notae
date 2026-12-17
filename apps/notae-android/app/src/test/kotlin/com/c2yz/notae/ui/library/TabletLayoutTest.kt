@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -132,6 +133,8 @@ class TabletLayoutTest {
         compose.onNode(hasContentDescription("Hide sidebar") and inMenu).assertIsDisplayed()
         compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
         assertEquals(5, columns())
+        // The menu's head shows the name as Notæ; a screen reader reads it as the word Notae (#204).
+        compose.onNode(hasText("Notæ") and inMenu, useUnmergedTree = true).assertIsDisplayed().assert(hasContentDescription("Notae"))
     }
 
     @Test
@@ -227,11 +230,11 @@ class TabletLayoutTest {
         // The composer chip opens the composers, as on the phone.
         compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
         compose.onNode(hasText("Schubert") and hasText("1")).performClick()
-        assertEquals(Action.SelectSection("composer:schubert"), actions.last())
+        assertEquals(Action.SelectComposerFilter("Schubert"), actions.last())
     }
 
     @Test
-    fun fold_moves_layers_not_columns() {
+    fun fold_moves_the_grid_not_its_columns() {
         show(library)
         val grid = compose.onNodeWithTag(GRID_TAG)
         for ((button, columnsAfter) in listOf("Hide sidebar" to 6, "Show sidebar" to 5)) {
@@ -250,12 +253,12 @@ class TabletLayoutTest {
             compose.mainClock.autoAdvance = true
             compose.waitForIdle()
             val rest = grid.getBoundsInRoot().left.value
-            // The grid takes its new columns once and keeps them while the layers move.
+            // The grid takes its new columns once and keeps them while its start follows the menu's edge.
             assertEquals("columns while folding: $counts", listOf(columnsAfter), counts.dropWhile { it == before }.distinct())
-            // The layers move over Medium, 220 ms from the frame the fold starts in: still on the way 208 ms on, at rest
-            // 224 ms on.
+            // The menu moves over Medium, 220 ms from the frame the fold starts in: still on the way 192 ms on (the grid
+            // stands on whole pixels, and the eased last frames move it by less than one), at rest 224 ms on.
             val start = lefts.indexOfFirst { abs(it - from) > 0.5f } - 1
-            assertTrue("still moving 208 ms on: $lefts", abs(lefts[start + 13] - rest) > 0.01f)
+            assertTrue("still moving 192 ms on: $lefts", abs(lefts[start + 12] - rest) > 0.01f)
             assertEquals("at rest 224 ms on: $lefts", rest, lefts[start + 14], 0.5f)
             assertTrue("moved through the middle: $lefts", lefts.any { abs(it - rest) > 10f })
         }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
@@ -119,9 +120,9 @@ class LineByLineTest {
 
     /** As the core gives them: the chant's for version 1 and the modern's for version 2, or the only one for version 1. */
     private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
-        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it)) }))
+        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it, null)) }))
 
-    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf") }
+    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf", null) }
 
     private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
 
@@ -543,13 +544,13 @@ class LineByLineTest {
         }
     }
 
-    /** White background: black on white across the window in light and dark, beside the lines too. */
+    /** White background, in the dark theme: black on white across the window, beside the lines too. */
     @Test
     fun notesAreBlackOnWhiteWithTheWhiteBackground() {
         layout = layout.copy(whitePaper = true)
         show(Fixture.viewer().withNotes())
         toggle()
-        for (scheme in listOf(false, true)) {
+        for (scheme in listOf(true)) {
             dark = scheme
             compose.waitForIdle()
             val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
@@ -560,8 +561,33 @@ class LineByLineTest {
         captureScreenRoboImage("src/test/screenshots/viewer-lines-white-tablet-dark.png")
     }
 
+    /**
+     * #199: White background is paper-white notes in the dark theme. In the light theme the switch is not offered and a
+     * stored White background is ignored: the app's background with the notes in its text colour.
+     */
+    @Test
+    fun theWhiteBackgroundIsOnlyForTheDarkTheme() {
+        layout = layout.copy(whitePaper = true)
+        show(Fixture.viewer().withNotes())
+        toggle()
+        val beside = {
+            val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
+            compose.onRoot().captureToImage().toPixelMap().let { it[10, top.top.toInt() + 1] }
+        }
+        assertColour("light: the app's background", paper, beside())
+        menu()
+        compose.onNodeWithText("White background").assertDoesNotExist()
+        dark = true
+        compose.waitForIdle()
+        compose.onNodeWithText("White background").assertIsDisplayed().assertIsOn()
+        dark = false
+        compose.waitForIdle()
+        compose.onNodeWithText("White background").assertDoesNotExist()
+    }
+
     @Test
     fun theWhiteBackgroundSwitchIsInTheLineViewsMenuAndIsKept() {
+        dark = true
         show(Fixture.viewer().withNotes())
         val white = compose.onNodeWithText("White background")
         menu()
@@ -584,19 +610,69 @@ class LineByLineTest {
         }
     }
 
+    /**
+     * #199: at the default 65 %, lyrics of 11 pt are 16 dp, the app's body text. 1280 dp less 24 dp a side is 196 mm, 300
+     * mm at 65 %: the 270 mm lines, 175 mm across, centred, not stretched to the window.
+     */
     @Test
-    fun theDrawingForTheWindowsWidthFillsIt() {
+    fun theDefaultSizeTakesTheWidestDrawingThatFitsAndCentresIt() {
         show(Fixture.viewer().withWidths())
         toggle()
-        assertEquals("203 mm across takes the 180 mm lines", listOf(".notae/notation/abc/chant-180.pdf"), opened.map { it.first })
+        assertEquals(listOf(".notae/notation/abc/chant-270.pdf"), opened.map { it.first })
         val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
-        assertEquals(0f, line.left.value, 0.5f)
-        assertEquals(1280f, line.right.value, 0.5f)
+        assertEquals("277 mm of page at 65 %", 277f * 0.65f / 0.15875f, line.right.value - line.left.value, 0.5f)
+        assertEquals("centred", 1280f - line.right.value, line.left.value, 0.5f)
+    }
+
+    /** #199: the View menu's notation size steps the notes about a fifth at a time, through the drawings, and is kept. */
+    @Test
+    fun theNotationSizeStepsThroughTheDrawingsAndIsKept() {
+        show(Fixture.viewer().withWidths())
+        menu()
+        compose.onNodeWithText("Notation size").assertDoesNotExist()
+        switch.performClick()
+        compose.waitForIdle()
+        menu()
+        compose.onNodeWithText("Notation size").assertIsDisplayed()
+        compose.onNodeWithText("65%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Larger notation").assertHeightIsAtLeast(48.dp).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(Action.SetNotationSize(80u), actions.last())
+        compose.onNodeWithText("80%").assertIsDisplayed()
+        assertEquals("196 mm at 80 % is 245 mm: the 180 mm lines", ".notae/notation/abc/chant-180.pdf", opened.last().first)
+        compose.onNodeWithContentDescription("Smaller notation").performClick()
+        compose.waitForIdle()
+        assertEquals(Action.SetNotationSize(65u), actions.last())
+        assertEquals(".notae/notation/abc/chant-270.pdf", opened.last().first)
+
+        // At the ends.
+        layout = layout.copy(notationSize = 45u)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Smaller notation").assertIsNotEnabled()
+        layout = layout.copy(notationSize = 170u)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Larger notation").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Smaller notation").assertIsEnabled()
+    }
+
+    /** #199: on a phone the narrowest drawing at a big size fills the room, so it is not offered bigger. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun noLargerOnceTheLinesFillTheRoom() {
+        layout = layout.copy(notationSize = 140u)
+        show(Fixture.viewer().withWidths())
+        toggle()
+        val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
+        assertEquals("the 60 mm lines across 312 dp, their page a little wider", 67f * 312f / 60f, line.right.value - line.left.value, 0.5f)
+        menu()
+        compose.onNodeWithText("83%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Larger notation").assertIsNotEnabled()
     }
 
     /** #131: a drawing whose lines did not break is not used: the next width that fits is, else the PDF. */
     @Test
     fun aDrawingMuchWiderThanItsWidthIsNotUsed() {
+        layout = layout.copy(notationSize = 100u)
         notation = { path -> if (path.endsWith("-180.pdf")) FakeLines(40, width = points(400f)) else null }
         show(Fixture.viewer().withWidths())
         toggle()
@@ -617,19 +693,19 @@ class LineByLineTest {
     }
 
     /**
-     * #133: a page wider than the lines it was drawn for keeps them where they are drawn, on its left: the lines and
-     * their margins fill the window, centred in it, and the rest of the page is to the right, to be panned to.
+     * #133: a page wider than the lines it was drawn for keeps them where they are drawn, on its left, at the size
+     * chosen; a page wider than the window starts at its left edge and the rest is to the right, to be panned to.
      */
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
-    fun aPageWiderThanItsLinesShowsTheLinesAcrossTheWindow() {
-        notation = { path -> if (path.endsWith("-120.pdf")) FakeLines(40, width = points(145f)) else null }
+    fun aPageWiderThanItsLinesKeepsTheirSize() {
+        notation = { path -> if (path.endsWith("-180.pdf")) FakeLines(40, width = points(200f)) else null }
         show(Fixture.viewer().withWidths())
         toggle()
-        assertEquals(listOf(".notae/notation/abc/chant-120.pdf"), opened.map { it.first })
+        assertEquals("752 dp of room is 184 mm at 65 %", listOf(".notae/notation/abc/chant-180.pdf"), opened.map { it.first })
         val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
         assertEquals(0f, line.left.value, 0.5f)
-        assertEquals("127 mm of the 145 mm page across 800 dp", 800f * 145f / 127f, line.right.value, 1f)
+        assertEquals("the 200 mm page at 65 %", 200f * 0.65f / 0.15875f, line.right.value, 1f)
     }
 
     @Test
@@ -644,6 +720,7 @@ class LineByLineTest {
 
     @Test
     fun pinchingInTakesANarrowerDrawingAtTheSamePlace() {
+        layout = layout.copy(notationSize = 100u)
         notation = { path -> FakeLines(if (path.endsWith("-120.pdf")) 80 else 40, width = drawnWidth(path)) }
         show(Fixture.viewer().withWidths())
         toggle()
@@ -657,7 +734,8 @@ class LineByLineTest {
         assertEquals("only the one shown stays open", listOf(true, false), opened.map { it.second.closed })
         compose.onNodeWithContentDescription("Line 79 of 80").assertIsDisplayed()
         val line = compose.onNodeWithContentDescription("Line 79 of 80").getUnclippedBoundsInRoot()
-        assertEquals("filling the width again", 1280f, line.right.value - line.left.value, 0.5f)
+        assertEquals("centred again", 1280f - line.right.value, line.left.value, 0.5f)
+        assertTrue("within the side margins: $line", line.left.value >= 24f - 3.5f / 0.15875f * 1.3f)
 
         // Pinched out again, the wider drawing comes back.
         compose.onRoot().performTouchInput {

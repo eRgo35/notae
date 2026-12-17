@@ -26,7 +26,7 @@ cp -r "$pages/img" "$pages/fonts" "$out/"
 cp "$repo/docs/images/notae-icon.png" "$out/img/icon.png"
 cp "$pages/default.html" "$out/_layouts/default.html"
 cat > "$out/_config.yml" <<'YAML'
-title: Notae
+title: Notæ
 description: Your sheet-music PDFs, searchable on a phone, a tablet and the web. No account, no analytics.
 YAML
 

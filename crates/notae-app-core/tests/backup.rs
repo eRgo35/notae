@@ -7,6 +7,7 @@ use notae_app_core::backup::{
     Backup, BackupError, ImportFile, ImportPlan, apply_import, export_json, parse_import,
     plan_import, suggested_file_name,
 };
+use notae_app_core::bar_notes::BarNotes;
 use notae_app_core::data_files::FsDataFiles;
 use notae_app_core::favorites::{Favorites, PieceRef};
 use notae_app_core::overlays::{Overlay, PageOverlay, ScoreOverlay, Stroke, Tool};
@@ -94,7 +95,14 @@ fn export_then_parse_round_trips() {
     sets.mark_opened(&first, &repeat);
     sets.create(fields("Zaduszki"), 200);
 
-    let text = export_json(&favorites, &sets, &ScoreNotes::default(), &[], &[]);
+    let text = export_json(
+        &favorites,
+        &sets,
+        &ScoreNotes::default(),
+        &[],
+        &[],
+        &BarNotes::default(),
+    );
     assert!(
         text.starts_with(r#"{"schema_version":3,"app":"notae","favorites":["#),
         "{text}"
@@ -120,6 +128,7 @@ fn plan_counts_new_and_names_replaced() {
         &ScoreNotes::default(),
         &[],
         &[],
+        &BarNotes::default(),
     ))
     .expect("parses");
     let mut copy = current.get(&kept).expect("set").clone();
@@ -150,6 +159,7 @@ fn apply_merges_favorites_without_duplicates() {
         &ScoreNotes::default(),
         &[],
         &[],
+        &BarNotes::default(),
     ))
     .expect("parses");
     let mut copy = sets.get(&replaced).expect("set").clone();
@@ -160,6 +170,7 @@ fn apply_merges_favorites_without_duplicates() {
         &mut mine,
         &mut sets,
         &mut ScoreNotes::default(),
+        &mut BarNotes::default(),
         backup.clone(),
     );
     assert_eq!(
@@ -177,7 +188,13 @@ fn apply_merges_favorites_without_duplicates() {
 
     // Importing the same file again changes nothing.
     let (before_favorites, before_sets) = (mine.clone(), sets.clone());
-    apply_import(&mut mine, &mut sets, &mut ScoreNotes::default(), backup);
+    apply_import(
+        &mut mine,
+        &mut sets,
+        &mut ScoreNotes::default(),
+        &mut BarNotes::default(),
+        backup,
+    );
     assert_eq!(mine, before_favorites);
     assert_eq!(sets, before_sets);
 }
@@ -193,7 +210,7 @@ fn rejects_other_json_and_future_versions() {
             BackupError::NotNotae,
         ),
         (
-            r#"{"schema_version":5,"app":"notae","favorites":[],"sets":[]}"#,
+            r#"{"schema_version":6,"app":"notae","favorites":[],"sets":[]}"#,
             BackupError::UnsupportedVersion,
         ),
         (
@@ -218,6 +235,7 @@ fn rejects_other_json_and_future_versions() {
             score_notes: ScoreNotes::default(),
             overlays: Vec::new(),
             score_overlays: Vec::new(),
+            bar_notes: BarNotes::default(),
         })
     );
 }
@@ -274,7 +292,14 @@ fn notes_and_set_with_notes() -> (ScoreNotes, SetStore, String) {
 #[test]
 fn export_round_trips_score_and_set_notes() {
     let (score_notes, sets, _) = notes_and_set_with_notes();
-    let text = export_json(&Favorites::default(), &sets, &score_notes, &[], &[]);
+    let text = export_json(
+        &Favorites::default(),
+        &sets,
+        &score_notes,
+        &[],
+        &[],
+        &BarNotes::default(),
+    );
     assert!(
         text.starts_with(r#"{"schema_version":3,"app":"notae""#),
         "{text}"
@@ -295,7 +320,14 @@ fn v1_export_still_imports() {
 #[test]
 fn import_on_clean_install_restores_both_kinds() {
     let (score_notes, sets, id) = notes_and_set_with_notes();
-    let text = export_json(&Favorites::default(), &sets, &score_notes, &[], &[]);
+    let text = export_json(
+        &Favorites::default(),
+        &sets,
+        &score_notes,
+        &[],
+        &[],
+        &BarNotes::default(),
+    );
     let mut model = UiModel::new();
     model.import_backup(parse_backup(&text).expect("parses"));
     assert_eq!(model.score_note(&key('a')), Some("Capo na 2"));
@@ -389,6 +421,7 @@ fn schema_2_backup_still_imports_and_keeps_local_drawings() {
         &ScoreNotes::default(),
         &[],
         &[],
+        &BarNotes::default(),
     );
     let v2 = v3.replacen(r#""schema_version":3"#, r#""schema_version":2"#, 1);
     let v2 = v2.replace(r#","overlays":[]"#, "");
@@ -425,6 +458,7 @@ fn imported_drawings_win_and_local_ones_fill_gaps() {
             overlay: drawing(&key('a'), 0.9),
         }],
         &[],
+        &BarNotes::default(),
     );
     model.import_backup(parse_backup(&text).expect("parses"));
     let overlays = model.overlays().expect("store");
@@ -471,6 +505,7 @@ fn a_new_set_takes_the_files_drawings() {
             },
         ],
         &[],
+        &BarNotes::default(),
     );
     let mut model = UiModel::new();
     model.set_data_files(Arc::new(
@@ -569,6 +604,7 @@ fn import_keeps_newer_score_overlay() {
             &ScoreNotes::default(),
             &[],
             &[marks],
+            &BarNotes::default(),
         );
         parse_backup(&text).expect("parses")
     };
@@ -604,4 +640,69 @@ fn export_without_score_marks_stays_version_3() {
     let backup = parse_backup(&text).expect("parses");
     assert_eq!(backup.overlays.len(), 2);
     assert!(backup.score_overlays.is_empty());
+}
+
+#[test]
+fn bar_notes_go_into_a_version_5_backup_and_come_back() {
+    let mut bar_notes = BarNotes::default();
+    bar_notes.set(piece('a', "a.pdf"), 5, "Breathe before Venite", 1_000);
+    bar_notes.set(piece('a', "a.pdf"), 11, "Tenors", 2_000);
+    let text = export_json(
+        &Favorites::default(),
+        &SetStore::default(),
+        &ScoreNotes::default(),
+        &[],
+        &[],
+        &bar_notes,
+    );
+    assert!(
+        text.starts_with(r#"{"schema_version":5,"app":"notae""#),
+        "{text}"
+    );
+    let backup = parse_backup(&text).expect("parses");
+    assert_eq!(backup.bar_notes, bar_notes);
+
+    // An install gets them back: a note on the same bar is replaced, the others stay, and they
+    // are saved.
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let files = || Arc::new(FsDataFiles::new(dir.path().to_path_buf()).expect("data files"));
+    let mut mine = BarNotes::default();
+    mine.set(piece('a', "a.pdf"), 5, "mine", 3_000);
+    mine.set(piece('a', "a.pdf"), 7, "only mine", 3_000);
+    mine.save(&StoreFile::new(files(), "bar-notes.json"))
+        .expect("saved");
+    let mut model = UiModel::new();
+    model.set_data_files(files());
+    model.import_backup(backup);
+    let mut reread = UiModel::new();
+    reread.set_data_files(files());
+    let texts: Vec<(u32, String)> = reread
+        .bar_notes()
+        .of(&key('a'))
+        .into_iter()
+        .map(|note| (note.bar, note.text.clone()))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            (5, "Breathe before Venite".to_owned()),
+            (7, "only mine".to_owned()),
+            (11, "Tenors".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn a_backup_without_bar_notes_keeps_its_older_version() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let (model, _, _) = model_with_drawings(dir.path());
+    let (_, text) = model.export_sets(100);
+    assert!(!text.contains("bar_notes"), "{text}");
+    assert!(
+        parse_backup(&text)
+            .expect("parses")
+            .bar_notes
+            .items()
+            .is_empty()
+    );
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Registers the service worker, and when a new version of Notae is waiting, says so with a way to
+  // Registers the service worker, and when a new version of Notæ is waiting, says so with a way to
   // switch to it. Never reloads by itself: a reload would drop what the user is doing.
   import { registerSW } from 'virtual:pwa-register';
   import { t } from '../lib/i18n';

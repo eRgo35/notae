@@ -1615,6 +1615,36 @@ fn export_failure_keeps_the_platform_reason() {
 }
 
 #[test]
+fn the_last_export_date_is_kept_on_the_device() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().settings.last_export, None);
+
+    harness.core.dispatch(Action::ExportSets);
+    harness
+        .core
+        .file_written(Some("No space left on device".to_owned()));
+    assert_eq!(harness.core.snapshot().settings.last_export, None);
+
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after 1970")
+        .as_millis();
+    harness.core.file_written(None);
+    let saved = harness
+        .core
+        .snapshot()
+        .settings
+        .last_export
+        .expect("an export's date");
+    assert!(i128::from(saved) >= before as i128, "{saved} < {before}");
+    drop(harness);
+
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().settings.last_export, Some(saved));
+}
+
+#[test]
 fn a_new_core_restores_the_open_set_and_selection() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave Maria", "Barka"]);
@@ -1985,7 +2015,7 @@ fn import_of_a_wrong_file_says_why_and_back_closes_the_confirmation() {
     );
     harness
         .core
-        .import_file_read(r#"{"app":"notae","schema_version":5}"#.to_owned());
+        .import_file_read(r#"{"app":"notae","schema_version":6}"#.to_owned());
     assert_eq!(
         harness.core.snapshot().settings.import_status,
         Some(ImportStatus::Failed {
@@ -3156,6 +3186,7 @@ fn notes_paths_come_from_the_sidecar() {
             chant: digest(chant),
             modern: digest(modern),
             widths: Vec::new(),
+            bars: false,
         });
         serve_sidecar(&platform, entry, None);
         let harness = start(dir.path(), platform);
@@ -3165,6 +3196,7 @@ fn notes_paths_come_from_the_sidecar() {
         let file = |name| LineFile {
             width_mm: None,
             path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
+            bars: None,
         };
         // Version 1 is the chant and version 2 the modern; with one drawing, version 1 only.
         let by_version: Vec<Vec<LineFile>> = [chant.then_some("chant"), modern.then_some("modern")]
@@ -3178,6 +3210,70 @@ fn notes_paths_come_from_the_sidecar() {
 }
 
 #[test]
+fn bar_maps_and_bar_notes_reach_the_viewer() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.notation = Some(Notation {
+        chant: Some("cd".repeat(32)),
+        modern: Some("ab".repeat(32)),
+        widths: vec![60, 120],
+        bars: true,
+    });
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    let folder = format!(".notae/notation/{}", sha256_hex(b"Ave"));
+    let by_version = viewer.notes.expect("notes").by_version;
+    // The chant has no bars; each modern width has its bar map.
+    assert!(by_version[0].iter().all(|file| file.bars.is_none()));
+    let maps: Vec<Option<String>> = by_version[1].iter().map(|f| f.bars.clone()).collect();
+    assert_eq!(
+        maps,
+        [60, 120].map(|w| Some(format!("{folder}/modern-{w}.bars.json")))
+    );
+    assert!(viewer.bar_notes.is_empty());
+
+    let note_key = viewer.row.note_key.clone();
+    let save = |bar: u32, text: &str| {
+        harness.core.dispatch(Action::SaveBarNote {
+            note_key: note_key.clone(),
+            bar,
+            text: text.to_owned(),
+        });
+    };
+    save(11, "Tenors from Venite adoremus");
+    save(5, "  Breathe before Venite ");
+    let notes = harness.core.snapshot().viewer.expect("open").bar_notes;
+    let listed: Vec<(u32, &str)> = notes.iter().map(|n| (n.bar, n.text.as_str())).collect();
+    assert_eq!(
+        listed,
+        [
+            (5, "Breathe before Venite"),
+            (11, "Tenors from Venite adoremus")
+        ]
+    );
+    assert!(notes.iter().all(|note| note.modified > 0));
+
+    save(5, " ");
+    harness.core.dispatch(Action::DeleteBarNote {
+        note_key: note_key.clone(),
+        bar: 11,
+    });
+    assert!(
+        harness
+            .core
+            .snapshot()
+            .viewer
+            .expect("open")
+            .bar_notes
+            .is_empty()
+    );
+}
+
+#[test]
 fn notes_of_every_width_reach_the_viewer_narrowest_first() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);
@@ -3186,6 +3282,7 @@ fn notes_of_every_width_reach_the_viewer_narrowest_first() {
         chant: None,
         modern: Some("ab".repeat(32)),
         widths: vec![60, 120, 180, 270],
+        bars: false,
     });
     serve_sidecar(&platform, entry, None);
     let harness = start(dir.path(), platform);
@@ -3225,6 +3322,39 @@ fn set_native_notation_persists() {
     harness.listener.wait_for("the library", is_library);
     assert!(
         harness.core.snapshot().layout.native_notation,
+        "the choice survives a restart"
+    );
+}
+
+#[test]
+fn set_notation_size_persists_within_its_range() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        65,
+        "65% at first"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNotationSize { percent: 0 });
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        65,
+        "0% is ignored"
+    );
+    harness
+        .core
+        .dispatch(Action::SetNotationSize { percent: 93 });
+    assert_eq!(harness.core.snapshot().layout.notation_size, 93);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert_eq!(
+        harness.core.snapshot().layout.notation_size,
+        93,
         "the choice survives a restart"
     );
 }
@@ -3779,4 +3909,37 @@ fn unreadable_item_overlay_keeps_set_only() {
         "never falls back to the score's marks"
     );
     assert_eq!(viewer.overlay, None);
+}
+
+#[test]
+fn the_filter_lists_follow_the_view() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    let all = harness
+        .listener
+        .wait_for("the layout", |snapshot| snapshot.library_layout.is_some());
+    assert_eq!(all.filter_sections, vec![0, 1], "All offers every section");
+    assert_eq!(all.composer_filter, None);
+
+    harness.core.dispatch(Action::SelectComposerFilter {
+        name: Some("Bach".to_owned()),
+    });
+    let composer = harness.core.snapshot();
+    assert_eq!(composer.section_key, "composer:Bach");
+    assert_eq!(composer.composer_filter.as_deref(), Some("Bach"));
+
+    harness.core.dispatch(Action::SelectSection {
+        key: "recent".to_owned(),
+    });
+    let recent = harness.core.snapshot();
+    assert!(recent.filter_sections.is_empty(), "nothing opened yet");
+    assert!(recent.filter_composers.is_empty());
+    assert_eq!(recent.composer_filter, None);
 }

@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.settings
 
+import android.content.res.Resources
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +38,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import java.text.DateFormat
+import java.util.Date
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,10 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.ExportStatus
+import com.c2yz.notae.core.ImportStatus
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.platform.LinkResult
 import com.c2yz.notae.platform.LinkStatus
+import com.c2yz.notae.platform.appLanguage
+import com.c2yz.notae.platform.setAppLanguage
 import com.c2yz.notae.ui.components.COMPACT_WIDTH
+import com.c2yz.notae.ui.components.DialogButtons
+import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.setup.TransferProgress
@@ -54,23 +68,20 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * Settings' pages, Kotlin's own: the core knows only that Settings is open. Back on a page goes to its [parent]: the
- * main page, or the Library page from Library status. On a tablet's two panes the main page is the list on the left
- * and every entry has a page on the right, so Opening scores, Library view and General ([TWO_PANE_PAGES]) are pages
- * there too; a phone shows them as cards on the main page.
+ * main page, or the Library page from Library status. The main page is the list of entries, each with its page: on a
+ * tablet's two panes the list is on the left and the chosen page on the right; a phone shows one at a time.
  */
 enum class SettingsPage(val parent: SettingsPage?) {
     MAIN(null),
     LIBRARY(MAIN),
     LIBRARY_STATUS(LIBRARY),
     SYNC(MAIN),
-    ABOUT(MAIN),
     OPENING_SCORES(MAIN),
     LIBRARY_VIEW(MAIN),
-    GENERAL(MAIN),
+    LANGUAGE(MAIN),
+    BACKUP(MAIN),
+    ABOUT(MAIN),
 }
-
-/** The pages only the two panes open; one of them chosen when the window narrows goes back to the main page. */
-internal val TWO_PANE_PAGES = setOf(SettingsPage.OPENING_SCORES, SettingsPage.LIBRARY_VIEW, SettingsPage.GENERAL)
 
 /** Where the library's scores come from, as Settings › Library offers it. */
 enum class LibrarySource { FOLDER, LINK, ZIP }
@@ -90,10 +101,11 @@ internal fun SettingsPage.title(): String = stringResource(
         SettingsPage.LIBRARY -> R.string.settings_library
         SettingsPage.LIBRARY_STATUS -> R.string.settings_library_status
         SettingsPage.SYNC -> R.string.settings_sync
-        SettingsPage.ABOUT -> R.string.settings_about
         SettingsPage.OPENING_SCORES -> R.string.settings_opening_scores
         SettingsPage.LIBRARY_VIEW -> R.string.settings_library_view
-        SettingsPage.GENERAL -> R.string.settings_general
+        SettingsPage.LANGUAGE -> R.string.settings_language
+        SettingsPage.BACKUP -> R.string.settings_backup
+        SettingsPage.ABOUT -> R.string.settings_about
     },
 )
 
@@ -124,31 +136,46 @@ internal fun RowDivider() {
 /** A row's padding inside its card. */
 internal val ROW_INSET = 20.dp
 
-/** A row's title (16 sp), an optional [value] in the accent colour and [detail] in grey under it. */
+/** A row's title (16 sp), an optional [value] in the accent colour (red for [alarm]) and [detail] in grey under it. */
 @Composable
-internal fun RowText(title: String, value: String?, detail: String?, modifier: Modifier = Modifier) {
+internal fun RowText(title: String, value: String?, detail: String?, modifier: Modifier = Modifier, alarm: Boolean = false) {
     val c = NotaeTheme.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, color = c.foreground, fontSize = 16.sp)
-        value?.let { Text(it, color = c.accentText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        Text(title, Modifier.readAsNotae(title), color = c.foreground, fontSize = 16.sp)
+        value?.let { Text(it, color = if (alarm) c.error else c.accentText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         detail?.let { Text(it, color = c.muted, fontSize = 14.sp) }
     }
 }
 
-/** A row that opens a page: its text, then a › at the end. */
+/** A text with the name written Notæ is read by a screen reader as the word Notae (#204). */
+internal fun Modifier.readAsNotae(text: String): Modifier =
+    if ('æ' in text) semantics { contentDescription = text.replace("æ", "ae") } else this
+
+/**
+ * A row that does something: its text, then a › at the end when it opens a page or a picker ([chevron]); a row that
+ * acts at once has none. [onClick] null makes it a plain row (the version).
+ */
 @Composable
-internal fun PageRow(title: String, value: String?, detail: String? = null, onClick: () -> Unit) {
+internal fun PageRow(
+    title: String,
+    value: String?,
+    detail: String? = null,
+    chevron: Boolean = true,
+    enabled: Boolean = true,
+    alarm: Boolean = false,
+    onClick: (() -> Unit)?,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier.semantics(mergeDescendants = true) {})
             .padding(horizontal = ROW_INSET, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowText(title, value, detail, Modifier.weight(1f))
-        Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = NotaeTheme.colors.muted)
+        RowText(title, value, detail, Modifier.weight(1f), alarm)
+        if (chevron) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(20.dp), tint = NotaeTheme.colors.muted)
     }
 }
 
@@ -171,7 +198,8 @@ internal fun SwitchRow(label: String, checked: Boolean, hint: String? = null, on
 
 /**
  * Settings › Library: the three sources as a radio list, only the [chosen] one showing its options (a folder's
- * Change, a link's address with Check now and Stop updating, a ZIP's Import), then the Library status row.
+ * Change, a link's address, a ZIP's Import); under it, while the link is chosen, Updates (Check for updates and Stop
+ * updating, as rows), then the Library status row.
  */
 internal fun LazyListScope.libraryItems(
     name: String,
@@ -182,6 +210,7 @@ internal fun LazyListScope.libraryItems(
     onAction: (Action) -> Unit,
     onZip: () -> Unit,
     onStatus: () -> Unit,
+    onStop: () -> Unit,
 ) {
     item { GroupLabel(stringResource(R.string.settings_library_source)) }
     item {
@@ -195,11 +224,23 @@ internal fun LazyListScope.libraryItems(
             RowDivider()
             SourceOption(R.string.settings_source_link_title, R.string.settings_source_link_hint, chosen == LibrarySource.LINK, { onChoose(LibrarySource.LINK) }) {
                 val link = zip.link
-                if (link != null) LinkRows(link, zip) else PillButton(stringResource(R.string.zip_from_link), onZip, tonal = true)
+                if (link != null) LinkAddress(link) else PillButton(stringResource(R.string.zip_from_link), onZip, tonal = true)
             }
             RowDivider()
             SourceOption(R.string.settings_source_zip_title, R.string.settings_source_zip_hint, chosen == LibrarySource.ZIP, { onChoose(LibrarySource.ZIP) }) {
                 PillButton(stringResource(R.string.settings_import_zip), onZip, tonal = true)
+            }
+        }
+    }
+    val link = zip.link
+    if (chosen == LibrarySource.LINK && link != null) {
+        item { GroupLabel(stringResource(R.string.settings_updates)) }
+        item {
+            SettingsCard {
+                CheckRow(link, zip.check)
+                RowDivider()
+                // Asks first: the screen shows LinkStopDialog (#212).
+                PageRow(stringResource(R.string.link_stop), stringResource(R.string.link_stop_hint), chevron = false, onClick = onStop)
             }
         }
     }
@@ -217,23 +258,29 @@ internal fun libraryStatus(settings: SettingsInfo): String {
     return stringResource(R.string.settings_pair, scores, fix)
 }
 
+/** A row of a radio list: its radio, title and an optional hint. */
+@Composable
+private fun RadioRow(title: String, hint: String?, chosen: Boolean, onChoose: () -> Unit) {
+    val c = NotaeTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .selectable(chosen, role = Role.RadioButton, onClick = onChoose)
+            .padding(start = 8.dp, end = ROW_INSET, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(chosen, onClick = null, Modifier.padding(12.dp), colors = RadioButtonDefaults.colors(selectedColor = c.accent, unselectedColor = c.muted))
+        RowText(title, null, hint, Modifier.weight(1f))
+    }
+}
+
 /** A source in the radio list: its radio, title and hint, and its [options] under them while chosen. */
 @Composable
 private fun SourceOption(title: Int, hint: Int, chosen: Boolean, onChoose: () -> Unit, options: @Composable ColumnScope.() -> Unit) {
-    val c = NotaeTheme.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .selectable(chosen, role = Role.RadioButton, onClick = onChoose)
-                .padding(start = 8.dp, end = ROW_INSET, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(chosen, onClick = null, Modifier.padding(12.dp), colors = RadioButtonDefaults.colors(selectedColor = c.accent, unselectedColor = c.muted))
-            RowText(stringResource(title), null, stringResource(hint), Modifier.weight(1f))
-        }
+        RadioRow(stringResource(title), stringResource(hint), chosen, onChoose)
         if (chosen) {
             // In line with the option's text (8 dp, the radio's 12 dp padding each side of its 24 dp, the 4 dp gap).
             Column(Modifier.padding(start = 60.dp, end = ROW_INSET, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = options)
@@ -241,9 +288,9 @@ private fun SourceOption(title: Int, hint: Int, chosen: Boolean, onChoose: () ->
     }
 }
 
-/** The link the library is kept up to date from: where, how the last check went, Check now and Stop updating. */
+/** The address the library is kept up to date from, in its field. */
 @Composable
-private fun LinkRows(link: LinkStatus, zip: ZipImports) {
+private fun LinkAddress(link: LinkStatus) {
     val c = NotaeTheme.colors
     Text(
         link.url,
@@ -251,13 +298,28 @@ private fun LinkRows(link: LinkStatus, zip: ZipImports) {
         color = c.foreground,
         fontSize = 14.sp,
     )
-    val status = linkStatus(link)
+}
+
+/**
+ * Check for updates: how the last check went and when ("Checking…" while one runs, the download's progress while an
+ * update comes); a tap checks at once.
+ */
+@Composable
+private fun CheckRow(link: LinkStatus, check: () -> Unit) {
+    val checking = link.result == LinkResult.CHECKING
+    val downloading = checking && link.read > 0
+    val status = if (checking && !downloading) stringResource(R.string.link_checking_short) else linkStatus(link)
     val alarm = link.result == LinkResult.OFFLINE || link.result == LinkResult.FAILED
-    Text(status, color = if (alarm) c.error else c.muted, fontSize = 14.sp)
-    if (link.result == LinkResult.CHECKING && link.read > 0) TransferProgress(link.read, link.total)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PillButton(stringResource(R.string.link_check_now), zip.check, tonal = true, enabled = link.result != LinkResult.CHECKING)
-        PillButton(stringResource(R.string.link_stop), zip.stopUpdating, tonal = false)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(enabled = !checking, role = Role.Button, onClick = check)
+            .padding(horizontal = ROW_INSET, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RowText(stringResource(R.string.link_check_for_updates), status, null, alarm = alarm)
+        if (downloading) TransferProgress(link.read, link.total)
     }
 }
 
@@ -312,7 +374,7 @@ internal fun LazyListScope.libraryStatusItems(settings: SettingsInfo, rescanEnab
     }
 }
 
-/** Settings › About Notae: version, build, licence and repository, the local-first note, Privacy policy and Licenses. */
+/** Settings › About Notae: the version, Show the tour (over the library, so Settings closes) and the licences. */
 internal fun LazyListScope.aboutItems(about: AboutInfo, onAction: (Action) -> Unit) {
     item {
         SettingsCard {
@@ -330,7 +392,81 @@ internal fun LazyListScope.aboutItems(about: AboutInfo, onAction: (Action) -> Un
             }
         }
     }
+    item {
+        SettingsCard {
+            PageRow(stringResource(R.string.settings_show_tour), stringResource(R.string.settings_show_tour_hint)) {
+                onAction(Action.ShowTour)
+                onAction(Action.CloseSettings)
+            }
+        }
+    }
 }
+
+/**
+ * Settings › Backup: what a backup holds, then Export and Import, each opening the system's file picker. Export says
+ * when it last ran on this device (or how it failed); Import says how the last import went, when one did.
+ */
+internal fun LazyListScope.backupItems(settings: SettingsInfo, onAction: (Action) -> Unit) {
+    item { Text(stringResource(R.string.settings_backup_hint), Modifier.fillMaxWidth().padding(bottom = 4.dp), color = NotaeTheme.colors.muted, fontSize = 14.sp) }
+    item {
+        SettingsCard {
+            val failed = settings.export as? ExportStatus.Failed
+            val exported = when {
+                failed != null -> stringResource(R.string.settings_export_failed, failed.detail)
+                settings.lastExport != null -> {
+                    val locale = LocalConfiguration.current.locales[0]
+                    val day = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(settings.lastExport ?: 0L))
+                    stringResource(R.string.settings_export_sets_hint, day)
+                }
+                else -> stringResource(R.string.settings_export_never)
+            }
+            PageRow(stringResource(R.string.settings_export_sets), exported, alarm = failed != null) { onAction(Action.ExportSets) }
+            RowDivider()
+            val imported = settings.importStatus
+            PageRow(
+                stringResource(R.string.settings_import_sets),
+                imported?.let { importStatusText(it) } ?: stringResource(R.string.settings_import_sets_hint),
+                alarm = imported is ImportStatus.Failed,
+            ) { onAction(Action.ImportRequested) }
+        }
+    }
+}
+
+/**
+ * Settings › Language: System default (with the system's language under it), Polski and English. A choice goes
+ * straight to AppCompat, which switches the whole UI and keeps it (on API 33+ as Android's per-app language), and to
+ * the core, so sync carries it. The choice follows the configuration, so a change made in Android's own settings
+ * shows too.
+ */
+internal fun LazyListScope.languageItems(onAction: (Action) -> Unit) {
+    item {
+        var current by remember(LocalConfiguration.current) { mutableStateOf(appLanguage().substringBefore('-')) }
+        SettingsCard(Modifier.selectableGroup()) {
+            LANGUAGE_CHOICES.forEachIndexed { index, (tag, name) ->
+                if (index > 0) RowDivider()
+                val hint = if (tag.isEmpty()) systemLanguageName() else null
+                RadioRow(stringResource(name), hint, current == tag) {
+                    setAppLanguage(tag)
+                    current = tag
+                    onAction(Action.SetLanguage(tag, chosen = true))
+                }
+            }
+        }
+    }
+}
+
+/** The system's own language, named in itself: "Polski", "English". */
+private fun systemLanguageName(): String {
+    val locale = Resources.getSystem().configuration.locales[0]
+    return locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+}
+
+/** The Language page's choices in its order, with the AppCompat tag each sets: `""` follows the system. */
+internal val LANGUAGE_CHOICES = listOf(
+    "" to R.string.settings_language_system,
+    "pl" to R.string.settings_language_polish,
+    "en" to R.string.settings_language_english,
+)
 
 /**
  * 0.3.0's `FactRow`: the muted label, the value at the right (red for [alarm]); read as one "label, value". On a phone a
@@ -374,5 +510,19 @@ internal fun IconAction(label: String, icon: Int, onClick: () -> Unit, modifier:
             Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (!enabled) c.muted else if (selected) c.onAccentSoft else c.foreground)
         }
         Text(label, color = if (enabled) c.foreground else c.muted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+    }
+}
+
+/** "Stop updating?" before the library forgets its link; the scores stay: Cancel, or Stop updating in red. */
+@Composable
+internal fun LinkStopDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val c = NotaeTheme.colors
+    val title = stringResource(R.string.link_stop_confirm_title)
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.link_stop_confirm_body), color = c.muted, fontSize = 15.sp)
+        }
+        DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.link_stop), onConfirm, destructive = true)
     }
 }

@@ -314,8 +314,11 @@ impl ViewerScale {
 /// silently changes landscape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiPrefs {
-    /// Grid, list or relaxed grid.
+    /// Grid, list or relaxed grid, as last chosen; it applies once [`Self::library_view_chosen`].
     pub library_view: LibraryView,
+    /// Whether the user picked the layout. Until then it follows the window
+    /// ([`crate::ui::UiModel::library_view`]).
+    pub library_view_chosen: bool,
     /// How All and a composer's scores are ordered.
     pub score_sort: ScoreSort,
     /// How the Sets section orders its set cards.
@@ -358,17 +361,25 @@ pub struct UiPrefs {
     /// The line-by-line view is black on white paper rather than in the app's colours. This device's
     /// own choice, not synced.
     pub white_paper: bool,
+    /// How big the line-by-line view draws its notes, in percent of their printed size: the apps
+    /// take the widest drawing that shows them at least this big. This device's own choice, not
+    /// synced; one of [`NOTATION_SIZES`].
+    pub notation_size: u16,
     /// The app's language as a [`LanguageChoice::tag`]: `""` (follow the system), `en` or `pl`.
     pub language: String,
     /// When the user last changed a synced setting (Open scores in, the version, native notation,
     /// the language), in unix ms; 0 when never.
     pub settings_modified: i64,
+    /// When sets and favorites were last exported from this device, in unix ms; 0 when never.
+    /// Device-local, not synced.
+    pub last_export: i64,
 }
 
 impl Default for UiPrefs {
     fn default() -> Self {
         Self {
             library_view: LibraryView::Grid,
+            library_view_chosen: false,
             score_sort: ScoreSort::Number,
             sets_sort: SetsSort::Edited,
             library_section: None,
@@ -386,11 +397,20 @@ impl Default for UiPrefs {
             viewer_version: None,
             native_notation: false,
             white_paper: false,
+            notation_size: DEFAULT_NOTATION_SIZE,
             language: String::new(),
             settings_modified: 0,
+            last_export: 0,
         }
     }
 }
+
+/// The notation sizes, in percent, the line-by-line view may be set to.
+pub const NOTATION_SIZES: std::ops::RangeInclusive<u16> = 10..=500;
+
+/// The notation size until one is chosen: LilyPond's lyrics, 11 pt in print, then come out at
+/// about 16 dp, the app's body text, so the music sits with the app's own text rather than over it.
+pub const DEFAULT_NOTATION_SIZE: u16 = 65;
 
 fn parse_bool(value: &str) -> Option<bool> {
     match value {
@@ -406,12 +426,18 @@ impl UiPrefs {
     #[must_use]
     pub fn from_text(text: &str) -> Self {
         let mut prefs = Self::default();
+        let mut chosen = None;
         for (key, raw) in text.lines().filter_map(|line| line.split_once('=')) {
             let (key, value) = (key.trim(), raw.trim());
             match key {
                 "library_view" => {
                     if let Some(view) = LibraryView::from_key(value) {
                         prefs.library_view = view;
+                    }
+                }
+                "library_view_chosen" => {
+                    if let Some(value) = parse_bool(value) {
+                        chosen = Some(value);
                     }
                 }
                 "score_sort" => {
@@ -482,6 +508,15 @@ impl UiPrefs {
                         prefs.white_paper = on;
                     }
                 }
+                "notation_size" => {
+                    if let Some(percent) = value
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|percent| NOTATION_SIZES.contains(percent))
+                    {
+                        prefs.notation_size = percent;
+                    }
+                }
                 "language" => {
                     LanguageChoice::from_tag(value)
                         .tag()
@@ -492,11 +527,19 @@ impl UiPrefs {
                         prefs.settings_modified = ms;
                     }
                 }
+                "last_export" => {
+                    if let Ok(ms) = value.parse::<i64>() {
+                        prefs.last_export = ms;
+                    }
+                }
                 // Not trimmed: a name may end in a space.
                 "viewer_version" => prefs.viewer_version = VersionChoice::from_key(raw),
                 _ => {}
             }
         }
+        // A file from before the choice was recorded wrote Grid whether or not it was picked, and
+        // nothing else unless it was.
+        prefs.library_view_chosen = chosen.unwrap_or(prefs.library_view != LibraryView::Grid);
         prefs
     }
 
@@ -504,8 +547,9 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nnotation_size={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
             self.library_view.key(),
+            self.library_view_chosen,
             self.score_sort.key(),
             self.sets_sort.key(),
             self.library_section
@@ -528,8 +572,10 @@ impl UiPrefs {
                 .unwrap_or_default(),
             self.native_notation,
             self.white_paper,
+            self.notation_size,
             self.language,
             self.settings_modified,
+            self.last_export,
         )
     }
 

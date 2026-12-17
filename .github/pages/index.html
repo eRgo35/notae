@@ -4,77 +4,83 @@
 <meta charset="utf-8">
 <meta name="description" content="Your sheet-music PDFs, searchable on a phone, a tablet and the web. No account, no analytics.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notae: your sheet-music library on Android and the web</title>
+<meta name="color-scheme" content="light dark">
+<title>Notæ: your sheet-music library on Android and the web</title>
 <link rel="icon" href="/img/icon.png">
+<script>(function(){var d=document.documentElement;d.classList.add('js');try{var t=localStorage.getItem('notae-theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}})();</script>
 <link rel="stylesheet" href="/site.css">
-
 </head>
 <body>
-<div style="font-family:var(--body);color:var(--ink);background:var(--paper);font-size:16px">
 
-<header style="max-width:1200px;margin:0 auto;padding:20px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between">
-  <a href="#top" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)"><img src="/img/icon.png" alt="" style="width:36px;height:36px;border-radius:10px"><span style="font-size:20px;font-weight:600">Notae</span></a>
-  <nav aria-label="Main" style="display:flex;gap:8px;align-items:center">
-    <div class="links"><a href="#features" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">Features</a><a href="#privacy" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">Privacy</a><a href="https://github.com/eRgo35/notae" style="padding:10px 12px;color:var(--ink-2);text-decoration:none">GitHub</a></div>
-    <a href="https://app.notae.c2yz.com" style="padding:11px 18px;border-radius:999px;background:var(--ink);color:var(--on-accent);text-decoration:none;font-weight:600;white-space:nowrap">Open the web app</a>
+<header class="wrap top">
+  <a class="brand" href="#top"><img src="/img/icon.png" alt=""><span>Notæ</span></a>
+  <nav class="nav" aria-label="Main">
+    <div class="links"><a href="#features">Features</a><a href="#privacy">Privacy</a></div>
+    <a class="icon-btn" href="https://github.com/eRgo35/notae" aria-label="Notae on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    <button class="icon-btn" type="button" id="theme" aria-label="Switch between light and dark" title="Light or dark">
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    </button>
+    <a class="btn btn-dark" href="https://app.notae.c2yz.com">Open app</a>
   </nav>
 </header>
 
-<section id="top" style="max-width:1200px;margin:0 auto;padding:40px 24px 88px;display:flex;flex-wrap:wrap;gap:48px;align-items:center">
-  <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:24px">
-    <h1 style="margin:0;font-family:var(--display);font-weight:400;font-size:clamp(52px, 7.4vw, 96px);line-height:.96;letter-spacing:-0.02em">Every score, one search away.</h1>
-    <p style="margin:0;font-size:20px;line-height:1.5;color:var(--ink-2);max-width:30ch">Your sheet-music PDFs, searchable on a phone, a tablet and the web.</p>
-    <div style="display:flex;flex-wrap:wrap;gap:12px">
-      <a href="https://github.com/eRgo35/notae/releases/latest" style="padding:15px 24px;border-radius:999px;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:600">Download for Android</a>
-      <a href="https://app.notae.c2yz.com" style="padding:15px 24px;border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--line)">Open the web app</a>
+<main>
+<section id="top" class="wrap hero">
+  <div class="hero-text">
+    <h1>Every score, one search away.</h1>
+    <p class="lede">Your sheet-music PDFs, searchable on a phone, a tablet and the web.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/eRgo35/notae/releases/latest">Download for Android</a>
+      <a class="btn btn-secondary" href="https://app.notae.c2yz.com">Open app</a>
     </div>
   </div>
-  <div style="flex:1 1 500px;min-width:0;position:relative;aspect-ratio:1 / 1.05;max-height:600px">
-    <img src="/img/tablet.webp" alt="Notae on a tablet: All scores, grouped into sections" style="position:absolute;left:2%;top:0;width:min(62%, 360px);aspect-ratio:10 / 16;height:auto;object-fit:cover;border-radius:28px;border:10px solid var(--ink);box-shadow:var(--shadow);transform:rotate(-3deg)">
-    <img src="/img/05-set.webp" alt="Notae on a phone, dark theme: a set with numbered pieces and a note" style="position:absolute;right:2%;top:12%;width:min(43%, 250px);aspect-ratio:1 / 2;height:auto;object-fit:cover;border-radius:34px;border:8px solid var(--ink);box-shadow:var(--shadow-strong);transform:rotate(4deg)">
+  <div class="hero-art">
+    <figure class="device tablet"><img src="/img/tablet.webp" alt="Notae on a tablet: All scores, grouped into sections"></figure>
+    <figure class="device phone"><img src="/img/05-set.webp" alt="Notae on a phone, dark theme: a set with numbered pieces and a note"></figure>
   </div>
 </section>
 
-<section id="features" style="max-width:1200px;margin:0 auto;padding:24px 24px 96px;display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start">
-  <img src="/img/01-library.webp" alt="The library on a phone: scores as thumbnails under their section" style="flex:0 1 300px;min-width:0;width:min(300px, 64vw);margin:0 auto;aspect-ratio:1 / 2;height:auto;object-fit:cover;border-radius:34px;border:8px solid var(--ink)">
-  <div style="flex:1 1 460px;min-width:0;display:flex;flex-direction:column;gap:28px">
-    <h2 style="margin:0;font-family:var(--display);font-weight:400;font-size:clamp(40px, 5vw, 64px);line-height:1;letter-spacing:-0.02em">A catalogue on top of your folder.</h2>
-    <dl style="margin:0;display:flex;flex-direction:column">
-      <div style="display:flex;flex-wrap:wrap;gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)"><dt style="flex:0 0 160px;font-weight:600">Browse</dt><dd style="margin:0;flex:1 1 260px;color:var(--ink-2);line-height:1.5">A grid or a list, by section, with Recent and Favorites.</dd></div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)"><dt style="flex:0 0 160px;font-weight:600">Search</dt><dd style="margin:0;flex:1 1 260px;color:var(--ink-2);line-height:1.5">Titles, composers, tags and lyrics. <code style="font-family:var(--mono);background:var(--accent-soft);padding:1px 6px;border-radius:5px">lodz</code> finds Łódź.</dd></div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)"><dt style="flex:0 0 160px;font-weight:600">Sets</dt><dd style="margin:0;flex:1 1 260px;color:var(--ink-2);line-height:1.5">One per service or concert, in order, with notes between pieces.</dd></div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px 24px;padding:18px 0;border-top:1px solid var(--line)"><dt style="flex:0 0 160px;font-weight:600">Read</dt><dd style="margin:0;flex:1 1 260px;color:var(--ink-2);line-height:1.5">One page or two. Tap the edges, swipe or use the keyboard.</dd></div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px 24px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><dt style="flex:0 0 160px;font-weight:600">Draw</dt><dd style="margin:0;flex:1 1 260px;color:var(--ink-2);line-height:1.5">Pen, highlighter and text. A stylus draws, a finger turns pages; the PDF never changes.</dd></div>
+<section id="features" class="wrap features reveal">
+  <figure class="device phone"><img src="/img/01-library.webp" alt="The library on a phone: scores as thumbnails under their section"></figure>
+  <div class="features-text">
+    <h2 class="h2">A catalogue on top of your folder.</h2>
+    <dl>
+      <div><dt>Browse</dt><dd>A grid or a list, by section, with Recent and Favorites.</dd></div>
+      <div><dt>Search</dt><dd>Titles, composers, tags and lyrics. <code class="k">lodz</code> finds Łódź.</dd></div>
+      <div><dt>Sets</dt><dd>One per service or concert, in order, with notes between pieces.</dd></div>
+      <div><dt>Read</dt><dd>One page or two. Tap the edges, swipe or use the keyboard.</dd></div>
+      <div><dt>Draw</dt><dd>Pen, highlighter and text. A stylus draws, a finger turns pages; the PDF never changes.</dd></div>
     </dl>
   </div>
 </section>
 
-<section style="background:var(--night);color:var(--night-text)">
-  <div style="max-width:1200px;margin:0 auto;padding:96px 24px;display:flex;flex-wrap:wrap-reverse;gap:56px;align-items:center">
-    <div style="flex:1 1 300px;min-width:0;display:flex;justify-content:center;gap:20px">
-      <img src="/img/03-search.webp" alt="Search on a phone, with highlighted lyric snippets" style="width:min(230px, 42vw);min-width:0;aspect-ratio:1 / 2;height:auto;object-fit:cover;border-radius:30px;border:7px solid var(--night-2)">
-      <img src="/img/07-line-by-line.webp" alt="A hymn shown line by line on a phone" style="width:min(230px, 42vw);min-width:0;aspect-ratio:1 / 2;height:auto;object-fit:cover;border-radius:30px;border:7px solid var(--night-2);margin-top:48px">
+<section class="night">
+  <div class="wrap night-in reveal">
+    <div class="night-art">
+      <figure class="device phone"><img src="/img/03-search.webp" alt="Search on a phone, with highlighted lyric snippets"></figure>
+      <figure class="device phone"><img src="/img/07-line-by-line.webp" alt="A hymn shown line by line on a phone"></figure>
     </div>
-    <div style="flex:1 1 400px;display:flex;flex-direction:column;gap:20px">
-      <h2 style="margin:0;font-family:var(--display);font-weight:400;font-size:clamp(40px, 5vw, 60px);line-height:1;letter-spacing:-0.02em">Notation that fits the screen in your hand.</h2>
-      <p style="margin:0;font-size:18px;line-height:1.6;color:var(--night-muted);max-width:44ch">Scores prepared on a PC can be shown line by line, re-wrapped to a phone’s width: no pinching, no panning.</p>
+    <div class="night-text">
+      <h2 class="h2">Notation that fits the screen in your hand.</h2>
+      <p>Scores prepared on a PC can be shown line by line, rewrapped to a phone’s width: no pinching, no panning.</p>
     </div>
   </div>
 </section>
 
-<section style="max-width:1200px;margin:0 auto;padding:96px 24px;display:flex;flex-direction:column;gap:36px">
-  <h2 style="margin:0;font-family:var(--display);font-weight:400;font-size:clamp(40px, 5vw, 64px);line-height:1;letter-spacing:-0.02em;max-width:16ch">From a folder of PDFs to the music stand.</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:32px">
-    <div style="border-top:2px solid var(--ink);padding-top:20px;display:flex;flex-direction:column;gap:10px"><h3 style="margin:0;font-size:20px">Bring your scores</h3><p style="margin:0;line-height:1.55;color:var(--ink-2)">A folder, a ZIP or .ntz file, or a link to one, such as your choir’s.</p></div>
-    <div style="border-top:2px solid var(--ink);padding-top:20px;display:flex;flex-direction:column;gap:10px"><h3 style="margin:0;font-size:20px">Indexed on the device</h3><p style="margin:0;line-height:1.55;color:var(--ink-2)">One Rust core catalogues and searches, on Android and in the browser.</p></div>
-    <div style="border-top:2px solid var(--ink);padding-top:20px;display:flex;flex-direction:column;gap:10px"><h3 style="margin:0;font-size:20px">Read anywhere</h3><p style="margin:0;line-height:1.55;color:var(--ink-2)">With your sets, favorites and pen marks, synced to your own server if you want.</p></div>
+<section class="wrap steps reveal">
+  <h2 class="h2">From a folder of PDFs to the music stand.</h2>
+  <div class="steps-grid">
+    <div><h3>Bring your scores</h3><p>A folder, a ZIP or .ntz file, or a link to one, such as your choir’s.</p></div>
+    <div><h3>Indexed on the device</h3><p>One Rust core catalogues and searches, on Android and in the browser.</p></div>
+    <div><h3>Read anywhere</h3><p>With your sets, favorites and pen marks, synced to your own server if you want.</p></div>
   </div>
 </section>
 
-<section id="privacy" style="max-width:1200px;margin:0 auto;padding:0 24px 96px">
-  <div style="border-radius:16px;background:var(--accent-soft);padding:clamp(28px, 5vw, 64px);display:flex;flex-wrap:wrap;gap:40px">
-    <h2 style="margin:0;flex:1 1 300px;font-family:var(--display);font-weight:400;font-size:clamp(40px, 5vw, 60px);line-height:1;letter-spacing:-0.02em;color:var(--deep)">Your library stays yours.</h2>
-    <ul style="flex:2 1 420px;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));gap:22px;color:var(--deep-text);line-height:1.55">
+<section id="privacy" class="wrap privacy reveal">
+  <div class="privacy-card">
+    <h2 class="h2">Your library stays yours.</h2>
+    <ul>
       <li><b>No account, no analytics.</b> Only your library link and, if you turn it on, sync.</li>
       <li><b>Your PDFs stay untouched.</b> Folders are read in place; drawings are an overlay.</li>
       <li><b>End-to-end encrypted sync,</b> to a server you run.</li>
@@ -83,21 +89,67 @@
   </div>
 </section>
 
-<section id="get" style="max-width:1200px;margin:0 auto;padding:0 24px 104px;display:flex;flex-direction:column;gap:32px">
-  <h2 style="margin:0;font-family:var(--display);font-weight:400;font-size:clamp(40px, 5vw, 64px);line-height:1;letter-spacing:-0.02em">Get Notae</h2>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(270px, 1fr));gap:16px">
-    <div style="background:var(--card);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;font-size:20px">Android</h3><p style="margin:0;line-height:1.55;color:var(--ink-2);flex:1">A signed APK for Android 8.0 or newer, and Google Play in closed testing.</p><a href="https://github.com/eRgo35/notae/releases/latest" style="align-self:flex-start;padding:12px 20px;border-radius:999px;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:600">Latest release</a></div>
-    <div style="background:var(--card);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;font-size:20px">Web app</h3><p style="margin:0;line-height:1.55;color:var(--ink-2);flex:1">The same app in your browser, its library kept on your computer.</p><a href="https://app.notae.c2yz.com" style="align-self:flex-start;padding:12px 20px;border-radius:999px;background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:600">Open the web app</a></div>
-    <div style="background:var(--card);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;font-size:20px">PC tool</h3><p style="margin:0;line-height:1.55;color:var(--ink-2);flex:1">Prepares a library once for every device and packs it into one .ntz file.</p><code style="display:block;font-family:var(--mono);background:var(--night);color:var(--night-text);border-radius:12px;padding:14px 16px;font-size:13px;overflow-x:auto;white-space:nowrap">cargo install --locked --path apps/notae-cli</code></div>
+<section id="get" class="wrap get reveal">
+  <h2 class="h2">Get Notæ</h2>
+  <div class="get-grid">
+    <div class="get-card">
+      <h3>Android</h3>
+      <p class="grow">A signed APK for Android 8.0 or newer. Google Play is in closed testing, and testers are welcome.</p>
+      <a class="btn btn-primary btn-sm" style="align-self:flex-start" href="https://github.com/eRgo35/notae/releases/latest">Download APK</a>
+      <div class="row">
+        <span class="soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5v17l15-8.5z"/></svg>Coming to Google Play</span>
+        <a class="textlink" href="mailto:mike@c2yz.com?subject=Notae%20on%20Google%20Play%3A%20I%20want%20to%20test">Join the test</a>
+      </div>
+    </div>
+    <div class="get-card">
+      <h3>Web app</h3>
+      <p class="grow">The same app in your browser, its library kept on your computer.</p>
+      <a class="btn btn-primary btn-sm" style="align-self:flex-start" href="https://app.notae.c2yz.com">Open app</a>
+    </div>
+    <div class="get-card">
+      <h3>PC tool</h3>
+      <p class="grow">Prepares a library once for every device and packs it into one .ntz file.</p>
+      <pre class="cmd"><span class="cmd-label">Terminal</span><code><span class="l"><span class="p">$ </span>git clone https://github.com/eRgo35/notae</span><span class="l"><span class="p">$ </span>cd notae</span><span class="l"><span class="p">$ </span>cargo install --locked --path apps/notae-cli</span></code><button class="copy" type="button" aria-label="Copy the commands" title="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg></button></pre>
+    </div>
   </div>
 </section>
+</main>
 
-<footer style="border-top:1px solid var(--line)">
-  <div style="max-width:1200px;margin:0 auto;padding:28px 24px;display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink-3)">
-    <span>Notae is open source under the MIT license.</span>
-    <nav aria-label="Footer" style="display:flex;flex-wrap:wrap;gap:20px"><a href="https://github.com/eRgo35/notae">GitHub</a><a href="/privacy/">Privacy</a><a href="https://github.com/eRgo35/notae/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/eRgo35/notae/blob/main/ROADMAP.md">Roadmap</a></nav>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-by">
+      <img src="/img/icon.png" alt="">
+      <p>Notæ is made by <a href="https://c2yz.com">Michał Czyż</a>. Open source under the MIT license.</p>
+    </div>
+    <nav class="foot-nav" aria-label="Footer">
+      <a href="/privacy/">Privacy</a><a href="https://github.com/eRgo35/notae/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/eRgo35/notae/blob/main/ROADMAP.md">Roadmap</a>
+      <span style="display:flex;gap:4px">
+      <a class="icon-btn" href="https://github.com/eRgo35/notae" aria-label="Notae on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+      <a class="icon-btn" href="mailto:mike@c2yz.com" aria-label="Email the author" title="mike@c2yz.com"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg></a>
+      </span>
+    </nav>
   </div>
 </footer>
-</div>
+
+<script>
+(function(){
+  var d=document.documentElement, b=document.getElementById('theme');
+  if(b) b.addEventListener('click',function(){
+    var dark=d.dataset.theme ? d.dataset.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    d.dataset.theme=dark?'light':'dark';
+    try{localStorage.setItem('notae-theme',d.dataset.theme)}catch(e){}
+  });
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var text=Array.prototype.map.call(btn.parentNode.querySelectorAll('.l'),function(l){return l.textContent.replace(/^\$ /,'')}).join('\n');
+      navigator.clipboard.writeText(text).then(function(){btn.setAttribute('aria-label','Copied');btn.title='Copied';setTimeout(function(){btn.setAttribute('aria-label','Copy the commands');btn.title='Copy'},2000)});
+    });
+  });
+  var items=document.querySelectorAll('.reveal');
+  if(!('IntersectionObserver' in window)){items.forEach(function(e){e.classList.add('in')});return}
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{rootMargin:'0px 0px -10% 0px'});
+  items.forEach(function(e){io.observe(e)});
+})();
+</script>
 </body>
 </html>

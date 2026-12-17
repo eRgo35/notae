@@ -1,10 +1,13 @@
 <script lang="ts">
-  // The ⋮ (More options) next to search (#186, #187), as One UI's app bar has it: text items, a value at the end of
-  // its row. On a list of scores Select (picking with none picked yet) and Layout; among the sets Layout and Export
-  // sets; Settings too where the window has no side panel with it. Layout opens the choice of Compact, Normal and
-  // Relaxed. The menu opens from the keyboard as from a tap: arrows move through it, Escape gives the keyboard back.
+  // The ⋮ (More options) next to search (#186, #187, #207), as Samsung Notes' menu has it: plain one-line labels,
+  // 52 px rows of 15 px text, about 220 px wide, its end edge 10 px from the window's and its top under the bar. On a
+  // list of scores Select (picking with none picked yet), View and Sort (but on Recent, which keeps the order of
+  // opening); among the sets View, Sort and Export sets; Settings too where the window has no side panel with it.
+  // View and Sort open a second menu in its place, headed by their name, the current choice in the accent with a
+  // tick; a choice closes it. The menu opens from the keyboard as from a tap: arrows move through it, Escape gives
+  // the keyboard back.
   import { flushSync } from 'svelte';
-  import type { Action, LibraryView, Snapshot } from '../lib/core/types';
+  import type { Action, LibraryView, ScoreSort, SetsSort, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
   import Icon from './Icon.svelte';
@@ -32,9 +35,51 @@
     ['Grid', 'layout_normal'],
     ['Relaxed', 'layout_relaxed'],
   ];
-  const view = $derived(snapshot.layout.library_view);
+  const SCORE_SORTS: [ScoreSort, StringKey][] = [
+    ['Number', 'sort_number'],
+    ['Title', 'sort_title'],
+  ];
+  const SETS_SORTS: [SetsSort, StringKey][] = [
+    ['Edited', 'sets_sort_edited'],
+    ['Name', 'sets_sort_name'],
+    ['Date', 'sets_sort_date'],
+  ];
 
-  type Item = { name: string; value?: string; disabled?: boolean; run: () => void };
+  type Item = { name: string; disabled?: boolean; run: () => void };
+  type Choice = { name: string; chosen: boolean; action: Action };
+  type Page = { heading: string; choices: Choice[] };
+
+  const key = $derived(snapshot.section_key);
+  /** The second menu Sort opens here, or null where nothing sorts (Recent, a set). */
+  const sorts = $derived.by((): Page | null => {
+    if (key === 'sets')
+      return {
+        heading: t('library_sort'),
+        choices: SETS_SORTS.map(([sort, name]) => ({
+          name: t(name),
+          chosen: sort === snapshot.layout.sets_sort,
+          action: { type: 'SetSetsSort', sort },
+        })),
+      };
+    if (key === 'all' || key === 'favorites' || key.startsWith('composer:'))
+      return {
+        heading: t('library_sort'),
+        choices: SCORE_SORTS.map(([sort, name]) => ({
+          name: t(name),
+          chosen: sort === snapshot.layout.score_sort,
+          action: { type: 'SetScoreSort', sort },
+        })),
+      };
+    return null;
+  });
+  const views = $derived<Page>({
+    heading: t('library_view'),
+    choices: LAYOUTS.map(([view, name]) => ({
+      name: t(name),
+      chosen: view === snapshot.layout.library_view,
+      action: { type: 'SetLibraryView', view },
+    })),
+  });
 
   const items = $derived.by(() => {
     const list: Item[] = [];
@@ -42,11 +87,9 @@
       const select = onSelect;
       list.push({ name: t('selection_select'), disabled: snapshot.rows.length === 0, run: select });
     }
-    list.push({
-      name: t('library_layout'),
-      value: t(LAYOUTS.find(([layout]) => layout === view)![1]),
-      run: () => layouts?.showModal(),
-    });
+    list.push({ name: t('library_view'), run: () => turnTo(views) });
+    const sortPage = sorts;
+    if (sortPage !== null) list.push({ name: t('library_sort'), run: () => turnTo(sortPage) });
     if (onExport !== undefined) list.push({ name: t('settings_export'), run: onExport });
     if (settings)
       list.push({ name: t('screen_settings'), run: () => send({ type: 'OpenSettings' }) });
@@ -55,25 +98,48 @@
 
   const id = $props.id();
   let open = $state(false);
+  /** The second menu shown in the menu's place, or null for the menu's own items. */
+  let page = $state.raw<Page | null>(null);
+  /** How far the menu's end edge reaches past the ⋮'s, to stand 10 px from the window's. */
+  let reach = $state(0);
   let button = $state<HTMLButtonElement>();
   let menu = $state<HTMLElement>();
-  let layouts = $state<HTMLDialogElement>();
 
   const enabled = (): HTMLElement[] => [
-    ...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
+    ...(menu?.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not(:disabled), [role="menuitemradio"]',
+    ) ?? []),
   ];
+
+  /** Shows [next] in the menu's place, the keyboard on its current choice. */
+  function turnTo(next: Page): void {
+    page = next;
+    open = true;
+    flushSync();
+    (menu?.querySelector<HTMLElement>('[aria-checked="true"]') ?? enabled()[0])?.focus();
+  }
 
   /** Opens the menu with the keyboard on its first item, or its last. */
   function show(at: 'first' | 'last' = 'first'): void {
+    page = null;
+    const box = button?.getBoundingClientRect();
+    if (box !== undefined) {
+      const rtl = getComputedStyle(button!).direction === 'rtl';
+      reach = Math.max(0, (rtl ? box.left : window.innerWidth - box.right) - EDGE);
+    }
     open = true;
     flushSync();
     const all = enabled();
     (at === 'first' ? all[0] : all.at(-1))?.focus();
   }
 
+  /** The menu's end edge from the window's, as Samsung Notes'. */
+  const EDGE = 10;
+
   /** Closes the menu; the keyboard goes back to the ⋮. */
   function close(): void {
     open = false;
+    page = null;
     button?.focus();
   }
 
@@ -81,6 +147,12 @@
   function run(item: Item): void {
     close();
     item.run();
+  }
+
+  /** A second menu's choice: the menu closes and the choice goes to the core. */
+  function choose(choice: Choice): void {
+    close();
+    send(choice.action);
   }
 
   function buttonKey(event: KeyboardEvent): void {
@@ -101,7 +173,10 @@
     else if (event.key === 'ArrowUp') to(at - 1);
     else if (event.key === 'Home') to(0);
     else if (event.key === 'End') to(all.length - 1);
-    else if (event.key === 'Tab') open = false;
+    else if (event.key === 'Tab') {
+      open = false;
+      page = null;
+    }
   }
 
   // A press anywhere else closes it, and so does the keyboard leaving it.
@@ -111,6 +186,7 @@
       const at = event.target as Node | null;
       if (at !== null && (menu?.contains(at) === true || button?.contains(at) === true)) return;
       open = false;
+      page = null;
     };
     // Escape closes it wherever the keyboard is, as a screen still sliding in can keep the focus off its items. Taken
     // here: the app's Back leaves an Escape that was handled.
@@ -152,75 +228,68 @@
       class="menu"
       role="menu"
       tabindex="-1"
-      aria-label={t('more_options')}
+      aria-label={page?.heading ?? t('more_options')}
+      style:inset-inline-end="{-reach}px"
       onkeydown={menuKey}
     >
-      {#each items as item (item.name)}
-        <button
-          type="button"
-          role="menuitem"
-          tabindex="-1"
-          disabled={item.disabled}
-          onclick={() => run(item)}
-        >
-          <span>{item.name}</span>
-          {#if item.value !== undefined}<span class="value">{item.value}</span>{/if}
-        </button>
-      {/each}
+      {#if page === null}
+        {#each items as item (item.name)}
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            disabled={item.disabled}
+            onclick={() => run(item)}
+          >
+            <span>{item.name}</span>
+          </button>
+        {/each}
+      {:else}
+        <span class="heading" aria-hidden="true">{page.heading}</span>
+        {#each page.choices as choice (choice.name)}
+          <button
+            type="button"
+            role="menuitemradio"
+            tabindex="-1"
+            aria-checked={choice.chosen}
+            class:chosen={choice.chosen}
+            onclick={() => choose(choice)}
+          >
+            <span>{choice.name}</span>
+            {#if choice.chosen}<span class="check"><Icon name="check" /></span>{/if}
+          </button>
+        {/each}
+      {/if}
     </div>
   {/if}
 </div>
-
-<dialog bind:this={layouts} aria-labelledby="{id}-layout">
-  <h2 id="{id}-layout">{t('library_layout')}</h2>
-  <div class="choices" role="radiogroup" aria-labelledby="{id}-layout">
-    {#each LAYOUTS as [layout, name] (layout)}
-      <label>
-        <input
-          type="radio"
-          name="{id}-layout"
-          checked={layout === view}
-          onchange={() => {
-            layouts?.close();
-            send({ type: 'SetLibraryView', view: layout });
-          }}
-        />
-        <span>{t(name)}</span>
-      </label>
-    {/each}
-  </div>
-  <div class="actions">
-    <button type="button" class="text" onclick={() => layouts?.close()}>{t('dismiss')}</button>
-  </div>
-</dialog>
 
 <style>
   .more {
     position: relative;
     flex: none;
   }
-  /* One UI's popup: a rounded surface under the ⋮, its end edge at the ⋮'s, one line of text per item. */
+  /* Samsung Notes' popup (#207): a 220 px surface rounded 24 px, its top under the bar and its end edge 10 px from
+     the window's ([reach]), a soft shadow, one 15 px line per 52 px row. */
   .menu {
     position: absolute;
     inset-block-start: calc(100% + var(--space-xs));
-    inset-inline-end: 0;
     z-index: 2;
     display: grid;
-    min-width: 200px;
-    max-width: min(320px, calc(100vw - 2 * var(--space-m)));
-    padding: var(--space-s) 0;
-    border-radius: 22px;
+    width: 220px;
+    max-width: calc(100vw - 20px);
+    padding: 8px 0;
+    border-radius: 24px;
     background: var(--surface);
-    box-shadow:
-      0 2px 6px rgb(0 0 0 / 0.12),
-      0 8px 24px rgb(0 0 0 / 0.14);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
     transform-origin: top right;
-    animation: menu-in var(--motion-short) var(--ease-standard);
+    /* It grows from its button, fading in (W1, #214). */
+    animation: menu-in var(--motion-quick) var(--ease-emphasized);
   }
   @keyframes menu-in {
     from {
       opacity: 0;
-      transform: scale(0.92);
+      transform: scale(0.95);
     }
   }
   /* Less motion: it fades in where it stands. */
@@ -234,25 +303,44 @@
   .menu:focus {
     outline: none;
   }
-  [role='menuitem'] {
+  [role='menuitem'],
+  [role='menuitemradio'] {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-l);
-    min-height: 48px;
-    padding: 0 var(--space-l);
+    gap: var(--space-m);
+    min-height: 52px;
+    padding: 0 22px;
     border: none;
     background: none;
     color: var(--text);
     font: inherit;
+    font-size: 15px;
     text-align: start;
     white-space: nowrap;
     cursor: pointer;
   }
-  [role='menuitem']:hover:not(:disabled) {
+  /* A second menu's name over its choices, small and muted. */
+  .heading {
+    padding: 10px 22px 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  [role='menuitemradio'].chosen {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .check {
+    display: flex;
+    color: var(--accent);
+  }
+  [role='menuitem']:hover:not(:disabled),
+  [role='menuitemradio']:hover {
     background: color-mix(in srgb, currentColor 6%, transparent);
   }
-  [role='menuitem']:focus-visible {
+  [role='menuitem']:focus-visible,
+  [role='menuitemradio']:focus-visible {
     outline-offset: -2px;
     border-radius: 12px;
   }
@@ -261,24 +349,9 @@
     opacity: 0.6;
     cursor: default;
   }
-  .value {
-    color: var(--accent);
-  }
   @media (forced-colors: active) {
     .menu {
       border: 1px solid;
     }
-  }
-  .choices {
-    display: grid;
-    max-height: 60dvh;
-    overflow: auto;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-m);
-    min-height: 48px;
-    cursor: pointer;
   }
 </style>

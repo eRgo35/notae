@@ -32,7 +32,7 @@ impl Program {
     }
 }
 
-const PROGRAMS: [Program; 9] = [
+const PROGRAMS: [Program; 10] = [
     Program {
         always: true,
         ..Program::new("pdftoppm", "-v", "build, ocr")
@@ -49,6 +49,11 @@ const PROGRAMS: [Program; 9] = [
     Program::new("lualatex", "--version", "build --notation (chant)"),
     Program::new("gregorio", "--version", "build --notation (chant)"),
     Program::new("musicxml2ly", "--version", "build --notation (MusicXML)"),
+    Program::new(
+        "qpdf",
+        "--version",
+        "build --notation, to compress the drawings; without it they are bigger",
+    ),
 ];
 
 pub(crate) const PDFTOPPM: &Program = &PROGRAMS[0];
@@ -60,6 +65,7 @@ pub(crate) const LILYPOND: &Program = &PROGRAMS[5];
 pub(crate) const LUALATEX: &Program = &PROGRAMS[6];
 pub(crate) const GREGORIO: &Program = &PROGRAMS[7];
 pub(crate) const MUSICXML2LY: &Program = &PROGRAMS[8];
+pub(crate) const QPDF: &Program = &PROGRAMS[9];
 
 /// How long a program may take to say its version.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -156,6 +162,7 @@ mod tests {
             LUALATEX,
             GREGORIO,
             MUSICXML2LY,
+            QPDF,
         ]
         .map(|program| program.name);
         assert_eq!(
@@ -169,7 +176,8 @@ mod tests {
                 "lilypond",
                 "lualatex",
                 "gregorio",
-                "musicxml2ly"
+                "musicxml2ly",
+                "qpdf"
             ]
         );
         assert_eq!(names.len(), PROGRAMS.len());

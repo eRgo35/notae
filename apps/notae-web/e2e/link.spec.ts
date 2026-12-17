@@ -87,8 +87,11 @@ test('a link the server refuses offers to try again', async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Try again' }).click();
+  // In the dialog again, not in the copy of the last one fading out (closeDialog()).
   await expect(
-    page.getByText('The server did not send the ZIP. Check the link and try again.'),
+    page
+      .getByRole('dialog')
+      .getByText('The server did not send the ZIP. Check the link and try again.'),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
@@ -157,6 +160,6 @@ test('a link to an .ntz without library data says so, also behind a redirect', a
     }
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByRole('listitem')).toHaveCount(12);
-    await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
+    await expect(page.getByText(NO_LIBRARY_DATA)).toHaveCount(0);
   }
 });

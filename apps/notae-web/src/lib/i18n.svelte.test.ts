@@ -24,7 +24,7 @@ test('Polish plurals use few and many', () => {
 
 test('Polish falls back to English for untranslated strings', () => {
   setLanguage('pl');
-  expect(t('brand_name')).toBe('Notae');
+  expect(t('brand_name')).toBe('Notæ');
   expect(t('zip_choose')).toBe('Wybierz plik ZIP');
 });
 
@@ -60,4 +60,14 @@ test('a new language redraws the texts on show', () => {
   flushSync();
   stop();
   expect(seen).toEqual(['Language', 'Język']);
+});
+
+test('every shown string writes the name Notæ (#204)', async () => {
+  const { en, pl } = await import('./strings.gen');
+  for (const strings of [en, pl] as Record<string, unknown>[]) {
+    const plain = Object.entries(strings)
+      .filter(([name]) => name !== 'brand_name_spoken')
+      .filter(([, text]) => JSON.stringify(text).includes('Notae'));
+    expect(plain).toEqual([]);
+  }
 });

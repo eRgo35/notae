@@ -1,12 +1,13 @@
 <script lang="ts">
   // An open set (T4, LibraryScreen.kt and ReorderList.kt): Start, which opens its first piece, and its options (Sort
-  // by number, Sort by title); then its pieces and text notes as numbered rows, each dragged in place by its handle. A
+  // by number, Sort by title) dropping down from its ⋮, as Android's (Dropdown.svelte, #214); then its pieces and text notes as numbered rows, each dragged in place by its handle. A
   // piece shows its details, a note offers Edit note and Remove from set. In reorder mode the rows also have Move up
   // and Move down, for the keyboard. An empty set offers Add pieces.
   import type { Action, SetEntry } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { glide } from '../lib/motion';
   import { dropIndex } from '../lib/reorder';
+  import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import NoteEditor from './NoteEditor.svelte';
@@ -41,12 +42,7 @@
     entries.find((entry): entry is SetEntry & { type: 'Piece' } => entry.type === 'Piece')?.row ??
       null,
   );
-  let options = $state<HTMLDialogElement>();
-
-  function sortSet(by: 'Number' | 'Title'): void {
-    options?.close();
-    send({ type: 'SortSet', set_id: setId, by });
-  }
+  const sortSet = (by: 'Number' | 'Title') => send({ type: 'SortSet', set_id: setId, by });
 
   /**
    * The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. Dropped,
@@ -220,15 +216,18 @@
         <Icon name="play" />{t('web_set_start')}
       </button>
     {/if}
-    <button
-      type="button"
-      class="icon"
-      aria-label={t('set_options')}
+    <Dropdown
+      label={t('set_options')}
+      entries={[
+        { name: t('set_sort_number'), disabled: entries.length < 2, run: () => sortSet('Number') },
+        { name: t('set_sort_title'), disabled: entries.length < 2, run: () => sortSet('Title') },
+      ]}
+      buttonClass="icon"
+      buttonLabel={t('set_options')}
       title={t('set_options')}
-      onclick={() => options?.showModal()}
     >
       <Icon name="more" />
-    </button>
+    </Dropdown>
   </div>
   <ol class="rows">
     {#each entries as entry, i (key(entry, i))}
@@ -273,31 +272,6 @@
   </ol>
 {/if}
 
-<dialog bind:this={options} aria-labelledby="set-options-title">
-  <h2 id="set-options-title">{t('set_options')}</h2>
-  <div class="menu">
-    <button
-      type="button"
-      class="tonal"
-      disabled={entries.length < 2}
-      onclick={() => sortSet('Number')}
-    >
-      <Icon name="reorder" />{t('set_sort_number')}
-    </button>
-    <button
-      type="button"
-      class="tonal"
-      disabled={entries.length < 2}
-      onclick={() => sortSet('Title')}
-    >
-      <Icon name="reorder" />{t('set_sort_title')}
-    </button>
-  </div>
-  <div class="actions">
-    <button type="button" class="text" onclick={() => options?.close()}>{t('set_cancel')}</button>
-  </div>
-</dialog>
-
 <Modal open={acting !== null} title={t('note_edit')} onClose={() => (acting = null)}>
   {#if acting !== null}
     {@const note = acting}
@@ -307,8 +281,9 @@
         type="button"
         class="text"
         onclick={() => {
+          const id = note.item_id;
           acting = null;
-          send({ type: 'RemoveSetItem', item_id: note.item_id });
+          send({ type: 'RemoveSetItem', item_id: id });
         }}
       >
         {t('score_remove_from_set')}
@@ -317,8 +292,9 @@
         type="button"
         class="primary"
         onclick={() => {
+          const chosen = note;
           acting = null;
-          editing = note;
+          editing = chosen;
         }}
       >
         {t('note_edit')}
@@ -446,10 +422,6 @@
     .reorder li {
       transition: none;
     }
-  }
-  .menu {
-    display: grid;
-    gap: var(--space-s);
   }
   .note {
     box-sizing: border-box;

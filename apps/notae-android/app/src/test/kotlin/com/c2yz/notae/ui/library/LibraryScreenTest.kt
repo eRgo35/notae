@@ -9,47 +9,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.onRoot
-import com.c2yz.notae.core.Banner
-import com.c2yz.notae.core.Failure
-import com.c2yz.notae.core.PdfOpenError
-import com.c2yz.notae.core.Row
-import com.c2yz.notae.core.SectionTitle
-import com.c2yz.notae.core.Subtitle
-import com.github.takahirom.roborazzi.captureRoboImage
-import org.robolectric.RuntimeEnvironment
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -57,28 +53,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.Banner
+import com.c2yz.notae.core.ComposerEntry
+import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.LibraryLayout
 import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.LibraryView
+import com.c2yz.notae.core.PdfOpenError
+import com.c2yz.notae.core.Row
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.ScoreSort
+import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
+import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.components.SCROLL_BUBBLE_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import androidx.compose.ui.test.hasTestTag
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.abs
 
 /** The library screen: the Action each control sends, what a crafted snapshot shows, labels and 48 dp targets. */
 @RunWith(RobolectricTestRunner::class)
@@ -203,11 +209,13 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_TAG).assertDoesNotExist()
-        // ⋮ › Layout (#186) opens the sheet of all three layouts, as Settings offers them, the current one checked.
+        // ⋮ › View (#207) opens the View menu of all three layouts, as Settings offers them, the current one ticked.
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-        compose.onNodeWithText("Layout").performClick()
+        compose.onNodeWithText("View").performClick()
+        compose.onNode(hasText("Normal") and isSelected()).assertIsDisplayed()
         compose.onNodeWithText("Relaxed").performClick()
         assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.RELAXED)), actions)
+        compose.onNodeWithText("Compact").assertDoesNotExist()
 
         shown = Fixture.library().withView(LibraryView.LIST)
         compose.waitForIdle()
@@ -215,26 +223,32 @@ class LibraryScreenTest {
         compose.onNodeWithTag(LIST_TAG).assertIsDisplayed()
         compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-        compose.onNodeWithText("Compact").assertIsDisplayed()
-        compose.onNodeWithText("Layout").performClick()
+        // The menu's own items hold no values.
+        compose.onNodeWithText("Compact").assertDoesNotExist()
+        compose.onNodeWithText("View").performClick()
+        compose.onNode(hasText("Compact") and isSelected()).assertIsDisplayed()
         compose.onNodeWithText("Normal").performClick()
         assertEquals(LibraryView.GRID, (actions.last() as Action.SetLibraryView).view)
         compose.assertAllClickablesLabelled()
     }
 
     /**
-     * The header's ⋮ beside Search (#186): Select and Layout on the score tabs, Layout and Export sets on Sets, Layout
-     * in an open set; Settings stays in the side menu. No layout button of its own in the header or the filter row.
+     * The header's ⋮ beside Search (#186, #207): Select, View and Sort on the score tabs (no Sort on Recent, which keeps
+     * the order of opening), View, Sort and Export sets on Sets, View in an open set; plain labels, no values; Settings
+     * stays in the side menu. No layout or sort button of its own in the header or the filter row.
      */
     @Test
-    fun the_header_menu_holds_select_and_layout() {
+    fun the_header_menu_holds_select_view_and_sort() {
         show(Fixture.library())
         for (key in listOf("all", "composer:bach", "recent", "favorites")) {
             shown = Fixture.library().copy(sectionKey = key)
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
+            compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
             compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-            for (item in listOf("Select", "Layout", "Normal")) compose.onNodeWithText(item).assertIsDisplayed()
+            for (item in listOf("Select", "View")) compose.onNodeWithText(item).assertIsDisplayed()
+            if (key == "recent") compose.onNodeWithText("Sort").assertDoesNotExist() else compose.onNodeWithText("Sort").assertIsDisplayed()
+            compose.onNodeWithText("Normal").assertDoesNotExist()
             compose.onNodeWithText("Export sets").assertDoesNotExist()
             compose.onAllNodesWithText("Settings").assertCountEquals(1)
             compose.onNodeWithText("Select").performClick()
@@ -244,8 +258,10 @@ class LibraryScreenTest {
         shown = Fixture.sets()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort by", substring = true).assertDoesNotExist()
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-        compose.onNodeWithText("Layout").assertIsDisplayed()
+        compose.onNodeWithText("View").assertIsDisplayed()
+        compose.onNodeWithText("Sort").assertIsDisplayed()
         compose.onNodeWithText("Select").assertDoesNotExist()
         compose.onNodeWithText("Export sets").performClick()
         assertEquals(listOf<Action>(Action.ExportSets), actions)
@@ -254,7 +270,44 @@ class LibraryScreenTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-        compose.onNodeWithText("Layout").assertIsDisplayed()
+        compose.onNodeWithText("View").assertIsDisplayed()
+        compose.onNodeWithText("Sort").assertDoesNotExist()
+    }
+
+    /** ⋮ › Sort (#207): the scores' sorts on All and Favorites, the sets' on Sets, the current one ticked; a choice closes it. */
+    @Test
+    fun sort_in_the_menu_offers_the_sorts_of_the_view() {
+        show(Fixture.library().copy(sectionKey = "favorites"))
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Sort").performClick()
+        compose.onNode(hasText("Number") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Title").performClick()
+        compose.onNodeWithText("Number").assertDoesNotExist()
+
+        shown = Fixture.sets()
+        compose.waitForIdle()
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Sort").performClick()
+        compose.onNode(hasText("Last edited") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Date").assertIsDisplayed()
+        compose.onNodeWithText("Name").performClick()
+
+        assertEquals(listOf(Action.SetScoreSort(ScoreSort.TITLE), Action.SetSetsSort(SetsSort.NAME)), actions)
+    }
+
+    /** The ⋮ as Samsung Notes draws it (#207): about 220 dp wide, its right edge 10 dp from the window's, 52 dp rows. */
+    @Test
+    fun the_menu_stands_10_dp_from_the_windows_edge() {
+        show(Fixture.library())
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        val window = compose.onAllNodes(isRoot()).onFirst().fetchSemanticsNode()
+        val menu = compose.onNodeWithTag(LIBRARY_MENU_TAG).fetchSemanticsNode()
+        val density = compose.density.density
+        val right = (window.positionOnScreen.x + window.size.width - menu.positionOnScreen.x - menu.size.width) / density
+        assertEquals(10f, right, 1f)
+        assertEquals(220f, menu.size.width / density, 1f)
+        val row = compose.onNodeWithText("View").fetchSemanticsNode()
+        assertEquals(52f, row.size.height / density, 1f)
     }
 
     @Test
@@ -420,7 +473,7 @@ class LibraryScreenTest {
     private val christmas = LibraryLayout(scrollbarStep = 10u, sections = listOf(LibrarySection(100u, 199u, "Adwent"), LibrarySection(300u, 399u, "Boże Narodzenie")))
 
     /** Three Advent scores, two for Christmas, one between the sections and one without a number. */
-    private val sectioned = Fixture.library().copy(rows = numbered(101, 102, 103, 250, 310, 311, null), libraryLayout = christmas)
+    private val sectioned = Fixture.library().copy(rows = numbered(101, 102, 103, 250, 310, 311, null), libraryLayout = christmas, filterSections = listOf(0u, 1u))
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
@@ -452,7 +505,7 @@ class LibraryScreenTest {
     @Test
     fun aVeryLongSectionNameTakesTwoLines() {
         val name = "Okres Narodzenia Pańskiego ".repeat(20).trim()
-        show(sectioned.copy(libraryLayout = christmas.copy(sections = listOf(LibrarySection(100u, 199u, name)))))
+        show(sectioned.copy(libraryLayout = christmas.copy(sections = listOf(LibrarySection(100u, 199u, name))), filterSections = listOf(0u)))
         val layout = mutableListOf<TextLayoutResult>()
         heading(name).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
         assertEquals(2, layout.single().lineCount)
@@ -474,7 +527,7 @@ class LibraryScreenTest {
             sectioned.copy(sectionKey = "favorites"),
             set,
             sectioned.copy(libraryLayout = null),
-            sectioned.copy(libraryLayout = christmas.copy(sections = emptyList())),
+            sectioned.copy(libraryLayout = christmas.copy(sections = emptyList()), filterSections = emptyList()),
             sectioned.copy(rows = numbered(1, 2, null)),
         )
         for (snapshot in without + without.map { it.withView(LibraryView.LIST) }) {
@@ -517,31 +570,18 @@ class LibraryScreenTest {
         assertEquals(listOf(Action.SelectLibrarySection(1u), Action.SelectLibrarySection(null)), actions)
     }
 
-    @Test
-    @Config(qualifiers = "w384dp-h832dp-xhdpi")
-    fun sort_title_dispatches_set_score_sort() {
-        show(sectioned)
-
-        compose.onNodeWithContentDescription("Sort by, Number").performClick()
-        compose.onNode(hasText("Number") and radio).assertIsSelected()
-        compose.onNode(hasText("Title") and radio).performClick()
-
-        assertEquals(listOf<Action>(Action.SetScoreSort(ScoreSort.TITLE)), actions)
-    }
-
-    /** A wider window has the phone's filter row: the chosen section and the sort show on its chips, which change them. */
+    /** A wider window has the phone's filter row: the chosen section shows on its chip, which changes it; no sort chip. */
     @Test
     @Config(qualifiers = "w914dp-h411dp-xhdpi")
-    fun a_wide_window_shows_the_chosen_section_and_sort_in_the_filter_row() {
+    fun a_wide_window_shows_the_chosen_section_in_the_filter_row() {
         show(sectioned.copy(librarySection = 1u, layout = sectioned.layout.copy(scoreSort = ScoreSort.TITLE)))
 
         compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed().performClick()
         compose.onNodeWithText("All sections").performClick()
         compose.waitForIdle()
-        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).performClick()
-        compose.onNodeWithText("Number").performClick()
+        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).assertDoesNotExist()
 
-        assertEquals(listOf(Action.SelectLibrarySection(null), Action.SetScoreSort(ScoreSort.NUMBER)), actions)
+        assertEquals(listOf<Action>(Action.SelectLibrarySection(null)), actions)
     }
 
     /** Sorted by title, or narrowed to one section, the rows no longer follow the sections: no headings over them. */
@@ -559,10 +599,48 @@ class LibraryScreenTest {
         }
     }
 
+    /** Recent (#205): the sections and composers it has, no sort; the composer narrows it without leaving it. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun recent_offers_only_its_sections_and_composers_and_no_sort() {
+        show(
+            sectioned.copy(
+                sectionKey = "recent",
+                title = SectionTitle.Recent,
+                filterSections = listOf(1u),
+                filterComposers = listOf(ComposerEntry("composer:bach", "Bach", 1u)),
+            ),
+        )
+
+        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Choose section, All sections").performClick()
+        compose.onNode(hasText("Adwent") and radio).assertDoesNotExist()
+        compose.onNode(hasText("Boże Narodzenie") and radio).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
+        compose.onNode(hasText("Palestrina") and radio).assertDoesNotExist()
+        compose.onNode(hasText("Bach") and radio).performClick()
+
+        assertEquals(listOf(Action.SelectLibrarySection(1u), Action.SelectComposerFilter("Bach")), actions)
+    }
+
+    /** Favorites (#205) have the filter row of All scores, the chosen composer on its chip. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun favorites_show_the_filter_row() {
+        show(sectioned.copy(sectionKey = "favorites", title = SectionTitle.Favorites, composerFilter = "Bach"))
+
+        compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose composer, Bach").performClick()
+        compose.onNode(hasText("All composers") and radio).performClick()
+
+        assertEquals(listOf<Action>(Action.SelectComposerFilter(null)), actions)
+    }
+
     /** A section chosen and nothing left: say so, and offer every section again. */
     @Test
     fun anEmptiedSectionOffersAllSections() {
-        show(sectioned.copy(librarySection = 0u, sectionKey = "composer:bach", rows = emptyList()))
+        show(sectioned.copy(librarySection = 0u, sectionKey = "composer:bach", composerFilter = "Bach", rows = emptyList()))
 
         compose.onNodeWithText("No scores in this section").assertIsDisplayed()
         compose.onNodeWithText("Show all sections").performClick()
@@ -689,7 +767,7 @@ class LibraryScreenTest {
                 Action.OpenSearch,
                 Action.SetSidebarCollapsed(portrait = false, collapsed = true),
                 Action.SelectSection("favorites"),
-                Action.SelectSection("composer:schubert"),
+                Action.SelectComposerFilter("Schubert"),
                 Action.OpenSettings,
             ),
             actions,
@@ -967,7 +1045,7 @@ class LibraryScreenTest {
 
     // Screenshots (app/src/test/screenshots), named after their docs/compose-parity references.
 
-    private fun shot(state: String, snapshot: Snapshot, landscape: Boolean, dark: Boolean, before: () -> Unit = {}) {
+    private fun shot(state: String, snapshot: Snapshot, landscape: Boolean, dark: Boolean, popup: Boolean = false, before: () -> Unit = {}) {
         RuntimeEnvironment.setQualifiers(if (landscape) "+w1280dp-h800dp-xhdpi" else "+w800dp-h1280dp-xhdpi")
         shown = snapshot
         compose.setContent {
@@ -976,18 +1054,27 @@ class LibraryScreenTest {
         before()
         compose.waitForIdle()
         val orientation = if (landscape) "landscape" else "portrait"
-        compose.onRoot().captureRoboImage("src/test/screenshots/$state-$orientation-${if (dark) "dark" else "light"}.png")
+        val file = "src/test/screenshots/$state-$orientation-${if (dark) "dark" else "light"}.png"
+        if (popup) captureScreenRoboImage(file) else compose.onRoot().captureRoboImage(file)
     }
 
-    private fun section(key: String, title: SectionTitle, rows: List<Row>) =
-        Fixture.library().copy(sectionKey = key, title = title, subtitle = Subtitle.Scores(rows.size.toUInt()), rows = rows)
+    /** The section [key] showing [rows], its composer chip offering only their composers, as the core's does. */
+    private fun section(key: String, title: SectionTitle, rows: List<Row>) = Fixture.library().let { library ->
+        library.copy(
+            sectionKey = key,
+            title = title,
+            subtitle = Subtitle.Scores(rows.size.toUInt()),
+            rows = rows,
+            filterComposers = library.filterComposers.filter { entry -> rows.any { it.composer == entry.name } },
+        )
+    }
 
     private fun titled(vararg titles: String) = titles.map { title -> Fixture.rows.first { it.title == title } }
 
     private val all = Fixture.library()
     private val allList = all.withView(LibraryView.LIST)
     private val collapsed = all.copy(layout = all.layout.copy(sidebarCollapsedLandscape = true))
-    private val composer = section("composer:schubert", SectionTitle.Composer("Schubert"), titled("Ave Maria"))
+    private val composer = section("composer:schubert", SectionTitle.Composer("Schubert"), titled("Ave Maria")).copy(composerFilter = "Schubert")
     private val favorites = section("favorites", SectionTitle.Favorites, titled("Te Deum laudamus", "Magnificat", "Ave Maria"))
     private val recent = section("recent", SectionTitle.Recent, titled("Alleluja", "Ave Maria"))
     private val emptySets = Fixture.library().copy(sectionKey = "sets", title = SectionTitle.Sets, subtitle = Subtitle.Sets(0u), rows = emptyList(), setCards = emptyList())
@@ -1011,6 +1098,22 @@ class LibraryScreenTest {
     private val running = all.copy(banner = Fixture.running, rescanEnabled = false)
     private val pdfError = all.copy(pdfOpenError = PdfOpenError.NoCompatibleViewer)
     private val openSheet = { compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick(); Unit }
+
+    /** The library's ⋮ as Samsung Notes draws it (#207), and its View menu. */
+    private val openMenu = { compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick(); Unit }
+    private val openView = {
+        openMenu()
+        compose.onNodeWithText("View").performClick()
+        Unit
+    }
+
+    @Test fun shot_menu_light() = shot("library-menu", all, landscape = true, dark = false, popup = true, before = openMenu)
+
+    @Test fun shot_menu_dark() = shot("library-menu", all, landscape = true, dark = true, popup = true, before = openMenu)
+
+    @Test fun shot_menu_view_light() = shot("library-menu-view", all, landscape = true, dark = false, popup = true, before = openView)
+
+    @Test fun shot_menu_view_dark() = shot("library-menu-view", all, landscape = true, dark = true, popup = true, before = openView)
 
     /** T3: three scores picked, the side menu folded to the rail, the actions at the foot beside it. */
     private val pickThree = {

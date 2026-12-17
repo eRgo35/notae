@@ -61,8 +61,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -92,7 +102,6 @@ import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
-import com.c2yz.notae.ui.components.SidebarItem
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
@@ -101,9 +110,6 @@ import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.detailsKeyAction
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
-import com.c2yz.notae.ui.sets.SETS_SORTS
-import com.c2yz.notae.ui.sets.SetsSortChip
-import com.c2yz.notae.ui.sets.setsSortName
 import com.c2yz.notae.ui.sets.IncludeDrawingsItem
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
@@ -118,9 +124,6 @@ import com.c2yz.notae.nav.windowDetailsAsSheet
 internal const val SET_PREFIX = "set:"
 
 internal const val SIDE_PANEL_TAG = "side-panel"
-
-/** The side menu's fold into the rail or back: Medium, as everything that moves. */
-internal const val PANEL_MILLIS = Tokens.motionMediumMillis
 
 internal const val RAIL_TAG = "rail"
 
@@ -152,9 +155,6 @@ internal fun gridColumns(chrome: Chrome, paneOpen: Boolean, selecting: Boolean, 
     selecting -> 6
     else -> 5
 }
-
-/** The side menu's width (T1). */
-private val SIDE_PANEL_WIDTH = 248.dp
 
 /** The side menu and the gap after it. */
 private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp
@@ -281,9 +281,14 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         // (the 800 dp RAIL chrome) included (T9).
         val menuChrome = chrome == Chrome.SIDE_PANEL || (portrait && chrome == Chrome.RAIL)
         val sidebar = menuChrome && sidebarShown(collapsed, paneOpen, selecting)
+        // How far the menu is open, which the rail and the menu, the content's start and the grid's columns follow (#201).
+        val open = menuOpen(sidebar, drives = !phone && !fitsColumns && !inPane)
+        val menuHalfOpen by remember(open) { derivedStateOf { open.value >= 0.5f } }
         // A phone's grid (upright or on its side) fits its columns to the window; a tablet's are fixed, so a fold changes
-        // them once. Folded by the user, the rail stands in for the menu as it does while selecting.
-        val columns = if (fitsColumns) null else gridColumns(chrome, paneOpen, selecting = selecting || collapsed, portrait = portrait)
+        // them once, half-way, where the grid's width is between the two and the cards change their size least. Folded by
+        // the user, the rail stands in for the menu as it does while selecting.
+        val railStandsIn = if (menuChrome) !menuHalfOpen else selecting || collapsed
+        val columns = if (fitsColumns) null else gridColumns(chrome, paneOpen, selecting = railStandsIn, portrait = portrait)
         val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
             if (dropdown) {
                 ScoreActionsMenu(
@@ -376,8 +381,11 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onAction,
                 chrome,
                 sidebar,
-                // The ☰ unfolds the menu only where it can show: not beside the pane nor while selecting.
-                canUnfold = menuChrome && !paneOpen && !selecting,
+                open,
+                // ☰ wherever the menu can unfold; it unfolds it only where it can show: not beside the pane nor while
+                // selecting, where it stays in its place, dimmed, so the rail never moves (#201).
+                foldable = menuChrome,
+                canUnfold = !paneOpen && !selecting,
                 portrait = portrait,
                 wide = expanded,
                 inSet = inSet,
@@ -466,11 +474,12 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
 }
 
 /**
- * The library on every window wider than a phone's (T1, T9): the rail, or on a tablet in landscape the side menu with
- * the sections' counts ([sidebar]) that folds into it; then the large title, the filter row on All scores and a
- * composer's scores, the banner and the scores, with the selection's actions at the foot while selecting. The opaque
- * menu slides over the rail and off it on its own layer, the rail staying put under it, so the strip is never empty
- * (#181); the rest takes its new width at once and is only moved, so its grid changes its columns once, not at every step.
+ * The library on every window wider than a phone's (T1, T9): the rail, or on a tablet the side menu with the sections'
+ * counts ([sidebar]) that folds into it ([foldable]); then the large title, the filter row on All scores and a
+ * composer's scores, the banner and the scores, with the selection's actions at the foot while selecting. The menu
+ * widens out of the rail and folds back into it ([NavMenu]), ☰ and the sections keeping their place, and the rest
+ * narrows and widens with it, its start on the menu's edge at every frame, so nothing is cut or drawn twice (#201). Its
+ * grid takes its new columns once, as the change starts.
  */
 @Composable
 private fun LargeLibrary(
@@ -478,6 +487,8 @@ private fun LargeLibrary(
     onAction: (Action) -> Unit,
     chrome: Chrome,
     sidebar: Boolean,
+    open: Animatable<Float, AnimationVector1D>,
+    foldable: Boolean,
     canUnfold: Boolean,
     portrait: Boolean,
     wide: Boolean,
@@ -496,42 +507,45 @@ private fun LargeLibrary(
     val railSpan = if (slim) railWidth else railWidth + 8.dp
     // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
     val filters = selection == null && !inSet && filtersApply(snapshot.sectionKey)
+    // #202: the large title folds into a bar as the scores scroll up, as the phone's does (TitleCollapse), and unfolds
+    // back at the top; a short window's title has no room to give.
+    val titleArea = if (slim) 0.dp else (LocalConfiguration.current.screenHeightDp * TITLE_SHARE).dp
+    val range = with(LocalDensity.current) { (titleArea - TITLE_BAR).coerceAtLeast(0.dp).toPx() }
+    var folded by remember(range) { mutableFloatStateOf(0f) }
+    val collapse = remember(range) { TitleCollapse(range, { folded }, { folded = it }) }
+    val fold = TitleFold(titleArea, { folded }, { if (range == 0f) 0f else folded / range })
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        val panel = updateTransition(sidebar, label = "side panel")
-        val shown by panel.animateFloat({ NotaeMotion.medium() }, label = "side panel shown") { if (it) 1f else 0f }
-        val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        // The rail stays, opaque, under the menu while the menu slides over it or off it.
-        if (!inPane && (!sidebar || panel.currentState != panel.targetState)) {
-            NavRail(
-                snapshot,
-                onAction,
-                Modifier
-                    .width(railWidth)
-                    .fillMaxHeight()
-                    .testTag(if (slim) SLIM_RAIL_TAG else RAIL_TAG)
-                    .screenBar("rail", still = true),
-                slim = slim,
-                onUnfold = if (canUnfold) ({ onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = false)) }) else null,
-            )
-        }
-        if (!inPane && (panel.currentState || panel.targetState)) {
-            SidePanel(
-                snapshot,
-                onAction,
-                { onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = true)) },
-                Modifier
-                    .width(SIDE_PANEL_WIDTH)
-                    .fillMaxHeight()
-                    .graphicsLayer { translationX = (shown - 1f) * PANEL_SPAN.toPx() * toEnd }
-                    .testTag(SIDE_PANEL_TAG)
-                    .screenBar("sidePanel", still = true),
-            )
+        if (!inPane) {
+            // One bar for the rail and the menu, which stays put under a screen without it sliding over it (#181).
+            if (slim) {
+                NavRail(snapshot, onAction, Modifier.width(railWidth).fillMaxHeight().testTag(SLIM_RAIL_TAG).screenBar("nav", still = true), slim = true)
+            } else {
+                NavMenu(
+                    snapshot,
+                    onAction,
+                    open = { open.value },
+                    folded = !sidebar,
+                    onToggle = if (foldable) ({ onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = sidebar)) }) else null,
+                    canUnfold = canUnfold,
+                    modifier = Modifier.testTag(if (sidebar) SIDE_PANEL_TAG else RAIL_TAG).screenBar("nav", still = true),
+                )
+            }
         }
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (inPane) 0.dp else if (sidebar) PANEL_SPAN else railSpan, end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
-                .graphicsLayer { translationX = (shown - if (sidebar) 1f else 0f) * (PANEL_SPAN - railSpan).toPx() * toEnd },
+                .layout { measurable, constraints ->
+                    // On the menu's edge at every frame: the rail's and its gap, widening into the menu's and its own.
+                    val start = when {
+                        inPane -> 0
+                        slim -> railSpan.roundToPx()
+                        else -> lerp(railSpan.toPx(), PANEL_SPAN.toPx(), open.value).roundToInt()
+                    }
+                    val placeable = measurable.measure(constraints.offset(horizontal = -start))
+                    layout(placeable.width + start, placeable.height) { placeable.placeRelative(start, 0) }
+                }
+                .padding(end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
+                .nestedScroll(collapse),
             verticalArrangement = collapsingGaps(if (slim) 8.dp else 12.dp),
         ) {
             // Each bar on its own, so the column keeps its children (its gaps count them).
@@ -541,11 +555,11 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT } }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT }
+                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold)
                 if (filters) filterRow(Modifier)
             }
             // Beside the list of sets, the list shows them once.
@@ -563,8 +577,8 @@ private fun LargeLibrary(
 
 /**
  * The large title of a wider window, about [TITLE_SHARE] of its height, its foot in line with the header's actions:
- * Back to sets inside a set, Search, the set's or the sets' own actions, and ⋮ with Select, Layout ([onLayout]) and on
- * Sets Export sets ([menu], #186), where the actions that do not fit move too. Inside a set ⋮ has Layout; beside the list
+ * Back to sets inside a set, Search, the set's own actions, and ⋮ with Select, View, Sort and on Sets Export sets
+ * ([menu], #186, #207), where the actions that do not fit move too. Inside a set ⋮ has View; beside the list
  * of sets and in reorder mode it has only what does not fit. While selecting, "N selected" with All before it, and
  * nothing after.
  */
@@ -580,7 +594,7 @@ private fun Header(
     reordering: Boolean,
     selection: SelectionChrome?,
     menu: LibraryMenu,
-    onLayout: () -> Unit,
+    fold: TitleFold,
 ) {
     val c = NotaeTheme.colors
     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
@@ -618,22 +632,6 @@ private fun Header(
                     IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
                 }),
             )
-        }
-        if (snapshot.sectionKey == "sets") {
-            // The sets' order, while there are sets to order; in ⋮ when it does not fit, the chosen one ticked.
-            val sort = snapshot.layout.setsSort
-            if (snapshot.setCards.isNotEmpty()) {
-                add(
-                    HeaderItem("setsSort", priority = 4, pinned = false, {
-                        Box(Modifier.screenBar("setsSort")) { SetsSortChip(sort) { onAction(Action.SetSetsSort(it)) } }
-                    }) { choose ->
-                        SETS_SORTS.forEach { choice ->
-                            MenuItem(setsSortName(choice), painterResource(if (choice == sort) R.drawable.ic_check else R.drawable.ic_reorder), { choose(Action.SetSetsSort(choice)) })
-                        }
-                    },
-                )
-            }
-            // New set is the extended button at the foot of the sets (SetsPane, T4).
         }
         if (reordering) {
             val label = stringResource(R.string.picker_done)
@@ -679,75 +677,84 @@ private fun Header(
             )
         }
     }
-    // A short window keeps every dp for the scores: its title takes only the room it needs.
-    val titleArea = if (slim) 0.dp else (LocalConfiguration.current.screenHeightDp * TITLE_SHARE).dp
-    Box(Modifier.fillMaxWidth().heightIn(min = titleArea).testTag(LARGE_TITLE_TAG), contentAlignment = Alignment.BottomStart) {
+    // A short window keeps every dp for the scores: its title takes only the room it needs. Folding, the area gives up
+    // what the scores have scrolled, down to the bar, its row at the foot.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .testTag(LARGE_TITLE_TAG)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val height = maxOf(placeable.height, (fold.area.toPx() - fold.folded()).roundToInt())
+                layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
+            },
+    ) {
         // Reorder mode always shows the list, and beside the list of sets a set is always rows (T4): no layout to choose.
-        val ownMenu: (@Composable ColumnScope.(() -> Unit) -> Unit)? = if (selection != null || reordering || inPane) null else { close ->
-            LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
+        val ownMenu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = if (selection != null || reordering || inPane) null else { scope ->
+            LibraryMenuItems(snapshot, menu, onAction, scope)
         }
         HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.
             Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp)) {
+                val fontSize = when {
+                    slim -> 24f
+                    portrait -> 34f
+                    else -> 30f
+                }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 LargeTitle(
                     selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
                     selecting = selection != null,
-                    fontSize = when {
-                        slim -> 24.sp
-                        portrait -> 34.sp
-                        else -> 30.sp
+                    fontSize = fontSize.sp,
+                    // Shrinking to the bar's title as the phone's does, taking only the room it shows in.
+                    Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val scale = 1f - (1f - TOOLBAR_TITLE_SP / fontSize) * fold.fraction()
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, (placeable.height * scale).roundToInt()) {
+                            placeable.placeRelativeWithLayer(0, 0) {
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
+                            }
+                        }
                     },
-                    Modifier.fillMaxWidth(),
                 )
-                val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
-                // A short window has room for one line under the title: the set's notes win over its date and counts, and
-                // the reorder hint wins over the notes.
-                if (selection == null && (reordering || !(slim && notes != null))) {
-                    Text(
-                        if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
-                        color = c.muted,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (selection == null && notes != null && !(slim && reordering)) {
-                    Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Under the title, folding away with it and gone by halfway, so text never draws over text.
+                if (selection == null) Column(
+                    Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, (placeable.height * (1f - fold.fraction())).roundToInt()) {
+                            placeable.placeRelativeWithLayer(0, 0) { alpha = (1f - fold.fraction() * 2f).coerceIn(0f, 1f) }
+                        }
+                    }.clipToBounds(),
+                    verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp),
+                ) {
+                    val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
+                    // A short window has room for one line under the title: the set's notes win over its date and counts, and
+                    // the reorder hint wins over the notes.
+                    if (selection == null && (reordering || !(slim && notes != null))) {
+                        Text(
+                            if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
+                            color = c.muted,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (selection == null && notes != null && !(slim && reordering)) {
+                        Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
     }
 }
 
-/**
- * The side menu (T1): ☰, which folds it into the rail, and the app's name; the sections with their counts; Settings.
- */
-@Composable
-private fun SidePanel(snapshot: Snapshot, onAction: (Action) -> Unit, onFold: () -> Unit, modifier: Modifier) {
-    val c = NotaeTheme.colors
-    Column(modifier.background(c.background).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.height(56.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(stringResource(R.string.library_hide_sidebar), painterResource(R.drawable.ic_menu), onFold)
-            Text(
-                stringResource(R.string.brand_name),
-                color = c.foreground,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        snapshot.sections.forEach { section ->
-            SidebarItem(
-                sectionTitle(section.title),
-                { onAction(Action.SelectSection(section.key)) },
-                icon = painterResource(sectionIcon(section.key)),
-                count = section.count.toCount(),
-                selected = navSelected(section.key, snapshot.sectionKey),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        SidebarItem(stringResource(R.string.screen_settings), { onAction(Action.OpenSettings) }, icon = painterResource(R.drawable.ic_settings))
-    }
-}
+/** The large title's bar once folded: the header's actions (48 dp) and the 8 dp over them. */
+private val TITLE_BAR = 56.dp
+
+/** The large title's [area] at rest, how far it has [folded] (pixels) and that as a [fraction] of its range, read as it lays out. */
+private class TitleFold(val area: Dp, val folded: () -> Float, val fraction: () -> Float)
 
 @Composable
 private fun ColumnScope.Content(
@@ -789,7 +796,7 @@ private fun ColumnScope.Content(
     val fabRoom = phone && snapshot.sectionKey.startsWith(SET_PREFIX)
     // All scores and a composer's come sorted by number or by title; Recent and Favorites come newest first, a set in its
     // own order. Only sorted by number across every section do the scores fall under the sections' headings.
-    val filtered = filtersApply(snapshot.sectionKey)
+    val filtered = snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith(COMPOSER_PREFIX)
     val byTitle = filtered && snapshot.layout.scoreSort == ScoreSort.TITLE
     val sections = snapshot.libraryLayout?.sections?.takeIf { filtered && !byTitle && snapshot.librarySection == null }.orEmpty()
     val step = snapshot.libraryLayout?.scrollbarStep?.toInt() ?: 10
@@ -886,8 +893,8 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
     }
 }
 
-/** The library filters (section, sort) apply to All scores and a composer's scores. */
-internal fun filtersApply(key: String): Boolean = key == "all" || key.startsWith("composer:")
+/** The library filters (section, composer, sort) apply to All scores, a composer's scores, Recent and Favorites (#205). */
+internal fun filtersApply(key: String): Boolean = key == "all" || key == "recent" || key == "favorites" || key.startsWith(COMPOSER_PREFIX)
 
 /** The empty card's glyph: the scan's while one runs, else the section's own, as beside it in the side panel. */
 internal fun emptyStateIcon(key: String, scanning: Boolean): Int = if (scanning) R.drawable.ic_scan else sectionIcon(key)

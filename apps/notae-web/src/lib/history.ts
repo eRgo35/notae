@@ -7,6 +7,8 @@
 // entry the user never interacted with, so Back would jump over the page's own entry. Escape is not
 // such a press: it does not count as the user's activation.
 
+import { closeDialog } from './motion';
+
 const SENTINEL = { notae: 1 };
 const FIRST_PRESS = ['pointerdown', 'keydown'] as const;
 
@@ -20,7 +22,7 @@ export function installBack(back: () => Promise<boolean>, win: Window = window):
     const dialog = win.document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog !== null) {
       // As Escape would: a dialog that refuses to cancel (an import under way) stays open.
-      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) closeDialog(dialog);
       win.history.pushState(SENTINEL, '');
     } else if (await back()) win.history.pushState(SENTINEL, '');
     else win.history.back();

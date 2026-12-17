@@ -1,8 +1,9 @@
 import { expect, test, type Page } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
-// The ⋮ (More options) next to search (#187): Select, Layout and, without the side panel, Settings on every list of
-// scores; Layout, Export sets and Settings among the sets. The filter row has no layout button.
+// The ⋮ (More options) next to search (#187, #207): Select, View, Sort (not on Recent) and, without the side panel,
+// Settings on every list of scores; View, Sort, Export sets and Settings among the sets. The filter row has no layout
+// or sort button.
 
 async function imported(page: Page): Promise<void> {
   await page.goto('/');
@@ -36,32 +37,77 @@ for (const [width, wide] of [
     const settings = wide ? [] : ['Settings'];
     const go = (name: RegExp) => page.getByRole('navigation').getByRole('button', { name }).click();
 
-    expect(await menuItems(page)).toEqual(['Select', 'Layout Normal', ...settings]);
-    for (const name of [/^Recent/, /^Favorites/]) {
-      await go(name);
-      expect(await menuItems(page), String(name)).toEqual(['Select', 'Layout Normal', ...settings]);
-    }
+    expect(await menuItems(page)).toEqual(['Select', 'View', 'Sort', ...settings]);
+    await go(/^Recent/);
+    // Recent keeps the order of opening: no Sort.
+    expect(await menuItems(page), 'Recent').toEqual(['Select', 'View', ...settings]);
+    await go(/^Favorites/);
+    expect(await menuItems(page), 'Favorites').toEqual(['Select', 'View', 'Sort', ...settings]);
     await go(/^Sets/);
     // The Sets screen must be in before its ⋮ is read, or the score tab's menu is still the one there.
     await expect(page.getByRole('heading', { name: 'Sets', exact: true })).toBeVisible();
-    expect(await menuItems(page)).toEqual(['Layout Normal', 'Export sets', ...settings]);
+    expect(await menuItems(page)).toEqual(['View', 'Sort', 'Export sets', ...settings]);
   });
 }
 
-test('the filter row has no layout button; Layout is in the ⋮', async ({ page }) => {
+test('the filter row has no layout or sort button; View is in the ⋮', async ({ page }) => {
   await imported(page);
-  await expect(page.getByRole('button', { name: /^Sort by, / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Sort by, / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('menuitem', { name: /^Layout/ }).click();
-  await page.getByRole('radio', { name: 'Compact' }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  // A window from 600 px wide starts Relaxed until a layout is chosen (#207).
+  await expect(page.getByRole('menuitemradio', { name: 'Relaxed' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.getByRole('menuitemradio', { name: 'Compact' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
   await expect(page.locator('.groups ul.grid')).toHaveCount(0);
   // The keyboard is back on the ⋮.
   await expect(page.getByRole('button', { name: 'More options' })).toBeFocused();
-  expect(await menuItems(page)).toContain('Layout Compact');
 });
+
+test('Sort in the ⋮ orders the scores by title', async ({ page }) => {
+  await imported(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Sort' }).click();
+  await page.getByRole('menuitemradio', { name: 'Title' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Sort' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Title' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+});
+
+for (const width of [1280, 375]) {
+  test(`the ⋮ menu as Samsung Notes draws it at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await imported(page);
+    const more = page.getByRole('button', { name: 'More options' });
+    await more.click();
+    const menu = page.getByRole('menu');
+    // Measured once it has grown in.
+    await menu.evaluate((element) => Promise.all(element.getAnimations().map((a) => a.finished)));
+    const box = (await menu.boundingBox())!;
+    const bar = (await more.boundingBox())!;
+    expect(Math.round(box.width)).toBe(220);
+    expect(Math.round(width - (box.x + box.width))).toBe(10);
+    expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(box.y).toBeLessThanOrEqual(bar.y + bar.height + 8);
+    const row = (await page.getByRole('menuitem', { name: 'View' }).boundingBox())!;
+    expect(Math.round(row.height)).toBe(52);
+    const style = await menu.evaluate((element) => {
+      const css = getComputedStyle(element);
+      const item = getComputedStyle(element.querySelector('[role="menuitem"]')!);
+      return { radius: css.borderTopLeftRadius, size: item.fontSize };
+    });
+    expect(style).toEqual({ radius: '24px', size: '15px' });
+  });
+}
 
 test('Select in the ⋮ starts picking with nothing picked; Escape leaves it', async ({ page }) => {
   await imported(page);
@@ -95,7 +141,7 @@ test('the ⋮ menu by keyboard: arrows, Enter, and Escape back to the ⋮', asyn
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('menuitem', { name: 'Select' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: /^Layout/ })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'View' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await expect(more).toBeFocused();
@@ -105,5 +151,28 @@ test('the ⋮ menu by keyboard: arrows, Enter, and Escape back to the ⋮', asyn
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('radio', { name: 'Normal' })).toBeChecked();
+  // The View menu opens with the keyboard on the current layout.
+  await expect(page.getByRole('menuitemradio', { name: 'Relaxed' })).toBeFocused();
+});
+
+test('a window under 600 px starts Normal, and a chosen layout stays when it widens (#207)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await imported(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.getByRole('menuitemradio', { name: 'Normal' }).click();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Normal' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
 });

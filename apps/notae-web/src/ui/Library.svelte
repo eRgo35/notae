@@ -17,14 +17,14 @@
   // one; the top bar with the one search field, where the large title comes once it scrolls away; the section's
   // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
-  // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
+  // A tap on a score shows its details, in a pane on the right in a wide landscape window and in a sheet otherwise; a
   // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte), and
   // Select in the ⋮ next to search (LibraryMenu.svelte) starts the picking with none picked.
   import { flushSync, untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { glide, places } from '../lib/motion';
+  import { glide, paneOut, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
@@ -218,8 +218,10 @@
 
   /** The details are shown: not while picking, which clears them (the core's answer comes a moment later). */
   const detailsShown = $derived(selection !== null && !selecting);
+  /** The details go beside the list: a wide window in landscape; a portrait one has the sheet, however wide (#211). */
+  const besidePane = $derived(wide && !orientation.portrait);
   /** The details are open beside the list. */
-  const paneOpen = $derived(wide && detailsShown);
+  const paneOpen = $derived(besidePane && detailsShown);
   const collapsed = $derived(
     orientation.portrait
       ? snapshot.layout.sidebar_collapsed_portrait
@@ -481,11 +483,17 @@
   ondblclickcapture={dblclickCapture}
 >
   {#if wide}
-    <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
+    <Sidebar
+      {snapshot}
+      {send}
+      {rail}
+      onToggle={toggleSidebar}
+      inert={!besidePane && detailsShown}
+    />
   {:else if !selecting}
     <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}
-  <main class="list" inert={!wide && detailsShown}>
+  <main class="list" inert={!besidePane && detailsShown}>
     <header class="top" class:titled bind:this={topBar}>
       {#if setId !== null}
         <button
@@ -610,7 +618,7 @@
         {send}
       />
     {:else if inSets && snapshot.set_cards.length > 0}
-      <SetCards cards={snapshot.set_cards} sort={snapshot.layout.sets_sort} {view} {send} />
+      <SetCards cards={snapshot.set_cards} {view} {send} />
     {:else if (inSets && snapshot.set_cards.length === 0) || snapshot.rows.length === 0}
       <div class="empty">
         {#if key === 'all' && snapshot.banner.busy}
@@ -650,8 +658,8 @@
     {/if}
   </main>
   {#if selection !== null && detailsShown}
-    {#if wide}
-      <aside class="pane">
+    {#if besidePane}
+      <aside class="pane" out:paneOut|global>
         <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
       </aside>
     {:else}
@@ -879,7 +887,11 @@
   ul.grid.relaxed li {
     contain-intrinsic-size: auto 18rem;
   }
-  /* The details pane on the right (W1): it slides in from the end (W4, Medium). */
+  /* The details pane on the right (W1): it slides in whole from the window's edge, as the Android app's (#214,
+     Medium); the page does not scroll sideways while it is off the edge. */
+  .library.split {
+    overflow-x: clip;
+  }
   .pane {
     position: sticky;
     top: 0;
@@ -892,8 +904,7 @@
   }
   @keyframes pane-in {
     from {
-      opacity: 0;
-      transform: translateX(var(--motion-shift));
+      transform: translateX(100%);
     }
   }
   /* A narrow window: the details are a sheet at most 640 px wide, over a scrim, sliding up (W4, Medium). */
@@ -968,7 +979,10 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .pane,
+    /* Less motion: the pane fades in where it stands. */
+    .pane {
+      animation: fade-in var(--motion-short) linear both;
+    }
     .sheet {
       animation: none;
     }

@@ -248,7 +248,6 @@ fn unchanged_choices_do_not_rewrite_the_file() {
     let path = dir.join("ui-prefs.txt");
     let mut model = UiModel::new();
     model.set_ui_prefs_path(path.clone());
-    model.set_library_view(LibraryView::Grid).expect("no-op");
     model.set_sidebar_collapsed(true, true).expect("no-op");
     assert!(!path.exists());
     let _ = std::fs::remove_dir_all(dir);
@@ -363,6 +362,74 @@ fn persisted_composer_waits_for_rows_before_falling_back_to_all() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn the_default_layout_follows_the_window_until_one_is_chosen() {
+    let dir = tempfile_dir("window-default");
+    let path = dir.join("ui-prefs.txt");
+    let mut model = UiModel::new();
+    model.set_ui_prefs_path(path.clone());
+    assert_eq!(
+        model.library_view(),
+        LibraryView::Grid,
+        "Normal before the window is known"
+    );
+    model.set_compact_window(false);
+    assert_eq!(
+        model.library_view(),
+        LibraryView::Relaxed,
+        "Relaxed from 600 dp"
+    );
+    model.set_compact_window(true);
+    assert_eq!(
+        model.library_view(),
+        LibraryView::Grid,
+        "Normal below 600 dp"
+    );
+    assert!(!path.exists(), "the window is not a choice");
+
+    // Picking the layout the window shows still makes it the user's: it no longer follows the window.
+    model.set_library_view(LibraryView::Grid).expect("saved");
+    model.set_compact_window(false);
+    assert_eq!(model.library_view(), LibraryView::Grid);
+
+    let mut restarted = UiModel::new();
+    restarted.set_ui_prefs_path(path);
+    restarted.set_compact_window(false);
+    assert_eq!(
+        restarted.library_view(),
+        LibraryView::Grid,
+        "the choice is kept"
+    );
+    restarted
+        .set_library_view(LibraryView::Grid)
+        .expect("no-op");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_saved_compact_or_relaxed_counts_as_chosen_and_a_saved_normal_does_not() {
+    // Files written before the choice was recorded hold library_view=grid whether or not it was picked.
+    for (text, chosen) in [
+        ("library_view=grid\n", false),
+        ("library_view=list\n", true),
+        ("library_view=relaxed\n", true),
+        ("library_view=grid\nlibrary_view_chosen=true\n", true),
+        ("library_view=relaxed\nlibrary_view_chosen=false\n", false),
+        ("", false),
+    ] {
+        assert_eq!(
+            UiPrefs::from_text(text).library_view_chosen,
+            chosen,
+            "{text:?}"
+        );
+    }
+    let prefs = UiPrefs {
+        library_view_chosen: true,
+        ..UiPrefs::default()
+    };
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+}
+
 fn tempfile_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("notae-ui-prefs-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -468,6 +535,25 @@ fn bad_viewer_values_fall_back_to_auto() {
     assert_eq!(prefs.viewer_scale, ViewerScale::Auto);
     assert_eq!(prefs.viewer_layout, ViewerLayout::Auto);
     assert_eq!(prefs.viewer_pages, ViewerPages::Auto);
+}
+
+#[test]
+fn notation_size_round_trips_and_is_65_percent_by_default() {
+    assert_eq!(UiPrefs::default().notation_size, 65);
+    let big = UiPrefs {
+        notation_size: 125,
+        ..UiPrefs::default()
+    };
+    assert!(big.to_text().contains("notation_size=125\n"));
+    assert_eq!(UiPrefs::from_text(&big.to_text()), big);
+    for text in [
+        "",
+        "notation_size=big\n",
+        "notation_size=0\n",
+        "notation_size=9000\n",
+    ] {
+        assert_eq!(UiPrefs::from_text(text).notation_size, 65, "{text:?}");
+    }
 }
 
 #[test]

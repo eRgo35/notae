@@ -1,6 +1,7 @@
 //! The shared set file and text list.
 
 use notae_app_core::backup::{BackupError, ImportFile, export_json, parse_import};
+use notae_app_core::bar_notes::BarNotes;
 use notae_app_core::favorites::{Favorites, PieceRef};
 use notae_app_core::overlays::{Overlay, PageOverlay, Stroke, Tool};
 use notae_app_core::score_notes::ScoreNotes;
@@ -119,6 +120,7 @@ fn parse_export_tells_backup_from_shared_set() {
         &ScoreNotes::default(),
         &[],
         &[],
+        &BarNotes::default(),
     );
     assert!(matches!(parse_import(&backup), Ok(ImportFile::Backup(_))));
 

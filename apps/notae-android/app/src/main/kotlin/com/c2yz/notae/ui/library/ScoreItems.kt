@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -50,6 +51,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -90,10 +92,12 @@ import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.ScrollLabel
+import com.c2yz.notae.ui.components.PAST_THE_END
 import com.c2yz.notae.ui.components.Scrollbar
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 internal const val GRID_TAG = "library-grid"
 internal const val LIST_TAG = "library-list"
@@ -172,6 +176,8 @@ internal fun ScoreGrid(
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
     val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
+    // The headings' places among the grid's items, each on a line of its own.
+    val headings = remember(groups) { headingItems(groups) }
     NotaeCard(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // On a phone the cards shrink to 140 dp with tighter gaps, so two columns fit.
@@ -217,6 +223,7 @@ internal fun ScoreGrid(
                                             { onMore(row) },
                                             cardHeight,
                                             selected = row.selectionId == selectedId,
+                                            anySelected = selectedId != null,
                                             cropped = cropped,
                                             checked = picked?.let { row.selectionId in it },
                                             onLongPress = onLongPress?.let { { it(row) } },
@@ -232,7 +239,7 @@ internal fun ScoreGrid(
                 }
             }
             // A phone's floating button covers the foot of the track: the thumb and its bubble stay above it.
-            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp)) { bubbleLabel(groups, it, step, byTitle) }
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (fabRoom) FAB_CLEARANCE else 0.dp), headings) { bubbleLabel(groups, it, step, byTitle) }
         }
     }
 }
@@ -291,6 +298,7 @@ internal fun ScoreList(
                                     { onOpen(row) },
                                     { onMore(row) },
                                     selected = row.selectionId == selectedId,
+                                    anySelected = selectedId != null,
                                     checked = picked?.let { row.selectionId in it },
                                     onLongPress = onLongPress?.let { { it(row) } },
                                 ) { menu(row) }
@@ -346,6 +354,10 @@ internal fun scoreGroups(entries: List<SetEntry>, sections: List<LibrarySection>
         listOfNotNull(bySection[null]?.let { ScoreGroup(other, null, it) })
 }
 
+/** Where each of the [groups]' headings stands among the items of a grid or list that shows them. */
+internal fun headingItems(groups: List<ScoreGroup>): Set<Int> =
+    if (groups.first().heading == null) emptySet() else groups.runningFold(0) { at, group -> at + 1 + group.entries.size }.dropLast(1).toSet()
+
 /**
  * The scrollbar's label with the item at [index] at the top, where each group's heading is an item too and stands for its
  * first score: the section, and the score's number rounded down to [step] but never below the section's first. A score
@@ -396,22 +408,125 @@ private fun SectionHeading(name: String, modifier: Modifier) {
 }
 
 /**
- * Recomposes only when the first visible item, the visible count or the total changes, not on every scrolled pixel; the
- * part of the first item scrolled away is read as the thumb is placed.
+ * A grid's scrollbar, placed by pixels rather than items: its lines are worked out from the columns and the items that
+ * take a whole line each ([headings], the sections' names), and a heading's or a row's height is measured on screen, so
+ * the thumb stands where the grid does and is as long as the window is to the content, short headings and short last
+ * rows included. The thumb is placed from the grid's state every frame; it composes again only when the first visible
+ * item or the content's length changes.
  */
 @Composable
-internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, label: ((first: Int) -> ScrollLabel?)? = null) {
-    val window by remember(state) {
-        derivedStateOf { Triple(state.firstVisibleItemIndex, state.layoutInfo.visibleItemsInfo.size, state.layoutInfo.totalItemsCount) }
+internal fun GridScrollbar(state: LazyGridState, modifier: Modifier, headings: Set<Int> = emptySet(), label: ((first: Int) -> ScrollLabel?)? = null) {
+    val info = { state.layoutInfo }
+    val total by remember(state) { derivedStateOf { state.layoutInfo.totalItemsCount } }
+    val columns by remember(state) { derivedStateOf { state.layoutInfo.maxSpan.coerceAtLeast(1) } }
+    val lines = remember(total, columns, headings) { GridLines(total, columns) { it in headings } }
+    val heights = remember(state) { LineHeights() }
+    val scroll = { gridScroll(info(), lines, heights) }
+    val scrollable by remember(state) { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
+    if (!scrollable) return
+    // To a thousandth, so the thumb's length does not compose it again on every frame.
+    val extent by remember(lines) {
+        derivedStateOf {
+            val (_, max, window) = scroll()
+            ((window / (max + window).coerceAtLeast(1f)) * 1000).roundToInt() / 1000f
+        }
     }
-    // A row's worth of items per row scrolled, so the thumb moves as smoothly as the grid.
-    val scrolled = {
-        val items = state.layoutInfo.visibleItemsInfo
-        items.firstOrNull()?.let { head ->
-            state.firstVisibleItemScrollOffset.toFloat() / head.size.height.coerceAtLeast(1) * items.count { it.row == head.row }
-        } ?: 0f
+    val first by remember(state) { derivedStateOf { state.firstVisibleItemIndex } }
+    val scope = rememberCoroutineScope()
+    Scrollbar(
+        extent = extent,
+        position = {
+            val (at, max) = scroll()
+            if (max > 0f) at / max else 0f
+        },
+        first = first,
+        scrolling = state.isScrollInProgress,
+        onDragStart = {},
+        onDrag = { fraction ->
+            val (item, offset) = if (fraction == 1f) lines.total - 1 to PAST_THE_END else lines.itemAt(fraction * scroll().second, heights, info().mainAxisItemSpacing)
+            scope.launch { state.scrollToItem(item, offset) }
+        },
+        modifier = modifier,
+        label = label,
+    )
+}
+
+/**
+ * The lines of a grid of [total] items in so many [columns], where each [heading] item takes a line of its own and the
+ * line before it may be short: each line's first item, and how many headings come before each line.
+ */
+internal class GridLines(val total: Int, columns: Int, heading: (Int) -> Boolean) {
+    private val starts = ArrayList<Int>()
+    private val headingsBefore = ArrayList<Int>().apply { add(0) }
+
+    init {
+        var filled = 0
+        for (item in 0 until total) {
+            val isHeading = heading(item)
+            if (isHeading || filled == 0) {
+                starts += item
+                headingsBefore += headingsBefore.last() + if (isHeading) 1 else 0
+            }
+            filled = if (isHeading) 0 else (filled + 1) % columns
+        }
     }
-    Scrollbar(window.first, window.second, window.third, state.isScrollInProgress, { item, offset -> state.scrollToItem(item, offset) }, modifier, label, scrolled)
+
+    val count: Int get() = starts.size
+
+    /** Whether [line] is a heading's. */
+    fun isHeading(line: Int): Boolean = headingsBefore[line + 1] > headingsBefore[line]
+
+    /** The line [item] is on. */
+    fun lineOf(item: Int): Int = starts.binarySearch(item).let { if (it >= 0) it else -it - 2 }.coerceIn(0, maxOf(0, count - 1))
+
+    /** The top of [line] below the first's, headings [heading] and rows [row] pixels high, lines [spacing] apart. */
+    fun top(line: Int, heading: Float, row: Float, spacing: Int): Float {
+        val headings = headingsBefore[line]
+        return line * spacing + headings * heading + (line - headings) * row
+    }
+
+    /** The item to scroll to, and the pixels into it, for [scroll] pixels below the top. */
+    fun itemAt(scroll: Float, heights: LineHeights, spacing: Int): Pair<Int, Int> {
+        var low = 0
+        var high = count - 1
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (top(middle, heights.heading, heights.row, spacing) <= scroll) low = middle else high = middle - 1
+        }
+        if (count == 0) return 0 to 0
+        return starts[low] to (scroll - top(low, heights.heading, heights.row, spacing)).roundToInt().coerceAtLeast(0)
+    }
+}
+
+/** A row's and a heading's height as last measured on screen; a heading not yet seen counts as a row. */
+internal class LineHeights {
+    var row = 0f
+    private var seenHeading = 0f
+    val heading: Float get() = if (seenHeading > 0f) seenHeading else row
+
+    fun measure(info: LazyGridLayoutInfo, lines: GridLines) {
+        var row = 0
+        var heading = 0
+        info.visibleItemsInfo.forEach { item ->
+            val height = item.size.height
+            if (lines.isHeading(lines.lineOf(item.index))) heading = maxOf(heading, height) else row = maxOf(row, height)
+        }
+        if (row > 0) this.row = row.toFloat()
+        if (heading > 0) seenHeading = heading.toFloat()
+    }
+}
+
+/** How far the grid is scrolled, how far it can be, and its window's height, in pixels, by its [lines] as measured now. */
+private fun gridScroll(info: LazyGridLayoutInfo, lines: GridLines, heights: LineHeights): Triple<Float, Float, Float> {
+    val window = info.viewportSize.height.toFloat()
+    val head = info.visibleItemsInfo.minByOrNull { it.index } ?: return Triple(0f, 0f, window)
+    heights.measure(info, lines)
+    val spacing = info.mainAxisItemSpacing
+    val line = lines.lineOf(head.index)
+    val at = lines.top(line, heights.heading, heights.row, spacing) - head.offset.y
+    val content = info.beforeContentPadding + lines.top(lines.count, heights.heading, heights.row, spacing) - spacing + info.afterContentPadding
+    val max = (content - window).coerceAtLeast(0f)
+    return Triple(at.coerceIn(0f, max), max, window)
 }
 
 @Composable
@@ -426,9 +541,17 @@ internal fun ListScrollbar(state: LazyListState, modifier: Modifier, label: ((fi
 }
 
 /**
+ * Whether a score's item is blue: the [selected] one, or the set's item opened last ([justOpened]) while no score is
+ * selected ([anySelected]), so a set beside a score's details marks only that score, as the library does (#220).
+ */
+internal fun itemHighlighted(selected: Boolean, justOpened: Boolean, anySelected: Boolean): Boolean =
+    selected || (justOpened && !anySelected)
+
+/**
  * 0.3.0's `ScoreCard`: the page with the title and "number · composer" (or "Missing from library") under it, a
  * position badge inside a set, a star on a favorite and the ⋮ in the bottom corner. A missing piece cannot be opened.
- * The set's item opened last is highlighted like a selected one and carries the "Just opened" chip.
+ * The set's item opened last carries the "Just opened" chip, and is highlighted like a selected one while no score is
+ * selected ([anySelected], [itemHighlighted]).
  */
 @Composable
 internal fun ScoreCard(
@@ -437,13 +560,14 @@ internal fun ScoreCard(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    anySelected: Boolean = false,
     cropped: Boolean = false,
     checked: Boolean? = null,
     onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
-    val highlighted = selected || row.justOpened
+    val highlighted = itemHighlighted(selected, row.justOpened, anySelected)
     // No ⋮ where a long press selects the score: the selection's bar holds its actions.
     val more = onLongPress == null
     val shape = RoundedCornerShape(20.dp)
@@ -494,7 +618,7 @@ internal fun ScoreCard(
 
 /**
  * 0.3.0's `ScoreRow`: one line at least 80 dp tall with the position, a small page, the text, a star on a favorite and
- * the ⋮. The set's item opened last is highlighted like a selected one, with the "Just opened" chip before the star.
+ * the ⋮. The set's item opened last has the "Just opened" chip before the star, highlighted as [ScoreCard]'s is.
  */
 @Composable
 internal fun ScoreRow(
@@ -503,12 +627,13 @@ internal fun ScoreRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    anySelected: Boolean = false,
     checked: Boolean? = null,
     onLongPress: (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
-    val highlighted = selected || row.justOpened
+    val highlighted = itemHighlighted(selected, row.justOpened, anySelected)
     val compact = windowWidthClass() == WidthClass.COMPACT
     // No ⋮ where a long press selects the score: the selection's bar holds its actions.
     val more = onLongPress == null

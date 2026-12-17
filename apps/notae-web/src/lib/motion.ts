@@ -6,6 +6,7 @@
  */
 export const motion = {
   short: 120,
+  quick: 150,
   medium: 220,
   long: 300,
   fadeOut: 90,
@@ -23,20 +24,51 @@ export function duration(ms: number): number {
   return reducedMotion() ? 0 : ms;
 }
 
+/**
+ * Starts the page's scroll-driven animations again (the large title's fold), so each reads the page now. Chromium keeps
+ * one where it was when the page scrolled back and stopped scrolling at all within a view transition (a long list
+ * scrolled down, then a short section): the large title stayed folded away (#214).
+ */
+function rereadScroll(): void {
+  for (const animation of document.getAnimations()) {
+    if (animation.timeline === null || animation.timeline === document.timeline) continue;
+    animation.cancel();
+    animation.play();
+  }
+}
+
 /** The screen changes started: only the last one clears the direction it left on the page. */
 let changes = 0;
 
 /**
- * Shows another screen with [update], which must change the page before it returns: a shared-axis change, deeper
- * ([direction] 'forward') or back, with a view transition where the browser has them and look.css's fade in where it
- * does not. Resolves once the page has changed.
+ * How a screen changes (look.css): 'forward' and 'back' along the shared axis (Settings, Search); 'over' slides the new
+ * screen in from the right over the old one and 'away' slides the old one off to the right (a score, W1 #214), the
+ * whole window, or with '-content' only what is beside the side menu, which stays still (a set); 'fade' cross-fades
+ * the content beside the still side menu (the library's sections).
  */
-export function screenChange(update: () => void, direction: 'forward' | 'back'): Promise<void> {
+export type ScreenMotion =
+  'forward' | 'back' | 'over' | 'away' | 'over-content' | 'away-content' | 'fade';
+
+/**
+ * Shows another screen with [update], which must change the page before it returns, moving as [direction] says, with
+ * a view transition where the browser has them and look.css's fade in where it does not. Resolves once the page has
+ * changed.
+ */
+export function screenChange(update: () => void, direction: ScreenMotion): Promise<void> {
   const root = document.documentElement;
   const change = ++changes;
   const done = () => {
-    if (change === changes) delete root.dataset.screenChange;
+    if (change !== changes) return;
+    delete root.dataset.screenChange;
+    root.style.removeProperty('--screen-still');
+    rereadScroll();
   };
+  // Where the content starts, right of what stays still (look.css [data-screen-still]): a set slides in from the
+  // window's edge to there, cut off at it.
+  const still = document.querySelector('[data-screen-still]');
+  if (direction.endsWith('-content') && still !== null)
+    root.style.setProperty('--screen-still', `${still.getBoundingClientRect().right}px`);
+  else root.style.removeProperty('--screen-still');
   if (typeof document.startViewTransition === 'function') {
     root.dataset.screenChange = direction;
     const transition = document.startViewTransition(update);
@@ -105,4 +137,65 @@ export function glide(from: Map<Element, DOMRect>): void {
       easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
     });
   }
+}
+
+/**
+ * Closes [dialog] as the Android app's do (#214): the reverse of its way in (look.css `dialog-in`), fading and scaling
+ * down where it stands over its scrim fading out; with less motion it only fades. The dialog itself closes at once, so
+ * its close event, the keyboard going back and whatever its owner does next happen as before; what is seen leaving is a
+ * copy of it, over the page (a popover) but out of reach of the pointer, the keyboard and screen readers, taken away
+ * once it has gone.
+ */
+export function closeDialog(dialog: HTMLDialogElement): void {
+  if (!dialog.open) return;
+  const box = dialog.getBoundingClientRect();
+  const copy = dialog.cloneNode(true) as HTMLDialogElement;
+  copy.removeAttribute('open');
+  copy.removeAttribute('id');
+  for (const named of copy.querySelectorAll('[id]')) named.removeAttribute('id');
+  copy.inert = true;
+  copy.setAttribute('aria-hidden', 'true');
+  copy.popover = 'manual';
+  copy.classList.add('leaving');
+  Object.assign(copy.style, {
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+  });
+  dialog.after(copy);
+  dialog.close();
+  copy.showPopover();
+  const gone = () => copy.remove();
+  Promise.all(copy.getAnimations({ subtree: true }).map((animation) => animation.finished)).then(
+    gone,
+    gone,
+  );
+}
+
+/**
+ * The details pane's way out (Library.svelte's `out:`, #214): its way in (`pane-in`) played backwards, sliding back to
+ * the window's edge over Medium, emphasized; with less motion it fades out over Short, as it faded in. It leaves the
+ * grid at once, so the list widens under it, and stays where it stood, over the list, until it has gone.
+ */
+export function paneOut(node: HTMLElement): { duration: number } {
+  const box = node.getBoundingClientRect();
+  Object.assign(node.style, {
+    position: 'fixed',
+    top: `${box.top}px`,
+    left: `${box.left}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    zIndex: '1',
+  });
+  const fade = reducedMotion();
+  const ms = fade ? motion.short : motion.medium;
+  const frames = fade
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [
+        { transform: 'translateX(100%)', easing: 'cubic-bezier(0.22, 0.25, 0, 1)' },
+        { transform: 'none' },
+      ];
+  node.animate(frames, { duration: ms, direction: 'reverse', fill: 'both' });
+  return { duration: ms };
 }

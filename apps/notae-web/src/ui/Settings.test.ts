@@ -90,6 +90,12 @@ const entry = (target: HTMLElement, name: string) =>
     (b) => b.querySelector('.name')?.textContent?.trim() === name,
   )!;
 
+/** The page's row (a button) whose first line is [name]. */
+const row = (target: HTMLElement, name: string) =>
+  [...target.querySelectorAll<HTMLButtonElement>('.page button')].find(
+    (b) => b.querySelector('.name')?.textContent?.trim() === name,
+  );
+
 const pageTitle = (target: HTMLElement) => target.querySelector('.page h2')?.textContent?.trim();
 
 async function open(target: HTMLElement, name: string): Promise<void> {
@@ -103,16 +109,27 @@ test('settings_list_and_page_side_by_side_at_1280', async () => {
   const list = target.querySelector<HTMLElement>('nav.list')!;
   const shownPage = target.querySelector<HTMLElement>('.page')!;
   expect(shownPage).not.toBeNull();
-  // The six entries, the first chosen when Settings opens, its page beside the list.
+  // The entries in their groups, the first chosen when Settings opens, its page beside the list.
   expect(
-    [...list.querySelectorAll('button .name')].map((name) => name.textContent?.trim()),
-  ).toEqual(['Library', 'Sync', 'Opening scores', 'Library view', 'General', 'About Notae']);
+    [...list.querySelectorAll('.group')].map((group) =>
+      [...group.querySelectorAll('button .name')].map((name) => name.textContent?.trim()),
+    ),
+  ).toEqual([
+    ['Library', 'Sync'],
+    ['Opening scores', 'Library view', 'Language'],
+    ['Backup'],
+    ['About Notæ'],
+  ]);
   expect(entry(target, 'Library').getAttribute('aria-current')).toBe('page');
   expect(pageTitle(target)).toBe('Library');
   expect(list.getBoundingClientRect().right).toBeLessThanOrEqual(
     shownPage.getBoundingClientRect().left,
   );
-  expect(entry(target, 'About Notae').textContent).toContain(`Version ${__NOTAE_VERSION__}`);
+  expect(entry(target, 'About Notæ').querySelector('.value')?.textContent).toBe(
+    `Version ${__NOTAE_VERSION__} · Tour`,
+  );
+  expect(entry(target, 'Language').querySelector('.value')?.textContent).toBe('System default');
+  expect(entry(target, 'Backup').querySelector('.value')?.textContent).toBe('Sets and favorites');
   expect(entry(target, 'Sync').textContent).toContain('Off');
 
   await open(target, 'Sync');
@@ -124,9 +141,9 @@ test('settings_list_and_page_side_by_side_at_1280', async () => {
 test('a narrow window shows the list, then the chosen page with its own Back', async () => {
   const target = await render([], snapshot, { width: 700 });
   expect(target.querySelector('.page')).toBeNull();
-  await open(target, 'General');
+  await open(target, 'Backup');
   expect(target.querySelector('nav.list')).toBeNull();
-  expect(pageTitle(target)).toBe('General');
+  expect(pageTitle(target)).toBe('Backup');
   // The keyboard goes into the page, and back to its entry when the page closes.
   const back = target.querySelector<HTMLButtonElement>(
     `button[aria-label="${t('web_settings_back')}"]`,
@@ -137,7 +154,7 @@ test('a narrow window shows the list, then the chosen page with its own Back', a
   await tick();
   expect(target.querySelector('.page')).toBeNull();
   expect(target.querySelector('nav.list')).not.toBeNull();
-  expect(document.activeElement).toBe(entry(target, 'General'));
+  expect(document.activeElement).toBe(entry(target, 'Backup'));
 });
 
 test('Escape after a click on a narrow page goes back to the list', async () => {
@@ -156,7 +173,7 @@ test('back() closes a narrow page first, and leaves the rest to the app', async 
   const target = await render([], snapshot, { width: 700 });
   const settings = shown as { back: () => boolean };
   expect(settings.back()).toBe(false);
-  await open(target, 'About Notae');
+  await open(target, 'About Notæ');
   expect(settings.back()).toBe(true);
   flushSync();
   expect(target.querySelector('.page')).toBeNull();
@@ -183,18 +200,57 @@ test('library_page_shows_only_chosen_source', async () => {
   const checked = radios.find((radio) => radio.checked);
   expect(checked?.labels?.[0]?.textContent).toContain('Link');
   expect(target.textContent).toContain('https://czyz.icu/nutki-nightly.zip');
-  button(target, t('link_check_now')).click();
+  // The card holds the choice and the address only; Updates is a group of rows under it.
+  const card = target.querySelector('.page [role=radiogroup]')!;
+  expect(card.querySelector('button')).toBeNull();
+  const titles = [...target.querySelectorAll('.page h3')].map((h) => h.textContent?.trim());
+  expect(titles).toEqual(['Updates', 'Status']);
+  const check = row(target, 'Check for updates')!;
+  expect(check.querySelector('.value')?.textContent).toBe('Up to date · checked just now');
+  expect(row(target, 'Stop updating')!.querySelector('.value')?.textContent).toBe(
+    'Keep the scores, forget the link',
+  );
+  check.click();
+  // Stop updating asks first (#212): Cancel keeps the link, Stop updating in the dialog forgets it.
+  row(target, 'Stop updating')!.click();
+  flushSync();
+  const ask = [...target.querySelectorAll('dialog')].find((d) => d.open)!;
+  expect(ask.textContent).toContain('Stop updating?');
+  expect(ask.textContent).toContain('The scores stay; the link is forgotten.');
+  button(ask, 'Cancel').click();
+  flushSync();
+  expect(ask.open).toBe(false);
+  expect(kept).toEqual(['check']);
+  row(target, 'Stop updating')!.click();
+  flushSync();
+  button(ask, 'Stop updating').click();
+  flushSync();
+  expect(ask.open).toBe(false);
   expect(button(target, t('zip_choose'))).toBeUndefined();
 
   // Another source shows its own options, and the link's go.
   const zip = radios.find((radio) => radio.labels?.[0]?.textContent?.includes('ZIP file'))!;
   zip.click();
   flushSync();
-  expect(button(target, t('link_check_now'))).toBeUndefined();
+  expect(row(target, 'Check for updates')).toBeUndefined();
   expect(zip.checked).toBe(false);
   expect(checked?.checked).toBe(true);
   button(target, t('zip_choose')).click();
-  expect(kept).toEqual(['check', 'zip']);
+  expect(kept).toEqual(['check', 'stop', 'zip']);
+});
+
+test('a check says Checking… and waits', async () => {
+  const link: LinkStatus = {
+    url: 'https://czyz.icu/nutki',
+    checkedAt: Date.now(),
+    result: 'checking',
+    read: 0,
+    total: 0,
+  };
+  const target = await render([], snapshot, { link });
+  const check = row(target, 'Check for updates')!;
+  expect(check.querySelector('.value')?.textContent).toBe('Checking…');
+  expect(check.disabled).toBe(true);
 });
 
 test('without a link the library is stored in this browser, and Link offers its address field', async () => {
@@ -250,24 +306,24 @@ test('Keep data asks the browser', async () => {
   await new Promise((resolve) => setTimeout(resolve));
   flushSync();
   expect(kept).toEqual(['keep']);
-  expect(target.textContent).toContain('The browser keeps Notae’s data.');
-  expect(target.textContent).not.toContain('Add Notae to the Home Screen');
+  expect(target.textContent).toContain('The browser keeps Notæ’s data.');
+  expect(target.textContent).not.toContain('Add Notæ to the Home Screen');
 });
 
 test('a Safari tab on an iPhone is told to install first', async () => {
   const target = await render([], snapshot, { install: true });
-  expect(target.textContent).toContain('add Notae to the Home Screen first');
+  expect(target.textContent).toContain('add Notæ to the Home Screen first');
 });
 
 test('opening_scores_segmented_sends_actions', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
-  expect(entry(target, 'Opening scores').textContent).toContain('Notae');
+  expect(entry(target, 'Opening scores').textContent).toContain('Notæ');
   await open(target, 'Opening scores');
   const group = target.querySelector('.page [role=radiogroup]')!;
   const segments = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
   expect(segments.map((segment) => segment.labels?.[0]?.textContent?.trim())).toEqual([
-    'Notae',
+    'Notæ',
     'Line by line',
     'Other app',
   ]);
@@ -314,35 +370,62 @@ test('export, import and the outcome of each', async () => {
   const sent: Action[] = [];
   const target = await render(sent, {
     ...snapshot,
+    settings: { ...snapshot.settings, export: null, import_status: null, last_export: null },
+  });
+  await open(target, 'Backup');
+  expect(target.querySelector('.page')?.textContent).toContain(
+    'Sets, their notes and favorites, saved to a file you keep.',
+  );
+  expect(row(target, 'Export sets and favorites')!.querySelector('.value')?.textContent).toBe(
+    'Not exported yet',
+  );
+  expect(row(target, 'Import sets and favorites')!.querySelector('.value')?.textContent).toBe(
+    'From a file exported on any device',
+  );
+  row(target, 'Export sets and favorites')!.click();
+  row(target, 'Import sets and favorites')!.click();
+  expect(sent).toEqual([{ type: 'ExportSets' }, { type: 'ImportRequested' }]);
+});
+
+test('Backup shows the last export date, and how the last export or import went wrong', async () => {
+  const exported = Date.UTC(2026, 11, 2, 12);
+  const target = await render([], {
+    ...snapshot,
     settings: {
       ...snapshot.settings,
       export: { type: 'Exported' },
       import_status: { type: 'Failed', error: { type: 'NotNotae' } },
+      last_export: exported,
     },
   });
-  await open(target, 'General');
-  expect(target.textContent).toContain('Favorites and sets exported');
-  expect(target.textContent).toContain('Could not import sets: this is not a Notae sets file');
-  button(target, 'Export sets').click();
-  button(target, 'Import sets').click();
-  expect(sent).toEqual([{ type: 'ExportSets' }, { type: 'ImportRequested' }]);
+  await open(target, 'Backup');
+  const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(exported);
+  expect(row(target, 'Export sets and favorites')!.querySelector('.value')?.textContent).toBe(
+    `Save to a file · last export ${day}`,
+  );
+  const imported = row(target, 'Import sets and favorites')!.querySelector('.value')!;
+  expect(imported.textContent).toBe('Could not import sets: this is not a Notæ sets file');
+  expect(imported.classList.contains('error')).toBe(true);
 });
 
 test('language_choice_dispatches_set_language_chosen', async () => {
   const sent: Action[] = [];
   const target = await render(sent, { ...snapshot, language: 'pl' });
   setLanguage('en');
-  await open(target, 'General');
-  const group = target.querySelector('[role=radiogroup][aria-labelledby=settings-language]')!;
+  await open(target, 'Language');
+  const group = target.querySelector('.page [role=radiogroup]')!;
   const radios = [...group.querySelectorAll<HTMLInputElement>('input[type=radio]')];
-  expect(radios.map((radio) => radio.labels?.[0]?.textContent?.trim())).toEqual([
-    'System default',
-    'English',
-    'Polski',
-  ]);
-  expect(radios.map((radio) => radio.checked)).toEqual([false, false, true]);
-  radios[1]!.click();
+  expect(
+    radios.map((radio) => radio.labels?.[0]?.querySelector('.name')?.textContent?.trim()),
+  ).toEqual(['System default', 'Polski', 'English']);
+  // System default says which language the browser has.
+  const system = new Intl.DisplayNames([navigator.language], { type: 'language' }).of(
+    navigator.language.split('-')[0]!,
+  )!;
+  expect(radios[0]!.labels?.[0]?.textContent).toContain(system);
+  expect(radios.map((radio) => radio.checked)).toEqual([false, true, false]);
   radios[2]!.click();
+  radios[1]!.click();
   radios[0]!.click();
   expect(sent).toEqual([
     { type: 'SetLanguage', tag: 'en', chosen: true },
@@ -354,17 +437,40 @@ test('language_choice_dispatches_set_language_chosen', async () => {
 test('about_show_tour_sends', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
-  // Under General, as on Android; the tour shows over the library, so Settings closes.
-  await open(target, 'General');
-  button(target, 'Show the tour').click();
+  // On About, as on Android; the tour shows over the library, so Settings closes.
+  await open(target, 'About Notæ');
+  expect(row(target, 'Show the tour')!.querySelector('.value')?.textContent).toBe(
+    'A short walk through the app',
+  );
+  row(target, 'Show the tour')!.click();
   expect(sent).toEqual([{ type: 'ShowTour' }, { type: 'CloseSettings' }]);
 });
 
-test('the About page shows the version and opens the licenses', async () => {
+test('the About page keeps what it had and opens the privacy policy and the licenses', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
-  await open(target, 'About Notae');
-  expect(target.querySelector('.page')?.textContent).toContain(`Version ${__NOTAE_VERSION__}`);
-  button(target, t('settings_licenses')).click();
-  expect(sent).toEqual([{ type: 'OpenLicenses' }]);
+  await open(target, 'About Notæ');
+  // Shown as Notæ, read as the word Notae (#204).
+  expect(target.querySelector('.page h2')?.getAttribute('aria-label')).toBe('About Notae');
+  // Nothing that was there goes (#212): the local note, the version and the two links; Show the tour comes under it.
+  const page = target.querySelector('.page')!;
+  expect(page.textContent).toContain(`Version ${__NOTAE_VERSION__}`);
+  expect(page.textContent).toContain(t('settings_local_note'));
+  button(page as HTMLElement, t('settings_privacy_policy')).click();
+  button(page as HTMLElement, t('settings_licenses')).click();
+  expect(sent).toEqual([{ type: 'OpenPrivacyPolicy' }, { type: 'OpenLicenses' }]);
+  const cards = [...page.querySelectorAll('.card')];
+  expect(cards.findIndex((c) => c.textContent?.includes('Show the tour'))).toBeGreaterThan(
+    cards.findIndex((c) => c.textContent?.includes(t('settings_privacy_policy'))),
+  );
+});
+
+test("a page's title and its cards start on one left edge", async () => {
+  const target = await render([], snapshot);
+  for (const name of ['Library', 'Backup', 'About Notæ']) {
+    await open(target, name);
+    const title = target.querySelector('.page h2')!.getBoundingClientRect().left;
+    const card = target.querySelector('.page .card')!.getBoundingClientRect().left;
+    expect(card).toBe(title);
+  }
 });

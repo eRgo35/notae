@@ -4,7 +4,8 @@
   import type { StringKey } from '../lib/strings.gen';
 
   /** The pages of Settings, in the list's order (SettingsPages.kt). */
-  export type SettingsPage = 'library' | 'sync' | 'opening' | 'view' | 'general' | 'about';
+  export type SettingsPage =
+    'library' | 'sync' | 'opening' | 'view' | 'language' | 'backup' | 'about';
 
   /** Where the library comes from and what the Library page asks of App: the link, the file chooser, a folder. */
   export type LibraryHost = {
@@ -37,21 +38,23 @@
 
   export const LANGUAGES: ['' | 'en' | 'pl', StringKey][] = [
     ['', 'settings_language_system'],
-    ['en', 'settings_language_english'],
     ['pl', 'settings_language_polish'],
+    ['en', 'settings_language_english'],
   ];
 </script>
 
 <script lang="ts">
   // One page of Settings (SettingsPages.kt): Library (where the scores come from, only the chosen source with its
-  // options; then the library's status and what is stored in this browser), Sync, Opening scores, Library view,
-  // General (language, sets and favorites, Show the tour) and About Notae.
+  // options; under it, for the link, Updates as rows; then the library's status and what is stored in this browser),
+  // Sync, Opening scores, Library view, Language, Backup (export and import of sets and favorites) and About Notae
+  // (the version, Show the tour, the licences).
   import type { Action, Snapshot, SyncError } from '../lib/core/types';
   import { importErrorText, linkStatusText } from '../lib/format';
   import { t, tp } from '../lib/i18n';
   import { formatBytes, type StorageState } from '../lib/storage';
   import Icon from './Icon.svelte';
   import LinkForm from './LinkForm.svelte';
+  import Modal from './Modal.svelte';
   import SyncCard, { type SyncHost } from './SyncCard.svelte';
   import TransferProgress from './TransferProgress.svelte';
   import { pickFolder } from './ZipImportSheet.svelte';
@@ -88,6 +91,8 @@
   const current = $derived<Source | null>(link !== null ? 'link' : null);
   /** The source the user picked here, to see its options; the library changes only when one of them is used. */
   let picked = $state<Source | null>(null);
+  /** Stop updating asks first, as it forgets the link (#212). */
+  let stopping = $state(false);
   const source = $derived(picked ?? current);
   const folders = 'showDirectoryPicker' in window;
 
@@ -98,6 +103,34 @@
   ];
 
   const problems = $derived(scan === null ? 0 : scan.conflicts + scan.failures);
+  const checking = $derived(link?.result === 'checking');
+
+  /** The browser's own language, named in itself: "Polski", "English". */
+  function systemLanguage(): string {
+    const tag = navigator.language.split('-')[0] ?? 'en';
+    const name = new Intl.DisplayNames([navigator.language], { type: 'language' }).of(tag) ?? tag;
+    return name.charAt(0).toLocaleUpperCase(navigator.language) + name.slice(1);
+  }
+
+  /** Export's line: how it failed, or when it last ran here, or that it never did. */
+  function exportLine(): string {
+    if (settings.export?.type === 'Failed')
+      return t('settings_export_failed', settings.export.detail);
+    if (settings.last_export === null) return t('settings_export_never');
+    const day = new Intl.DateTimeFormat(snapshot.language || navigator.language, {
+      dateStyle: 'medium',
+    }).format(settings.last_export);
+    return t('settings_export_sets_hint', day);
+  }
+
+  /** Import's line: how the last import went, or where a file comes from. */
+  function importLine(): string {
+    const status = settings.import_status;
+    if (status === null) return t('settings_import_sets_hint');
+    return status.type === 'Imported'
+      ? t('settings_imported')
+      : t('settings_import_failed', importErrorText(status.error));
+  }
 
   function chooseOpening(choice: number): void {
     if (choice === 2) {
@@ -149,29 +182,6 @@
                   </button>
                 {:else if id === 'link' && link !== null}
                   <p class="address">{link.url}</p>
-                  <p
-                    class:error={link.result === 'offline' || link.result === 'failed'}
-                    class="muted"
-                    role="status"
-                  >
-                    {linkStatusText(link)}
-                  </p>
-                  {#if link.result === 'checking' && link.read > 0}
-                    <TransferProgress read={link.read} total={link.total} />
-                  {/if}
-                  <div class="buttons">
-                    <button
-                      type="button"
-                      class="tonal"
-                      disabled={link.result === 'checking'}
-                      onclick={library.check}
-                    >
-                      {t('link_check_now')}
-                    </button>
-                    <button type="button" class="tonal" onclick={library.stop}>
-                      {t('link_stop')}
-                    </button>
-                  </div>
                 {:else if id === 'link'}
                   <LinkForm onDownload={library.download} />
                 {:else}
@@ -186,6 +196,33 @@
       {/if}
     {/each}
   </div>
+
+  {#if source === 'link' && link !== null}
+    <h3>{t('settings_updates')}</h3>
+    <div class="card">
+      <button type="button" class="row entry" disabled={checking} onclick={library.check}>
+        <span class="grow">
+          <span class="name">{t('link_check_for_updates')}</span>
+          <span
+            class="value"
+            class:error={link.result === 'offline' || link.result === 'failed'}
+            role="status"
+          >
+            {checking && link.read === 0 ? t('link_checking_short') : linkStatusText(link)}
+          </span>
+          {#if checking && link.read > 0}
+            <TransferProgress read={link.read} total={link.total} />
+          {/if}
+        </span>
+      </button>
+      <button type="button" class="row entry" onclick={() => (stopping = true)}>
+        <span class="grow">
+          <span class="name">{t('link_stop')}</span>
+          <span class="value">{t('link_stop_hint')}</span>
+        </span>
+      </button>
+    </div>
+  {/if}
 
   <h3>{t('settings_status')}</h3>
   <div class="card">
@@ -308,9 +345,8 @@
     </div>
     <p class="muted small">{t('settings_layout_hint')}</p>
   </div>
-{:else if page === 'general'}
-  <h3 id="settings-language">{t('settings_language')}</h3>
-  <div class="card" role="radiogroup" aria-labelledby="settings-language">
+{:else if page === 'language'}
+  <div class="card" role="radiogroup" aria-label={t('settings_language')}>
     {#each LANGUAGES as [tag, label] (tag)}
       <label class="row choice">
         <input
@@ -319,38 +355,34 @@
           checked={snapshot.language === tag}
           onchange={() => send({ type: 'SetLanguage', tag, chosen: true })}
         />
-        <span class="grow">{t(label)}</span>
+        <span class="grow">
+          <span class="name">{t(label)}</span>
+          {#if tag === ''}
+            <span class="muted">{systemLanguage()}</span>
+          {/if}
+        </span>
       </label>
     {/each}
   </div>
-  <h3>{t('settings_sets')}</h3>
+{:else if page === 'backup'}
+  <p class="muted lead">{t('settings_backup_hint')}</p>
   <div class="card">
-    <div class="buttons">
-      <button type="button" class="tonal" onclick={() => send({ type: 'ExportSets' })}>
-        <Icon name="share" />{t('settings_export')}
-      </button>
-      <button type="button" class="tonal" onclick={() => send({ type: 'ImportRequested' })}>
-        <Icon name="add" />{t('settings_import')}
-      </button>
-    </div>
-    {#if settings.export !== null}
-      <p class:error={settings.export.type === 'Failed'} role="status">
-        {settings.export.type === 'Exported'
-          ? t('settings_exported')
-          : t('settings_export_failed', settings.export.detail)}
-      </p>
-    {/if}
-    {#if settings.import_status !== null}
-      <p class:error={settings.import_status.type === 'Failed'} role="status">
-        {settings.import_status.type === 'Imported'
-          ? t('settings_imported')
-          : t('settings_import_failed', importErrorText(settings.import_status.error))}
-      </p>
-    {/if}
-  </div>
-  <div class="card">
-    <button type="button" class="row entry" onclick={showTour}>
-      <span class="name grow">{t('settings_show_tour')}</span>
+    <button type="button" class="row entry" onclick={() => send({ type: 'ExportSets' })}>
+      <span class="grow">
+        <span class="name">{t('settings_export_sets')}</span>
+        <span class="value" class:error={settings.export?.type === 'Failed'} role="status">
+          {exportLine()}
+        </span>
+      </span>
+      <Icon name="next" />
+    </button>
+    <button type="button" class="row entry" onclick={() => send({ type: 'ImportRequested' })}>
+      <span class="grow">
+        <span class="name">{t('settings_import_sets')}</span>
+        <span class="value" class:error={settings.import_status?.type === 'Failed'} role="status">
+          {importLine()}
+        </span>
+      </span>
       <Icon name="next" />
     </button>
   </div>
@@ -367,7 +399,33 @@
       </button>
     </div>
   </div>
+  <div class="card">
+    <button type="button" class="row entry" onclick={showTour}>
+      <span class="grow">
+        <span class="name">{t('settings_show_tour')}</span>
+        <span class="value">{t('settings_show_tour_hint')}</span>
+      </span>
+      <Icon name="next" />
+    </button>
+  </div>
 {/if}
+
+<Modal open={stopping} title={t('link_stop_confirm_title')} onClose={() => (stopping = false)}>
+  <p class="message">{t('link_stop_confirm_body')}</p>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (stopping = false)}>{t('set_cancel')}</button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        stopping = false;
+        library.stop();
+      }}
+    >
+      {t('link_stop')}
+    </button>
+  </div>
+</Modal>
 
 <style>
   p {

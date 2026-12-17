@@ -15,7 +15,7 @@ test('the Welcome screen offers a link, a ZIP or .ntz file, and a folder only wh
   page,
 }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to Notae' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Notæ' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Link/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Restore a backup.*\.ntz/ })).toBeVisible();
@@ -33,7 +33,8 @@ test('a text file is refused with the Android message', async ({ page }) => {
   await expect(page.getByText('This file is not a ZIP.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByText('This file is not a ZIP.')).toBeHidden();
+  // Gone once its copy has faded out (closeDialog()).
+  await expect(page.getByText('This file is not a ZIP.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
 });
 

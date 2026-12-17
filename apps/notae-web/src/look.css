@@ -31,6 +31,8 @@
   /* Motion, as Android's NotaeMotion and src/lib/motion.ts: short for state changes, medium for things that move
      (a sheet, a pane, the rail), long for a whole screen; a screen fades out, then in with a slide. */
   --motion-short: 120ms;
+  /* A quick fade or a menu (W1, #214): the sections cross-fading, a menu growing from its button. */
+  --motion-quick: 150ms;
   --motion-medium: 220ms;
   --motion-long: 300ms;
   --motion-fade-out: 90ms;
@@ -72,7 +74,13 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
   gap: var(--space-l);
+  text-align: center;
+}
+
+.screen button.primary {
+  align-self: center;
 }
 
 .screen h1 {
@@ -121,6 +129,44 @@ dialog[open] {
 
 dialog::backdrop {
   background: var(--scrim);
+}
+
+/* A dialog fades and scales in where it stands, over a scrim fading in, as the Android app's (W1, #214, Medium); with
+   less motion it only fades. The tour and the menus have their own. */
+dialog[open]:not(.tour, .menu) {
+  animation: dialog-in var(--motion-medium) var(--ease-emphasized);
+}
+dialog[open]:not(.tour, .menu)::backdrop {
+  animation: screen-fade-in var(--motion-medium) linear;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* A dialog closing (closeDialog() in motion.ts): a copy of it where it stood, its way in played backwards. */
+dialog.leaving {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: hidden;
+  display: grid;
+  gap: var(--space-m);
+  pointer-events: none;
+  animation: dialog-in var(--motion-medium) var(--ease-emphasized) reverse both;
+}
+dialog.leaving::backdrop {
+  pointer-events: none;
+  animation: screen-fade-in var(--motion-medium) linear reverse both;
 }
 
 dialog h2 {
@@ -387,6 +433,61 @@ label.labelled > span {
   from {
     opacity: 0;
   }
+}
+/* A score and a set (W1, #214), as the Android app: the deeper screen slides in from the right over the one it opens
+   from, which stays where it is; Back slides it away to the right, over the one under it, already in place. A score
+   takes the whole window; a set (-content) only the content beside the side menu, which stays still: it is cut off at
+   the menu's edge (--screen-still, set by motion.ts) and comes in from the window's edge. Long, emphasized. */
+:root {
+  --screen-still: 0px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-screen-change^='over']::view-transition-old(root),
+  :root[data-screen-change^='away']::view-transition-new(root) {
+    animation: none;
+  }
+  :root[data-screen-change^='over']::view-transition-new(root),
+  :root[data-screen-change^='away']::view-transition-old(root) {
+    /* Each picture is whole: the one under shows nowhere through the one moving. */
+    mix-blend-mode: normal;
+    clip-path: inset(0 0 0 var(--screen-still));
+  }
+  :root[data-screen-change^='over']::view-transition-new(root) {
+    animation: slide-over var(--motion-long) var(--ease-emphasized) both;
+  }
+  :root[data-screen-change^='away']::view-transition-old(root) {
+    z-index: 1;
+    animation: slide-away var(--motion-long) var(--ease-emphasized) both;
+  }
+}
+@keyframes slide-over {
+  from {
+    transform: translateX(calc(100% - var(--screen-still)));
+  }
+}
+@keyframes slide-away {
+  to {
+    transform: translateX(calc(100% - var(--screen-still)));
+  }
+}
+/* All scores, Recent, Favorites and Sets (W1, #214): the content cross-fades, quick; the side menu stays still. */
+:root[data-screen-change='fade']::view-transition-old(root) {
+  animation: screen-fade-out var(--motion-quick) linear both;
+}
+:root[data-screen-change='fade']::view-transition-new(root) {
+  animation: screen-fade-in var(--motion-quick) linear both;
+}
+/* What stays still while the library's content changes (the side menu): it is drawn as it is now, over the change. */
+:root:is([data-screen-change='fade'], [data-screen-change$='-content']) [data-screen-still] {
+  view-transition-name: screen-still;
+}
+:root::view-transition-group(screen-still),
+:root::view-transition-old(screen-still),
+:root::view-transition-new(screen-still) {
+  animation: none;
+}
+:root::view-transition-old(screen-still) {
+  display: none;
 }
 /* Without view transitions only the new screen is there to move: it fades in. A slide would move the fixed bars
    with it, since a transformed #app holds them. */

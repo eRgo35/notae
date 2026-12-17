@@ -85,17 +85,17 @@ test('sets and favourites go out in the export file and come back in', async ({ 
 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await page.getByRole('button', { name: /^General/ }).click();
+  await page.getByRole('button', { name: /^Backup/ }).click();
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export sets' }).click();
+  await page.getByRole('button', { name: /^Export sets and favorites/ }).click();
   const file = await downloaded;
   expect(file.suggestedFilename()).toMatch(/\.json$/);
   const path = test.info().outputPath('export.json');
   await file.saveAs(path);
-  await expect(page.getByText('Favorites and sets exported')).toBeVisible();
+  await expect(page.getByText(/^Save to a file · last export /)).toBeVisible();
 
   // Gone, then back from the file.
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(page.locator('main.viewer')).toBeHidden();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'More actions for Lent' }).click();
@@ -104,7 +104,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.getByText('No sets yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: /^General/ }).click();
+  await page.getByRole('button', { name: /^Backup/ }).click();
   // The picker opens in the click itself: Safari opens none after a round trip to the Worker.
   await page.evaluate(() => {
     const click = HTMLInputElement.prototype.click;
@@ -114,7 +114,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
     };
   });
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import sets' }).click();
+  await page.getByRole('button', { name: /^Import sets and favorites/ }).click();
   await expect(page.locator('body')).toHaveAttribute('data-picked-in', 'click');
   await (
     await chooser
@@ -127,7 +127,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(confirm.getByRole('heading', { name: 'Import 1 set?' })).toBeVisible();
   await confirm.getByRole('button', { name: 'Import' }).click();
   await expect(page.getByText('Favorites and sets imported')).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(section(page, 'Sets')).toContainText('1');
   await expect(section(page, 'Favorites')).toContainText('1');
 });
@@ -439,6 +439,17 @@ async function newSet(page: Page, name: string): Promise<void> {
   await expect(dialog).toBeHidden();
   await section(page, 'All').click();
   await expect(page.locator('.groups li')).toHaveCount(12);
+  await screenSettled(page);
+}
+
+/**
+ * Waits for a screen change to end (#214: the sections cross-fade, a set slides in): until then the page takes no
+ * presses and its rows are not where they will be, so a drag or a long press by the mouse must wait for it.
+ */
+async function screenSettled(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.screenChange ?? null))
+    .toBeNull();
 }
 
 const tile = (page: Page, title: RegExp) =>
@@ -450,6 +461,7 @@ test('a long press picks scores, which go to a set together', async ({ page }) =
 
   // Held 500 ms: picking starts, and the click that ends the press does not show the details.
   const gaudete = tile(page, /Gaudete/);
+  await gaudete.scrollIntoViewIfNeeded();
   const box = (await gaudete.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -495,7 +507,7 @@ test('the picked scores are downloaded as PDFs where files cannot be shared', as
   expect((await downloaded).suggestedFilename()).toMatch(/\.pdf$/);
 });
 
-test('sets are sorted by the chip, a set by its options, and Start opens its first piece', async ({
+test('sets are sorted from the ⋮, a set by its options, and Start opens its first piece', async ({
   page,
 }) => {
   await imported(page);
@@ -504,11 +516,15 @@ test('sets are sorted by the chip, a set by its options, and Start opens its fir
   await section(page, 'Sets').click();
   const names = page.locator('.cards .name');
   await expect(names).toHaveText(['Alpha', 'Zeta']);
-  await page.getByRole('button', { name: 'Sort by, Last edited' }).click();
-  await page.getByRole('dialog').getByLabel('Name').check();
+  const sortBy = async (name: string) => {
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Sort' }).click();
+    await page.getByRole('menuitemradio', { name }).click();
+  };
+  await expect(page.getByRole('button', { name: /^Sort by, / })).toHaveCount(0);
+  await sortBy('Name');
   await expect(names).toHaveText(['Alpha', 'Zeta']);
-  await page.getByRole('button', { name: 'Sort by, Name' }).click();
-  await page.getByRole('dialog').getByLabel('Last edited').check();
+  await sortBy('Last edited');
 
   // Pieces added to Zeta in one go, then sorted by title.
   await section(page, 'All').click();
@@ -521,7 +537,7 @@ test('sets are sorted by the chip, a set by its options, and Start opens its fir
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   await page.getByRole('button', { name: 'Set options' }).click();
-  await page.getByRole('button', { name: 'Sort by title' }).click();
+  await page.getByRole('menuitem', { name: 'Sort by title' }).click();
   await expect(rows.first()).toContainText('Gaudete');
 
   await page.getByRole('button', { name: 'Start' }).click();
@@ -538,6 +554,8 @@ test('a set row is dragged in place by its handle', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: /Drag/ }).click();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /^Drag/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Drag', level: 1 })).toBeVisible();
+  await screenSettled(page);
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
@@ -629,6 +647,8 @@ test('Escape during a set row drag ends the drag and stays in the set', async ({
   await page.getByRole('dialog').getByRole('button', { name: /Hold/ }).click();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /^Hold/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
+  await screenSettled(page);
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
@@ -670,7 +690,9 @@ const setColumns = (page: Page) =>
     .locator('ul.cards')
     .evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
 
-test("Relaxed shows each set's first pages, numbered, in two columns (#190)", async ({ page }) => {
+test("Relaxed shows each set's first pages, unnumbered, in two columns (#190, #210)", async ({
+  page,
+}) => {
   await imported(page);
   await newSet(page, 'Advent');
   await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
@@ -684,15 +706,15 @@ test("Relaxed shows each set's first pages, numbered, in two columns (#190)", as
   await section(page, 'Sets').click();
 
   await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('menuitem', { name: /^Layout/ }).click();
-  await page.getByRole('radio', { name: 'Relaxed' }).check();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitemradio', { name: 'Relaxed' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
 
   const advent = page.locator('ul.cards.relaxed li').filter({ hasText: 'Advent' });
-  await expect(advent.locator('.page-number')).toHaveText(['1', '2']);
+  await expect(advent.locator('.previews > .thumb')).toHaveCount(2);
+  await expect(page.locator('.page-number')).toHaveCount(0);
   await expect(advent).toContainText('2 items');
   const empty = page.locator('ul.cards.relaxed li').filter({ hasText: 'Empty' });
-  await expect(empty.locator('.page-number')).toHaveCount(0);
   await expect(empty.locator('.thumb.empty')).toBeVisible();
   // The pages are whole: as tall as A4 to their width.
   const box = (await advent.locator('.thumb').first().boundingBox())!;

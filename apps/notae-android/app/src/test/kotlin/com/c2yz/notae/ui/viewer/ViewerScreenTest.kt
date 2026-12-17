@@ -310,7 +310,7 @@ class ViewerScreenTest {
     fun hint_shows_and_is_dismissed() {
         show(Fixture.viewer().copy(showHint = true))
 
-        compose.onNodeWithText("Scores now open in Notae. Change it in Settings.").assertIsDisplayed()
+        compose.onNodeWithText("Scores now open in Notæ. Change it in Settings.").assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
 
         assertEquals(listOf<Action>(Action.ViewerHintSeen), actions)

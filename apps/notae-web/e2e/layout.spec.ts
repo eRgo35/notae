@@ -68,6 +68,26 @@ for (const width of [960, 1200]) {
   });
 }
 
+for (const [width, height] of [
+  [960, 1500],
+  [1500, 960],
+] as const) {
+  const portrait = height > width;
+  test(`a score's details at ${width}x${height} are ${portrait ? 'the sheet' : 'the pane'} (#211)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await imported(page);
+    await page.locator('[data-selection-id]').first().click();
+    // A portrait window never has the side pane, however wide; the sidebar stays.
+    const shown = page.locator(portrait ? '.sheet' : 'aside.pane');
+    await expect(shown.getByRole('region', { name: 'Score details' })).toBeVisible();
+    await expect(page.locator(portrait ? 'aside.pane' : '.sheet')).toHaveCount(0);
+    await expect(page.locator('nav.sidebar')).toBeVisible();
+    await fitsWidth(page, width);
+  });
+}
+
 test('nothing is wider than a 375 px window: library, details, set and settings', async ({
   page,
 }, info) => {

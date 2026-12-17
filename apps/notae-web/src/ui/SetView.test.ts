@@ -3,7 +3,6 @@ import golden from '../lib/core/golden-library.json';
 import { afterEach, expect, test } from 'vitest';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
-import SetCards from './SetCards.svelte';
 import SetView from './SetView.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -182,6 +181,59 @@ test('set_menu_sort_by_number_sends_sort_set', () => {
   expect(sent.at(-1)).toEqual({ type: 'SortSet', set_id: 'set-1', by: 'Title' });
 });
 
+test('set_menu_drops_down_from_its_button (#214)', () => {
+  const sent: Action[] = [];
+  const target = render(sent, pieces, false);
+  const more = byText(target, 'Set options');
+  expect(more.getAttribute('aria-haspopup')).toBe('menu');
+  more.click();
+  flushSync();
+  expect(target.querySelector('dialog[open]')).toBeNull();
+  const menu = target.querySelector<HTMLElement>('[role="menu"]')!;
+  expect(menu.matches(':popover-open')).toBe(true);
+  expect(menu.getAttribute('aria-label')).toBe('Set options');
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  expect(items.map((item) => item.textContent?.trim())).toEqual([
+    'Sort by number',
+    'Sort by title',
+  ]);
+  expect(document.activeElement).toBe(items[0]);
+  // Its end under the button's end, as the ⋮ is at the end of its bar.
+  const [box, at] = [more.getBoundingClientRect(), menu.getBoundingClientRect()];
+  expect(at.top).toBeGreaterThanOrEqual(box.bottom);
+  expect(Math.round(at.right)).toBe(Math.min(Math.round(box.right), window.innerWidth - 10));
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  flushSync();
+  expect(target.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(more);
+  expect(sent).toEqual([]);
+});
+
+test('set_menu: with fewer than two entries both sorts are off', () => {
+  const target = render([], [entries[0]!], false);
+  byText(target, 'Set options').click();
+  flushSync();
+  const items = [...target.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
+  expect(items.map((item) => item.disabled)).toEqual([true, true]);
+});
+
+test('a dialog fades out with what it showed (#214)', () => {
+  const target = render([], entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][0]!.click();
+  flushSync();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  expect(dialog.querySelector('.quote')?.textContent).toBe('A');
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  flushSync();
+  expect(dialog.open).toBe(false);
+  // Its copy leaves with the note and its actions on it, not an empty box.
+  const copy = document.querySelector<HTMLDialogElement>('dialog.leaving')!;
+  expect(copy.querySelector('h2')?.textContent).toBe('Edit note');
+  expect(copy.querySelector('.quote')?.textContent).toBe('A');
+});
+
 test('start_opens_first_piece', () => {
   const sent: Action[] = [];
   const target = render(sent, pieces, false);
@@ -196,21 +248,27 @@ test('a set of notes only has no Start', () => {
   expect(byText(target, 'Start')).toBeUndefined();
 });
 
-test('sets_sort_chip_sends_set_sets_sort', () => {
-  setLanguage('en');
+test("a note's Remove from set sends its id", () => {
   const sent: Action[] = [];
-  const target = document.body.appendChild(document.createElement('div'));
-  shown = mount(SetCards, {
-    target,
-    props: { cards: [], sort: 'Edited', send: (action: Action) => sent.push(action) },
-  });
+  const target = render(sent, entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
   flushSync();
-  const chip = byText(target, 'Sort by, Last edited');
-  chip.click();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  [...dialog.querySelectorAll('button')]
+    .find((b) => b.textContent?.trim() === 'Remove from set')!
+    .click();
   flushSync();
-  const name = [...document.querySelectorAll('dialog[open] label')].find((l) =>
-    l.textContent?.includes('Name'),
-  )!;
-  name.querySelector('input')!.click();
-  expect(sent).toEqual([{ type: 'SetSetsSort', sort: 'Name' }]);
+  expect(sent).toContainEqual({ type: 'RemoveSetItem', item_id: 'id-B' });
+});
+
+test("a note's Edit note opens the editor with its text", () => {
+  const target = render([], entries, false);
+  [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
+  flushSync();
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+  [...dialog.querySelectorAll('button')]
+    .find((b) => b.textContent?.trim() === 'Edit note')!
+    .click();
+  flushSync();
+  expect(document.querySelector<HTMLTextAreaElement>('dialog[open] textarea')?.value).toBe('B');
 });

@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Android and web app: notes on bars in Line by line, kept by bar number at every width, with a list per score; in the backup with sets and favorites. `notae build --notation` writes the bar maps they need; rebuild modern notation once (#215).
+
 ## [0.22.1] - 2026-12-17
 
 Notae 0.22.1 polishes the 0.22.0 redesign. See

@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use notae_domain::Layout;
 
+use crate::bar_notes::BarNotes;
 use crate::clock::{unix_now, unix_now_ms};
 use crate::data_files::DataFiles;
 use crate::favorites::{Favorites, PieceRef};
@@ -38,8 +39,8 @@ use crate::sync::{Changed, SyncStores};
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
-    LibrarySection, Neighbours, SectionContext, SetEntry, narrow_rows, neighbours, row_id,
-    section_rows, set_entries, sort_by_sections,
+    ComposerCount, LibrarySection, Neighbours, SectionContext, SetEntry, composers, narrow_rows,
+    neighbours, row_id, section_rows, sections_present, set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
@@ -180,12 +181,18 @@ pub struct UiModel {
     /// `(set id, item id)` of a piece with drawings waiting for "Remove" to be confirmed.
     pending_remove_item: Option<(String, String)>,
     section: LibrarySection,
+    /// Recent's or Favorites' own section and composer filters, cleared when the view changes.
+    view_filter: ViewFilter,
+    /// Whether the window is under 600 dp wide, as the app last said; `None` until it does.
+    compact_window: Option<bool>,
     recent: RecentScores,
     recent_file: Option<StoreFile>,
     favorites: Favorites,
     favorites_file: Option<StoreFile>,
     score_notes: ScoreNotes,
     score_notes_file: Option<StoreFile>,
+    bar_notes: BarNotes,
+    bar_notes_file: Option<StoreFile>,
     sets: SetStore,
     sets_file: Option<StoreFile>,
     /// The set whose deletion waits for the user's confirmation.
@@ -238,12 +245,16 @@ impl UiModel {
             overlays: None,
             pending_remove_item: None,
             section: LibrarySection::All,
+            view_filter: ViewFilter::default(),
+            compact_window: None,
             recent: RecentScores::default(),
             recent_file: None,
             favorites: Favorites::default(),
             favorites_file: None,
             score_notes: ScoreNotes::default(),
             score_notes_file: None,
+            bar_notes: BarNotes::default(),
+            bar_notes_file: None,
             sets: SetStore::empty(),
             sets_file: None,
             pending_delete_set: None,
@@ -486,13 +497,16 @@ impl UiModel {
     }
 
     /// Keeps every store, the drawings and the thumbnails in `files`, under their standard
-    /// names (`recent.txt`, `favorites.json`, `score-notes.json`, `sets.json`, `ui-prefs.txt`,
-    /// `overlays/`, `thumbnails/`), and loads the stores.
+    /// names (`recent.txt`, `favorites.json`, `score-notes.json`, `bar-notes.json`, `sets.json`,
+    /// `ui-prefs.txt`, `overlays/`, `thumbnails/`), and loads the stores.
     pub fn set_data_files(&mut self, files: Arc<dyn DataFiles>) {
         let file = |name: &str| StoreFile::new(Arc::clone(&files), name);
         self.set_recent_file(file("recent.txt"));
         self.set_favorites_file(file("favorites.json"));
         self.set_score_notes_file(file("score-notes.json"));
+        let bar_notes = file("bar-notes.json");
+        self.bar_notes = BarNotes::load(&bar_notes);
+        self.bar_notes_file = Some(bar_notes);
         // Before the UI preferences, which reopen a saved set only if it still exists.
         self.set_sets_file(file("sets.json"));
         self.overlays = Some(OverlayStore::new(Arc::clone(&files)));
@@ -608,6 +622,47 @@ impl UiModel {
             && let Err(error) = self.score_notes.save(file)
         {
             eprintln!("notae: cannot save score notes: {error}");
+        }
+    }
+
+    /// Every bar note.
+    #[must_use]
+    pub fn bar_notes(&self) -> &BarNotes {
+        &self.bar_notes
+    }
+
+    /// Stores the note on `bar` of the score with `key`; blank text removes it. A key that is
+    /// not in the library changes nothing.
+    pub fn set_bar_note(&mut self, key: &str, bar: u32, text: &str) {
+        let Some(path) = self
+            .search_rows
+            .iter()
+            .find(|row| row.note_key == key)
+            .map(|row| row.relative_path.clone())
+        else {
+            return;
+        };
+        let piece = PieceRef {
+            key: key.to_owned(),
+            path,
+        };
+        if self.bar_notes.set(piece, bar, text, unix_now_ms()) {
+            self.save_bar_notes();
+        }
+    }
+
+    /// Removes the note on `bar` of the score with `key`.
+    pub fn remove_bar_note(&mut self, key: &str, bar: u32) {
+        if self.bar_notes.remove(key, bar) {
+            self.save_bar_notes();
+        }
+    }
+
+    fn save_bar_notes(&self) {
+        if let Some(file) = &self.bar_notes_file
+            && let Err(error) = self.bar_notes.save(file)
+        {
+            eprintln!("notae: cannot save bar notes: {error}");
         }
     }
 
@@ -771,8 +826,8 @@ impl UiModel {
         &self.sets
     }
 
-    /// The suggested file name and the text of the export (favorites, sets, score notes) made at
-    /// `now`.
+    /// The suggested file name and the text of the export (favorites, sets, score notes,
+    /// drawings, bar notes) made at `now`.
     #[must_use]
     pub fn export_sets(&self, now: u64) -> (String, String) {
         (
@@ -787,6 +842,7 @@ impl UiModel {
                     .as_ref()
                     .map(OverlayStore::all_scores)
                     .unwrap_or_default(),
+                &self.bar_notes,
             ),
         )
     }
@@ -817,6 +873,7 @@ impl UiModel {
             &mut self.favorites,
             &mut self.sets,
             &mut self.score_notes,
+            &mut self.bar_notes,
             backup,
         );
         if let Some(file) = &self.favorites_file
@@ -826,6 +883,7 @@ impl UiModel {
         }
         self.save_sets();
         self.save_score_notes();
+        self.save_bar_notes();
         self.relink_saved_pieces();
     }
 
@@ -1613,6 +1671,9 @@ impl UiModel {
         if self.score_notes.relink(&library) {
             self.save_score_notes();
         }
+        if self.bar_notes.relink(&library) {
+            self.save_bar_notes();
+        }
         if let Some(store) = &self.overlays {
             for marks in store.all_scores() {
                 let mut piece = PieceRef {
@@ -1684,17 +1745,36 @@ impl UiModel {
         &self.ui_prefs
     }
 
-    /// Chooses the library layout for every section and persists a change.
+    /// Chooses the library layout for every section, which from then on no longer follows the
+    /// window, and persists a change.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
     pub fn set_library_view(&mut self, view: LibraryView) -> std::io::Result<()> {
-        if self.ui_prefs.library_view == view {
+        if self.ui_prefs.library_view_chosen && self.ui_prefs.library_view == view {
             return Ok(());
         }
         self.ui_prefs.library_view = view;
+        self.ui_prefs.library_view_chosen = true;
         self.save_ui_prefs()
+    }
+
+    /// The library's layout: the user's choice once made, else the window's default, Relaxed
+    /// from 600 dp wide (a tablet, a wide browser window) and Normal below it or before the
+    /// window is known (#207).
+    #[must_use]
+    pub fn library_view(&self) -> LibraryView {
+        match (self.ui_prefs.library_view_chosen, self.compact_window) {
+            (true, _) => self.ui_prefs.library_view,
+            (false, Some(false)) => LibraryView::Relaxed,
+            (false, _) => LibraryView::Grid,
+        }
+    }
+
+    /// Notes whether the window is under 600 dp wide, for the default layout. Not saved.
+    pub fn set_compact_window(&mut self, compact: bool) {
+        self.compact_window = Some(compact);
     }
 
     /// Chooses how All and a composer's scores are ordered and persists a change.
@@ -1711,12 +1791,17 @@ impl UiModel {
     }
 
     /// Narrows All and a composer's scores to the library layout's section at `index`, or shows
-    /// them all with `None`, and persists a change.
+    /// them all with `None`, and persists a change. On Recent and Favorites it narrows that view
+    /// alone, until the view changes, and saves nothing.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
     pub fn select_library_section(&mut self, index: Option<u32>) -> std::io::Result<()> {
+        if self.has_view_filter() {
+            self.view_filter.section = index;
+            return Ok(());
+        }
         if self.ui_prefs.library_section == index {
             return Ok(());
         }
@@ -1743,8 +1828,86 @@ impl UiModel {
         self.chosen_library_section().map(|(index, _)| index)
     }
 
+    /// Whether the view is Recent or Favorites, which keep their filters to themselves.
+    fn has_view_filter(&self) -> bool {
+        matches!(
+            self.section,
+            LibrarySection::Recent | LibrarySection::Favorites
+        )
+    }
+
+    /// Narrows Recent or Favorites to the scores naming `composer`, or shows them all with
+    /// `None`, until the view changes. Elsewhere it opens that composer's scores, or All with
+    /// `None`, as choosing the composer in the side panel does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn select_composer_filter(&mut self, composer: Option<String>) -> std::io::Result<()> {
+        if self.has_view_filter() {
+            self.view_filter.composer = composer;
+            return Ok(());
+        }
+        self.select_section(composer.map_or(LibrarySection::All, LibrarySection::Composer))
+    }
+
+    /// The composer the view is narrowed to, spelled as [`UiModel::filter_composers`] lists it:
+    /// the composer's own scores, or Recent's or Favorites' filter.
+    #[must_use]
+    pub fn composer_filter(&self) -> Option<String> {
+        let chosen = match &self.section {
+            LibrarySection::Composer(name) => name,
+            _ if self.has_view_filter() => self.view_filter.composer.as_ref()?,
+            _ => return None,
+        };
+        let key = chosen.to_lowercase();
+        Some(
+            self.filter_composers()
+                .into_iter()
+                .find(|composer| composer.name.to_lowercase() == key)
+                .map_or_else(|| chosen.clone(), |composer| composer.name),
+        )
+    }
+
+    /// The view's rows before its section and composer filters: Recent's or Favorites', or the
+    /// whole library's for All and a composer.
+    fn filter_base(&self) -> Vec<SearchRow> {
+        if self.has_view_filter() {
+            section_rows(&self.search_rows, &self.section, &self.section_context())
+        } else {
+            self.search_rows.clone()
+        }
+    }
+
+    /// Indexes of the library layout's sections the section filter offers: those holding a
+    /// score of the view (on All and a composer, every section).
+    #[must_use]
+    pub fn filter_sections(&self) -> Vec<u32> {
+        let Some(layout) = self.library_layout.as_ref() else {
+            return Vec::new();
+        };
+        if self.has_view_filter() {
+            sections_present(&self.filter_base(), Some(layout))
+        } else {
+            (0..layout.sections.len())
+                .filter_map(|index| u32::try_from(index).ok())
+                .collect()
+        }
+    }
+
+    /// The composers the composer filter offers: those of the view's scores, sorted ignoring
+    /// case ([`composers`]).
+    #[must_use]
+    pub fn filter_composers(&self) -> Vec<ComposerCount> {
+        composers(&self.filter_base())
+    }
+
     fn chosen_library_section(&self) -> Option<(u32, &notae_domain::Section)> {
-        let index = self.ui_prefs.library_section?;
+        let index = if self.has_view_filter() {
+            self.view_filter.section?
+        } else {
+            self.ui_prefs.library_section?
+        };
         let section = self
             .library_layout
             .as_ref()?
@@ -1756,10 +1919,21 @@ impl UiModel {
     /// The current section's rows as shown: narrowed to the chosen library section and in the
     /// chosen order ([`narrow_rows`]).
     fn shown_rows(&self) -> Vec<SearchRow> {
+        // Favorites follow the sort as All does: by number they are in the library's order.
+        let rows = if self.section == LibrarySection::Favorites {
+            self.search_rows
+                .iter()
+                .filter(|row| self.favorites.contains(&row.note_key))
+                .cloned()
+                .collect()
+        } else {
+            section_rows(&self.search_rows, &self.section, &self.section_context())
+        };
         narrow_rows(
-            section_rows(&self.search_rows, &self.section, &self.section_context()),
+            rows,
             &self.section,
             self.chosen_library_section().map(|(_, section)| section),
+            self.view_filter.composer.as_deref(),
             self.ui_prefs.score_sort,
         )
     }
@@ -1851,6 +2025,22 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Sets how big the line-by-line view draws its notes, in percent of their printed size, and
+    /// persists a change; a size outside [`crate::ui_prefs::NOTATION_SIZES`] is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_notation_size(&mut self, percent: u16) -> std::io::Result<()> {
+        if self.ui_prefs.notation_size == percent
+            || !crate::ui_prefs::NOTATION_SIZES.contains(&percent)
+        {
+            return Ok(());
+        }
+        self.ui_prefs.notation_size = percent;
+        self.save_ui_prefs()
+    }
+
     /// Sets the app's language from a locale tag (an unsupported one follows the system), and
     /// persists a change. `chosen` is true when the user picked it, which counts as a change to
     /// sync; false when the app reports the language it already uses.
@@ -1880,6 +2070,16 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.stylus_seen = true;
+        self.save_ui_prefs()
+    }
+
+    /// Records that sets and favorites were exported just now, for Settings › Backup.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the date stays in effect.
+    pub fn record_export(&mut self) -> std::io::Result<()> {
+        self.ui_prefs.last_export = unix_now_ms();
         self.save_ui_prefs()
     }
 
@@ -1976,12 +2176,16 @@ impl UiModel {
         self.section.title(&self.sets)
     }
 
-    /// Switches section, closes the details pane and remembers the section.
+    /// Switches section, closes the details pane and remembers the section. A new view starts
+    /// without Recent's or Favorites' filters.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the section is still shown.
     pub fn select_section(&mut self, section: LibrarySection) -> std::io::Result<()> {
+        if self.section != section {
+            self.view_filter = ViewFilter::default();
+        }
         self.section = section;
         self.reordering = false;
         self.selected = None;
@@ -2422,4 +2626,12 @@ impl UiModel {
             StorageState::Error(error) => StorageStateKindView::Error(error.clone()),
         }
     }
+}
+
+/// Recent's or Favorites' own filters: an index into the library layout's sections and a
+/// composer's name.
+#[derive(Debug, Clone, Default)]
+struct ViewFilter {
+    section: Option<u32>,
+    composer: Option<String>,
 }

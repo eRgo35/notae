@@ -51,6 +51,10 @@ test('sidebar_lists_sections_counts_sets_settings', async () => {
   const sent: Action[] = [];
   const target = render(sent, { rail: false });
   const nav = target.querySelector('nav')!;
+  // The head shows the name as Notæ (#204); it is decoration, so a screen reader skips it.
+  const brand = nav.querySelector('.brand')!;
+  expect(brand.textContent).toBe('Notæ');
+  expect(brand.getAttribute('aria-hidden')).toBe('true');
   const sections = [...nav.querySelectorAll<HTMLButtonElement>('.section')];
   expect(
     sections.map((b) => [

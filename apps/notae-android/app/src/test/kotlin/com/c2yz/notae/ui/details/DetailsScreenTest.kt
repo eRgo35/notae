@@ -112,14 +112,6 @@ class DetailsScreenTest {
     )
 
     @Test
-    fun a_score_picked_without_a_position_fades_instead_of_sliding() {
-        assertEquals(0, stepDirection(null, 3u))
-        assertEquals(0, stepDirection(2u, null))
-        assertEquals(1, stepDirection(1u, 2u))
-        assertEquals(-1, stepDirection(2u, 1u))
-    }
-
-    @Test
     fun second_copy_keeps_position() {
         show(inSet(2))
 
@@ -326,7 +318,7 @@ class DetailsScreenTest {
         val said = mapOf(
             RowStatus.DISCOVERED to "Not read yet",
             RowStatus.INDEXING to "Reading the PDF…",
-            RowStatus.UNREADABLE to "Notae could not read this file",
+            RowStatus.UNREADABLE to "Notæ could not read this file",
             RowStatus.STALE to "The PDF changed since the last scan. Scan the library to update it.",
             RowStatus.ID_CONFLICT to "Another PDF has the same number",
             RowStatus.IMPORT_MISMATCH to "This PDF no longer matches its imported details. Scan the library to update it.",

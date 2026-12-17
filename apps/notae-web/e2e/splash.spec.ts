@@ -9,7 +9,9 @@ test('index.html shows the splash before any script runs', async ({ request }) =
   expect(splash).toBeGreaterThan(-1);
   // Drawn in #app, before the app's scripts; its look is inline, not in the stylesheet that comes later.
   expect(html.indexOf('id="app"')).toBeLessThan(splash);
-  expect(html.slice(splash)).toMatch(/^[^]*?<svg[^]*?Notae/);
+  expect(html.slice(splash)).toMatch(/^[^]*?<svg[^]*?Notæ/);
+  // The tab shows the name with the ligature (#204).
+  expect(html).toMatch(/<title>Notæ<\/title>/);
   expect(html).toMatch(/<style>[^]*?\.splash/);
   // The core's download starts from the page as it is parsed, by a script the CSP lets in by its hash.
   expect(html).toMatch(
@@ -24,7 +26,11 @@ test.describe('without JavaScript', () => {
   test('the splash shows the icon and the name', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#splash svg')).toBeVisible();
-    await expect(page.locator('#splash').getByText('Notae', { exact: true })).toBeVisible();
+    await expect(page.locator('#splash').getByText('Notæ', { exact: true })).toBeVisible();
+    // A screen reader reads the word Notae.
+    await expect(
+      page.locator('#splash').getByRole('img', { name: 'Notae', exact: true }),
+    ).toBeVisible();
   });
 });
 
@@ -41,7 +47,8 @@ test('the app takes the splash away, and its loading screen looks the same', asy
   await expect(loading).toBeVisible();
   await expect(page.locator('#splash')).toHaveCount(0);
   await expect(loading.locator('svg')).toBeVisible();
-  await expect(loading.getByText('Notae', { exact: true })).toBeVisible();
+  await expect(loading.getByText('Notæ', { exact: true })).toBeVisible();
+  await expect(loading.getByRole('img', { name: 'Notae', exact: true })).toBeVisible();
   await expect(loading.getByRole('status')).toHaveText('Loading library…');
   // Loading.svelte draws the splash's icon, name and line again: the same markup as index.html's.
   const html = await (await page.request.get('/')).text();

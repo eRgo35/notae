@@ -175,7 +175,7 @@ class ZipImportTest {
     @Test
     fun an_offline_download_can_be_tried_again() {
         compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.LinkFailed(LinkException.Reason.OFFLINE, "https://czyz.icu/nutki", false))) } }
-        compose.onNodeWithText("Notae could not reach the link. Check the connection and try again.").assertExists()
+        compose.onNodeWithText("Notæ could not reach the link. Check the connection and try again.").assertExists()
         compose.onNodeWithText("Try again").performClick()
         assertEquals(listOf("dismiss", "download https://czyz.icu/nutki false"), calls)
     }
@@ -209,7 +209,7 @@ class ZipImportTest {
     @Test
     fun a_package_without_a_sidecar_says_what_is_missing_until_closed() {
         compose.setContent { NotaeTheme { ZipImportStatus(imports(ZipImport.NoSidecar)) } }
-        compose.onNodeWithText("Notae found no library data in this package, so titles and numbers come from the file names.").assertExists()
+        compose.onNodeWithText("Notæ found no library data in this package, so titles and numbers come from the file names.").assertExists()
         compose.onNodeWithText("Close").performClick()
         assertEquals(listOf("dismiss"), calls)
     }

@@ -92,11 +92,18 @@ pub enum Action {
         /// Recently edited, by name or by date.
         sort: SetsSort,
     },
-    /// The section chip of All and a composer's scores.
+    /// The section chip of All, a composer's scores, Recent and Favorites.
     SelectLibrarySection {
         /// Index into [`LibraryLayout::sections`](super::LibraryLayout::sections); `None` shows
         /// every score.
         index: Option<u32>,
+    },
+    /// The composer chip: on Recent and Favorites it narrows the view to the scores naming
+    /// `name`; elsewhere it opens that composer's scores. `None` shows every score.
+    SelectComposerFilter {
+        /// A composer's name, as [`Snapshot::filter_composers`](super::Snapshot::filter_composers)
+        /// lists it.
+        name: Option<String>,
     },
     /// Settings' "Open scores in".
     SetOpenScoresIn {
@@ -126,6 +133,12 @@ pub enum Action {
     SetWhitePaper {
         /// On or off.
         on: bool,
+    },
+    /// The View menu's "Notation size" stepper: the line-by-line view's notes at about `percent`
+    /// of their printed size. Outside 10–500 it is ignored.
+    SetNotationSize {
+        /// Percent of the printed size.
+        percent: u16,
     },
     /// The language: picked in Settings (`chosen`), or reported by the app at startup as the one
     /// it already uses (not `chosen`, so it is not a change to sync).
@@ -178,6 +191,12 @@ pub enum Action {
         /// Whether the item keeps marks of its own.
         set_only: bool,
     },
+    /// The window is now under 600 dp wide (`compact`) or not; the library's default layout
+    /// follows it until one is chosen.
+    SetCompactWindow {
+        /// Whether the window is under 600 dp wide.
+        compact: bool,
+    },
     /// "Hide sidebar" / "Show sidebar".
     SetSidebarCollapsed {
         /// Whether the window is in portrait.
@@ -203,6 +222,23 @@ pub enum Action {
         note_key: String,
         /// The note field.
         text: String,
+    },
+    /// Line by line's note sheet, "Save": stores the note on a bar of a score; blank text
+    /// removes it.
+    SaveBarNote {
+        /// The score's content key.
+        note_key: String,
+        /// The bar's number, as the drawing's bar map counts it.
+        bar: u32,
+        /// The note field.
+        text: String,
+    },
+    /// A bar note's "Delete".
+    DeleteBarNote {
+        /// The score's content key.
+        note_key: String,
+        /// The bar's number.
+        bar: u32,
     },
     /// A tap on a score, or "Open score": asks Kotlin to open the PDF
     /// ([`Effect::OpenPdf`](super::Effect::OpenPdf)).

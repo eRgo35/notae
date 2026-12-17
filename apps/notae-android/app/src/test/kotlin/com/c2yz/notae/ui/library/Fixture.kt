@@ -95,7 +95,7 @@ object Fixture {
     /** All scores, in the grid, with the side panel open. */
     /** Notae's viewer on [row], opened from set [setId] when one is given. */
     /** The layout choices of a fresh install. */
-    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false)
+    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false, notationSize = 65u)
 
     fun viewer(row: Row = rows[0], setId: String? = null): Viewer = Viewer(
         uri = "content://tree/scores",
@@ -112,6 +112,7 @@ object Fixture {
         modernFromPage = null,
         versions = emptyList(),
         notes = null,
+        barNotes = emptyList(),
     )
 
     fun library(): Snapshot = base.copy(
@@ -130,6 +131,11 @@ object Fixture {
             ComposerEntry("composer:palestrina", "Palestrina", 1u),
             ComposerEntry("composer:schubert", "Schubert", 1u),
         ),
+        filterComposers = listOf(
+            ComposerEntry("composer:bach", "Bach", 1u),
+            ComposerEntry("composer:palestrina", "Palestrina", 1u),
+            ComposerEntry("composer:schubert", "Schubert", 1u),
+        ),
         rows = rows,
         rescanEnabled = true,
     )
@@ -140,6 +146,7 @@ object Fixture {
             row.copy(number = if (index < 2) "${101 + index}" else if (index < 18) "${305 + index}" else null)
         },
         libraryLayout = LibraryLayout(10u, listOf(LibrarySection(100u, 199u, names[0]), LibrarySection(300u, 399u, names[1]))),
+        filterSections = listOf(0u, 1u),
     )
 
     const val FRIDAY_NAME = "Wielki Piatek - liturgia Meki Panskiej z adoracja krzyza i procesja do Grobu Panskiego"
@@ -272,10 +279,13 @@ object Fixture {
         search = SearchBox("", SearchScope.EVERYTHING),
         banner = Banner(message = null, busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = false),
         rescanEnabled = true,
-        settings = SettingsInfo(libraryName = null, indexedCount = 0u, noTextCount = 0u, latestScan = null, export = null, importStatus = null),
+        settings = SettingsInfo(libraryName = null, indexedCount = 0u, noTextCount = 0u, latestScan = null, export = null, importStatus = null, lastExport = null),
         layout = layout,
         libraryLayout = null,
         librarySection = null,
+        filterSections = emptyList(),
+        filterComposers = emptyList(),
+        composerFilter = null,
         reordering = false,
         setDialog = null,
         removeItem = null,

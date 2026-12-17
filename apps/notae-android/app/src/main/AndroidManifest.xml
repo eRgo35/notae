@@ -25,7 +25,7 @@
 
     <application
         android:icon="@mipmap/ic_launcher"
-        android:label="Notae"
+        android:label="Notæ"
         android:enableOnBackInvokedCallback="true"
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Notae">

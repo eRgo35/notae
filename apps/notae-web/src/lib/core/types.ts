@@ -24,8 +24,14 @@ export type Snapshot = {
   settings: SettingsInfo;
   layout: LayoutPrefs;
   library_layout: LibraryLayout | null;
-  /** Index into `library_layout.sections` that All and a composer's scores are narrowed to. */
+  /** Index into `library_layout.sections` that the view is narrowed to. */
   library_section: number | null;
+  /** Indexes into `library_layout.sections` the section chip offers: those the view has. */
+  filter_sections: number[];
+  /** The composers the composer chip offers: those the view has. */
+  filter_composers: ComposerEntry[];
+  /** The composer the view is narrowed to. */
+  composer_filter: string | null;
   reordering: boolean;
   set_dialog: SetDialog | null;
   remove_item: RemoveItemConfirmation | null;
@@ -249,6 +255,8 @@ export type SettingsInfo = {
   latest_scan: ScanSummary | null;
   export: ExportStatus | null;
   import_status: ImportStatus | null;
+  /** When sets and favorites were last exported from this device, in unix ms; null when never. */
+  last_export: number | null;
 };
 
 export type ExportStatus = { type: 'Exported' } | { type: 'Failed'; detail: string };
@@ -290,6 +298,8 @@ export type Viewer = {
   modern_from_page: number | null;
   versions: ViewerVersion[];
   notes: ViewerNotes | null;
+  /** The user's notes on bars of the score, by bar. */
+  bar_notes: ViewerBarNote[];
 };
 
 /**
@@ -299,8 +309,13 @@ export type Viewer = {
  * past these shows its pages; the first also stands for the whole score and All pages.
  */
 export type ViewerNotes = { by_version: LineFile[][] };
-/** A drawing at one line width; `width_mm` is null for a library from before widths. */
-export type LineFile = { width_mm: number | null; path: string };
+/**
+ * A drawing at one line width; `width_mm` is null for a library from before widths. `bars` is the library path of its
+ * bar map, when it has one.
+ */
+export type LineFile = { width_mm: number | null; path: string; bars: string | null };
+/** A note on one bar of the open score: the bar's number, its text and when it last changed (unix ms). */
+export type ViewerBarNote = { bar: number; text: string; modified: number };
 /** A version of a score: its name and its pages, in order. */
 export type ViewerVersion = { name: VersionName; pages: PageSpan[] };
 /** A version's name: the library's, or the app's own word for an old page set. */
@@ -333,6 +348,8 @@ export type LayoutPrefs = {
   viewer_version: VersionChoice | null;
   native_notation: boolean;
   white_paper: boolean;
+  /** How big the line-by-line view draws its notes, in percent of their printed size. */
+  notation_size: number;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -424,11 +441,13 @@ export type Action =
   | { type: 'SetScoreSort'; sort: ScoreSort }
   | { type: 'SetSetsSort'; sort: SetsSort }
   | { type: 'SelectLibrarySection'; index: number | null }
+  | { type: 'SelectComposerFilter'; name: string | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
   | { type: 'SetViewerLook'; layout: ViewerLayout; pages: ViewerPages; scale: ViewerScale }
   | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'SetNativeNotation'; on: boolean }
   | { type: 'SetWhitePaper'; on: boolean }
+  | { type: 'SetNotationSize'; percent: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }
@@ -441,11 +460,14 @@ export type Action =
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
   | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
   | { type: 'SetOverlaySetOnly'; set_id: string; item_id: string; set_only: boolean }
+  | { type: 'SetCompactWindow'; compact: boolean }
   | { type: 'SetSidebarCollapsed'; portrait: boolean; collapsed: boolean }
   | { type: 'SelectScore'; selection_id: string }
   | { type: 'ClearSelection' }
   | { type: 'ToggleFavorite'; note_key: string }
   | { type: 'SaveScoreNote'; note_key: string; text: string }
+  | { type: 'SaveBarNote'; note_key: string; bar: number; text: string }
+  | { type: 'DeleteBarNote'; note_key: string; bar: number }
   | { type: 'OpenPdf'; relative_path: string; note_key: string; item_id: string | null }
   | { type: 'OpenSettings' }
   | { type: 'CloseSettings' }
@@ -541,6 +563,9 @@ export const SNAPSHOT_KEYS = [
   'layout',
   'library_layout',
   'library_section',
+  'filter_sections',
+  'filter_composers',
+  'composer_filter',
   'reordering',
   'set_dialog',
   'remove_item',

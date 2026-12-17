@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,8 +24,10 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Edited
 import com.c2yz.notae.core.LibraryLayout
@@ -246,6 +249,94 @@ class ScrollbarTest {
         val more = compose.onAllNodes(hasContentDescription("More actions", substring = true)).fetchSemanticsNodes()
             .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
         assertTrue("the ⋮ end at $more, the thumb starts at ${track.left}", track.left >= more - 0.5.dp)
+    }
+
+    /**
+     * A tablet's portrait grid of 223 scores under 13 headings far shorter than its rows of cards, ten of them over a short row each (#209): scrolled by
+     * exact pixels, the thumb stands where the grid does, top to end, as long as the window is to the content, and in
+     * its own lane at the card's edge, clear of the last column.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun aSectionedGridsThumbFollowsItsScroll() {
+        val snapshot = library(listOf(1, 2, 1, 3, 1, 2, 1, 1, 2, 1, 50, 60, 98), headings = true).withView(LibraryView.GRID)
+        show("sectioned grid") { LibraryScreen(snapshot, {}) }
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        val step = with(compose.density) { 150.dp.toPx() }
+        val scrollBy = { px: Float ->
+            grid.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, px) }
+            compose.waitForIdle()
+        }
+        val atEnd = { scroll(hasTestTag(GRID_TAG)).let { (value, max) -> value >= max } }
+        val heightOf = { grid.getBoundsInRoot().let { it.bottom - it.top }.value }
+        // On a tablet the large title folds first (#202): scroll until the window stops growing, and measure from there.
+        val unfolded = heightOf()
+        var base = 0
+        do {
+            val before = heightOf()
+            scrollBy(step)
+            base++
+        } while (heightOf() != before)
+        val window = grid.getBoundsInRoot()
+        val height = (window.bottom - window.top).value
+        val folded = height - unfolded
+        val thumbAt = {
+            val track = thumb.getBoundsInRoot()
+            (track.top - window.top).value to (track.bottom - track.top).value
+        }
+        val start = thumbAt().first
+        // The rest of the scroll in exact steps; the last is cut short at the end.
+        var steps = 0
+        while (!atEnd()) {
+            scrollBy(step)
+            steps++
+        }
+        val (endTop, length) = thumbAt()
+        // Back to the top, where the steps are whole, then the same steps down again: the same place, to the pixel.
+        repeat(steps + base + 1) { scrollBy(-step) }
+        repeat(base) { scrollBy(step) }
+        val (top, _) = thumbAt()
+        assertEquals("back where it started", start, top, 1f)
+        val travel = endTop - top
+        // How much of the content the window shows, from the steps the grid itself scrolled (less those the title took): the
+        // thumb is as long, or 48 dp.
+        val max = with(compose.density) { ((steps + base) * step).toDp() }.value - folded
+        assertTrue("the thumb is $length dp long, the window $height, the content about ${height + max}", length >= 48f && length <= maxOf(48f, height / (height + max) * height * 1.25f))
+        val points = mutableListOf<Pair<Float, Float>>()
+        for (k in 1 until steps) {
+            scrollBy(step)
+            val fraction = k.toFloat() / steps
+            val (at, _) = thumbAt()
+            points += fraction to (at - top) / travel
+        }
+        // The last step is cut short, so a whole one may be up to one step past the true fraction.
+        val slack = 0.03f + 1f / steps
+        val off = points.filter { (fraction, thumb) -> thumb < fraction - 0.03f || thumb > fraction + slack }
+        assertTrue("the thumb follows the scroll within a few %: off at ${off.map { "%.2f→%.2f".format(it.first, it.second) }}", off.isEmpty())
+        assertTrue("the thumb only goes down: $points", points.zipWithNext().all { (a, b) -> b.second >= a.second })
+        // The lane: right of the last column's cards, inside the card holding the grid.
+        val cards = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG))).fetchSemanticsNodes()
+            .maxOf { node -> with(node.layoutInfo.density) { node.boundsInRoot.right.toDp() } }
+        val lane = thumb.getBoundsInRoot()
+        assertTrue("the thumb $lane starts after the last column at $cards", lane.left >= cards)
+        assertTrue("the thumb $lane ends inside the grid's card $window", lane.right <= window.right)
+    }
+
+    /** A flung grid's thumb goes down frame by frame, never back up for a frame as a row leaves the top (#209). */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun aFlungGridsThumbNeverStepsBack() {
+        val snapshot = library(listOf(30, 7, 25, 3, 40, 12, 33, 18, 5, 50), headings = true).withView(LibraryView.GRID)
+        show("fling") { LibraryScreen(snapshot, {}) }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeUp(bottom - 100f, top + 100f, 120) }
+        val tops = List(90) {
+            compose.mainClock.advanceTimeByFrame()
+            thumb.getBoundsInRoot().top.value
+        }
+        val back = tops.withIndex().zipWithNext().filter { (a, b) -> b.value < a.value - 0.5f }.map { (a, b) -> "frame ${a.index}: ${a.value} to ${b.value}" }
+        assertTrue("the thumb stepped back: $back", back.isEmpty())
+        assertTrue("the thumb moved: $tops", tops.last() > tops.first() + 50f)
     }
 
     /** A scan adds rows while the thumb is held: 50 become 1000. */
