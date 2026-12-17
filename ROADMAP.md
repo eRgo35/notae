@@ -39,7 +39,7 @@ line-by-line music black on white. 0.20.0 is half the size and opens
 the schola's library link from a QR code. 0.21.0 releases the Android app
 and the web app together, with the web app on par with Android. 0.22.0
 redesigns the app on phones and tablets and brings that design to the web
-app. See
+app, and 0.22.1 polishes it. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1

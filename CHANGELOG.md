@@ -9,6 +9,28 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-17
+
+Notae 0.22.1 polishes the 0.22.0 redesign. See
+[`docs/release-notes/v0.22.1.md`](docs/release-notes/v0.22.1.md).
+
+### Added
+
+- Android and web app: the ⋮ menu holds Select, Layout and Settings (Sets: Layout, Export sets, Settings); the layout button left the filter row (#186, #187).
+- Sets: a Relaxed look with the first pages of each set's first three pieces (#190).
+- A new home page for notae.c2yz.com (#191).
+
+### Changed
+
+- Motion follows One UI's basic curve (#182); Recent keeps 20 scores (#146).
+
+### Fixed
+
+- Sets: the other rows make room while a piece is dragged (#188).
+- Android: the rail and side panel stay through transitions (#181); no gap before the details pane (#179); Back from a set does not flash the empty state (#180).
+- Web app: the library keeps its place by the score on screen (#185); a faster first visit on slow phones (#177); welcome rows react to the mouse (#178); samples show composers (#183); side-menu sets line up (#184); an unreadable prepared library is reported (#172).
+- Flaky tests (#170, #171, #174, #175).
+
 ## [0.22.0] - 2026-12-16
 
 Notae 0.22.0 redesigns the Android app on phones and tablets and brings the same design to the web app. See
