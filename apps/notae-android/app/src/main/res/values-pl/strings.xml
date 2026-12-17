@@ -507,6 +507,9 @@
     <string name="viewer_version_all">Wszystkie strony</string>
     <string name="viewer_view_lines">Widok nut</string>
     <string name="viewer_view_white_paper">Białe tło</string>
+    <string name="viewer_view_notation_size">Rozmiar nut</string>
+    <string name="viewer_view_notation_smaller">Mniejsze nuty</string>
+    <string name="viewer_view_notation_larger">Większe nuty</string>
     <string name="viewer_lines_failed">Nie można otworzyć widoku nut</string>
     <string name="viewer_lines_has_drawings">Ten utwór ma rysunki odręczne, więc otwiera się jako PDF</string>
     <string name="viewer_lines_draw_on_pdf">Rysujesz na PDF, więc go pokazuję</string>
