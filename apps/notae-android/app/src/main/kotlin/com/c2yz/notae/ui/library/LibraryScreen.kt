@@ -61,8 +61,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -92,7 +97,6 @@ import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
-import com.c2yz.notae.ui.components.SidebarItem
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
@@ -118,9 +122,6 @@ import com.c2yz.notae.nav.windowDetailsAsSheet
 internal const val SET_PREFIX = "set:"
 
 internal const val SIDE_PANEL_TAG = "side-panel"
-
-/** The side menu's fold into the rail or back: Medium, as everything that moves. */
-internal const val PANEL_MILLIS = Tokens.motionMediumMillis
 
 internal const val RAIL_TAG = "rail"
 
@@ -152,9 +153,6 @@ internal fun gridColumns(chrome: Chrome, paneOpen: Boolean, selecting: Boolean, 
     selecting -> 6
     else -> 5
 }
-
-/** The side menu's width (T1). */
-private val SIDE_PANEL_WIDTH = 248.dp
 
 /** The side menu and the gap after it. */
 private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp
@@ -281,9 +279,14 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
         // (the 800 dp RAIL chrome) included (T9).
         val menuChrome = chrome == Chrome.SIDE_PANEL || (portrait && chrome == Chrome.RAIL)
         val sidebar = menuChrome && sidebarShown(collapsed, paneOpen, selecting)
+        // How far the menu is open, which the rail and the menu, the content's start and the grid's columns follow (#201).
+        val open = menuOpen(sidebar, drives = !phone && !fitsColumns && !inPane)
+        val menuHalfOpen by remember(open) { derivedStateOf { open.value >= 0.5f } }
         // A phone's grid (upright or on its side) fits its columns to the window; a tablet's are fixed, so a fold changes
-        // them once. Folded by the user, the rail stands in for the menu as it does while selecting.
-        val columns = if (fitsColumns) null else gridColumns(chrome, paneOpen, selecting = selecting || collapsed, portrait = portrait)
+        // them once, half-way, where the grid's width is between the two and the cards change their size least. Folded by
+        // the user, the rail stands in for the menu as it does while selecting.
+        val railStandsIn = if (menuChrome) !menuHalfOpen else selecting || collapsed
+        val columns = if (fitsColumns) null else gridColumns(chrome, paneOpen, selecting = railStandsIn, portrait = portrait)
         val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
             if (dropdown) {
                 ScoreActionsMenu(
@@ -376,8 +379,11 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onAction,
                 chrome,
                 sidebar,
-                // The ☰ unfolds the menu only where it can show: not beside the pane nor while selecting.
-                canUnfold = menuChrome && !paneOpen && !selecting,
+                open,
+                // ☰ wherever the menu can unfold; it unfolds it only where it can show: not beside the pane nor while
+                // selecting, where it stays in its place, dimmed, so the rail never moves (#201).
+                foldable = menuChrome,
+                canUnfold = !paneOpen && !selecting,
                 portrait = portrait,
                 wide = expanded,
                 inSet = inSet,
@@ -466,11 +472,12 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
 }
 
 /**
- * The library on every window wider than a phone's (T1, T9): the rail, or on a tablet in landscape the side menu with
- * the sections' counts ([sidebar]) that folds into it; then the large title, the filter row on All scores and a
- * composer's scores, the banner and the scores, with the selection's actions at the foot while selecting. The opaque
- * menu slides over the rail and off it on its own layer, the rail staying put under it, so the strip is never empty
- * (#181); the rest takes its new width at once and is only moved, so its grid changes its columns once, not at every step.
+ * The library on every window wider than a phone's (T1, T9): the rail, or on a tablet the side menu with the sections'
+ * counts ([sidebar]) that folds into it ([foldable]); then the large title, the filter row on All scores and a
+ * composer's scores, the banner and the scores, with the selection's actions at the foot while selecting. The menu
+ * widens out of the rail and folds back into it ([NavMenu]), ☰ and the sections keeping their place, and the rest
+ * narrows and widens with it, its start on the menu's edge at every frame, so nothing is cut or drawn twice (#201). Its
+ * grid takes its new columns once, as the change starts.
  */
 @Composable
 private fun LargeLibrary(
@@ -478,6 +485,8 @@ private fun LargeLibrary(
     onAction: (Action) -> Unit,
     chrome: Chrome,
     sidebar: Boolean,
+    open: Animatable<Float, AnimationVector1D>,
+    foldable: Boolean,
     canUnfold: Boolean,
     portrait: Boolean,
     wide: Boolean,
@@ -497,41 +506,36 @@ private fun LargeLibrary(
     // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
     val filters = selection == null && !inSet && filtersApply(snapshot.sectionKey)
     Box(Modifier.fillMaxSize().clipToBounds()) {
-        val panel = updateTransition(sidebar, label = "side panel")
-        val shown by panel.animateFloat({ NotaeMotion.medium() }, label = "side panel shown") { if (it) 1f else 0f }
-        val toEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        // The rail stays, opaque, under the menu while the menu slides over it or off it.
-        if (!inPane && (!sidebar || panel.currentState != panel.targetState)) {
-            NavRail(
-                snapshot,
-                onAction,
-                Modifier
-                    .width(railWidth)
-                    .fillMaxHeight()
-                    .testTag(if (slim) SLIM_RAIL_TAG else RAIL_TAG)
-                    .screenBar("rail", still = true),
-                slim = slim,
-                onUnfold = if (canUnfold) ({ onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = false)) }) else null,
-            )
-        }
-        if (!inPane && (panel.currentState || panel.targetState)) {
-            SidePanel(
-                snapshot,
-                onAction,
-                { onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = true)) },
-                Modifier
-                    .width(SIDE_PANEL_WIDTH)
-                    .fillMaxHeight()
-                    .graphicsLayer { translationX = (shown - 1f) * PANEL_SPAN.toPx() * toEnd }
-                    .testTag(SIDE_PANEL_TAG)
-                    .screenBar("sidePanel", still = true),
-            )
+        if (!inPane) {
+            // One bar for the rail and the menu, which stays put under a screen without it sliding over it (#181).
+            if (slim) {
+                NavRail(snapshot, onAction, Modifier.width(railWidth).fillMaxHeight().testTag(SLIM_RAIL_TAG).screenBar("nav", still = true), slim = true)
+            } else {
+                NavMenu(
+                    snapshot,
+                    onAction,
+                    open = { open.value },
+                    folded = !sidebar,
+                    onToggle = if (foldable) ({ onAction(Action.SetSidebarCollapsed(portrait = portrait, collapsed = sidebar)) }) else null,
+                    canUnfold = canUnfold,
+                    modifier = Modifier.testTag(if (sidebar) SIDE_PANEL_TAG else RAIL_TAG).screenBar("nav", still = true),
+                )
+            }
         }
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (inPane) 0.dp else if (sidebar) PANEL_SPAN else railSpan, end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
-                .graphicsLayer { translationX = (shown - if (sidebar) 1f else 0f) * (PANEL_SPAN - railSpan).toPx() * toEnd },
+                .layout { measurable, constraints ->
+                    // On the menu's edge at every frame: the rail's and its gap, widening into the menu's and its own.
+                    val start = when {
+                        inPane -> 0
+                        slim -> railSpan.roundToPx()
+                        else -> lerp(railSpan.toPx(), PANEL_SPAN.toPx(), open.value).roundToInt()
+                    }
+                    val placeable = measurable.measure(constraints.offset(horizontal = -start))
+                    layout(placeable.width + start, placeable.height) { placeable.placeRelative(start, 0) }
+                }
+                .padding(end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp),
             verticalArrangement = collapsingGaps(if (slim) 8.dp else 12.dp),
         ) {
             // Each bar on its own, so the column keeps its children (its gaps count them).
@@ -716,36 +720,6 @@ private fun Header(
                 }
             }
         }
-    }
-}
-
-/**
- * The side menu (T1): ☰, which folds it into the rail, and the app's name; the sections with their counts; Settings.
- */
-@Composable
-private fun SidePanel(snapshot: Snapshot, onAction: (Action) -> Unit, onFold: () -> Unit, modifier: Modifier) {
-    val c = NotaeTheme.colors
-    Column(modifier.background(c.background).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.height(56.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(stringResource(R.string.library_hide_sidebar), painterResource(R.drawable.ic_menu), onFold)
-            Text(
-                stringResource(R.string.brand_name),
-                color = c.foreground,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        snapshot.sections.forEach { section ->
-            SidebarItem(
-                sectionTitle(section.title),
-                { onAction(Action.SelectSection(section.key)) },
-                icon = painterResource(sectionIcon(section.key)),
-                count = section.count.toCount(),
-                selected = navSelected(section.key, snapshot.sectionKey),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        SidebarItem(stringResource(R.string.screen_settings), { onAction(Action.OpenSettings) }, icon = painterResource(R.drawable.ic_settings))
     }
 }
 

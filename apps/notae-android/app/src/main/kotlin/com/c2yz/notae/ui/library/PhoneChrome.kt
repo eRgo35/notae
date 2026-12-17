@@ -695,17 +695,12 @@ private fun DoneBar(onAction: (Action) -> Unit) {
 }
 
 /**
- * The sections down the side, with Settings at the foot, on every window wider than a phone's; ☰ at its head unfolds
- * the side menu ([onUnfold]) where it can show. A [slim] rail
- * (a short window) shows icons only, each read as its label, in 56 dp rows: 4 × 56 + 3 × 4 + 16 + 48 = 300 dp of 360.
+ * The sections down the side of a short window, with Settings at the foot ([slim]; wider windows have [NavMenu]): icons
+ * only, each read as its label, in 56 dp rows: 4 × 56 + 3 × 4 + 16 + 48 = 300 dp of 360.
  */
 @Composable
-internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false, onUnfold: (() -> Unit)? = null) {
+internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modifier, slim: Boolean = false) {
     Column(modifier.padding(vertical = if (slim) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // ☰ on a tablet's rail, where the side menu can unfold (T9).
-        onUnfold?.let {
-            IconButton(stringResource(R.string.library_show_sidebar), painterResource(R.drawable.ic_menu), it, Modifier.padding(bottom = 8.dp).screenBar("sidebarToggle"))
-        }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             snapshot.sections.forEach { section ->
                 NavItem(
@@ -726,7 +721,7 @@ internal fun NavRail(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: M
 
 /** A section's label under its icon: All scores is shortened, so the label fits at large text in every language. */
 @Composable
-private fun navLabel(title: SectionTitle): String =
+internal fun navLabel(title: SectionTitle): String =
     if (title == SectionTitle.All) stringResource(R.string.nav_all) else sectionTitle(title)
 
 /** One destination of the bottom bar or the rail; read as its label, selected or not. */

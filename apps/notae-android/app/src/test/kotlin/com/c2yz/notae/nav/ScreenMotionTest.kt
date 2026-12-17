@@ -14,8 +14,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.drawToBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -249,25 +258,25 @@ class ScreenMotionTest {
 
         halfway(selecting(ave))
         val gridMiddle = bounds(grid).single()
-        val gridWidthMiddle = size(grid).width
+        val listWidthMiddle = size(hasTestTag(LIST_PANE_TAG)).width
         val backMiddle = bounds(detailsBack).single()
         finish()
         val gridOpen = bounds(grid).single()
         val backOpen = bounds(detailsBack).single()
-        // The list takes its narrow width as the pane starts to open, and moves to the start with the side panel hiding.
-        assertEquals("the list is at its new width while the pane opens", size(grid).width, gridWidthMiddle)
+        // The list takes its narrow width as the pane starts to open, and its start follows the side menu folding (#201).
+        assertEquals("the list is at its new width while the pane opens", size(hasTestTag(LIST_PANE_TAG)).width, listWidthMiddle)
         assertTrue("the list moves to the start with the side panel: $gridOpen <- $gridMiddle", gridMiddle.left > gridOpen.left + 100f)
         assertEquals("the list stays at its height", gridOpen.top, gridMiddle.top)
         assertTrue("the pane comes in from the end: $backOpen <- $backMiddle", backMiddle.left > backOpen.left + 100f)
 
         halfway(Fixture.library())
         val gridClosing = bounds(grid).single()
-        val gridWidthClosing = size(grid).width
+        val listWidthClosing = size(hasTestTag(LIST_PANE_TAG)).width
         val backClosing = bounds(detailsBack).single()
         finish()
-        // The list takes its full width as the pane starts to close, under the pane sliding away, and moves to the end
-        // with the side panel coming back.
-        assertEquals("the list is at its new width while the pane closes", size(grid).width, gridWidthClosing)
+        // The list takes its full width as the pane starts to close, under the pane sliding away, and its start follows
+        // the side menu coming back.
+        assertEquals("the list is at its new width while the pane closes", size(hasTestTag(LIST_PANE_TAG)).width, listWidthClosing)
         assertTrue("the list moves to the end with the side panel: ${bounds(grid)} <- $gridClosing", gridClosing.left < bounds(grid).single().left - 100f)
         assertTrue("the pane leaves to the end: $backOpen -> $backClosing", backClosing.left > backOpen.left + 100f)
         assertTrue("the pane is gone", bounds(detailsBack).isEmpty())
@@ -476,34 +485,33 @@ class ScreenMotionTest {
         assertTrue("the sets' empty card shows on the way back: $shown", shown.all { it == 0 })
     }
 
+    /** The grid's columns: the score cards level with the first one. */
+    private fun columns(): Int {
+        val cards = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(GRID_TAG)) and !hasContentDescription("More actions", substring = true), useUnmergedTree = false)
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.ContentDescription) != null }
+        val top = cards.first().boundsInRoot.top
+        return cards.count { kotlin.math.abs(it.boundsInRoot.top - top) < 1f }
+    }
+
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun the_side_panel_slides_and_the_grid_changes_its_columns_once() {
+    fun the_menu_folds_and_the_grid_changes_its_columns_once() {
         val shown = Fixture.library()
         val hidden = shown.copy(layout = shown.layout.copy(sidebarCollapsedLandscape = true))
         show(shown)
         for (to in listOf(hidden, shown)) {
-            val panelFrom = bounds(sidePanel)
-            val before = size(grid).width
+            val before = columns()
             compose.mainClock.autoAdvance = false
             snapshot = to
-            val sizes = mutableListOf<Int>()
-            val panel = mutableListOf<Rect>()
-            repeat(PANEL_FRAMES) {
+            val counts = List(PANEL_FRAMES) {
                 compose.mainClock.advanceTimeByFrame()
                 compose.waitForIdle()
-                sizes += size(grid).width
-                panel += bounds(sidePanel)
+                columns()
             }
             finish()
-            val panelTo = bounds(sidePanel)
-            // The grid takes its new width, and so its new columns, on the first frame of the change, and keeps it while it
-            // moves.
-            assertEquals("the grid's width changes once: $sizes", listOf(size(grid).width), sizes.dropWhile { it == before }.distinct())
-            // The panel is on its way between showing and gone, at the start of the line.
-            val restEnd = (panelFrom + panelTo).single().right
-            val middle = panel.filter { it.width > 0f }.map { it.right }
-            assertTrue("the panel slides at the start: $restEnd, $middle", middle.any { it < restEnd - 50f && it > 50f })
+            // The grid takes its new columns on the change's first frames and keeps them while its width follows the menu.
+            assertEquals("the grid's columns change once: $counts", listOf(columns()), counts.dropWhile { it == before }.distinct())
         }
     }
 
@@ -519,24 +527,21 @@ class ScreenMotionTest {
         return off
     }
 
-    /**
-     * Sends [next] and draws its change a frame at a time: on each frame, wherever the opaque side panel does not lie over
-     * the rail's [strip], the rail shows there as it rests in one of its states ([atRest]), never faded nor gone.
-     */
-    private fun assertRailOrPanel(change: String, strip: Rect, atRest: List<Bitmap>, next: Snapshot) {
+    /** Sends [next] and lays its change out a frame at a time: on each frame the rail or the menu covers the rail's [strip]. */
+    private fun assertRailOrPanel(change: String, strip: Rect, next: Snapshot) {
         compose.mainClock.autoAdvance = false
         snapshot = next
         val frames = List(PANEL_FRAMES * 2) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
-            val panelEnd = bounds(sidePanel).filter { it.width > 0f }.maxOfOrNull { it.right + EDGE_SLACK } ?: strip.left
-            atRest.minOf { offRest(strip, panelEnd, strip.top, it) }
+            nav()
         }
         finish()
-        assertTrue("$change: the rail shows off its rest beside the panel: $frames", frames.all { it == 0 })
+        assertTrue("$change: the strip is left empty: $strip, $frames", frames.all { it != null && it.left <= strip.left && it.right >= strip.right })
     }
 
-    // #181: the rail stays opaque under the side panel, which slides over it and off it.
+    // #181, #201: the rail and the menu are one, which widens out of the rail's strip and folds back into it, so the strip
+    // is never empty.
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun the_rail_or_the_side_panel_fills_the_strip_at_every_frame() {
@@ -544,19 +549,13 @@ class ScreenMotionTest {
         val hidden = shown.copy(layout = shown.layout.copy(sidebarCollapsedLandscape = true))
         show(hidden)
         val strip = bounds(rail).single()
-        val atRest = compose.activity.window.decorView.drawToBitmap()
-        assertRailOrPanel("showing the panel", strip, listOf(atRest), shown)
-        assertRailOrPanel("hiding the panel", strip, listOf(atRest), hidden)
+        assertRailOrPanel("showing the panel", strip, shown)
+        assertRailOrPanel("hiding the panel", strip, hidden)
         assertEquals("the rail ends where it was", strip, bounds(rail).single())
-        // Beside the details, the rail as it rests there, without the control that unfolds the menu, which it takes back
-        // as the menu starts to come back.
-        snapshot = selecting(ave)
-        finish()
-        val besideDetails = compose.activity.window.decorView.drawToBitmap()
         snapshot = shown
         finish()
-        assertRailOrPanel("the details opening", strip, listOf(besideDetails, atRest), selecting(ave))
-        assertRailOrPanel("the details closing", strip, listOf(besideDetails, atRest), shown)
+        assertRailOrPanel("the details opening", strip, selecting(ave))
+        assertRailOrPanel("the details closing", strip, shown)
     }
 
     // #181: Settings, which has no rail, slides over the rail and off it: wherever Settings has not slid to, the rail shows
@@ -621,6 +620,149 @@ class ScreenMotionTest {
         finish()
         assertTrue("the change starts: $frames", frames.any { it.first })
         assertTrue("Sets is chosen from the change's first frame: $frames", frames.filter { it.first }.all { it.second })
+    }
+
+    /** The section rows of the rail or the side menu: Favorites' place, and ☰'s, whichever of the two shows. */
+    private val favoritesItem = hasClickAction() and hasAnyDescendant(hasText("Favorites"))
+    private val menuToggle = hasContentDescription("Show sidebar") or hasContentDescription("Hide sidebar")
+
+    /** One frame of the rail turning into the side menu or back. */
+    private data class MenuFrame(val nav: Rect?, val grids: List<Rect>, val items: List<Float>, val toggles: List<Float>)
+
+    /** The rail or the side menu that shows: the widest one drawn. */
+    private fun nav(): Rect? = (bounds(sidePanel) + bounds(rail)).filter { it.width > 0f }.maxByOrNull { it.right }
+
+    private fun menuFrame() = MenuFrame(nav(), bounds(grid).filter { it.width > 0f }, bounds(favoritesItem).map { it.top }, bounds(menuToggle).map { it.top })
+
+    /** With the clock paused, [change] begins it, and the window is laid out a frame at a time past the 220 ms change. */
+    private fun menuFrames(change: () -> Unit): List<MenuFrame> {
+        compose.mainClock.autoAdvance = false
+        change()
+        val frames = List(PANEL_FRAMES * 2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            menuFrame()
+        }
+        finish()
+        return frames
+    }
+
+    /**
+     * #201: on every frame of the rail turning into the side menu or back, ☰ and the section rows stay where they rest,
+     * the menu's edge moves between the rail's and its own (it widens, never jumps to its width), the content is drawn
+     * once and its start follows the menu's edge, and, unless the details pane narrows the list, its end stays put.
+     */
+    private fun assertOneMotion(change: String, from: MenuFrame, to: MenuFrame, frames: List<MenuFrame>, endStays: Boolean = true) {
+        val itemTop = (from.items + to.items).distinct()
+        val toggleTop = (from.toggles + to.toggles).distinct()
+        assertEquals("$change: the rows rest at one height: $from, $to", 1, itemTop.size)
+        assertEquals("$change: ☰ rests at one height: $from, $to", 1, toggleTop.size)
+        val gaps = listOf(from, to).map { it.grids.single().left - it.nav!!.right }
+        val rails = listOf(from.nav!!.right, to.nav!!.right).sorted()
+        frames.forEachIndexed { index, frame ->
+            assertTrue("$change, frame $index: the rows stay: ${frame.items} vs $itemTop", frame.items.isNotEmpty() && frame.items.all { it == itemTop.single() })
+            assertTrue("$change, frame $index: ☰ stays: ${frame.toggles} vs $toggleTop", frame.toggles.isNotEmpty() && frame.toggles.all { it == toggleTop.single() })
+            assertEquals("$change, frame $index: the content is drawn once: ${frame.grids}", 1, frame.grids.size)
+            val nav = frame.nav ?: error("$change, frame $index: neither the rail nor the menu shows")
+            assertTrue("$change, frame $index: the menu's edge between the rail's and its own: $nav, $rails", nav.right >= rails[0] - 1f && nav.right <= rails[1] + 1f)
+            val gap = frame.grids.single().left - nav.right
+            assertTrue("$change, frame $index: the content follows the menu's edge: $gap, at rest $gaps", gap >= gaps.min() - 1f && gap <= gaps.max() + 1f)
+            if (endStays) assertEquals("$change, frame $index: the content's end stays", to.grids.single().right, frame.grids.single().right, 1f)
+        }
+        val edges = frames.mapNotNull { it.nav?.right }
+        assertTrue("$change: the menu widens or narrows through the frames, not at once: $edges", edges.count { it > rails[0] + 20f && it < rails[1] - 20f } >= 3)
+        assertTrue("$change: the edge moves one way: $edges", edges.zipWithNext().all { (a, b) -> b >= a - 0.5f } || edges.zipWithNext().all { (a, b) -> b <= a + 0.5f })
+    }
+
+    // #201: ☰ and the rows stay where they are with or without the details pane, and in the selection mode.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_rail_keeps_its_rows_with_and_without_the_details_and_while_selecting() {
+        val folded = Fixture.library().let { it.copy(layout = it.layout.copy(sidebarCollapsedLandscape = true)) }
+        show(folded)
+        val alone = menuFrame()
+        snapshot = selecting(ave, folded)
+        finish()
+        val beside = menuFrame()
+        snapshot = folded
+        finish()
+        compose.onNodeWithContentDescription("Agnus Dei").performSemanticsAction(SemanticsActions.OnLongClick)
+        finish()
+        val picking = menuFrame()
+        compose.onNodeWithText("1 selected").assertExists()
+        for ((name, frame) in listOf("beside the details" to beside, "while selecting" to picking)) {
+            assertEquals("☰ $name: $alone, $frame", alone.toggles, frame.toggles)
+            assertEquals("the rows $name: $alone, $frame", alone.items, frame.items)
+        }
+    }
+
+    // #201: ☰ opens the menu out of the rail and folds it back, the content following the menu's edge.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_menu_widens_from_the_rail_and_folds_back_in_one_motion() {
+        val shown = Fixture.library()
+        val folded = shown.copy(layout = shown.layout.copy(sidebarCollapsedLandscape = true))
+        show(folded)
+        val rest = menuFrame()
+        val opening = menuFrames { snapshot = shown }
+        val open = menuFrame()
+        assertOneMotion("opening", rest, open, opening)
+        val closing = menuFrames { snapshot = folded }
+        assertOneMotion("closing", open, menuFrame(), closing)
+
+        snapshot = folded
+        finish()
+        film("menu-open-landscape") { snapshot = shown }
+        film("menu-close-landscape") { snapshot = folded }
+    }
+
+    // #201: the details pane folds the menu into the rail as it opens, and closing it unfolds the menu, in one motion.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_details_fold_the_menu_into_the_rail_in_one_motion() {
+        show(Fixture.library())
+        val open = menuFrame()
+        val folding = menuFrames { snapshot = selecting(ave) }
+        val beside = menuFrame()
+        assertOneMotion("the details opening", open, beside, folding, endStays = false)
+        val unfolding = menuFrames { snapshot = Fixture.library() }
+        assertOneMotion("the details closing", beside, menuFrame(), unfolding, endStays = false)
+    }
+
+    // #201: the selection mode folds the menu into the rail as it starts, and unfolds it as it ends, in one motion.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun selecting_folds_the_menu_into_the_rail_in_one_motion() {
+        show(Fixture.library())
+        val open = menuFrame()
+        val tile = compose.onNodeWithContentDescription("Agnus Dei")
+        val folding = menuFrames { tile.performSemanticsAction(SemanticsActions.OnLongClick) }
+        val picking = menuFrame()
+        assertOneMotion("selecting", open, picking, folding)
+        val unfolding = menuFrames { tile.performSemanticsAction(SemanticsActions.OnClick) }
+        assertOneMotion("done selecting", picking, menuFrame(), unfolding)
+    }
+
+    // #201, as the maintainer's tablet showed it: Recent with the details open, then All scores from the rail, which
+    // closes the details; the coming section's menu widens from the rail rather than showing at its width at once.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun a_section_chosen_beside_the_details_unfolds_the_menu_from_the_rail() {
+        val recent = Fixture.library().copy(sectionKey = "recent", title = SectionTitle.Recent)
+        show(selecting(ave, recent))
+        val rest = menuFrame()
+        val frames = menuFrames { snapshot = Fixture.library() }
+        val open = menuFrame()
+        val rails = listOf(rest.nav!!.right, open.nav!!.right)
+        val edges = frames.mapNotNull { it.nav?.right }
+        assertTrue("the menu widens through the frames: $edges, $rails", edges.count { it > rails.min() + 20f && it < rails.max() - 20f } >= 3)
+        assertTrue("the edge moves one way: $edges", edges.zipWithNext().all { (a, b) -> b >= a - 0.5f })
+        frames.forEachIndexed { index, frame ->
+            assertTrue("frame $index: the rows stay: ${frame.items} vs ${rest.items}", frame.items.isNotEmpty() && frame.items.all { it == rest.items.single() })
+        }
+        snapshot = selecting(ave, recent)
+        finish()
+        film("menu-section-beside-details-landscape") { snapshot = Fixture.library() }
     }
 
     @Test
