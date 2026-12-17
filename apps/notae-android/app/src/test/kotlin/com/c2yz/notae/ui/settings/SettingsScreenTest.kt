@@ -128,7 +128,7 @@ class SettingsScreenTest {
         val order = listOf(
             "Library", "Folder · NotaeRef", "Sync", "Off",
             "Opening scores", "Notae · Automatic", "Library view", "Normal", "Language", "System default",
-            "Backup", "Sets and favorites", "About Notae", "Version 0.5.0 · Tour",
+            "Backup", "Sets and favorites", "About Notæ", "Version 0.5.0 · Tour",
         )
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
         assertEquals("in order: $order\n$tops", tops.sorted(), tops)
@@ -143,7 +143,7 @@ class SettingsScreenTest {
     @Test
     fun about_show_tour_dispatches() {
         show(settings())
-        open("About Notae")
+        open("About Notæ")
 
         compose.onNodeWithText("A short walk through the app").assertIsDisplayed()
         open("Show the tour")
@@ -362,7 +362,7 @@ class SettingsScreenTest {
         show(settings())
 
         // Every entry opens its own page, and Back comes back to the list.
-        for (row in listOf("Library", "Sync", "Opening scores", "Library view", "Language", "Backup", "About Notae")) {
+        for (row in listOf("Library", "Sync", "Opening scores", "Library view", "Language", "Backup", "About Notæ")) {
             open(row)
             compose.onNodeWithText("Folder · NotaeRef").assertDoesNotExist()
             back()
@@ -497,10 +497,20 @@ class SettingsScreenTest {
         compose.onNodeWithText("20 scores · 3 to fix", useUnmergedTree = true).assertExists()
     }
 
+    /** About shows the name as Notæ, in the list and as the page's title; a screen reader reads Notae (#204). */
+    @Test
+    fun about_shows_notae_with_the_ligature() {
+        show(settings())
+
+        compose.onNodeWithText("About Notæ", useUnmergedTree = true).assertIsDisplayed().assert(hasContentDescription("About Notae"))
+        open("About Notæ")
+        compose.onNode(hasText("About Notæ") and isHeading()).assertIsDisplayed().assert(hasContentDescription("About Notae"))
+    }
+
     @Test
     fun about_page_has_version_tour_and_licences() {
         show(settings())
-        open("About Notae")
+        open("About Notæ")
 
         val order = listOf("Version", "0.5.0", "Show the tour", "Open-source licenses")
         val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
@@ -665,7 +675,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("Eksportuj sety i\u00a0ulubione").assertIsDisplayed()
         compose.onNodeWithText("Importuj sety i\u00a0ulubione").assertIsDisplayed()
         back()
-        open("O\u00a0aplikacji Notae")
+        open("O\u00a0aplikacji Notæ")
         compose.onNodeWithText("Pokaż przewodnik").assertIsDisplayed()
         compose.onNodeWithText("Licencje open source").assertIsDisplayed()
     }
@@ -698,7 +708,7 @@ class SettingsScreenTest {
             "Library view" to "Normal",
             "Language" to "System default",
             "Backup" to "Sets and favorites",
-            "About Notae" to "Version 0.5.0 · Tour",
+            "About Notæ" to "Version 0.5.0 · Tour",
         )
         val tops = entries.map { (title, value) ->
             entry(title).assertIsDisplayed().assert(hasText(value))
@@ -724,9 +734,9 @@ class SettingsScreenTest {
         val title = compose.onNode(hasText("Library") and isHeading()).getBoundsInRoot().left
         val card = compose.onNode(hasText("Folder on this device") and isSelectable()).getBoundsInRoot().left
         assertEquals(title.value, card.value, 0.5f)
-        entry("About Notae").performClick()
+        entry("About Notæ").performClick()
         compose.waitForIdle()
-        val about = compose.onNode(hasText("About Notae") and isHeading()).getBoundsInRoot().left
+        val about = compose.onNode(hasText("About Notæ") and isHeading()).getBoundsInRoot().left
         val version = compose.onNodeWithText("Version", useUnmergedTree = true).getBoundsInRoot().left
         // The row's text is 20 dp into its card.
         assertEquals(about.value, version.value - 20f, 0.5f)
@@ -738,7 +748,7 @@ class SettingsScreenTest {
     fun two_panes_about_shows_the_tour() {
         show(settings())
 
-        entry("About Notae").performClick()
+        entry("About Notæ").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Show the tour").assertIsDisplayed().performClick()
         compose.waitForIdle()
@@ -751,10 +761,10 @@ class SettingsScreenTest {
     fun choosing_entry_swaps_right_pane() {
         show(settings())
 
-        entry("About Notae").performClick()
+        entry("About Notæ").performClick()
         compose.waitForIdle()
-        entry("About Notae").assertIsSelected()
-        compose.onNode(hasText("About Notae") and isHeading()).assertIsDisplayed()
+        entry("About Notæ").assertIsSelected()
+        compose.onNode(hasText("About Notæ") and isHeading()).assertIsDisplayed()
         compose.onNodeWithText("Show the tour").assertIsDisplayed()
         compose.onNodeWithText("Where the scores come from").assertDoesNotExist()
 
@@ -865,10 +875,10 @@ class SettingsScreenTest {
 
     @Test fun shot_sync_on_phone_dark() = shot("settings-sync-on", syncOn(), phone = true, dark = true, page = listOf("Sync"))
 
-    @Test fun shot_about_phone_light() = shot("settings-about", settings(), phone = true, dark = false, page = listOf("About Notae"))
+    @Test fun shot_about_phone_light() = shot("settings-about", settings(), phone = true, dark = false, page = listOf("About Notæ"))
 
     @Test fun shot_about_tablet_dark() = shot("settings-about", settings(), phone = false, dark = true) {
-        entry("About Notae").performClick()
+        entry("About Notæ").performClick()
     }
 
     @Test fun shot_backup_tablet_light() = shot("settings-backup", settings().let { it.copy(settings = it.settings.copy(lastExport = EXPORTED)) }, phone = false, dark = false) {

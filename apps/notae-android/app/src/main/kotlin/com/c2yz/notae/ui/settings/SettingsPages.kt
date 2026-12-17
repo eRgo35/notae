@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import java.text.DateFormat
 import java.util.Date
@@ -138,11 +139,15 @@ internal val ROW_INSET = 20.dp
 internal fun RowText(title: String, value: String?, detail: String?, modifier: Modifier = Modifier, alarm: Boolean = false) {
     val c = NotaeTheme.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, color = c.foreground, fontSize = 16.sp)
+        Text(title, Modifier.readAsNotae(title), color = c.foreground, fontSize = 16.sp)
         value?.let { Text(it, color = if (alarm) c.error else c.accentText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         detail?.let { Text(it, color = c.muted, fontSize = 14.sp) }
     }
 }
+
+/** A text with the name written Notæ is read by a screen reader as the word Notae (#204). */
+internal fun Modifier.readAsNotae(text: String): Modifier =
+    if ('æ' in text) semantics { contentDescription = text.replace("æ", "ae") } else this
 
 /**
  * A row that does something: its text, then a › at the end when it opens a page or a picker ([chevron]); a row that

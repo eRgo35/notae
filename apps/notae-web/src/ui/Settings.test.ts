@@ -118,14 +118,14 @@ test('settings_list_and_page_side_by_side_at_1280', async () => {
     ['Library', 'Sync'],
     ['Opening scores', 'Library view', 'Language'],
     ['Backup'],
-    ['About Notae'],
+    ['About Notæ'],
   ]);
   expect(entry(target, 'Library').getAttribute('aria-current')).toBe('page');
   expect(pageTitle(target)).toBe('Library');
   expect(list.getBoundingClientRect().right).toBeLessThanOrEqual(
     shownPage.getBoundingClientRect().left,
   );
-  expect(entry(target, 'About Notae').querySelector('.value')?.textContent).toBe(
+  expect(entry(target, 'About Notæ').querySelector('.value')?.textContent).toBe(
     `Version ${__NOTAE_VERSION__} · Tour`,
   );
   expect(entry(target, 'Language').querySelector('.value')?.textContent).toBe('System default');
@@ -173,7 +173,7 @@ test('back() closes a narrow page first, and leaves the rest to the app', async 
   const target = await render([], snapshot, { width: 700 });
   const settings = shown as { back: () => boolean };
   expect(settings.back()).toBe(false);
-  await open(target, 'About Notae');
+  await open(target, 'About Notæ');
   expect(settings.back()).toBe(true);
   flushSync();
   expect(target.querySelector('.page')).toBeNull();
@@ -424,7 +424,7 @@ test('about_show_tour_sends', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
   // On About, as on Android; the tour shows over the library, so Settings closes.
-  await open(target, 'About Notae');
+  await open(target, 'About Notæ');
   expect(row(target, 'Show the tour')!.querySelector('.value')?.textContent).toBe(
     'A short walk through the app',
   );
@@ -435,7 +435,9 @@ test('about_show_tour_sends', async () => {
 test('the About page shows the version and opens the licenses', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
-  await open(target, 'About Notae');
+  await open(target, 'About Notæ');
+  // Shown as Notæ, read as the word Notae (#204).
+  expect(target.querySelector('.page h2')?.getAttribute('aria-label')).toBe('About Notae');
   const names = [...target.querySelectorAll('.page .card .name')].map((n) => n.textContent?.trim());
   expect(names).toEqual(['Version', 'Show the tour', 'Open-source licenses']);
   expect(target.querySelector('.page .card .row:not(button)')?.textContent).toContain(
@@ -448,7 +450,7 @@ test('the About page shows the version and opens the licenses', async () => {
 
 test("a page's title and its cards start on one left edge", async () => {
   const target = await render([], snapshot);
-  for (const name of ['Library', 'Backup', 'About Notae']) {
+  for (const name of ['Library', 'Backup', 'About Notæ']) {
     await open(target, name);
     const title = target.querySelector('.page h2')!.getBoundingClientRect().left;
     const card = target.querySelector('.page .card')!.getBoundingClientRect().left;

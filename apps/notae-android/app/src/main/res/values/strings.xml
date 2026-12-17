@@ -76,7 +76,9 @@
     <string name="setup_error_permission_denied">the platform refused to grant the SAF permission</string>
     <string name="setup_error_other">storage error: %1$s</string>
     <!-- Library (Task 13): English copied from 0.3.0. -->
-    <string name="brand_name" translatable="false">Notae</string>
+    <string name="brand_name" translatable="false">Notæ</string>
+    <!-- How a screen reader reads the name: as the word, not letter by letter. -->
+    <string name="brand_name_spoken" translatable="false">Notae</string>
     <string name="section_all">All scores</string>
     <string name="nav_all">All</string>
     <string name="section_recent">Recent</string>
@@ -267,7 +269,7 @@
     <string name="settings_conflicts_hint">Scores that share a number with another. Give one of them a new number in its details.</string>
     <string name="settings_failures">Files that could not be read</string>
     <string name="settings_failures_hint">PDFs Notae could not open. Check that they open on a computer, then scan again.</string>
-    <string name="settings_about">About Notae</string>
+    <string name="settings_about">About Notæ</string>
     <string name="settings_version">Version</string>
     <string name="settings_no_browser">No app can open the link</string>
     <string name="settings_licenses">Open-source licenses</string>

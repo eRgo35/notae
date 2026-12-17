@@ -70,6 +70,7 @@
   /** The page chosen in the list; a wide window shows the first until another is chosen. */
   let chosen = $state<SettingsPage | null>(null);
   const page = $derived(wide ? (chosen ?? 'library') : chosen);
+  const title = $derived(page === null ? '' : t(ENTRIES.find(([entry]) => entry === page)![1]));
   let kept = $state<StorageState | null>(null);
   let region = $state<HTMLElement>();
 
@@ -215,8 +216,12 @@
             <Icon name="back" />
           </button>
         {/if}
-        <h2 id="settings-page-title">
-          {t(ENTRIES.find(([entry]) => entry === page)![1])}
+        <!-- Shown as Notæ, read as the word Notae (#204). -->
+        <h2
+          id="settings-page-title"
+          aria-label={title.includes('æ') ? title.replace('æ', 'ae') : undefined}
+        >
+          {title}
         </h2>
       </header>
       <SettingsPages

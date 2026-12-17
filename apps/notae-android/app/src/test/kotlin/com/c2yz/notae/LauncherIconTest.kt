@@ -14,4 +14,12 @@ class LauncherIconTest {
         val icon = app.applicationInfo.icon
         assertEquals("mipmap/ic_launcher", if (icon == 0) "none" else app.resources.getResourceName(icon).substringAfter(':'))
     }
+
+    /** The name under the icon is written with the ligature (#204); the package stays com.c2yz.notae. */
+    @Test
+    fun the_launcher_label_is_notae_with_the_ligature() {
+        val app = RuntimeEnvironment.getApplication()
+        assertEquals("Notæ", app.applicationInfo.loadLabel(app.packageManager).toString())
+        assertEquals("com.c2yz.notae", app.packageName)
+    }
 }

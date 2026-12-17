@@ -53,7 +53,7 @@
     >
       <Icon name={rail ? 'panel-left-open' : 'panel-left-close'} />
     </button>
-    <span class="brand label" aria-hidden="true">Notae</span>
+    <span class="brand label" aria-hidden="true">Notæ</span>
   </div>
   {#each snapshot.sections as section (section.key)}
     <button

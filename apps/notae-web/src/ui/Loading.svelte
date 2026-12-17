@@ -27,7 +27,7 @@
       <rect x="273" y="196" width="15" height="106" />
     </g>
   </svg>
-  <p class="splash-name">Notae</p>
+  <p class="splash-name" role="img" aria-label="Notae">Notæ</p>
   <div class="splash-line"></div>
   <p class="splash-status" role="status">{t('screen_loading')}</p>
 </main>

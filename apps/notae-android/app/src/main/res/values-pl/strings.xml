@@ -271,7 +271,7 @@
     <string name="settings_conflicts_hint">Nuty, które mają ten sam numer co inne. Nadaj jednym z nich nowy numer w szczegółach.</string>
     <string name="settings_failures">Pliki, których nie udało się odczytać</string>
     <string name="settings_failures_hint">Pliki PDF, których Notae nie mogła otworzyć. Sprawdź, czy otwierają się na komputerze, i zeskanuj ponownie.</string>
-    <string name="settings_about">O aplikacji Notae</string>
+    <string name="settings_about">O aplikacji Notæ</string>
     <string name="settings_version">Wersja</string>
     <string name="settings_no_browser">Żadna aplikacja nie może otworzyć linku</string>
     <string name="settings_licenses">Licencje open source</string>

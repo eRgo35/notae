@@ -24,7 +24,7 @@ test('Polish plurals use few and many', () => {
 
 test('Polish falls back to English for untranslated strings', () => {
   setLanguage('pl');
-  expect(t('brand_name')).toBe('Notae');
+  expect(t('brand_name')).toBe('Notæ');
   expect(t('zip_choose')).toBe('Wybierz plik ZIP');
 });
 

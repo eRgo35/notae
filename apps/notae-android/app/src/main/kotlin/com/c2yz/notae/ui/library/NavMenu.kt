@@ -146,9 +146,11 @@ internal fun NavMenu(
                         enabled = !folded || canUnfold,
                     )
                     if (labelsBeside) {
+                        // Shown as Notæ, read as the word Notae.
+                        val spoken = stringResource(R.string.brand_name_spoken)
                         Text(
                             stringResource(R.string.brand_name),
-                            Modifier.align(Alignment.CenterStart).padding(start = ICON_CENTER_X + 24.dp + 12.dp).graphicsLayer { alpha = open() },
+                            Modifier.semantics { contentDescription = spoken }.align(Alignment.CenterStart).padding(start = ICON_CENTER_X + 24.dp + 12.dp).graphicsLayer { alpha = open() },
                             color = c.foreground,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,

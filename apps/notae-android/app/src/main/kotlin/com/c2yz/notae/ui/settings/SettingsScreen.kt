@@ -228,7 +228,7 @@ fun SettingsScreen(
                     )
                     Text(
                         shown.title(),
-                        Modifier.weight(1f).semantics { heading() },
+                        Modifier.weight(1f).readAsNotae(shown.title()).semantics { heading() },
                         color = c.foreground,
                         fontSize = screenTitleSize(narrow),
                         fontWeight = FontWeight.SemiBold,
@@ -350,7 +350,7 @@ private fun TwoPanes(
                 if (backTo != null) IconButton(stringResource(R.string.settings_page_back), painterResource(R.drawable.ic_arrow_back), goBack)
                 Text(
                     shown.title(),
-                    Modifier.weight(1f).semantics { heading() },
+                    Modifier.weight(1f).readAsNotae(shown.title()).semantics { heading() },
                     color = c.foreground,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,

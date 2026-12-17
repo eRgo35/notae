@@ -16,7 +16,7 @@ test('the licenses open from Settings and Back returns to it', async ({ page }) 
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText(/^Version \d+\.\d+\.\d+ · Tour$/)).toBeVisible();
 
-  await page.getByRole('button', { name: /^About Notae/ }).click();
+  await page.getByRole('button', { name: /^About Notæ/ }).click();
   await page.getByRole('button', { name: 'Open-source licenses' }).click();
   await expect(page.getByRole('heading', { name: 'Open-source licenses' })).toBeVisible();
   await expect(page.locator('pre').first()).toBeVisible();
@@ -47,7 +47,7 @@ test('the tour comes once over a new library, and About shows it again', async (
   await expect(tour).toBeHidden();
 
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: /^About Notae/ }).click();
+  await page.getByRole('button', { name: /^About Notæ/ }).click();
   await page.getByRole('button', { name: /^Show the tour/ }).click();
   await expect(tour).toHaveAccessibleName('Your library');
   await expect(page.locator('.groups li')).toHaveCount(12);
