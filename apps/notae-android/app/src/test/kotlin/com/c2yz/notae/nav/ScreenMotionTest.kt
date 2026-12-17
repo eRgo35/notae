@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.drawToBitmap
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -274,6 +275,34 @@ class ScreenMotionTest {
 
         film("details-in-landscape") { snapshot = selecting(ave) }
         film("details-out-landscape") { snapshot = Fixture.library() }
+    }
+
+    // #200: another score in the pane beside the list fades through in place: the one going fades out before the next one
+    // comes in, so no frame shows both, and the header (back, the position, the star, previous and next) stays put.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_pane_fades_through_to_another_score_without_overlap() {
+        val next = ave + 1
+        show(selecting(ave))
+        val header = listOf(detailsBack, hasContentDescription("Previous score"), hasContentDescription("Next score"))
+        val headerAtRest = header.map { bounds(it) }
+        fun inBody(title: String) = hasText(title) and hasAnyAncestor(hasTestTag(DETAILS_BODY_TAG))
+
+        compose.mainClock.autoAdvance = false
+        snapshot = selecting(next)
+        val frames = List(PANEL_FRAMES * 2) { index ->
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            header.forEachIndexed { at, matcher -> assertStill(matcher, headerAtRest[at], bounds(matcher)) }
+            Triple(index, bounds(inBody(rows[ave].title)).isNotEmpty(), bounds(inBody(rows[next].title)).isNotEmpty())
+        }
+        finish()
+        assertTrue("no frame shows both scores: $frames", frames.none { it.second && it.third })
+        assertTrue("the next score shows in the end", bounds(inBody(rows[next].title)).isNotEmpty() && bounds(inBody(rows[ave].title)).isEmpty())
+
+        snapshot = selecting(ave)
+        finish()
+        film("details-step-landscape") { snapshot = selecting(next) }
     }
 
     @Test
