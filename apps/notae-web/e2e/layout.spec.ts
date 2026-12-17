@@ -55,10 +55,12 @@ for (const width of [960, 1200]) {
       page.evaluate(() => {
         const list = document.querySelector<HTMLElement>('main.list')!;
         const paneLeft = document.querySelector('aside.pane')!.getBoundingClientRect().left;
-        // The list's own box, and whatever in it reaches further.
+        // The list's own box, and whatever in it reaches further. Only what is drawn: a score below the window is
+        // skipped (content-visibility: auto), and WebKit keeps the box it had before the pane opened (#192).
         let right = list.getBoundingClientRect().right;
         for (const element of list.querySelectorAll('.top *, .groups li')) {
-          right = Math.max(right, element.getBoundingClientRect().right);
+          const box = element.getBoundingClientRect();
+          if (box.top < window.innerHeight) right = Math.max(right, box.right);
         }
         return Math.max(right - paneLeft, list.scrollWidth - list.clientWidth);
       });
