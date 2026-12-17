@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use notae_app_core::data_files::{DataFiles, SqliteDataFiles};
 use notae_web::app::WebApp;
 use serde_json::Value;
 
@@ -496,4 +497,24 @@ fn sync_bindings_round_trip_json() {
         stored["seed_hex"].as_str().expect("a seed").to_owned(),
     );
     assert_eq!(sync()["phase"], "On");
+}
+
+#[test]
+fn an_unreadable_library_record_is_shown_as_an_error_not_the_welcome() {
+    let Opened { _dir: dir, app } = scanned();
+    drop(app);
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    SqliteDataFiles::open(&path("data.sqlite"))
+        .expect("data files")
+        .write("web/library-manifest.json", b"{ not json")
+        .expect("written");
+
+    let app = WebApp::open(&path("data.sqlite"), &path("index.sqlite")).expect("opened");
+    pump_to_idle(&app);
+
+    let snapshot: Value = serde_json::from_str(&app.snapshot_json()).expect("json");
+    let setup = &snapshot["screen"]["setup"];
+    assert_eq!(setup["type"], "Error", "{snapshot:#}");
+    assert_eq!(setup["error"]["type"], "Other", "{setup}");
+    assert_eq!(app.library_manifest(), None);
 }
