@@ -9,9 +9,27 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-17
+
+Notae 0.23.0 brings notes on bars in Line by line, a notation size setting, a reworked ⋮ menu and Settings, and motion that follows One UI. See
+[`docs/release-notes/v0.23.0.md`](docs/release-notes/v0.23.0.md).
+
 ### Added
 
 - Android and web app: notes on bars in Line by line, kept by bar number at every width, with a list per score; in the backup with sets and favorites. `notae build --notation` writes the bar maps they need; rebuild modern notation once (#215).
+- Android and web app: a notation size for Line by line, with side margins on tablets (#199); filters on Recent and Favorites (#205).
+- Web app: motion like the Android app; menus and filter choosers drop down from their button, and on a phone the choosers are a bottom sheet that closes when dragged down (#214).
+- `notae build --notation` draws six widths and packs each PDF with `qpdf` when it is installed.
+
+### Changed
+
+- The ⋮ menu holds Select, View and Sort (#207, #206); Settings is split into Library, Language, Backup and About (#212); the name is shown as Notæ (#204); tablets start in Relaxed, phones in Normal.
+- Phone, Line by line: notes up to a tenth larger with about 8 dp beside them (#217).
+
+### Fixed
+
+- Tablet: the rail and side menu are one control (#201), the large title folds on scroll (#202), Settings comes in as one screen (#203), the details pane fades between scores (#200), a score opens from a set in one motion (#208), portrait details come up from the bottom (#211), the side menu fits "Wszystkie utwory" (#218), fades at the filter row's edges (#219), one blue card beside details (#220).
+- The grid's scrollbar (#209); set cards without numbers (#210); a set note's Edit and Remove on the web (#216).
 
 ## [0.22.1] - 2026-12-17
 
