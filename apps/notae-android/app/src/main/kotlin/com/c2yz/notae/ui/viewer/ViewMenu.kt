@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -55,6 +56,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -82,6 +85,9 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /** The percentages the View menu offers. */
 internal val VIEWER_PERCENTS = listOf(50, 75, 100, 125, 150, 200)
 
+/** The View menu's notation size: the [percent] the notes show at, and the size a step [smaller] or [larger] sets; null at an end. */
+data class NotationStepper(val percent: Int, val smaller: Int?, val larger: Int?)
+
 /**
  * Material's gap between a menu and the window's top and bottom edges. A menu taller than the room below its anchor,
  * less this gap, is moved up over the anchor, so the View menu keeps within that room and scrolls instead.
@@ -98,7 +104,8 @@ private val MENU_EDGE_MARGIN = 48.dp
  *
  * With [lines] set (a score with native notation) a "Line by line" switch follows the Version group; it calls
  * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden, and a "White background"
- * switch ([whitePaper]) follows; it calls [onWhitePaper] and closes the menu.
+ * switch ([whitePaper], null in the light theme, where it is not offered) follows; it calls [onWhitePaper] and closes the menu. With [notation] (a drawing of a width on
+ * screen) a "Notation size" stepper follows: − and + call [onNotationSize] with the next size and leave the menu open.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
  * The menu opens below the button and never over the top bar: it is at most as tall as the room below the button,
@@ -118,9 +125,11 @@ fun BoxScope.ViewMenu(
     onVersion: (VersionChoice) -> Unit,
     lines: Boolean?,
     onLines: (Boolean) -> Unit,
-    whitePaper: Boolean,
+    whitePaper: Boolean?,
     onWhitePaper: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
+    notation: NotationStepper? = null,
+    onNotationSize: (Int) -> Unit = {},
 ) {
     val c = NotaeTheme.colors
     val (layout, pages, scale) = stored
@@ -183,10 +192,13 @@ fun BoxScope.ViewMenu(
             }
         }
         if (lines == true) {
-            SwitchRow(stringResource(R.string.viewer_view_white_paper), whitePaper) { on ->
-                onDismiss()
-                onWhitePaper(on)
+            whitePaper?.let {
+                SwitchRow(stringResource(R.string.viewer_view_white_paper), it) { on ->
+                    onDismiss()
+                    onWhitePaper(on)
+                }
             }
+            notation?.let { NotationSizeRow(it, onNotationSize) }
         }
         if (lines != true) {
             GroupTitle(stringResource(R.string.viewer_view_layout))
@@ -335,6 +347,46 @@ private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     ) {
         Text(label, Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
         NotaeSwitch(on)
+    }
+}
+
+/** "Notation size" with − and + round buttons around the percentage, as One UI's text size stepper. */
+@Composable
+private fun NotationSizeRow(stepper: NotationStepper, onSize: (Int) -> Unit) {
+    val c = NotaeTheme.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.viewer_view_notation_size), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)
+        StepButton(R.drawable.ic_remove, stringResource(R.string.viewer_view_notation_smaller), stepper.smaller, onSize)
+        Text(
+            stringResource(R.string.viewer_view_percent, stepper.percent),
+            Modifier.widthIn(min = 52.dp),
+            color = c.foreground,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        StepButton(R.drawable.ic_add, stringResource(R.string.viewer_view_notation_larger), stepper.larger, onSize)
+    }
+}
+
+/** A round 36 dp button on a 48 dp target that sets [size]; greyed out and inert without one. */
+@Composable
+private fun StepButton(icon: Int, label: String, size: Int?, onSize: (Int) -> Unit) {
+    val c = NotaeTheme.colors
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(enabled = size != null, role = Role.Button, onClickLabel = label) { size?.let(onSize) }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(c.field), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (size != null) c.foreground else c.muted.copy(alpha = 0.5f))
+        }
     }
 }
 

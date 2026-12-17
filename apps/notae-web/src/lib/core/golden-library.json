@@ -30,6 +30,7 @@
   "layout": {
     "library_view": "Grid",
     "native_notation": false,
+    "notation_size": 65,
     "open_scores_in": "Notae",
     "score_sort": "Number",
     "sets_sort": "Edited",

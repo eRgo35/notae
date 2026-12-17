@@ -138,6 +138,11 @@ const onLines = () => vi.waitFor(() => expect(labels()).toContain('Line 2 of 40'
 const key = (name: string) =>
   window.dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
 const scroller = () => document.querySelector('[role=img]')!.parentElement!;
+const lineBox = () => document.querySelector('[role=img]')!.getBoundingClientRect();
+const stepper = (name: string) =>
+  document.querySelector<HTMLButtonElement>(`dialog button[aria-label="${name}"]`);
+const sizeValue = () => text('dialog .stepper output');
+
 /** Lets what was started settle. */
 const settled = async () => {
   await tick();
@@ -171,6 +176,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  darkSpy?.mockRestore();
+  darkSpy = null;
   if (shown !== null) void unmount(shown);
   shown = null;
   document.body.replaceChildren();
@@ -249,10 +256,13 @@ test('#132: a scan of a score drawn once shows its pages, also with Native notat
 
 test('#131: a drawing much wider than its width is not used: the next that fits is, else the PDF', async () => {
   notationWidth = (path) => (path.endsWith('-120.pdf') ? points(400) : drawnWidth(path));
-  const props = show(viewerOf({ notes: { by_version: [widths('chant')] } }));
+  const props = show(
+    viewerOf({ notes: { by_version: [widths('chant')] } }),
+    layoutOf({ notation_size: 100 }),
+  );
   await toggle();
   await onLines();
-  // 1000 px is 158.75 mm: the 120 mm drawing, too wide, then the 60 mm one.
+  // 1000 px less the margins is 151.1 mm: the 120 mm drawing, too wide, then the 60 mm one.
   expect(notationFiles()).toEqual([
     '.notae/notation/bb/chant-120.pdf',
     '.notae/notation/bb/chant-60.pdf',
@@ -276,21 +286,18 @@ test('#131: a drawing much wider than its width is not used: the next that fits 
   expect(lineSwitch()).toBeNull();
 });
 
-test('#133: a page wider than its lines keeps them across the window, the rest to scroll to', async () => {
+test('#133: a page wider than its lines is shown whole at the notation size, centred', async () => {
   notationWidth = (path) => (path.endsWith('-120.pdf') ? points(145) : drawnWidth(path));
-  show(viewerOf({ notes: { by_version: [widths('chant')] } }));
+  show(viewerOf({ notes: { by_version: [widths('chant')] } }), layoutOf({ notation_size: 100 }));
   await toggle();
   await onLines();
   expect(notationFiles()).toEqual(['.notae/notation/bb/chant-120.pdf']);
-  const width = scroller().clientWidth;
-  await vi.waitFor(() =>
-    expect(document.querySelector('[role=img]')!.getBoundingClientRect().width).toBeCloseTo(
-      (width * 145) / 127,
-      0,
-    ),
+  await vi.waitFor(() => expect(lineBox().width).toBeCloseTo(145 / 0.15875, 0));
+  const box = scroller().getBoundingClientRect();
+  expect(lineBox().left - box.left).toBeCloseTo(
+    box.left + scroller().clientWidth - lineBox().right,
+    0,
   );
-  const line = document.querySelector('[role=img]')!.getBoundingClientRect();
-  expect(line.left).toBeCloseTo(scroller().getBoundingClientRect().left, 0);
 });
 
 test('a score with fewer than two versions shows the chant line by line, with no choice', async () => {
@@ -551,7 +558,7 @@ test('scrolling tells the line only when it changes, without measuring every lin
       doc: fake(CHANT, 500, 520, 78) as unknown as PDFDocumentProxy,
       sizes: Array.from({ length: 500 }, () => ({ w: 520, h: 78 })),
       start: 0,
-      fill: false,
+      width: null,
       onLine: (line: number) => void told.push(line),
       onBeyond: () => {},
     },
@@ -633,7 +640,35 @@ const whiteSwitch = () =>
     (each) => each.labels?.[0]?.textContent?.trim() === 'White background',
   );
 
+/** The dark theme, as far as the viewer asks: `prefers-color-scheme: dark` matches; other queries as they are. */
+let darkSpy: { mockRestore: () => void } | null = null;
+function darkScheme(): void {
+  const real = window.matchMedia.bind(window);
+  darkSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query.includes('prefers-color-scheme: dark')
+      ? ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        } as unknown as MediaQueryList)
+      : real(query),
+  );
+}
+
+test('White background is for the dark theme: in the light one it is not offered and a stored one is ignored', async () => {
+  show(viewerOf(), layoutOf({ white_paper: true }));
+  await toggle();
+  await onLines();
+  expect(whiteSwitch()).toBeUndefined();
+  await vi.waitFor(() => expect(firstPixel()).toEqual([...textColour(), 255]));
+  expect(getComputedStyle(scroller()).backgroundColor).toBe(
+    getComputedStyle(document.body).backgroundColor,
+  );
+});
+
 test('White background is offered only line by line, and asks the core', async () => {
+  darkScheme();
   show();
   await onPage(1);
   expect(whiteSwitch()).toBeUndefined();
@@ -649,6 +684,7 @@ test('White background is offered only line by line, and asks the core', async (
 });
 
 test('with White background the lines are black on white, beside them too, until it is off', async () => {
+  darkScheme();
   const props = show(viewerOf(), layoutOf({ white_paper: true }));
   await toggle();
   await onLines();
@@ -662,19 +698,65 @@ test('with White background the lines are black on white, beside them too, until
   expect(background(scroller())).toBe(background(document.body));
 });
 
-test('the drawing that fits the window opens, fills its width, and another as it changes', async () => {
+test('at the default size the drawing whose lyrics are body text shows at 65 %, centred', async () => {
   show(viewerOf({ notes: { by_version: [widths('chant')] } }));
   await toggle();
   await onLines();
-  // 1000 px is 158.75 mm: the 120 mm drawing, across the whole window.
-  expect(notationFiles()).toEqual(['.notae/notation/bb/chant-120.pdf']);
-  await vi.waitFor(() =>
-    expect(document.querySelector('[role=img]')!.getBoundingClientRect().width).toBe(
-      scroller().clientWidth,
-    ),
+  // 1000 px less 24 px each side is 151.1 mm; at 65 % that is room for 232 mm: the 180 mm drawing.
+  expect(notationFiles()).toEqual(['.notae/notation/bb/chant-180.pdf']);
+  // Its 187 mm page at 65 %, not stretched to the window.
+  await vi.waitFor(() => expect(lineBox().width).toBeCloseTo((187 * 0.65) / 0.15875, 0));
+  const box = scroller().getBoundingClientRect();
+  expect(lineBox().left - box.left).toBeCloseTo(
+    box.left + scroller().clientWidth - lineBox().right,
+    0,
   );
-  expect(scroller().clientWidth).toBeGreaterThan(900);
-  // Down at line 20 of 40, then a window wide enough for 180 mm.
+  expect(lineBox().left - box.left).toBeGreaterThan(24);
+});
+
+test('Notation size steps the notes a fifth at a time, only line by line, and stops at the ends', async () => {
+  const props = show(viewerOf({ notes: { by_version: [widths('chant')] } }));
+  await onPage(1);
+  expect(stepper('Larger notation')).toBeNull();
+  await toggle();
+  await onLines();
+  await vi.waitFor(() => expect(sizeValue()).toBe('65%'));
+  expect(text('dialog .stepper span')).toBe('Notation size');
+  document
+    .querySelector<HTMLButtonElement>('.bar button[aria-label="Page layout and size"]')!
+    .click();
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+  for (const name of ['Smaller notation', 'Larger notation']) {
+    const button = stepper(name)!.getBoundingClientRect();
+    expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(48);
+  }
+  stepper('Larger notation')!.click();
+  expect(actions.at(-1)).toEqual({ type: 'SetNotationSize', percent: 80 });
+  stepper('Smaller notation')!.click();
+  expect(actions.at(-1)).toEqual({ type: 'SetNotationSize', percent: 55 });
+  expect(document.querySelector('dialog[open]')).not.toBeNull();
+  props.layout = layoutOf({ notation_size: 45 });
+  await vi.waitFor(() => expect(sizeValue()).toBe('45%'));
+  expect(stepper('Smaller notation')!.disabled).toBe(true);
+  expect(stepper('Larger notation')!.disabled).toBe(false);
+  // 170 % does not fit even the narrowest drawing in the room: it is shrunk, so nothing grows further.
+  props.layout = layoutOf({ notation_size: 170 });
+  await vi.waitFor(() => expect(notationFiles().at(-1)).toBe('.notae/notation/bb/chant-60.pdf'));
+  await vi.waitFor(() => expect(stepper('Larger notation')!.disabled).toBe(true));
+  // An old drawing, without a width, has no size to step.
+  props.viewer = viewerOf();
+  await onLines();
+  expect(stepper('Larger notation')).toBeNull();
+});
+
+test('the drawing that fits the room opens, centred, and another as the window changes', async () => {
+  show(viewerOf({ notes: { by_version: [widths('chant')] } }), layoutOf({ notation_size: 100 }));
+  await toggle();
+  await onLines();
+  // 1000 px less the margins is 151.1 mm: the 120 mm drawing, its 127 mm page at print size.
+  expect(notationFiles()).toEqual(['.notae/notation/bb/chant-120.pdf']);
+  await vi.waitFor(() => expect(lineBox().width).toBeCloseTo(127 / 0.15875, 0));
+  // Down at line 20 of 40, then a window with room for 180 mm.
   await vi.waitFor(() => expect(scroller().scrollHeight).toBeGreaterThan(3000));
   scroller().scrollTop = (scroller().children[20] as HTMLElement).offsetTop;
   await settled();

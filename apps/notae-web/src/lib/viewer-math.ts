@@ -115,8 +115,6 @@ export function linesFile(
 
 /** Millimetres in a PDF point, which is 1/72 inch. */
 const MM_PER_POINT = 25.4 / 72;
-/** What a drawing's page has beside its lines: 3.5 mm on each side. */
-const LINE_MARGINS_MM = 7;
 /** How much wider than its width a drawing's page may be before its lines count as not broken. */
 const MOST_ACROSS = 1.25;
 
@@ -128,22 +126,12 @@ export function tooWide(file: LineFile, pageWidthPoints: number): boolean {
   return file.width_mm !== null && pageWidthPoints * MM_PER_POINT > MOST_ACROSS * file.width_mm;
 }
 
-/**
- * PageLayout.kt's `lineFill`: how many times the window's width a page of [file] ([pageWidthPoints] wide) is shown, so
- * that its lines and their margins fill the window; a page wider than them keeps the lines on its left and the rest
- * passes the right edge, to be scrolled to. Never under 1; 1 for an old drawing.
- */
-export function lineFill(file: LineFile, pageWidthPoints: number): number {
-  if (file.width_mm === null) return 1;
-  return Math.max(1, (pageWidthPoints * MM_PER_POINT) / (file.width_mm + LINE_MARGINS_MM));
-}
-
 /** Millimetres in a CSS pixel, counted as 1/160 inch like Android's dp. */
 const MM_PER_CSS_PIXEL = 25.4 / 160;
 
 /**
- * Of a kind's drawings, narrowest first, the one for a window [px] CSS pixels wide at [zoom]: the widest no wider
- * than the window's millimetres over the zoom, else the narrowest. A file from before widths is the only one.
+ * Of a kind's drawings, narrowest first, the one for a room [px] CSS pixels wide ([lineRoom]) at [zoom]: the widest
+ * no wider than the room's millimetres over the zoom, else the narrowest. A file from before widths is the only one.
  */
 export function lineWidthFile(files: LineFile[], px: number, zoom: number): LineFile | null {
   const target = (px * MM_PER_CSS_PIXEL) / zoom;
@@ -151,6 +139,54 @@ export function lineWidthFile(files: LineFile[], px: number, zoom: number): Line
     files.filter(({ width_mm }) => width_mm !== null && width_mm <= target).at(-1) ??
     files[0] ??
     null
+  );
+}
+
+/** One UI's side margin, PageLayout.kt's `LINE_MARGIN_DP`: lines of music never come nearer the window's edges. */
+const LINE_MARGIN = 24;
+
+/**
+ * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger
+ * (PageLayout.kt's `NOTATION_SIZES`).
+ */
+export const NOTATION_SIZES = [45, 55, 65, 80, 95, 115, 140, 170];
+
+/** The notation size until the core gives one: LilyPond's 11 pt lyrics then come out at 16 px, the app's body text. */
+export const DEFAULT_NOTATION_SIZE = 65;
+
+/** The room for lines of music in a window [px] CSS pixels wide: its width less [LINE_MARGIN] on each side. */
+export function lineRoom(px: number): number {
+  return Math.max(1, px - 2 * LINE_MARGIN);
+}
+
+/**
+ * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in [room] CSS pixels:
+ * the size, or less, so that its lines fit the room. Null for an old drawing, without a width.
+ */
+export function lineScale(file: LineFile, room: number, zoom: number): number | null {
+  return file.width_mm === null ? null : Math.min(zoom, (room * MM_PER_CSS_PIXEL) / file.width_mm);
+}
+
+/**
+ * How wide, in CSS pixels, a page of [file] ([pageWidthPoints] wide, its lines and their margins) is shown at its
+ * [lineScale]; it is centred. Null for an old drawing.
+ */
+export function linePageWidth(
+  file: LineFile,
+  pageWidthPoints: number,
+  room: number,
+  zoom: number,
+): number | null {
+  const scale = lineScale(file, room, zoom);
+  return scale === null ? null : (pageWidthPoints * MM_PER_POINT * scale) / MM_PER_CSS_PIXEL;
+}
+
+/** The notation size a step [larger] or smaller than [percent], from [NOTATION_SIZES]; null past the end. */
+export function notationStep(percent: number, larger: boolean): number | null {
+  return (
+    (larger
+      ? NOTATION_SIZES.find((size) => size > percent)
+      : NOTATION_SIZES.findLast((size) => size < percent)) ?? null
   );
 }
 

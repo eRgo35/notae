@@ -358,6 +358,10 @@ pub struct UiPrefs {
     /// The line-by-line view is black on white paper rather than in the app's colours. This device's
     /// own choice, not synced.
     pub white_paper: bool,
+    /// How big the line-by-line view draws its notes, in percent of their printed size: the apps
+    /// take the widest drawing that shows them at least this big. This device's own choice, not
+    /// synced; one of [`NOTATION_SIZES`].
+    pub notation_size: u16,
     /// The app's language as a [`LanguageChoice::tag`]: `""` (follow the system), `en` or `pl`.
     pub language: String,
     /// When the user last changed a synced setting (Open scores in, the version, native notation,
@@ -386,11 +390,19 @@ impl Default for UiPrefs {
             viewer_version: None,
             native_notation: false,
             white_paper: false,
+            notation_size: DEFAULT_NOTATION_SIZE,
             language: String::new(),
             settings_modified: 0,
         }
     }
 }
+
+/// The notation sizes, in percent, the line-by-line view may be set to.
+pub const NOTATION_SIZES: std::ops::RangeInclusive<u16> = 10..=500;
+
+/// The notation size until one is chosen: LilyPond's lyrics, 11 pt in print, then come out at
+/// about 16 dp, the app's body text, so the music sits with the app's own text rather than over it.
+pub const DEFAULT_NOTATION_SIZE: u16 = 65;
 
 fn parse_bool(value: &str) -> Option<bool> {
     match value {
@@ -482,6 +494,15 @@ impl UiPrefs {
                         prefs.white_paper = on;
                     }
                 }
+                "notation_size" => {
+                    if let Some(percent) = value
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|percent| NOTATION_SIZES.contains(percent))
+                    {
+                        prefs.notation_size = percent;
+                    }
+                }
                 "language" => {
                     LanguageChoice::from_tag(value)
                         .tag()
@@ -504,7 +525,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nlanguage={}\nsettings_modified={}\n",
+            "library_view={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nnotation_size={}\nlanguage={}\nsettings_modified={}\n",
             self.library_view.key(),
             self.score_sort.key(),
             self.sets_sort.key(),
@@ -528,6 +549,7 @@ impl UiPrefs {
                 .unwrap_or_default(),
             self.native_notation,
             self.white_paper,
+            self.notation_size,
             self.language,
             self.settings_modified,
         )

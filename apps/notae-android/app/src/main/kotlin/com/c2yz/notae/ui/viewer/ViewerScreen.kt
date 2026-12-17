@@ -97,6 +97,7 @@ import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
@@ -166,18 +167,31 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
     val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
     val nativeNotation = layout?.nativeNotation ?: false
-    val whitePaper = layout?.whitePaper ?: false
+    // White background is paper-white notes in the dark theme; the light theme's background is already light, so there it
+    // is neither offered nor applied.
+    val darkTheme = NotaeTheme.dark
+    val whitePaper = darkTheme && layout?.whitePaper == true
     var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
     val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
     // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
     var tooWideFiles by remember(piece) { mutableStateOf(emptySet<String>()) }
     val linesFiles = viewer.notes?.takeIf { source != null }?.byVersion?.getOrNull(if (range != null) version ?: 0 else 0).orEmpty()
         .filterNot { it.path in tooWideFiles }
-    // How far the lines are pinched across the drawings: a pinch past another width's drawing takes it.
-    var linesZoom by rememberSaveable(piece) { mutableFloatStateOf(1f) }
-    val windowDp = configuration.screenWidthDp.toFloat()
-    val linesFile = pickLineFile(linesFiles, windowDp, linesZoom)
+    // The notes' size, as a part of their printed size: the stored notation size, then as pinched; a pinch past another
+    // width's drawing takes it. The drawing is the widest whose lines fit the window less its side margins at that size.
+    val notationSize = layout?.notationSize?.toInt() ?: DEFAULT_NOTATION_SIZE
+    var linesZoom by rememberSaveable(piece, notationSize) { mutableFloatStateOf(notationSize / 100f) }
+    val roomDp = lineRoomDp(configuration.screenWidthDp.toFloat())
+    val linesFile = pickLineFile(linesFiles, roomDp, linesZoom)
     val linesPath = linesFile?.path
+    // The View menu's stepper, for a drawing of a width: the size shown, and the next ones; no larger once the lines fill
+    // the room.
+    val notationStepper = linesFile?.let { file ->
+        lineScale(file, roomDp, linesZoom)?.let { scale ->
+            val now = (linesZoom * 100).roundToInt()
+            NotationStepper((scale * 100).roundToInt(), notationStep(now, larger = false), notationStep(now, larger = true).takeIf { scale >= linesZoom - 0.005f })
+        }
+    }
     // Also while the PDF is still opening, as after a rotation: no drawing starts that the lines would cover.
     val linesShown = linesOn && if (source == null) hasLines else linesFiles.isNotEmpty()
     // Open only while the view is on; until it is, the PDF stays. Another drawing replaces it once open, and the
@@ -263,12 +277,12 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
         }
     }
     // A pinch, once it rests, that zooms past another drawing's width takes that drawing.
-    LaunchedEffect(zoom, lines, linesFiles, windowDp) {
+    LaunchedEffect(zoom, lines, linesFiles, roomDp) {
         if (lines == null || linesFiles.size < 2) return@LaunchedEffect
         snapshotFlow { zoom.factor }.collectLatest { factor ->
             delay(PINCH_REST_MILLIS)
             val wanted = linesZoom * factor
-            if (pickLineFile(linesFiles, windowDp, wanted) != pickLineFile(linesFiles, windowDp, linesZoom)) linesZoom = wanted
+            if (pickLineFile(linesFiles, roomDp, wanted) != pickLineFile(linesFiles, roomDp, linesZoom)) linesZoom = wanted
         }
     }
     LaunchedEffect(cues) {
@@ -464,11 +478,15 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                             finishDrawing()
                             linesChosen = on
                         },
-                        whitePaper,
+                        whitePaper.takeIf { darkTheme },
                         { onAction(Action.SetWhitePaper(it)) },
-                    ) { l, p, s ->
-                        onAction(Action.SetViewerLook(l, p, s))
-                    }
+                        { l, p, s -> onAction(Action.SetViewerLook(l, p, s)) },
+                        notationStepper,
+                        { size ->
+                            linesZoom = size / 100f
+                            onAction(Action.SetNotationSize(size.toUShort()))
+                        },
+                    )
                 }
                 if (canHideDrawings && !compact) {
                     IconButton(
@@ -516,7 +534,8 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
             if (sheet != null) {
                 val drawn = linesDrawn
-                val linesLook = (if (drawn?.widthMm != null) FILLED_LINES_LOOK.copy(across = lineFill(drawn, sheet.pageWidthPoints(0))) else LINES_LOOK).copy(whitePaper = whitePaper)
+                val pageDp = drawn?.let { linePageDp(it, sheet.pageWidthPoints(0), roomDp, linesZoom) }
+                val linesLook = LINES_LOOK.copy(lineDp = pageDp ?: 0f, whitePaper = whitePaper)
                 key(sheet) { PageArea(sheet, linesLook, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) }
             } else shown?.takeUnless { openAtEnd }?.let { pages ->
                 key(pages) {

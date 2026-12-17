@@ -333,6 +333,8 @@ export type LayoutPrefs = {
   viewer_version: VersionChoice | null;
   native_notation: boolean;
   white_paper: boolean;
+  /** How big the line-by-line view draws its notes, in percent of their printed size. */
+  notation_size: number;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -429,6 +431,7 @@ export type Action =
   | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'SetNativeNotation'; on: boolean }
   | { type: 'SetWhitePaper'; on: boolean }
+  | { type: 'SetNotationSize'; percent: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   | { type: 'StylusSeen' }

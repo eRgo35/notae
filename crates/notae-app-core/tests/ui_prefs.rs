@@ -471,6 +471,25 @@ fn bad_viewer_values_fall_back_to_auto() {
 }
 
 #[test]
+fn notation_size_round_trips_and_is_65_percent_by_default() {
+    assert_eq!(UiPrefs::default().notation_size, 65);
+    let big = UiPrefs {
+        notation_size: 125,
+        ..UiPrefs::default()
+    };
+    assert!(big.to_text().contains("notation_size=125\n"));
+    assert_eq!(UiPrefs::from_text(&big.to_text()), big);
+    for text in [
+        "",
+        "notation_size=big\n",
+        "notation_size=0\n",
+        "notation_size=9000\n",
+    ] {
+        assert_eq!(UiPrefs::from_text(text).notation_size, 65, "{text:?}");
+    }
+}
+
+#[test]
 fn white_paper_round_trips_and_is_off_by_default() {
     let on = UiPrefs {
         white_paper: true,

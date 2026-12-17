@@ -502,6 +502,10 @@
     <!-- The line-by-line view of native notation (#115); "Notes" is the text notes' name. -->
     <string name="viewer_view_lines">Line by line</string>
     <string name="viewer_view_white_paper">White background</string>
+    <!-- #199: a stepper for how big the line-by-line view draws its notes, in percent of their printed size. -->
+    <string name="viewer_view_notation_size">Notation size</string>
+    <string name="viewer_view_notation_smaller">Smaller notation</string>
+    <string name="viewer_view_notation_larger">Larger notation</string>
     <string name="viewer_lines_failed">Line by line could not be opened</string>
     <!-- Hand drawings are on the PDF's pages, so a score with them, or Draw, shows the PDF. -->
     <string name="viewer_lines_has_drawings">This score has hand drawings, so it opens as the PDF</string>
@@ -565,7 +569,7 @@
     <string name="settings_open_line_by_line">Line by line</string>
     <string name="settings_open_other_app">Other app</string>
     <string name="settings_white_page">White page</string>
-    <string name="settings_white_page_hint">Line-by-line music black on white</string>
+    <string name="settings_white_page_hint">In dark mode, line-by-line music black on white</string>
     <string name="settings_default_scale">Default scale</string>
     <string name="settings_scale_auto">Automatic</string>
     <string name="settings_library_view">Library view</string>

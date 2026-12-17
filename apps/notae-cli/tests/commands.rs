@@ -640,8 +640,8 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
     let drawn = tree(&dir.path().join(".notae/notation"));
     assert_eq!(
         drawn.len(),
-        10,
-        "two drawings of four widths in their folders: {drawn:?}"
+        18,
+        "two drawings of eight widths in their folders: {drawn:?}"
     );
     assert!(
         drawn
@@ -694,7 +694,7 @@ fn clean_then_build_gives_the_same_library() {
         "says how much it freed: {report:?}"
     );
     assert!(
-        report.notes[0].contains("3 thumbnails, 4 drawings,"),
+        report.notes[0].contains("3 thumbnails, 8 drawings,"),
         "{report:?}"
     );
     build(dir.path());

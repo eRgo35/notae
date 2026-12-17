@@ -95,7 +95,7 @@ object Fixture {
     /** All scores, in the grid, with the side panel open. */
     /** Notae's viewer on [row], opened from set [setId] when one is given. */
     /** The layout choices of a fresh install. */
-    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false)
+    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false, notationSize = 65u)
 
     fun viewer(row: Row = rows[0], setId: String? = null): Viewer = Viewer(
         uri = "content://tree/scores",

@@ -117,7 +117,7 @@ class PageKeys {
  * a double tap in the middle returns to it. [overlay] draws over each page, sized to it. A turn past the last page, or
  * before the first, calls [onBeyond] with 1 or -1 instead, and so does a swipe past them when the pages are turned a row
  * at a time. Lines of music ([ViewLook.lines]) are one sheet: no gaps, in the app's colours ([inkFilter]), the width
- * of the area ([ViewLook.fill], times [ViewLook.across]) or at most [LINES_MAX_WIDTH], and a turn scrolls most of a
+ * [ViewLook.lineDp] for a drawing of a width, else of the area or at most [LINES_MAX_WIDTH], and a turn scrolls most of a
  * window.
  */
 @Composable
@@ -510,12 +510,13 @@ private fun ScrolledRows(
     val spacing = if (look.lines) 0.dp else PAGE_GAP
     val gap = with(LocalDensity.current) { spacing.toPx() }
     val linesMax = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
+    val pxPerDp = LocalDensity.current.density
     val ink = NotaeTheme.colors.foreground
     val tint = remember(look.lines, look.whitePaper, ink) { if (look.lines && !look.whitePaper) inkFilter(ink) else null }
     BoxWithConstraints(modifier.fillMaxSize().then(if (look.whitePaper) Modifier.background(Color.White) else Modifier)) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
-        val linesWidth = if (look.fill) area.width * look.across else minOf(area.width, linesMax)
+        val linesWidth = if (look.lineDp > 0f) look.lineDp * pxPerDp else minOf(area.width, linesMax)
         val fitted = if (look.lines) Size(linesWidth, Float.POSITIVE_INFINITY) else area
         val sizes = remember(rows, look, fitted, gap, dpi) { RowSizes(source, rows, look, fitted, gap, dpi) }
         val widest = sizes.base.maxOfOrNull { it.width } ?: 0f
