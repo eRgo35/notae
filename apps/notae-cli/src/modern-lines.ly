@@ -1,5 +1,5 @@
-%% Writes every line of a score as a page of its own in lines.pdf, and the size of each page in
-%% line-sizes. The pages have one width and a margin, so that nothing is cut off and a viewer can
+%% Writes every line of a score as a page of its own in lines.pdf, the size of each page in
+%% line-sizes, and the bars on each page in line-bars. The pages have one width and a margin, so that nothing is cut off and a viewer can
 %% stack them. They are in one file so that they share their fonts. The lines
 %% are `notae-width` millimetres wide, defined after this file, and break where LilyPond chooses:
 %% the source's own breaks are for its paper.
@@ -34,6 +34,41 @@ break = {}
 #(define notae-pages '())
 %% Whether each line LilyPond is about to write is words, in order.
 #(define notae-words '())
+%% The bars of each line LilyPond is about to write, in order, as `notae-system-bars` gives them.
+#(define notae-bars '())
+
+%% The bars of a line: for each, LilyPond's number of it and where it starts and ends, from the
+%% line's start to its end, in the line's units; none for words. A bar starts at a column at the
+%% start of a measure, and the line's first bar where the line starts.
+#(define (notae-system-bars system)
+  (let ((grob (ly:prob-property system 'system-grob #f)))
+    (if (not (ly:grob? grob))
+        '()
+        (let* ((location (lambda (column) (ly:grob-property column 'rhythmic-location #f)))
+               (columns (filter (lambda (column)
+                                  (and (ly:grob-property column 'non-musical #f)
+                                       (pair? (location column))))
+                                (ly:grob-array->list (ly:grob-object grob 'columns))))
+               (at (lambda (column) (ly:grob-relative-coordinate column grob X)))
+               (starts-measure (lambda (column)
+                                 (zero? (ly:moment-main (cdr (location column)))))))
+          (if (< (length columns) 2)
+              '()
+              (let* ((first (car columns))
+                     (end (car (last-pair columns)))
+                     (inner (filter (lambda (column)
+                                      (and (not (eq? column first))
+                                           (not (eq? column end))
+                                           (starts-measure column)))
+                                    columns)))
+                (let loop ((points (append (list first) inner (list end))) (bars '()))
+                  (if (null? (cdr points))
+                      (reverse bars)
+                      (loop (cdr points)
+                            (cons (list (car (location (car points)))
+                                        (at (car points))
+                                        (at (cadr points)))
+                                  bars))))))))))
 
 %% LilyPond gives every line the left end of the one that reaches furthest left, so that words
 %% that stick out to the left of the music move every line; here each keeps its own.
@@ -41,6 +76,7 @@ break = {}
   (lambda (paper-book)
     (let ((systems (ly:paper-book-systems paper-book)))
       (set! notae-words (map (lambda (system) (ly:prob-property system 'is-title #f)) systems))
+      (set! notae-bars (map notae-system-bars systems))
       (map (lambda (system)
              (let ((stencil ((module-ref notae-lily 'paper-system-stencil) system)))
                ;; An empty one, the space between two pieces, is left out later.
@@ -55,11 +91,13 @@ break = {}
 %% LilyPond calls this for each line; keep it until the width of them all is known.
 #(module-define! notae-cairo 'output-stencil
   (lambda (basename stencil paper formats)
-    (let ((words (and (pair? notae-words) (car notae-words))))
+    (let ((words (and (pair? notae-words) (car notae-words)))
+          (bars (if (pair? notae-bars) (car notae-bars) '())))
       (if (pair? notae-words) (set! notae-words (cdr notae-words)))
+      (if (pair? notae-bars) (set! notae-bars (cdr notae-bars)))
       ;; The space between two pieces is a line too, with nothing in it.
       (if (not (inf? (cdr (ly:stencil-extent stencil X))))
-          (set! notae-lines (append notae-lines (list (list stencil paper formats words))))))))
+          (set! notae-lines (append notae-lines (list (list stencil paper formats words bars))))))))
 
 #(define (notae-extent line) (ly:stencil-extent (car line) X))
 #(define (notae-left lines) (apply min (map (lambda (line) (car (notae-extent line))) lines)))
@@ -67,7 +105,8 @@ break = {}
 
 %% The page of a line: from `left` to `right`, with a margin of 3.5 mm all round. A line that does
 %% not fit, such as words that do not wrap or a bar too wide, is made smaller until it does, from
-%% the side it starts at. The lines are measured in units of `scale` millimetres.
+%% the side it starts at. The lines are measured in units of `scale` millimetres. Returns the page,
+%% the scale and the line's bars, moved as the line is and measured from the page's left edge.
 #(define (notae-page line left right scale)
   (let* ((stencil (car line))
          (margin (/ 3.5 scale))
@@ -77,36 +116,41 @@ break = {}
          (fixed (cond ((>= from left) left)
                       ((<= to right) right)
                       (else (/ (+ left right) 2))))
-         (fitted (if (and (>= from (- left 0.01)) (<= to (+ right 0.01)))
+         (fits (and (>= from (- left 0.01)) (<= to (+ right 0.01))))
+         (fitted (if fits
                      stencil
                      (ly:stencil-translate-axis
                        (ly:stencil-scale stencil smaller smaller)
                        (* fixed (- 1 smaller))
                        X)))
          ;; A line as wide as the page that starts elsewhere moves into it.
-         (fitted (ly:stencil-translate-axis
-                   fitted
-                   (let ((extent (ly:stencil-extent fitted X)))
-                     (cond ((< (car extent) left) (- left (car extent)))
-                           ((> (cdr extent) right) (- right (cdr extent)))
-                           (else 0)))
-                   X))
+         (shift (let ((extent (ly:stencil-extent fitted X)))
+                  (cond ((< (car extent) left) (- left (car extent)))
+                        ((> (cdr extent) right) (- right (cdr extent)))
+                        (else 0))))
+         (fitted (ly:stencil-translate-axis fitted shift X))
+         (moved (lambda (x)
+                  (- (+ (if fits x (+ (* x smaller) (* fixed (- 1 smaller)))) shift)
+                     (- left margin))))
          (height (ly:stencil-extent fitted Y)))
-    (cons
+    (list
       (ly:make-stencil
         (ly:stencil-expr fitted)
         (cons (- left margin) (+ right margin))
         (cons (- (car height) margin) (+ (cdr height) margin)))
-      scale)))
+      scale
+      (map (lambda (bar) (list (car bar) (moved (cadr bar)) (moved (caddr bar))))
+           (list-ref line 4)))))
 
 %% Writes the pages of all books so far. LilyPond gives the pages of a file one size, so all are as
 %% large as the largest, with the line in the bottom left corner; line-sizes has the width and the
-%% height, in whole points, that each page is cut to.
+%% height, in whole points, that each page is cut to, and line-bars each page's bars: a number and
+%% where the bar starts and ends, in points from the page's left edge.
 #(define (notae-write-pages paper scale)
   (let* ((point (/ 25.4 72 scale))
          ;; A source may have books of different staff sizes.
          (pages (map (lambda (page)
-                       (let ((factor (/ (cdr page) scale)))
+                       (let ((factor (/ (cadr page) scale)))
                          (ly:stencil-scale (car page) factor factor)))
                      notae-pages))
          (size (lambda (page axis)
@@ -130,7 +174,18 @@ break = {}
       '("pdf"))
     (call-with-output-file "line-sizes"
       (lambda (port)
-        (for-each (lambda (page) (format port "~a ~a\n" (size page X) (size page Y))) pages)))))
+        (for-each (lambda (page) (format port "~a ~a\n" (size page X) (size page Y))) pages)))
+    (call-with-output-file "line-bars"
+      (lambda (port)
+        (for-each
+          (lambda (page)
+            (let ((points (lambda (x) (/ (* x (/ (cadr page) scale)) point))))
+              (for-each
+                (lambda (bar)
+                  (format port "~a ~,3f ~,3f " (car bar) (points (cadr bar)) (points (caddr bar))))
+                (caddr page))
+              (newline port)))
+          notae-pages)))))
 
 %% Lays the book out with lines `line-width` millimetres wide, and returns how many millimetres
 %% wide the music is with all that sticks out of it, such as the names of the voices on the left.

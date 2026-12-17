@@ -3186,6 +3186,7 @@ fn notes_paths_come_from_the_sidecar() {
             chant: digest(chant),
             modern: digest(modern),
             widths: Vec::new(),
+            bars: false,
         });
         serve_sidecar(&platform, entry, None);
         let harness = start(dir.path(), platform);
@@ -3216,6 +3217,7 @@ fn notes_of_every_width_reach_the_viewer_narrowest_first() {
         chant: None,
         modern: Some("ab".repeat(32)),
         widths: vec![60, 120, 180, 270],
+        bars: false,
     });
     serve_sidecar(&platform, entry, None);
     let harness = start(dir.path(), platform);

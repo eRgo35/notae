@@ -1641,6 +1641,7 @@ fn listed_and_found_notes_carry_their_split() {
         chant: Some("aa".to_owned()),
         modern: None,
         widths: vec![60, 120],
+        bars: false,
     };
     store
         .set_notation(&digest(1), Some(&notation))
@@ -1744,11 +1745,13 @@ fn notation_is_stored_by_hash_and_cleared_when_gone() {
             chant: Some("aa".to_owned()),
             modern: Some("bb".to_owned()),
             widths: Vec::new(),
+            bars: false,
         },
         Notation {
             chant: None,
             modern: Some("cc".to_owned()),
             widths: vec![60, 120, 180, 270],
+            bars: false,
         },
     ] {
         store.set_notation(&hash, Some(&notation)).expect("set");

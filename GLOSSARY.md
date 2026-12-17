@@ -25,6 +25,7 @@ The domain terms Notae's code, docs and issues use. Use these words; avoid the s
 - **Set description**: the free text about a whole set (occasion, time, cantor). _Avoid:_ set notes.
 - **Text note**: a free-text row placed between scores in a set.
 - **Score note**: the user's own note on a score, shown wherever the score opens. Private: never shared with others.
+- **Bar note** (in Polish, "Notatka"): the user's own text on one bar of a score in **Line by line**, kept by the bar's number, so it stays on its bar at every width and on every device. Shown as a numbered marker above the bar and in the score's list of notes. Private: never shared with others. _Avoid:_ comment, annotation.
 - **Set note**: a note on one occurrence of a score in a set, shown after the score note when the score is opened from that set. A score that appears twice in a set has two set notes.
 - **Drawing**: the user's marks (pen, highlighter, text) on the pages of a score, kept apart from the PDF and drawn over it. They belong to the score and show wherever it opens, in the library or in any set; a set item with **In this set only** has its own marks instead, which show only there (every drawing made before 0.23.0 is of this kind). _Avoid:_ annotation (for the PDF format's own annotations), edit.
 - **Viewer**: Notae's own screen for reading a score's pages. The alternative, chosen in Settings, is the system's default app. _Avoid:_ preview (the thumbnail and details layout).

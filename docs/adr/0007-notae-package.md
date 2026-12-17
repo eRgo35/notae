@@ -35,7 +35,8 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
    six: 60, 75, 90, 110, 165 and 270 mm, finely stepped for phones and wider apart for tablets, to keep the package
    small), the apps pick the one that fits the window, the zoom and the
    notation size and show it in their own colours, and the setting **Native
-   notation** opens scores in it.
+   notation** opens scores in it. Since 0.23.0 LilyPond also writes where each bar is on each line, a bar map beside
+   each modern drawing, so that a note on a bar keeps to its bar at every width (#215).
 7. **`sources/` can hold code.** A `.ly` file is a program for LilyPond and a `.tex` file one for LuaLaTeX, so
    `notae build --notation` is for trusted sources only. Without the flag nothing in `sources/` is run. `pack` leaves
    `sources/` out and `unpack` refuses a package that brings it.
