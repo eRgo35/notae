@@ -65,7 +65,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.math.roundToInt
 
 /** The side menu's width (T1). */
-internal val SIDE_PANEL_WIDTH = 248.dp
+internal val SIDE_PANEL_WIDTH = 268.dp
 
 /**
  * How far the side menu is open, 0 (the rail) to 1 (the menu). One for the whole window, above the screens, so a section

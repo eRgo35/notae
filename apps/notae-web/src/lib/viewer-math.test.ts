@@ -173,8 +173,12 @@ const fourOld = [60, 120, 180, 270].map((width_mm) => ({
   bars: null,
 }));
 
-test('lines keep a side margin of 24 px', () => {
-  expect(lineRoom(360)).toBe(312);
+test('lines keep a side margin of 8 px on a phone, 24 px from 600 px', () => {
+  expect(lineRoom(360)).toBe(344);
+  expect(lineRoom(412)).toBe(396);
+  expect(lineRoom(599)).toBe(583);
+  expect(lineRoom(600)).toBe(552);
+  expect(lineRoom(800)).toBe(752);
   expect(lineRoom(1280)).toBe(1232);
   expect(lineRoom(10)).toBe(1);
 });
@@ -184,7 +188,7 @@ test('the default size picks a drawing whose lyrics are body text, shown at that
   const zoom = DEFAULT_NOTATION_SIZE / 100;
   const windows = [360, 411, 800, 1280];
   expect(windows.map((w) => lineWidthFile(six, lineRoom(w), zoom)?.width_mm)).toEqual([
-    75, 75, 165, 270,
+    75, 90, 165, 270,
   ]);
   // Until 0.22.1: the widest of four that fit the whole window, filled to it.
   expect(windows.map((w) => lineWidthFile(fourOld, w, 1)?.width_mm)).toEqual([60, 60, 120, 180]);

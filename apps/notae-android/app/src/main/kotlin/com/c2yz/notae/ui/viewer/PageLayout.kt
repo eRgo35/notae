@@ -58,6 +58,9 @@ fun tooWide(file: LineFile, pageWidthPoints: Float): Boolean =
 /** One UI's side margin: lines of music never come nearer the window's edges. */
 const val LINE_MARGIN_DP = 24f
 
+/** The side margin in a COMPACT window (under 600 dp), a phone held upright, where more of the line fits instead. */
+const val COMPACT_LINE_MARGIN_DP = 8f
+
 /**
  * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger. The core
  * starts at 65 %: LilyPond's 11 pt lyrics then come out at 16 dp, the app's body text.
@@ -67,8 +70,12 @@ val NOTATION_SIZES = listOf(45, 55, 65, 80, 95, 115, 140, 170)
 /** The notation size, in percent, until the core gives one: as the core's own default. */
 const val DEFAULT_NOTATION_SIZE = 65
 
-/** The room for lines of music in a window [windowDp] wide: its width less [LINE_MARGIN_DP] on each side. */
-fun lineRoomDp(windowDp: Float): Float = (windowDp - 2 * LINE_MARGIN_DP).coerceAtLeast(1f)
+/**
+ * The room for lines of music in a window [windowDp] wide: its width less [LINE_MARGIN_DP] on each side, or
+ * [COMPACT_LINE_MARGIN_DP] under 600 dp.
+ */
+fun lineRoomDp(windowDp: Float): Float =
+    (windowDp - 2 * (if (windowDp < 600f) COMPACT_LINE_MARGIN_DP else LINE_MARGIN_DP)).coerceAtLeast(1f)
 
 /**
  * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in [roomDp]: the size,

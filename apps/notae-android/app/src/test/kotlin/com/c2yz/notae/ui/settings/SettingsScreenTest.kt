@@ -688,8 +688,8 @@ class SettingsScreenTest {
         back()
         // The Polish names of the new pages and rows.
         open("Kopia zapasowa")
-        compose.onNodeWithText("Eksportuj sety i\u00a0ulubione").assertIsDisplayed()
-        compose.onNodeWithText("Importuj sety i\u00a0ulubione").assertIsDisplayed()
+        compose.onNodeWithText("Eksportuj zestawy i\u00a0ulubione").assertIsDisplayed()
+        compose.onNodeWithText("Importuj zestawy i\u00a0ulubione").assertIsDisplayed()
         back()
         open("O\u00a0aplikacji Notæ")
         compose.onNodeWithText("Pokaż przewodnik").assertIsDisplayed()
