@@ -58,6 +58,10 @@ h1,h2{text-wrap:balance;overflow-wrap:break-word;min-width:0}
 .icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:999px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;text-decoration:none}
 .icon-btn:hover{background:var(--card);color:var(--ink)}
 .icon-btn svg{width:22px;height:22px;fill:currentColor}
+/* The theme button shows the moon in light and the sun in dark. */
+.i-sun{display:none}
+:root[data-theme=dark] .i-sun{display:block}:root[data-theme=dark] .i-moon{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .i-sun{display:block}:root:not([data-theme=light]) .i-moon{display:none}}
 
 /* Buttons */
 .btn{display:inline-flex;align-items:center;gap:8px;padding:15px 24px;border-radius:999px;text-decoration:none;font-weight:600;white-space:nowrap;transition:transform .15s ease, box-shadow .2s ease, background-color .2s ease}
@@ -157,6 +161,13 @@ code.k{font-family:var(--mono);background:var(--accent-soft);color:var(--ink);pa
 .foot{border-top:1px solid var(--line);background:var(--card)}
 .foot a{color:var(--ink-2);text-decoration:none}
 .foot a:hover{color:var(--ink);text-decoration:underline}
+.foot-in{padding-top:28px;padding-bottom:28px;display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink-3)}
+.foot-by{display:flex;align-items:center;gap:12px;min-width:0}
+.foot-by img{width:28px;height:28px;border-radius:8px}
+.foot-by p{margin:0;line-height:1.5}
+.foot-by a{color:var(--ink);font-weight:600}
+.foot-nav{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}
+.foot-nav .icon-btn{width:40px;height:40px}
 
 /* The privacy policy, rendered by Jekyll from PRIVACY.md. */
 .prose{max-width:720px;margin:0 auto;padding:40px 24px 96px;line-height:1.6;color:var(--ink-2)}
