@@ -36,7 +36,7 @@ import kotlin.math.sin
 internal const val STACK_FRONT_TAG = "stack-front"
 
 /** A4: a page is 1.41 times as tall as wide. */
-private const val PAGE_ASPECT = 1.41f
+internal const val PAGE_ASPECT = 1.41f
 
 /** How far each page behind steps up and right, as a share of the page width. */
 private const val STEP = 0.10f

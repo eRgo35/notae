@@ -663,3 +663,39 @@ test("the keyboard goes back to a set's Start when its score closes", async ({ p
   await expect(page.locator('main.viewer')).toBeHidden();
   await expect(start).toBeFocused();
 });
+
+/** The number of columns the Sets list lays its cards in. */
+const setColumns = (page: Page) =>
+  page
+    .locator('ul.cards')
+    .evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
+
+test("Relaxed shows each set's first pages, numbered, in two columns (#190)", async ({ page }) => {
+  await imported(page);
+  await newSet(page, 'Advent');
+  await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
+  await tile(page, /Veni Emmanuel/).click({ modifiers: ['ControlOrMeta'] });
+  await page.getByRole('toolbar').getByRole('button', { name: 'Add to set' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Advent/ })
+    .click();
+  await newSet(page, 'Empty');
+  await section(page, 'Sets').click();
+
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: /^Layout/ }).click();
+  await page.getByRole('radio', { name: 'Relaxed' }).check();
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  const advent = page.locator('ul.cards.relaxed li').filter({ hasText: 'Advent' });
+  await expect(advent.locator('.page-number')).toHaveText(['1', '2']);
+  await expect(advent).toContainText('2 items');
+  const empty = page.locator('ul.cards.relaxed li').filter({ hasText: 'Empty' });
+  await expect(empty.locator('.page-number')).toHaveCount(0);
+  await expect(empty.locator('.thumb.empty')).toBeVisible();
+  // The pages are whole: as tall as A4 to their width.
+  const box = (await advent.locator('.thumb').first().boundingBox())!;
+  expect(box.height / box.width).toBeCloseTo(1.41, 1);
+  expect(await setColumns(page)).toBe(2);
+});

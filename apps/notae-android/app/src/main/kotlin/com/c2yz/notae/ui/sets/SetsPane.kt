@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import com.c2yz.notae.core.SetEntry
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,11 +103,15 @@ import com.c2yz.notae.ui.library.cellHeight
 import com.c2yz.notae.ui.library.MenuItem
 import com.c2yz.notae.ui.library.DropChip
 import com.c2yz.notae.ui.library.NARROW_GRID
+import com.c2yz.notae.ui.library.PagePreview
 import com.c2yz.notae.ui.library.gridColumns
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The Sets screen's pane of set cards or rows. */
 internal const val SETS_TAG = "sets"
+
+/** A Relaxed set card's place number on its page, suffixed with the number: "set-page-number-1". */
+internal const val SET_PAGE_NUMBER_TAG = "set-page-number"
 
 /** The sets' orders, as the sort chip's menu lists them. */
 internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
@@ -124,6 +130,7 @@ internal fun SetsPane(
     modifier: Modifier = Modifier,
     onNew: (() -> Unit)? = null,
     openId: String? = null,
+    relaxed: Boolean = false,
 ) {
     // The extended button's height as laid out (it grows with the text) and its margins: the foot the sets leave free.
     val density = LocalDensity.current
@@ -142,6 +149,32 @@ internal fun SetsPane(
                 items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
+        } else if (relaxed) {
+            // #190: one column on a phone, two on a tablet, more where two cards of RELAXED_SET_CELL fit more than twice.
+            val phone = windowChrome() == Chrome.BOTTOM_BAR
+            val bottom = if (phone) FAB_CLEARANCE else 20.dp + newRoom
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val narrow = maxWidth < NARROW_GRID
+                val inset = if (narrow) 12.dp else 20.dp
+                val gap = if (narrow) 12.dp else 16.dp
+                val columns = relaxedSetColumns(maxWidth - inset * 2, gap, narrow)
+                val state = rememberLazyGridState()
+                key(columns, narrow) {
+                    LazyVerticalGrid(
+                        GridCells.Fixed(columns),
+                        Modifier.fillMaxSize().padding(horizontal = inset),
+                        state = state,
+                        contentPadding = PaddingValues(top = inset, bottom = bottom),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        items(cards, key = { it.id }) { card ->
+                            RelaxedSetCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem())
+                        }
+                    }
+                }
+                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
+            }
         } else {
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
             // 0.85 times as tall as wide plus room for the text: 88 dp at the default font size, growing with the font.
@@ -281,6 +314,86 @@ private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: 
             }
         }
         SetActions(card.name, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+    }
+}
+
+/** A Relaxed set card at least this wide: room for three pages a phone's size. */
+private val RELAXED_SET_CELL = 360.dp
+
+/** A Relaxed set card's widest page, so one card across a wide window keeps its pages a card's size. */
+private val RELAXED_PAGE_MAX = 120.dp
+
+/** The gap between a Relaxed set card's pages. */
+private val RELAXED_PAGE_GAP = 10.dp
+
+/**
+ * #190: the Relaxed sets' columns over [inner] width, [gap] apart. A [narrow] grid (a phone, a pane beside a set) has one;
+ * any wider two; a window with room for three or more cards of [RELAXED_SET_CELL] that many, as the score grid adds
+ * columns as the window widens.
+ */
+internal fun relaxedSetColumns(inner: Dp, gap: Dp, narrow: Boolean): Int =
+    if (narrow) 1 else maxOf(2, ((inner + gap) / (RELAXED_SET_CELL + gap)).toInt())
+
+/**
+ * #190's Relaxed set card: the whole first pages of the set's first three pieces side by side on accent-soft, in set
+ * order, each with its place number; then the name, date · count, edit time and ⋮. A set with fewer pieces shows as many
+ * pages; one without any, the [ScoreStack]'s note or empty page.
+ */
+@Composable
+private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+    val c = NotaeTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(if (pressed) c.field else if (open) c.accentSoft else Color.Transparent)
+                .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
+                .setClick(card, open, source, onOpen, onMore)
+                .padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.accentSoft).padding(horizontal = 12.dp, vertical = 14.dp)) {
+                // Every card's pages are the same size, a third of the strip, whatever the set holds.
+                val pageWidth = minOf((maxWidth - RELAXED_PAGE_GAP * 2) / 3, RELAXED_PAGE_MAX)
+                val pageHeight = pageWidth * PAGE_ASPECT
+                val shown = card.previews.take(3)
+                if (shown.isEmpty()) {
+                    ScoreStack(shown, card.count == 0u, Modifier.fillMaxWidth().height(pageHeight), pages = 1)
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RELAXED_PAGE_GAP, Alignment.CenterHorizontally)) {
+                        shown.forEachIndexed { index, preview ->
+                            Box(Modifier.width(pageWidth).height(pageHeight)) {
+                                PagePreview(preview, Modifier.fillMaxSize(), pageWidth * 0.06f)
+                                PageNumber(index + 1, Modifier.align(Alignment.TopStart).padding(6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        SetActions(card.name, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+    }
+}
+
+/** A Relaxed set page's place in the set: a 20 dp accent circle. The card reads the set, so the number is not read out. */
+@Composable
+private fun PageNumber(number: Int, modifier: Modifier = Modifier) {
+    val c = NotaeTheme.colors
+    Box(
+        modifier.clearAndSetSemantics { testTag = "$SET_PAGE_NUMBER_TAG-$number" }.size(20.dp).clip(CircleShape).background(c.accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(number.toString(), color = c.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
     }
 }
 

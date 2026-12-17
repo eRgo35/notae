@@ -814,7 +814,7 @@ private fun ColumnScope.Content(
         CompositionLocalProvider(LocalScoreTaps provides taps.takeIf { tablet && picks == null }) {
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }), openId = openSet)
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }), openId = openSet, relaxed = snapshot.layout.libraryView == LibraryView.RELAXED)
                 ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore, reordering = reordering, menu = menu)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
                 ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
