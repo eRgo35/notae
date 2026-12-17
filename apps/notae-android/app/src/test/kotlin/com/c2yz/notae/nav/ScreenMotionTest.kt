@@ -271,6 +271,24 @@ class ScreenMotionTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun landscape_list_narrows_only_as_the_pane_arrives() {
+        show(Fixture.library())
+        val wide = size(hasTestTag(LIST_PANE_TAG)).width
+        compose.mainClock.autoAdvance = false
+        snapshot = selecting(ave)
+        // A frame at a time: on every frame the list is narrow, some of the pane already shows beside it (#179).
+        val frames = List(PANEL_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            size(hasTestTag(LIST_PANE_TAG)).width to bounds(hasTestTag(DETAILS_BODY_TAG)).sumOf { it.width.toDouble() }
+        }
+        finish()
+        assertTrue("the list narrows: $frames", frames.any { it.first < wide })
+        frames.filter { it.first < wide }.forEach { (_, pane) -> assertTrue("the pane shows beside the narrow list: $frames", pane > 0.0) }
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun portrait_settings_slide_in_and_back_beside_a_still_rail_and_top_bar() {
         show(Fixture.library())
