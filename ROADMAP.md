@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-5 of 16 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+5 of 17 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
@@ -67,6 +67,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
 - [ ] [#183](https://github.com/eRgo35/notae/issues/183) Web: the samples' composers are missing, while Android shows them
 - [ ] [#184](https://github.com/eRgo35/notae/issues/184) Web: a set in the side menu is indented 10 px off the labels above it
+- [ ] [#185](https://github.com/eRgo35/notae/issues/185) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is flaky
 
 ## Later
 
