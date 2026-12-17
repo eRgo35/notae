@@ -351,6 +351,7 @@ class SetsScreenshotTest {
 
     private val stackGrid = { pages: List<String> -> Fixture.stackSets(pages) }
     private val stackList = { pages: List<String> -> Fixture.stackSets(pages).withView(LibraryView.LIST) }
+    private val stackRelaxed = { pages: List<String> -> Fixture.stackSets(pages).withView(LibraryView.RELAXED) }
     private val stackChecklist = { pages: List<String> ->
         Fixture.library().copy(
             addToSet = AddToSetSheet(
@@ -377,7 +378,19 @@ class SetsScreenshotTest {
 
     @Test fun stack_grid_portrait_dark() = stackShot("set-stack-grid", "portrait", dark = true, stackGrid)
 
-    @Test fun stack_list_light() = stackShot("set-stack-list", "landscape", dark = false, stackList)
+    @Test fun stack_relaxed_phone_light() = stackShot("set-stack-relaxed", "phone", dark = false, stackRelaxed)
+
+    @Test fun stack_relaxed_phone_dark() = stackShot("set-stack-relaxed", "phone", dark = true, stackRelaxed)
+
+    @Test fun stack_relaxed_landscape_light() = stackShot("set-stack-relaxed", "landscape", dark = false, stackRelaxed)
+
+    @Test fun stack_relaxed_landscape_dark() = stackShot("set-stack-relaxed", "landscape", dark = true, stackRelaxed)
+
+    @Test fun stack_relaxed_portrait_light() = stackShot("set-stack-relaxed", "portrait", dark = false, stackRelaxed)
+
+    @Test fun stack_relaxed_portrait_dark() = stackShot("set-stack-relaxed", "portrait", dark = true, stackRelaxed)
+
+    @Test fun stack_list_light() =stackShot("set-stack-list", "landscape", dark = false, stackList)
 
     @Test fun stack_list_dark() = stackShot("set-stack-list", "landscape", dark = true, stackList)
 

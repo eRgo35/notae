@@ -414,6 +414,37 @@ class SetsScreenTest {
     }
 
     @Test
+    fun relaxed_sets_show_the_first_pages_of_their_first_three_pieces_numbered() {
+        val sets = Fixture.sets()
+        show(sets.copy(setCards = Fixture.stackCards(listOf(null, null, null)), layout = sets.layout.copy(libraryView = LibraryView.RELAXED)))
+
+        // Palm Sunday's three pages, the wedding's one, Advent's two; notes only and the empty set draw no numbered page.
+        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-1", useUnmergedTree = true).assertCountEquals(3)
+        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-2", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-3", useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithTag("$SET_PAGE_NUMBER_TAG-4", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText("Mar 29, 2026 · 9 items", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun relaxed_sets_take_one_column_on_a_phone_and_two_on_a_tablet() {
+        var width by mutableStateOf(384.dp)
+        compose.setContent {
+            NotaeTheme {
+                SetsPane(Fixture.stackCards(listOf(null, null, null)), list = false, {}, {}, Modifier.width(width).height(2400.dp), relaxed = true)
+            }
+        }
+        // A phone, a tablet's pane upright and on its side, and a wide window.
+        for ((pane, columns) in listOf(384 to 1, 520 to 2, 1000 to 2, 1180 to 3)) {
+            width = pane.dp
+            compose.waitForIdle()
+            val lefts = listOf("Niedziela Palmowa", "Ślub Anny i Piotra", "Roraty", "Rekolekcje - teksty")
+                .map { compose.onNodeWithContentDescription(it).getBoundsInRoot().left }
+            assertEquals("columns at $pane dp: $lefts", columns, lefts.distinct().size)
+        }
+    }
+
+    @Test
     fun cardKeepsPaperAspect() {
         var width by mutableStateOf(360.dp)
         compose.setContent {
