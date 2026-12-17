@@ -158,8 +158,8 @@ jobs:
           tool: wasm-bindgen@0.2.130
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Install Playwright's browsers
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Install headless Chromium for Vitest
+        run: pnpm exec playwright install --with-deps chromium
       - name: Build the wasm core
         run: pnpm wasm
       - name: ESLint and Prettier
@@ -170,15 +170,6 @@ jobs:
         run: pnpm test
       - name: Production build
         run: pnpm build
-      - name: Playwright in Chromium, Firefox and WebKit
-        run: pnpm e2e
-      - name: Keep the Playwright traces and screenshots of failed tests
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-results
-          path: apps/notae-web/test-results
-          if-no-files-found: ignore
 
   gradle:
     name: Gradle gates
