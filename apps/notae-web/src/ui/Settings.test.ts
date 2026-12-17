@@ -211,7 +211,21 @@ test('library_page_shows_only_chosen_source', async () => {
     'Keep the scores, forget the link',
   );
   check.click();
+  // Stop updating asks first (#212): Cancel keeps the link, Stop updating in the dialog forgets it.
   row(target, 'Stop updating')!.click();
+  flushSync();
+  const ask = [...target.querySelectorAll('dialog')].find((d) => d.open)!;
+  expect(ask.textContent).toContain('Stop updating?');
+  expect(ask.textContent).toContain('The scores stay; the link is forgotten.');
+  button(ask, 'Cancel').click();
+  flushSync();
+  expect(ask.open).toBe(false);
+  expect(kept).toEqual(['check']);
+  row(target, 'Stop updating')!.click();
+  flushSync();
+  button(ask, 'Stop updating').click();
+  flushSync();
+  expect(ask.open).toBe(false);
   expect(button(target, t('zip_choose'))).toBeUndefined();
 
   // Another source shows its own options, and the link's go.
@@ -432,20 +446,23 @@ test('about_show_tour_sends', async () => {
   expect(sent).toEqual([{ type: 'ShowTour' }, { type: 'CloseSettings' }]);
 });
 
-test('the About page shows the version and opens the licenses', async () => {
+test('the About page keeps what it had and opens the privacy policy and the licenses', async () => {
   const sent: Action[] = [];
   const target = await render(sent, snapshot);
   await open(target, 'About Notæ');
   // Shown as Notæ, read as the word Notae (#204).
   expect(target.querySelector('.page h2')?.getAttribute('aria-label')).toBe('About Notae');
-  const names = [...target.querySelectorAll('.page .card .name')].map((n) => n.textContent?.trim());
-  expect(names).toEqual(['Version', 'Show the tour', 'Open-source licenses']);
-  expect(target.querySelector('.page .card .row:not(button)')?.textContent).toContain(
-    __NOTAE_VERSION__,
+  // Nothing that was there goes (#212): the local note, the version and the two links; Show the tour comes under it.
+  const page = target.querySelector('.page')!;
+  expect(page.textContent).toContain(`Version ${__NOTAE_VERSION__}`);
+  expect(page.textContent).toContain(t('settings_local_note'));
+  button(page as HTMLElement, t('settings_privacy_policy')).click();
+  button(page as HTMLElement, t('settings_licenses')).click();
+  expect(sent).toEqual([{ type: 'OpenPrivacyPolicy' }, { type: 'OpenLicenses' }]);
+  const cards = [...page.querySelectorAll('.card')];
+  expect(cards.findIndex((c) => c.textContent?.includes('Show the tour'))).toBeGreaterThan(
+    cards.findIndex((c) => c.textContent?.includes(t('settings_privacy_policy'))),
   );
-  expect(target.querySelector('.page')?.textContent).not.toContain('Privacy policy');
-  row(target, 'Open-source licenses')!.click();
-  expect(sent).toEqual([{ type: 'OpenLicenses' }]);
 });
 
 test("a page's title and its cards start on one left edge", async () => {

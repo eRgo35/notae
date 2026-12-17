@@ -150,6 +150,7 @@ fun SettingsScreen(
     var zipDialog by remember { mutableStateOf(false) }
     var deleteSync by remember { mutableStateOf(false) }
     var turnOffSync by rememberSaveable { mutableStateOf(false) }
+    var stopLink by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var syncInfo by rememberSaveable { mutableStateOf(false) }
     // The source the Library page shows chosen: the library's own until the user picks another to set it up.
@@ -180,6 +181,7 @@ fun SettingsScreen(
                 when {
                     deleteSync && escape -> deleteSync = false
                     turnOffSync && escape -> turnOffSync = false
+                    stopLink && escape -> stopLink = false
                     event.isCtrlK() -> onAction(Action.OpenSearch)
                     escape && backTo != null -> goBack()
                     escape -> onAction(Action.CloseSettings)
@@ -202,7 +204,8 @@ fun SettingsScreen(
                     { source = it },
                     onAction,
                     { zipDialog = true },
-                ) { page = SettingsPage.LIBRARY_STATUS }
+                    { page = SettingsPage.LIBRARY_STATUS },
+                ) { stopLink = true }
                 SettingsPage.LIBRARY_STATUS -> libraryStatusItems(snapshot.settings, snapshot.rescanEnabled, onAction)
                 SettingsPage.SYNC -> syncItems(snapshot.sync, syncWords, syncQr, sync, syncInfo)
                 SettingsPage.OPENING_SCORES -> item { OpeningScoresCard(snapshot.layout, onAction, layoutLabels()) }
@@ -279,6 +282,12 @@ fun SettingsScreen(
             SyncTurnOffDialog({ turnOffSync = false }) {
                 turnOffSync = false
                 syncActions.turnOff()
+            }
+        }
+        if (stopLink) {
+            LinkStopDialog({ stopLink = false }) {
+                stopLink = false
+                zip.stopUpdating()
             }
         }
     }

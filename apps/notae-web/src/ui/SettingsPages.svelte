@@ -54,6 +54,7 @@
   import { formatBytes, type StorageState } from '../lib/storage';
   import Icon from './Icon.svelte';
   import LinkForm from './LinkForm.svelte';
+  import Modal from './Modal.svelte';
   import SyncCard, { type SyncHost } from './SyncCard.svelte';
   import TransferProgress from './TransferProgress.svelte';
   import { pickFolder } from './ZipImportSheet.svelte';
@@ -90,6 +91,8 @@
   const current = $derived<Source | null>(link !== null ? 'link' : null);
   /** The source the user picked here, to see its options; the library changes only when one of them is used. */
   let picked = $state<Source | null>(null);
+  /** Stop updating asks first, as it forgets the link (#212). */
+  let stopping = $state(false);
   const source = $derived(picked ?? current);
   const folders = 'showDirectoryPicker' in window;
 
@@ -212,7 +215,7 @@
           {/if}
         </span>
       </button>
-      <button type="button" class="row entry" onclick={library.stop}>
+      <button type="button" class="row entry" onclick={() => (stopping = true)}>
         <span class="grow">
           <span class="name">{t('link_stop')}</span>
           <span class="value">{t('link_stop_hint')}</span>
@@ -385,12 +388,18 @@
   </div>
 {:else}
   <div class="card">
-    <div class="row">
-      <span class="grow">
-        <span class="name">{t('settings_version')}</span>
-        <span class="value">{__NOTAE_VERSION__}</span>
-      </span>
+    <p class="muted">{t('settings_local_note')}</p>
+    <p class="muted">{t('settings_version_value', __NOTAE_VERSION__)}</p>
+    <div class="buttons">
+      <button type="button" class="text" onclick={() => send({ type: 'OpenPrivacyPolicy' })}>
+        {t('settings_privacy_policy')}
+      </button>
+      <button type="button" class="text" onclick={() => send({ type: 'OpenLicenses' })}>
+        {t('settings_licenses')}
+      </button>
     </div>
+  </div>
+  <div class="card">
     <button type="button" class="row entry" onclick={showTour}>
       <span class="grow">
         <span class="name">{t('settings_show_tour')}</span>
@@ -398,14 +407,25 @@
       </span>
       <Icon name="next" />
     </button>
-    <button type="button" class="row entry" onclick={() => send({ type: 'OpenLicenses' })}>
-      <span class="grow">
-        <span class="name">{t('settings_licenses')}</span>
-      </span>
-      <Icon name="next" />
-    </button>
   </div>
 {/if}
+
+<Modal open={stopping} title={t('link_stop_confirm_title')} onClose={() => (stopping = false)}>
+  <p class="message">{t('link_stop_confirm_body')}</p>
+  <div class="actions">
+    <button type="button" class="text" onclick={() => (stopping = false)}>{t('set_cancel')}</button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        stopping = false;
+        library.stop();
+      }}
+    >
+      {t('link_stop')}
+    </button>
+  </div>
+</Modal>
 
 <style>
   p {
@@ -431,6 +451,7 @@
   .card > h3 {
     padding: var(--space-s) 0 0;
   }
+  .card > .buttons,
   .card > p {
     margin: var(--space-s) 0;
   }

@@ -23,6 +23,8 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
@@ -425,7 +427,17 @@ class SettingsScreenTest {
         val updates = compose.scrollListTo("Updates").getBoundsInRoot().top
         assertTrue("Updates under the card", updates > card)
         compose.scrollListTo("Check for updates").assert(hasText("Up to date · checked 5 minutes ago")).performClick()
+        // Stop updating asks first (#212): Cancel keeps the link, Stop updating in the dialog forgets it.
         compose.scrollListTo("Stop updating").assert(hasText("Keep the scores, forget the link")).performClick()
+        compose.onNodeWithText("Stop updating?").assertIsDisplayed()
+        compose.onNodeWithText("The scores stay; the link is forgotten.").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Stop updating?").assertDoesNotExist()
+        assertEquals(listOf("check"), calls)
+        compose.scrollListTo("Stop updating").performClick()
+        // The dialog's button, drawn over the row of the same name.
+        compose.onAllNodesWithText("Stop updating").onLast().performClick()
+        compose.onNodeWithText("Stop updating?").assertDoesNotExist()
         assertEquals(listOf("check", "stop"), calls)
         val status = compose.scrollListTo("Library status").getBoundsInRoot().top
         assertTrue("Status after Updates", status > updates)
@@ -507,20 +519,24 @@ class SettingsScreenTest {
         compose.onNode(hasText("About Notæ") and isHeading()).assertIsDisplayed().assert(hasContentDescription("About Notae"))
     }
 
+    /** About keeps everything it had (#212: nothing that was there may go) and adds Show the tour under it. */
     @Test
-    fun about_page_has_version_tour_and_licences() {
+    fun about_page_shows_the_build_and_its_links() {
         show(settings())
         open("About Notæ")
 
-        val order = listOf("Version", "0.5.0", "Show the tour", "Open-source licenses")
-        val tops = order.map { compose.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().top.value }
-        assertEquals("in order: $order\n$tops", tops.sorted(), tops)
-        // Version is not an action.
-        compose.onNode(hasText("Version") and hasClickAction()).assertDoesNotExist()
-        compose.onNodeWithText("Privacy policy").assertDoesNotExist()
-        compose.onNodeWithText("abc1234").assertDoesNotExist()
-        open("Open-source licenses")
-        assertEquals(listOf<Action>(Action.OpenLicenses), actions)
+        compose.onNodeWithText("0.5.0").assertIsDisplayed()
+        compose.onNodeWithText("abc1234").assertIsDisplayed()
+        compose.onNodeWithText("MIT License").assertIsDisplayed()
+        compose.onNodeWithText("https://github.com/eRgo35/notae").assertIsDisplayed()
+        compose.onNodeWithText("Your library stays on this device", substring = true).assertIsDisplayed()
+        compose.scrollListTo("Privacy policy").performClick()
+        compose.scrollListTo("Open-source licenses").performClick()
+        assertEquals(listOf(Action.OpenPrivacyPolicy, Action.OpenLicenses), actions)
+        // The tour comes after what was there before.
+        val licenses = compose.onNodeWithText("Open-source licenses").getBoundsInRoot().top
+        val tour = compose.scrollListTo("Show the tour").getBoundsInRoot().top
+        assertTrue("Show the tour under the old card", tour > licenses)
     }
 
     @Test

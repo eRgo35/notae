@@ -271,6 +271,13 @@
     <string name="settings_failures_hint">PDFs Notæ could not open. Check that they open on a computer, then scan again.</string>
     <string name="settings_about">About Notæ</string>
     <string name="settings_version">Version</string>
+    <string name="settings_build">Build</string>
+    <string name="settings_license">License</string>
+    <string name="settings_license_name" translatable="false">MIT License</string>
+    <string name="settings_repository">Repository</string>
+    <string name="settings_repository_url" translatable="false">https://github.com/eRgo35/notae</string>
+    <string name="settings_local_note">Your library stays on this device. Notæ uses the network only for the library link and, when you turn it on, for encrypted sync with the server you choose.</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_no_browser">No app can open the link</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="licenses_back">Back to settings</string>
@@ -580,6 +587,8 @@
     <string name="link_check_for_updates">Check for updates</string>
     <string name="link_checking_short">Checking…</string>
     <string name="link_stop_hint">Keep the scores, forget the link</string>
+    <string name="link_stop_confirm_title">Stop updating?</string>
+    <string name="link_stop_confirm_body">The scores stay; the link is forgotten.</string>
     <string name="settings_tour">Tour</string>
     <string name="settings_show_tour_hint">A short walk through the app</string>
     <string name="settings_version_value">Version %1$s</string>

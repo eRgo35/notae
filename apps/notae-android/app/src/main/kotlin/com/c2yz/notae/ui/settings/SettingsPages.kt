@@ -58,6 +58,8 @@ import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.platform.appLanguage
 import com.c2yz.notae.platform.setAppLanguage
 import com.c2yz.notae.ui.components.COMPACT_WIDTH
+import com.c2yz.notae.ui.components.DialogButtons
+import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.NotaeSwitch
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.setup.TransferProgress
@@ -208,6 +210,7 @@ internal fun LazyListScope.libraryItems(
     onAction: (Action) -> Unit,
     onZip: () -> Unit,
     onStatus: () -> Unit,
+    onStop: () -> Unit,
 ) {
     item { GroupLabel(stringResource(R.string.settings_library_source)) }
     item {
@@ -236,7 +239,8 @@ internal fun LazyListScope.libraryItems(
             SettingsCard {
                 CheckRow(link, zip.check)
                 RowDivider()
-                PageRow(stringResource(R.string.link_stop), stringResource(R.string.link_stop_hint), chevron = false, onClick = zip.stopUpdating)
+                // Asks first: the screen shows LinkStopDialog (#212).
+                PageRow(stringResource(R.string.link_stop), stringResource(R.string.link_stop_hint), chevron = false, onClick = onStop)
             }
         }
     }
@@ -374,14 +378,26 @@ internal fun LazyListScope.libraryStatusItems(settings: SettingsInfo, rescanEnab
 internal fun LazyListScope.aboutItems(about: AboutInfo, onAction: (Action) -> Unit) {
     item {
         SettingsCard {
-            PageRow(stringResource(R.string.settings_version), about.version, chevron = false, onClick = null)
-            RowDivider()
+            Column(Modifier.padding(horizontal = ROW_INSET, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FactRow(stringResource(R.string.settings_version), about.version)
+                FactRow(stringResource(R.string.settings_build), about.build)
+                FactRow(stringResource(R.string.settings_license), stringResource(R.string.settings_license_name))
+                FactRow(stringResource(R.string.settings_repository), stringResource(R.string.settings_repository_url))
+                Text(stringResource(R.string.settings_local_note), color = NotaeTheme.colors.muted, fontSize = 14.sp)
+                // The buttons wrap to the next line as whole pills when they do not fit side by side.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton(stringResource(R.string.settings_privacy_policy), { onAction(Action.OpenPrivacyPolicy) }, tonal = true)
+                    PillButton(stringResource(R.string.settings_licenses), { onAction(Action.OpenLicenses) }, tonal = true)
+                }
+            }
+        }
+    }
+    item {
+        SettingsCard {
             PageRow(stringResource(R.string.settings_show_tour), stringResource(R.string.settings_show_tour_hint)) {
                 onAction(Action.ShowTour)
                 onAction(Action.CloseSettings)
             }
-            RowDivider()
-            PageRow(stringResource(R.string.settings_licenses), null) { onAction(Action.OpenLicenses) }
         }
     }
 }
@@ -494,5 +510,19 @@ internal fun IconAction(label: String, icon: Int, onClick: () -> Unit, modifier:
             Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (!enabled) c.muted else if (selected) c.onAccentSoft else c.foreground)
         }
         Text(label, color = if (enabled) c.foreground else c.muted, fontSize = 13.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+    }
+}
+
+/** "Stop updating?" before the library forgets its link; the scores stay: Cancel, or Stop updating in red. */
+@Composable
+internal fun LinkStopDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
+    val c = NotaeTheme.colors
+    val title = stringResource(R.string.link_stop_confirm_title)
+    NotaeDialog(title, onDismiss = onCancel, question = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.link_stop_confirm_body), color = c.muted, fontSize = 15.sp)
+        }
+        DialogButtons(stringResource(R.string.set_cancel), onCancel, stringResource(R.string.link_stop), onConfirm, destructive = true)
     }
 }
