@@ -424,6 +424,47 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   await expect.poll(() => shownPage(page)).toBe(1);
 });
 
+test('on a phone the notes fill the width, the page centred with nothing to scroll to (#217)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 800 });
+  const data = pdfOfPages(5);
+  // 90 mm of lines and 3.5 mm of blank on each side: 97 mm, 275 points.
+  const lines = new TextEncoder().encode(
+    new TextDecoder().decode(pdfOfPages(3)).replaceAll('[0 0 595 842]', '[0 0 275 842]'),
+  );
+  const zip = test.info().outputPath('phone.ntz');
+  writeFileSync(
+    zip,
+    await makeZip([
+      ...(await withLibraryData([
+        { name: 'Phone.pdf', data, entry: { notation: { modern: 'a', widths: [90] } } },
+      ])),
+      { name: `.notae/notation/${await sha256(data)}/modern-90.pdf`, data: lines },
+    ]),
+  );
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('listitem').first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await page.getByRole('switch', { name: 'Line by line' }).click();
+  const first = page.getByRole('img', { name: 'Line 1 of 3' });
+  await expect(first).toBeVisible();
+  const at = await page.locator('.lines').evaluate((node) => {
+    node.scrollLeft = 50;
+    const box = node.getBoundingClientRect();
+    return { left: box.left, width: node.clientWidth, scrolled: node.scrollLeft };
+  });
+  expect(at.scrolled).toBe(0);
+  const line = (await first.boundingBox())!;
+  // The lines 396 px wide, 8 px from the edges; the blank beside them past the edges, as much on each side.
+  expect((line.width * 90) / 97).toBeCloseTo(396, -1);
+  expect(line.width).toBeGreaterThan(at.width);
+  expect(at.left - line.x).toBeCloseTo(line.x + line.width - at.left - at.width, 0);
+});
+
 test('with Native notation on, a score opens line by line, fitted, in the app colours', async ({
   page,
 }) => {

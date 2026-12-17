@@ -143,6 +143,7 @@ const onLines = () => vi.waitFor(() => expect(labels()).toContain('Line 2 of 40'
 const key = (name: string) =>
   window.dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
 const scroller = () => document.querySelector('[role=img]')!.closest<HTMLElement>('.lines')!;
+const lineAt = (line: number) => scroller().querySelectorAll<HTMLElement>('.line')[line]!;
 const lineBox = () => document.querySelector('[role=img]')!.getBoundingClientRect();
 const stepper = (name: string) =>
   document.querySelector<HTMLButtonElement>(`dialog button[aria-label="${name}"]`);
@@ -539,7 +540,7 @@ test('the line being read stays when the window turns and when the view comes ba
       (line) => line.getBoundingClientRect().bottom > at + 1,
     );
   };
-  scroller().scrollTop = (scroller().children[20] as HTMLElement).offsetTop;
+  scroller().scrollTop = lineAt(20).offsetTop;
   await settled();
   await page.viewport(500, 900);
   await vi.waitFor(() =>
@@ -578,7 +579,7 @@ test('scrolling tells the line only when it changes, without measuring every lin
     list.scrollTop = top;
     await scrolled;
   };
-  const lineTop = (line: number) => (list.children[line] as HTMLElement).offsetTop;
+  const lineTop = (line: number) => lineAt(line).offsetTop;
   const within = lineTop(300);
   const last = list.scrollHeight;
 
@@ -766,7 +767,7 @@ test('the drawing that fits the room opens, centred, and another as the window c
   await vi.waitFor(() => expect(lineBox().width).toBeCloseTo(127 / 0.15875, 0));
   // Down at line 20 of 40, then a window with room for 180 mm.
   await vi.waitFor(() => expect(scroller().scrollHeight).toBeGreaterThan(3000));
-  scroller().scrollTop = (scroller().children[20] as HTMLElement).offsetTop;
+  scroller().scrollTop = lineAt(20).offsetTop;
   await settled();
   lineCount = 20;
   await page.viewport(1300, 800);
@@ -778,12 +779,7 @@ test('the drawing that fits the room opens, centred, and another as the window c
   );
   await vi.waitFor(() => expect(labels()).toContain('Line 2 of 20'));
   // The same part of the piece: halfway.
-  await vi.waitFor(() =>
-    expect(scroller().scrollTop).toBeCloseTo(
-      (scroller().children[10] as HTMLElement).offsetTop,
-      -1,
-    ),
-  );
+  await vi.waitFor(() => expect(scroller().scrollTop).toBeCloseTo(lineAt(10).offsetTop, -1));
   expect(opened.map((doc) => doc.closed)).toEqual([false, true, false]);
   // Narrower than any: the narrowest.
   await page.viewport(300, 800);

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -43,10 +44,10 @@ class LinesAreaTest {
     private val beyond = mutableListOf<Int>()
     private val zoom = PageZoom()
 
-    private fun show(source: FakeLines) {
+    private fun show(source: FakeLines, look: ViewLook = LINES_LOOK) {
         compose.setContent {
             NotaeTheme {
-                PageArea(source, LINES_LOOK, line, { line = it }, {}, Modifier.fillMaxSize(), zoom, { beyond += it }) { index ->
+                PageArea(source, look, line, { line = it }, {}, Modifier.fillMaxSize(), zoom, { beyond += it }) { index ->
                     Box(Modifier.fillMaxSize().testTag("l-$index"))
                 }
             }
@@ -79,6 +80,18 @@ class LinesAreaTest {
         show(FakeLines(40))
         assertEquals(0f, bounds(1).left.value, 0.01f)
         assertEquals(360f, bounds(1).right.value, 0.01f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun aPageWiderThanThePhoneIsCentredCutOnlyInItsBlank() {
+        show(FakeLines(40), LINES_LOOK.copy(lineDp = 376f, blankDp = 15f))
+        assertEquals(-8f, bounds(1).left.value, 0.5f)
+        assertEquals(368f, bounds(1).right.value, 0.5f)
+        // Nothing to pan to: the notes stay where they are.
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(-8f, bounds(1).left.value, 0.5f)
     }
 
     @Test

@@ -2,7 +2,7 @@
   // A score's native notation, one line of music a page (PageArea.kt with `look.lines`), without
   // gaps, in the app's text colour on its background, again when the theme changes. A drawing made
   // for a width is `width` CSS pixels wide (linePageWidth: the notation size, or less to keep the
-  // side margins), centred. An old one (`width` null) is as wide as the window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
+  // side margins), centred; a phone's window cuts the page's `blank` sides off (#217). An old one (`width` null) is as wide as the window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
   // With White background (`white`, dark theme only) the music is black on white instead, beside the lines too.
   // With a bar map (`onPick`), the notes on bars have numbered markers over their bars (`marks`); a bar is picked
   // by a tap while `picking`, or by holding it (or the context menu) at any time (#215).
@@ -17,6 +17,7 @@
     sizes,
     start,
     width: lineWidth,
+    blank = 0,
     white = false,
     onLine,
     onBeyond,
@@ -32,6 +33,8 @@
     start: number;
     /** Drawn for a width: each page this many CSS pixels wide; null for an old drawing. */
     width: number | null;
+    /** How much of each side of such a page is blank, which a narrower window may cut off. */
+    blank?: number;
     white?: boolean;
     /** The line being read, the first in the window, when it changes. */
     onLine: (line: number) => void;
@@ -59,7 +62,13 @@
   const TURN = 0.85;
 
   let list = $state<HTMLElement | null>();
+  let rows = $state<HTMLElement | null>();
   let width = $state(0);
+  /** How much wider the pages are than the window, when that is all blank: cut off evenly, with nothing to scroll to. */
+  const cut = $derived.by(() => {
+    const over = width > 0 && lineWidth !== null ? lineWidth - width : 0;
+    return over > 0 && over <= 2 * blank ? over : 0;
+  });
   let line = untrack(() => start);
   /** The theme's text colour, which the lines are drawn in. */
   let ink = $state<string>();
@@ -76,14 +85,14 @@
 
   function scrolled(): void {
     // A scroll event may still come once the view is gone.
-    if (!list) return;
+    if (!list || !rows) return;
     const top = list.scrollTop;
     // The last line that starts at the window's top or above, halving: a file may have hundreds.
     let first = 0;
-    let last = list.children.length - 1;
+    let last = rows.children.length - 1;
     while (first < last) {
       const middle = Math.ceil((first + last) / 2);
-      if ((list.children[middle] as HTMLElement).offsetTop <= top + 1) first = middle;
+      if ((rows.children[middle] as HTMLElement).offsetTop <= top + 1) first = middle;
       else last = middle - 1;
     }
     if (first === line) return;
@@ -96,7 +105,7 @@
     if (width === 0) return;
     // The lines get their places from the width, after this effect the first time.
     void tick().then(() => {
-      if (list) list.scrollTop = (list.children[line] as HTMLElement | undefined)?.offsetTop ?? 0;
+      if (list) list.scrollTop = (rows?.children[line] as HTMLElement | undefined)?.offsetTop ?? 0;
     });
   });
 
@@ -115,7 +124,7 @@
 
   /** Shows [line] at the top of the window. */
   export function show(line: number): void {
-    const box = list?.children[line] as HTMLElement | undefined;
+    const box = rows?.children[line] as HTMLElement | undefined;
     if (list && box) list.scrollTop = box.offsetTop;
   }
 
@@ -184,50 +193,53 @@
 </script>
 
 <div class="lines" class:white bind:this={list} bind:clientWidth={width} onscroll={scrolled}>
-  {#if width > 0 && ink !== undefined}
-    {#each sizes as points, index (index)}
-      {@const size = sizeOf(points)}
-      <!-- Picking a bar is also open to the keyboard through the list of notes; the lines are pictures. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div
-        class="line"
-        class:picking={picking && onPick !== undefined}
-        onpointerdown={(event) => pressed(index, event)}
-        onpointermove={moved}
-        onpointerup={stopHold}
-        onpointercancel={stopHold}
-        onpointerleave={stopHold}
-        onclick={(event) => clicked(index, event)}
-        oncontextmenu={(event) => menu(index, event)}
-      >
-        <PageCanvas
-          {doc}
-          number={index + 1}
-          w={size.w}
-          h={size.h}
-          label={t('viewer_line_description', index + 1, sizes.length)}
-          lazy
-          root={list ?? undefined}
-          ink={white ? undefined : ink}
-        />
-        {#each marks.filter((mark) => mark.line === index) as mark (mark.bar)}
-          <button
-            type="button"
-            class="bar-mark"
-            style:left="{mark.x * 100}%"
-            aria-label={mark.label}
-            onpointerdown={(event) => event.stopPropagation()}
-            onclick={(event) => {
-              event.stopPropagation();
-              onMark?.(mark.bar);
-            }}
-          >
-            {mark.number}
-          </button>
-        {/each}
-      </div>
-    {/each}
-  {/if}
+  <div class:cut={cut > 0} bind:this={rows}>
+    {#if width > 0 && ink !== undefined}
+      {#each sizes as points, index (index)}
+        {@const size = sizeOf(points)}
+        <!-- Picking a bar is also open to the keyboard through the list of notes; the lines are pictures. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div
+          class="line"
+          class:picking={picking && onPick !== undefined}
+          style:margin-inline={cut > 0 ? `${-cut / 2}px` : undefined}
+          onpointerdown={(event) => pressed(index, event)}
+          onpointermove={moved}
+          onpointerup={stopHold}
+          onpointercancel={stopHold}
+          onpointerleave={stopHold}
+          onclick={(event) => clicked(index, event)}
+          oncontextmenu={(event) => menu(index, event)}
+        >
+          <PageCanvas
+            {doc}
+            number={index + 1}
+            w={size.w}
+            h={size.h}
+            label={t('viewer_line_description', index + 1, sizes.length)}
+            lazy
+            root={list ?? undefined}
+            ink={white ? undefined : ink}
+          />
+          {#each marks.filter((mark) => mark.line === index) as mark (mark.bar)}
+            <button
+              type="button"
+              class="bar-mark"
+              style:left="{mark.x * 100}%"
+              aria-label={mark.label}
+              onpointerdown={(event) => event.stopPropagation()}
+              onclick={(event) => {
+                event.stopPropagation();
+                onMark?.(mark.bar);
+              }}
+            >
+              {mark.number}
+            </button>
+          {/each}
+        </div>
+      {/each}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -237,6 +249,10 @@
     overflow: auto;
     scrollbar-gutter: stable;
     background: var(--bg);
+  }
+  /* Clipped, not hidden: nothing can scroll to the blank past the edges. */
+  .cut {
+    overflow-x: clip;
   }
   /* White in forced colours too; the scroll bar goes with it. */
   .lines.white {

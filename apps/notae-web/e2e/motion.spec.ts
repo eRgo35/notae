@@ -872,6 +872,68 @@ test.describe('the choosers on a phone (#214)', () => {
     await expect(chip).toBeFocused();
   });
 
+  test.describe('under a finger', () => {
+    test.use({ hasTouch: true });
+    test.skip(({ browserName }) => browserName !== 'chromium', 'the touches go through CDP');
+
+    /** A finger from (195, [from]) by each of [steps] px down, then let go unless [held]. */
+    const finger = async (page: Page, from: number, steps: number[], held = false) => {
+      const cdp = await page.context().newCDPSession(page);
+      let y = from;
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd') =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x: 195, y }],
+        });
+      await send('touchStart');
+      for (const step of steps) {
+        y += step;
+        await send('touchMove');
+      }
+      if (!held) await send('touchEnd');
+      return async () => void (await send('touchEnd'));
+    };
+
+    test('it follows the finger down and closes; a short pull springs back', async ({
+      page,
+    }, info) => {
+      await withComposers(page, info.outputPath('composers.ntz'));
+      const chip = page.getByRole('button', { name: /^Choose composer/ });
+      await chip.click();
+      const sheet = page.locator('dialog[open]');
+      const settled = async () => {
+        await sheet.evaluate((node) =>
+          Promise.all(node.getAnimations().map((animation) => animation.finished)),
+        );
+        return (await sheet.boundingBox())!;
+      };
+      const at = await settled();
+
+      // Pulled down and back up: it stays, where it was.
+      await finger(page, at.y + 30, [30, 30, 30, -30, -30]);
+      expect((await settled()).y).toBeCloseTo(at.y, 0);
+
+      // By its handle: as far down as the finger, and gone once let go, dropping from there.
+      const letGo = await finger(page, at.y + 30, [40, 40, 40], true);
+      const pulled = (await sheet.boundingBox())!.y;
+      expect(pulled).toBeGreaterThan(at.y + 90);
+      expect(pulled).toBeLessThanOrEqual(at.y + 121);
+      await caughtLeaving(page, 'dialog.leaving', letGo);
+      await expect(sheet).toHaveCount(0);
+      const out = await animationFrames(page, 'dialog.leaving', [0, 60, 120]);
+      expect(out.seen[0]!.y).toBeCloseTo(pulled, 0);
+      expect(out.seen.at(-1)!.y).toBeGreaterThanOrEqual(800);
+      await expect(chip).toBeFocused();
+
+      // Opened again it stands in its place; by its list, at the top, it closes too, and no row is chosen.
+      await chip.click();
+      expect((await settled()).y).toBeCloseTo(at.y, 0);
+      await finger(page, at.y + 120, [40, 40, 40]);
+      await expect(sheet).toHaveCount(0);
+      await expect(chip).toBeVisible();
+    });
+  });
+
   test('with less motion it only fades in and out', async ({ page }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await withComposers(page, info.outputPath('composers.ntz'));

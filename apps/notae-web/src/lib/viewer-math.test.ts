@@ -3,6 +3,7 @@ import type { PageSpan, VersionName, ViewerVersion } from './core/types';
 import {
   canvasSize,
   DEFAULT_NOTATION_SIZE,
+  lineBlank,
   linePageWidth,
   lineRoom,
   lineScale,
@@ -194,21 +195,47 @@ test('the default size picks a drawing whose lyrics are body text, shown at that
   expect(windows.map((w) => lineWidthFile(fourOld, w, 1)?.width_mm)).toEqual([60, 60, 120, 180]);
   for (const w of windows) {
     const file = lineWidthFile(six, lineRoom(w), zoom)!;
-    expect(lineScale(file, lineRoom(w), zoom)).toBeCloseTo(zoom);
+    expect(Math.min(lineScale(file, w, zoom)!, zoom)).toBeCloseTo(zoom);
   }
 });
 
 test('a drawing is shown at its size, centred, never past the margins', () => {
   const wide = { width_mm: 270, path: 'm-270.pdf', bars: null };
-  expect((lineScale(wide, 1232, 0.65)! * 270) / 0.15875).toBeCloseTo(1105.5, 0);
-  expect(linePageWidth(wide, points(277), 1232, 0.65)).toBeCloseTo((277 * 0.65) / 0.15875, 0);
+  expect((lineScale(wide, 1280, 0.65)! * 270) / 0.15875).toBeCloseTo(1105.5, 0);
+  expect(linePageWidth(wide, points(277), 1280, 0.65)).toBeCloseTo((277 * 0.65) / 0.15875, 0);
   // Too big for the room: shrunk until its lines fit it.
   const narrowest = { width_mm: 60, path: 'm-60.pdf', bars: null };
-  expect(lineScale(narrowest, 312, 1.7)).toBeCloseTo((312 * 0.15875) / 60);
-  expect(lineScale({ width_mm: null, path: 'm.pdf', bars: null }, 312, 0.65)).toBeNull();
+  expect(lineScale(narrowest, 360, 1.7)).toBeCloseTo((344 * 0.15875) / 60);
+  expect(lineScale({ width_mm: null, path: 'm.pdf', bars: null }, 360, 0.65)).toBeNull();
   expect(
-    linePageWidth({ width_mm: null, path: 'm.pdf', bars: null }, points(100), 312, 0.65),
+    linePageWidth({ width_mm: null, path: 'm.pdf', bars: null }, points(100), 360, 0.65),
   ).toBeNull();
+});
+
+test('on a phone the notes grow to fill the width, only blank past the edges (#217)', () => {
+  const shown = (px: number, zoom: number) => {
+    const file = lineWidthFile(six, lineRoom(px), zoom)!;
+    return { file, scale: lineScale(file, px, zoom)! };
+  };
+  const { file, scale } = shown(412, 0.65);
+  expect((file.width_mm! * scale) / 0.15875).toBeCloseTo(396);
+  const page = linePageWidth(file, points(97), 412, 0.65)!;
+  expect(page).toBeGreaterThan(412);
+  expect(page - 412).toBeLessThan(2 * lineBlank(file, 412, 0.65));
+  for (const px of [360, 412]) {
+    const scales = NOTATION_SIZES.map((size) => shown(px, size / 100).scale);
+    scales.forEach((at, i) => expect(at).toBeLessThanOrEqual((NOTATION_SIZES[i]! / 100) * 1.1001));
+    // Each size up to 95 % is larger than the one before.
+    for (let i = 1; i < 5; i++) expect(scales[i]!).toBeGreaterThan(scales[i - 1]! + 0.02);
+  }
+  expect(shown(800, 0.65).scale).toBeCloseTo(0.65);
+});
+
+test('a chant page is never cut: its lines may reach its edge', () => {
+  const chant = { width_mm: 60, path: '.notae/notation/abc/chant-60.pdf', bars: null };
+  expect(lineScale(chant, 412, 0.65)).toBeCloseTo(0.65);
+  expect(linePageWidth(chant, points(67), 412, 1.7)).toBeCloseTo(412, 0);
+  expect(lineBlank(chant, 412, 1.7)).toBe(0);
 });
 
 test('the size steps about a fifth at a time and stops at the ends', () => {

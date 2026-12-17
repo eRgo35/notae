@@ -99,6 +99,7 @@ import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.theme.NotaeTheme
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -194,15 +195,21 @@ fun ViewerScreen(
     // width's drawing takes it. The drawing is the widest whose lines fit the window less its side margins at that size.
     val notationSize = layout?.notationSize?.toInt() ?: DEFAULT_NOTATION_SIZE
     var linesZoom by rememberSaveable(piece, notationSize) { mutableFloatStateOf(notationSize / 100f) }
-    val roomDp = lineRoomDp(configuration.screenWidthDp.toFloat())
+    val windowDp = configuration.screenWidthDp.toFloat()
+    val roomDp = lineRoomDp(windowDp)
     val linesFile = pickLineFile(linesFiles, roomDp, linesZoom)
     val linesPath = linesFile?.path
-    // The View menu's stepper, for a drawing of a width: the size shown, and the next ones; no larger once the lines fill
-    // the room.
+    // The View menu's stepper, for a drawing of a width: the size chosen, or less where the lines fill the room, and the
+    // next ones; no larger once that would show the same.
     val notationStepper = linesFile?.let { file ->
-        lineScale(file, roomDp, linesZoom)?.let { scale ->
+        lineScale(file, windowDp, linesZoom)?.let { scale ->
             val now = (linesZoom * 100).roundToInt()
-            NotationStepper((scale * 100).roundToInt(), notationStep(now, larger = false), notationStep(now, larger = true).takeIf { scale >= linesZoom - 0.005f })
+            val larger = notationStep(now, larger = true)?.takeIf { size ->
+                val zoomed = size / 100f
+                val next = pickLineFile(linesFiles, roomDp, zoomed)?.let { lineScale(it, windowDp, zoomed) }
+                next != null && next > scale + 0.005f
+            }
+            NotationStepper((min(scale, linesZoom) * 100).roundToInt(), notationStep(now, larger = false), larger)
         }
     }
     // Also while the PDF is still opening, as after a rotation: no drawing starts that the lines would cover.
@@ -597,8 +604,9 @@ fun ViewerScreen(
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
             if (sheet != null) {
                 val drawn = linesDrawn
-                val pageDp = drawn?.let { linePageDp(it, sheet.pageWidthPoints(0), roomDp, linesZoom) }
-                val linesLook = LINES_LOOK.copy(lineDp = pageDp ?: 0f, whitePaper = whitePaper)
+                val pageDp = drawn?.let { linePageDp(it, sheet.pageWidthPoints(0), windowDp, linesZoom) }
+                val blankDp = drawn?.let { lineBlankDp(it, windowDp, linesZoom) } ?: 0f
+                val linesLook = LINES_LOOK.copy(lineDp = pageDp ?: 0f, blankDp = blankDp, whitePaper = whitePaper)
                 val map = barMap?.takeIf { barTools }
                 key(sheet, jumps) {
                     PageArea(sheet, linesLook, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) { index ->

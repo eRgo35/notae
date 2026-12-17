@@ -164,12 +164,27 @@ export function lineRoom(px: number): number {
   return Math.max(1, px - 2 * (px < 600 ? COMPACT_LINE_MARGIN : LINE_MARGIN));
 }
 
+/** The blank a drawing's page has on each side of its lines, in millimetres (PageLayout.kt's `PAGE_BLANK_MM`). */
+const PAGE_BLANK_MM = 3.5;
+/** How much over the size chosen a phone may show the notes to fill its width; less than a step, so each step differs. */
+const MOST_FILL = 1.1;
+
+/** Chant's lines may reach into the blank beside them, so its pages are never cut there. */
+const chant = (file: LineFile) => /(^|\/)chant[^/]*$/.test(file.path);
+
 /**
- * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in [room] CSS pixels:
- * the size, or less, so that its lines fit the room. Null for an old drawing, without a width.
+ * The scale (1 for the printed size) a drawing [file] is shown at for the notation size [zoom] in a window [px] CSS
+ * pixels wide: the size, or less, so that its lines fit [lineRoom] (chant: its whole page fits the window). Under
+ * 600 px the notes grow up to [MOST_FILL] to fill the room (#217). Null for an old drawing, without a width.
  */
-export function lineScale(file: LineFile, room: number, zoom: number): number | null {
-  return file.width_mm === null ? null : Math.min(zoom, (room * MM_PER_CSS_PIXEL) / file.width_mm);
+export function lineScale(file: LineFile, px: number, zoom: number): number | null {
+  if (file.width_mm === null) return null;
+  if (chant(file))
+    return Math.min(zoom, (px * MM_PER_CSS_PIXEL) / (file.width_mm + 2 * PAGE_BLANK_MM));
+  return Math.min(
+    px < 600 ? zoom * MOST_FILL : zoom,
+    (lineRoom(px) * MM_PER_CSS_PIXEL) / file.width_mm,
+  );
 }
 
 /**
@@ -179,11 +194,16 @@ export function lineScale(file: LineFile, room: number, zoom: number): number | 
 export function linePageWidth(
   file: LineFile,
   pageWidthPoints: number,
-  room: number,
+  px: number,
   zoom: number,
 ): number | null {
-  const scale = lineScale(file, room, zoom);
+  const scale = lineScale(file, px, zoom);
   return scale === null ? null : (pageWidthPoints * MM_PER_POINT * scale) / MM_PER_CSS_PIXEL;
+}
+
+/** How much of each side of that page is blank and may be cut off by a narrower window; none for chant. */
+export function lineBlank(file: LineFile, px: number, zoom: number): number {
+  return chant(file) ? 0 : (PAGE_BLANK_MM * (lineScale(file, px, zoom) ?? 0)) / MM_PER_CSS_PIXEL;
 }
 
 /** The notation size a step [larger] or smaller than [percent], from [NOTATION_SIZES]; null past the end. */

@@ -61,7 +61,9 @@ test('a note on a bar: written, marked, listed, edited and deleted', async ({ pa
   await pane.getByRole('button', { name: /Bar 10/ }).click();
   await expect
     .poll(() =>
-      lines.evaluate((column) => column.scrollTop - (column.children[3] as HTMLElement).offsetTop),
+      lines.evaluate(
+        (column) => column.scrollTop - column.querySelectorAll<HTMLElement>('.line')[3]!.offsetTop,
+      ),
     )
     .toBe(0);
   await page.keyboard.press('Escape');

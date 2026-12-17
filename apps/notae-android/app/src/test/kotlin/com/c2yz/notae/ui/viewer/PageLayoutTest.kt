@@ -200,7 +200,7 @@ class PageLayoutTest {
         assertEquals(listOf(60u, 60u, 120u, 180u), windows.map { pickLineFile(four, it, 1f)?.widthMm })
         for (window in windows) {
             val file = pickLineFile(six, lineRoomDp(window), defaultZoom)!!
-            assertEquals("$window dp: shown at the size chosen", defaultZoom, lineScale(file, lineRoomDp(window), defaultZoom)!!, 0.001f)
+            assertEquals("$window dp: shown at the size chosen", defaultZoom, minOf(lineScale(file, window, defaultZoom)!!, defaultZoom), 0.001f)
         }
     }
 
@@ -208,13 +208,45 @@ class PageLayoutTest {
     fun a_drawing_is_shown_at_its_size_centred_and_never_past_the_margins() {
         val file = LineFile(270u, ".notae/notation/abc/modern-270.pdf", null)
         // 270 mm lines at 65 % on a 1280 dp tablet: 175.5 mm, 1105 dp, with 88 dp each side; the page's own 3.5 mm too.
-        assertEquals(1105.5f, lineScale(file, 1232f, 0.65f)!! * 270f / 0.15875f, 0.5f)
-        assertEquals((270f + 7f) * 0.65f / 0.15875f, linePageDp(file, points(277f), 1232f, 0.65f)!!, 0.5f)
+        assertEquals(1105.5f, lineScale(file, 1280f, 0.65f)!! * 270f / 0.15875f, 0.5f)
+        assertEquals((270f + 7f) * 0.65f / 0.15875f, linePageDp(file, points(277f), 1280f, 0.65f)!!, 0.5f)
         // Too big for the room: shrunk until its lines fit it.
         val narrowest = LineFile(60u, ".notae/notation/abc/modern-60.pdf", null)
-        assertEquals(312f * 0.15875f / 60f, lineScale(narrowest, 312f, 1.7f)!!, 0.001f)
-        assertNull("an old drawing keeps its own width", lineScale(LineFile(null, ".notae/notation/abc/modern.pdf", null), 312f, 0.65f))
-        assertNull(linePageDp(LineFile(null, ".notae/notation/abc/modern.pdf", null), points(100f), 312f, 0.65f))
+        assertEquals(344f * 0.15875f / 60f, lineScale(narrowest, 360f, 1.7f)!!, 0.001f)
+        assertNull("an old drawing keeps its own width", lineScale(LineFile(null, ".notae/notation/abc/modern.pdf", null), 360f, 0.65f))
+        assertNull(linePageDp(LineFile(null, ".notae/notation/abc/modern.pdf", null), points(100f), 360f, 0.65f))
+    }
+
+    /** [six]'s drawing for [zoom] on a window [window] dp wide, and its scale. */
+    private fun shown(window: Float, zoom: Float): Pair<LineFile, Float> {
+        val file = pickLineFile(six, lineRoomDp(window), zoom)!!
+        return file to lineScale(file, window, zoom)!!
+    }
+
+    @Test
+    fun on_a_phone_the_notes_grow_to_fill_the_width() {
+        // 90 mm at 65 % would leave 22 dp each side; filled, 8 dp, the page's blank past the window's edges (#217).
+        val (file, scale) = shown(412f, 0.65f)
+        assertEquals(396f, file.widthMm!!.toFloat() * scale / 0.15875f, 0.1f)
+        val page = linePageDp(file, points(97f), 412f, 0.65f)!!
+        assertTrue("$page dp is wider than the window", page > 412f)
+        assertTrue("only blank is cut", page - 412f < 2 * lineBlankDp(file, 412f, 0.65f))
+        for (window in listOf(360f, 412f)) {
+            val scales = NOTATION_SIZES.map { shown(window, it / 100f).second }
+            NOTATION_SIZES.zip(scales) { size, at -> assertTrue("$window dp, $size %: $at", at <= size / 100f * 1.1f + 0.001f) }
+            // Each size up to 95 % is larger than the one before; from there the narrowest drawing fills the width.
+            scales.take(5).zipWithNext { small, big -> assertTrue("$window dp: $small, $big", big > small + 0.02f) }
+        }
+        assertEquals("a tablet keeps the size", 0.65f, shown(800f, 0.65f).second, 0.001f)
+    }
+
+    @Test
+    fun a_chant_page_is_never_cut() {
+        val chant = LineFile(60u, ".notae/notation/abc/chant-60.pdf", null)
+        assertEquals("the size chosen", 0.65f, lineScale(chant, 412f, 0.65f)!!, 0.001f)
+        // Its lines may reach the page's edge: the whole page fits the window.
+        assertEquals(412f, linePageDp(chant, points(67f), 412f, 1.7f)!!, 0.5f)
+        assertEquals(0f, lineBlankDp(chant, 412f, 1.7f), 0f)
     }
 
     @Test
