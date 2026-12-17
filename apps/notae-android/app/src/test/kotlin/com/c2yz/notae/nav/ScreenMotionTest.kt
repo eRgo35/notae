@@ -1,6 +1,10 @@
 package com.c2yz.notae.nav
 
 import androidx.activity.BackEventCompat
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,6 +125,53 @@ class ScreenMotionTest {
     }
 
     /**
+     * Films a change to look at and to compare: with the clock paused, [start] begins it, and the window is drawn every
+     * [FILM_STEP_MILLIS] for [FILM_FRAMES] frames, from before anything moves to past the 300 ms change. The frames, scaled
+     * down and each marked with the milliseconds since [start], go into one grid saved as `motion-<name>-filmstrip.png`,
+     * so a change to the motion shows as a Roborazzi diff.
+     */
+    private fun film(name: String, start: () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        val began = compose.mainClock.currentTime
+        start()
+        val frames = List(FILM_FRAMES) { index ->
+            if (index > 0) {
+                compose.mainClock.advanceTimeBy(FILM_STEP_MILLIS)
+                compose.waitForIdle()
+            }
+            // Drawn on the spot: a capture that waits for the next frame would wait for the paused clock.
+            compose.mainClock.currentTime - began to compose.activity.window.decorView.drawToBitmap()
+        }
+        finish()
+
+        val width = (frames.first().second.width * FILM_SCALE).toInt()
+        val height = (frames.first().second.height * FILM_SCALE).toInt()
+        val columns = if (width > height) 4 else 6
+        val rows = (frames.size + columns - 1) / columns
+        // Each frame under its own caption, so the caption hides nothing of the frame.
+        val cellHeight = FILM_CAPTION + height + FILM_GAP
+        val strip = Bitmap.createBitmap(
+            columns * (width + FILM_GAP) + FILM_GAP,
+            rows * cellHeight + FILM_GAP,
+            Bitmap.Config.ARGB_8888,
+        )
+        val canvas = Canvas(strip)
+        canvas.drawColor(android.graphics.Color.DKGRAY)
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        frames.forEachIndexed { index, (elapsed, frame) ->
+            val left = (FILM_GAP + index % columns * (width + FILM_GAP)).toFloat()
+            val top = (FILM_GAP + index / columns * cellHeight).toFloat()
+            canvas.drawText("$elapsed ms", left, top + 24f, ink)
+            canvas.drawBitmap(Bitmap.createScaledBitmap(frame, width, height, true), left, top + FILM_CAPTION, null)
+        }
+        strip.captureRoboImage("src/test/screenshots/motion-$name-filmstrip.png")
+    }
+
+    /**
      * Where each [matcher] node shows. Moving content is clipped to its own place, so content leaving toward the start
      * shows as its end edge moving, and content toward the end as its start edge.
      */
@@ -179,6 +230,10 @@ class ScreenMotionTest {
         // All scores leaves toward the start and Sets, later in the rail, comes in from the end.
         assertTrue("the grid leaves to the start: $gridAtRest -> ${middle.third}", middle.third.right < gridAtRest.right - 100f)
         assertTrue("the sets come from the end: $cardAtRest <- $cardMiddle", cardMiddle.left > cardAtRest.left + 100f)
+
+        snapshot = Fixture.library()
+        finish()
+        film("section-landscape") { snapshot = Fixture.sets() }
     }
 
     @Test
@@ -210,6 +265,9 @@ class ScreenMotionTest {
         assertTrue("the list moves to the end with the side panel: ${bounds(grid)} <- $gridClosing", gridClosing.left < bounds(grid).single().left - 100f)
         assertTrue("the pane leaves to the end: $backOpen -> $backClosing", backClosing.left > backOpen.left + 100f)
         assertTrue("the pane is gone", bounds(detailsBack).isEmpty())
+
+        film("details-in-landscape") { snapshot = selecting(ave) }
+        film("details-out-landscape") { snapshot = Fixture.library() }
     }
 
     @Test
@@ -246,6 +304,9 @@ class ScreenMotionTest {
         assertStill(favorites, railAtRest, railBack)
         assertTrue("Settings' content leaves to the end: $folderAtRest -> $folderBack", folderBack.left > folderAtRest.left + 100f)
         assertTrue("Settings are gone", bounds(libraryFolder).isEmpty())
+
+        film("settings-in-portrait") { snapshot = Fixture.library().copy(screen = Screen.Settings) }
+        film("settings-back-portrait") { snapshot = Fixture.library() }
     }
 
     @Test
@@ -368,6 +429,11 @@ class ScreenMotionTest {
         val cardAtRest = bounds(palmCard).single()
         assertTrue("the set's pieces leave to the end: $piecesAtRest -> ${bounds(grid)}", leaving.isNotEmpty())
         assertTrue("the sets come back from the start: $cardAtRest <- $cardMiddle", cardMiddle.left < cardAtRest.left - 100f)
+
+        snapshot = Fixture.palmSunday()
+        finish()
+        backed = false
+        film("set-back-key-portrait") { pressBack(0) }
     }
 
     @Test
@@ -620,5 +686,14 @@ class ScreenMotionTest {
         const val FADE_QUARTER_MILLIS = RAIL_FADE_MILLIS / 2L
 
         const val STEP_MILLIS = 40L
+
+        /** 12 frames about 30 ms apart (the clock moves in whole 16 ms frames): 0 to about 350 ms, past the 300 ms change. */
+        const val FILM_FRAMES = 12
+        const val FILM_STEP_MILLIS = 30L
+
+        /** Each frame at a fifth of its size, under a caption of its time, with a few pixels between frames. */
+        const val FILM_SCALE = 0.2f
+        const val FILM_GAP = 8
+        const val FILM_CAPTION = 32
     }
 }
