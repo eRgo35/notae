@@ -880,6 +880,16 @@ class SettingsScreenTest {
 
     @Test fun shot_library_link_phone_light() = shot("settings-library", settings(), phone = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE), page = listOf("Library"))
 
+    @Test fun shot_link_stop_phone_light() =
+        shot("settings-link-stop", settings(), phone = true, dark = false, zip = linkZip(LinkResult.UP_TO_DATE), page = listOf("Library")) {
+            compose.scrollListTo("Stop updating").performClick()
+        }
+
+    @Test fun shot_link_stop_tablet_dark() =
+        shot("settings-link-stop", syncOn(), phone = false, dark = true, zip = linkZip(LinkResult.UP_TO_DATE)) {
+            compose.onNodeWithText("Stop updating").performClick()
+        }
+
     @Test fun shot_library_link_phone_dark() = shot("settings-library", settings(), phone = true, dark = true, zip = linkZip(LinkResult.UP_TO_DATE), page = listOf("Library"))
 
     @Test fun shot_library_status_phone_light() =
