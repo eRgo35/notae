@@ -75,6 +75,14 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#213](https://github.com/eRgo35/notae/issues/213) feat(site): landing page variant V1 (theme icon, Play coming soon, compact footer, depth, motion)
 - [ ] [#214](https://github.com/eRgo35/notae/issues/214) feat(web): screen transitions like the Android app
 
+## Next: 0.23.0
+
+Merged into v0.22.0 (one release, maintainer 2026-12-15)
+
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+
+- [ ] [#215](https://github.com/eRgo35/notae/issues/215) feat(viewer): text notes on bars in the line-by-line view, with a list per score
+
 ## Later
 
 Planned, with no version yet.
