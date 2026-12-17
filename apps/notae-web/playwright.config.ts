@@ -36,7 +36,8 @@ export default defineConfig({
     // beside them on a busy machine.
     {
       name: 'perf',
-      use: { ...devices['Desktop Chrome'] },
+      // No trace: its snapshots of the page are long tasks too, and not the app's (#197).
+      use: { ...devices['Desktop Chrome'], trace: 'off' },
       testMatch: 'perf.spec.ts',
       dependencies: ['chromium', 'firefox'],
     },
