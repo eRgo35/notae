@@ -1,5 +1,7 @@
 import { expect, test, type Page } from './fixtures';
-import { SAMPLES_PATH } from './samples';
+import { writeFileSync } from 'node:fs';
+import { makeZip } from '../src/worker/zip-test-helpers';
+import { SAMPLES_PATH, withLibraryData } from './samples';
 
 // Run by the phone and tablet projects only (playwright.config.ts): a touch screen at a real device's size and
 // pixel density, where the desktop projects' resized windows don't reach.
@@ -107,4 +109,73 @@ test('Relaxed sets take one column on a phone and two on a tablet (#190)', async
   if (phone) expect(second.y).toBeGreaterThan(first.y);
   else expect(second.y).toBeCloseTo(first.y, 0);
   await fitsWidth(page);
+});
+
+test('the section and composer choosers: a bottom sheet on a phone, a dropdown on a tablet (#214)', async ({
+  page,
+}, info) => {
+  const scores = [
+    ['Bach', 310],
+    ['Mozart', 320],
+    ['Vivaldi', 405],
+  ].map(([composer, number]) => ({
+    name: `${composer}.pdf`,
+    data: new TextEncoder().encode(`%PDF-1.4 ${composer}`),
+    entry: { number: number as number, title: `By ${composer}`, composer: composer as string },
+  }));
+  const layout = {
+    sections: [
+      { from: 300, to: 399, name: 'Christmas' },
+      { from: 400, to: 499, name: 'Easter' },
+    ],
+  };
+  const zip = info.outputPath('choosers.ntz');
+  writeFileSync(zip, await makeZip(await withLibraryData(scores, layout)));
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.locator('.groups li')).toHaveCount(3);
+  const phone = (page.viewportSize()?.width ?? 0) < 600;
+
+  for (const [chip, title, choice] of [
+    [/^Choose section/, 'Sections', 'Easter'],
+    [/^Choose composer/, 'Composers', 'Vivaldi'],
+  ] as const) {
+    const button = page.getByRole('button', { name: chip });
+    const shown = await page.locator('.groups li').count();
+    await button.tap();
+    if (!phone) {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('menuitemradio', { name: choice }).tap();
+      await expect(page.getByRole('menu')).toBeHidden();
+      continue;
+    }
+    const sheet = page.getByRole('dialog', { name: title });
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    // On the bottom edge, as wide as the screen.
+    const box = (await sheet.boundingBox())!;
+    const size = page.viewportSize()!;
+    expect(box.y + box.height).toBeCloseTo(size.height, 0);
+    expect(box.width).toBeCloseTo(size.width, 0);
+    await expect(sheet.getByRole('radio', { checked: true })).toBeFocused();
+    await fitsWidth(page);
+
+    // A tap on the scrim above it closes it, and so does Back.
+    await page.touchscreen.tap(size.width / 2, 10);
+    await expect(sheet).toBeHidden();
+    await button.tap();
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+    await expect(page.locator('.groups li')).toHaveCount(shown);
+
+    await button.tap();
+    await sheet.getByRole('radio', { name: new RegExp(`^${choice}`) }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(button).toHaveAccessibleName(new RegExp(choice));
+  }
+  await expect(page.locator('.groups li')).toHaveCount(1);
 });

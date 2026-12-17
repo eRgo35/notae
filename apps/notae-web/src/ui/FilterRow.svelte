@@ -2,9 +2,8 @@
   // The filters under the library's title (FilterRow.kt): on All scores, a composer's scores, Recent and Favorites
   // the library section and the composer, each offering only what the view has (the core's lists); other lists have
   // none. The layout and the sort are in the ⋮ next to search (LibraryMenu.svelte, #207). Each chooser is a short
-  // radio list dropping down from its chip (Dropdown.svelte, #214); on a phone it is a dialog, as the Android phone
-  // keeps its sheet. A choice closes it and goes to the core.
-  import { closeDialog } from '../lib/motion';
+  // radio list dropping down from its chip (Dropdown.svelte, #214); on a phone it is a bottom sheet, as the Android
+  // phone's. A choice closes it and goes to the core.
   import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import ComposerChip from './ComposerChip.svelte';
@@ -32,20 +31,6 @@
   );
   const sectionName = $derived(section?.name ?? t('all_sections'));
 
-  let dialog = $state<HTMLDialogElement>();
-  // Raw: a choice's action goes to the Worker as it is, and a proxy cannot be posted.
-  let chooser = $state.raw<Chooser | null>(null);
-
-  function open(next: Chooser): void {
-    chooser = next;
-    dialog?.showModal();
-  }
-
-  function choose(action: Action): void {
-    if (dialog?.open === true) closeDialog(dialog);
-    send(action);
-  }
-
   const sectionChooser = $derived<Chooser>({
     title: t('library_sections'),
     choices: [
@@ -72,7 +57,7 @@
         buttonClass="chip"
         buttonLabel={t('choose_section', sectionName)}
         pressed={section !== null}
-        compact={() => open(sectionChooser)}
+        sheet
       >
         {sectionName}<Icon name="down" />
       </Dropdown>
@@ -82,41 +67,6 @@
     {/if}
   </div>
 {/if}
-
-<dialog
-  bind:this={dialog}
-  oncancel={(event) => {
-    event.preventDefault();
-    if (dialog !== undefined) closeDialog(dialog);
-  }}
-  aria-labelledby="filter-title"
->
-  {#if chooser !== null}
-    <h2 id="filter-title">{chooser.title}</h2>
-    <div class="choices" role="radiogroup" aria-labelledby="filter-title">
-      {#each chooser.choices as choice, i (i)}
-        <label>
-          <input
-            type="radio"
-            name="filter"
-            checked={i === chooser.chosen}
-            onchange={() => choose(choice.action)}
-          />
-          <span>{choice.name}</span>
-        </label>
-      {/each}
-    </div>
-    <div class="actions">
-      <button
-        type="button"
-        class="text"
-        onclick={() => dialog !== undefined && closeDialog(dialog)}
-      >
-        {t('dismiss')}
-      </button>
-    </div>
-  {/if}
-</dialog>
 
 <style>
   /* The chips stay on one row that scrolls sideways when the window is narrow; the page itself never does. */
@@ -137,17 +87,5 @@
   .filters :global(.chip svg) {
     width: 16px;
     height: 16px;
-  }
-  .choices {
-    display: grid;
-    max-height: 60dvh;
-    overflow: auto;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-m);
-    min-height: 48px;
-    cursor: pointer;
   }
 </style>
