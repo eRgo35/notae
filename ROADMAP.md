@@ -49,31 +49,31 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-5 of 23 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+15 of 23 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
 - [x] [#171](https://github.com/eRgo35/notae/issues/171) test(web): WebKit viewer.spec 'a new look keeps the score open and its pages drawn' is flaky on GitHub runners
+- [x] [#172](https://github.com/eRgo35/notae/issues/172) web: an unreadable prepared-library manifest is treated as no library
+- [x] [#174](https://github.com/eRgo35/notae/issues/174) test(web): the tour test reloads before the core has stored the finished tour
 - [x] [#176](https://github.com/eRgo35/notae/issues/176) Verification: motion filmstrips, web phone and tablet profiles, medium-width window
+- [x] [#177](https://github.com/eRgo35/notae/issues/177) Web: a first visit on a slow phone shows only "Loading library…" for seconds
+- [x] [#178](https://github.com/eRgo35/notae/issues/178) Web: the welcome screen's source rows don't react to the mouse
+- [x] [#179](https://github.com/eRgo35/notae/issues/179) Android: opening details on a tablet leaves a blank gap before the pane slides in
+- [x] [#180](https://github.com/eRgo35/notae/issues/180) Android: Back from a set flashes the empty "no sets yet" state
+- [x] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
 - [x] [#182](https://github.com/eRgo35/notae/issues/182) Motion: use One UI's basic curve instead of Material's emphasized
-- [ ] [#172](https://github.com/eRgo35/notae/issues/172) web: an unreadable prepared-library manifest is treated as no library
+- [x] [#183](https://github.com/eRgo35/notae/issues/183) Web: the samples' composers are missing, while Android shows them
+- [x] [#184](https://github.com/eRgo35/notae/issues/184) Web: a set in the side menu is indented 10 px off the labels above it
+- [x] [#191](https://github.com/eRgo35/notae/issues/191) feat(site): a designed home page for notae.c2yz.com
 - [ ] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
-- [ ] [#174](https://github.com/eRgo35/notae/issues/174) test(web): the tour test reloads before the core has stored the finished tour
 - [ ] [#175](https://github.com/eRgo35/notae/issues/175) test(web): WebKit sync.spec ascannedcodejoinsonceconfirmed is flaky
-- [ ] [#177](https://github.com/eRgo35/notae/issues/177) Web: a first visit on a slow phone shows only "Loading library…" for seconds
-- [ ] [#178](https://github.com/eRgo35/notae/issues/178) Web: the welcome screen's source rows don't react to the mouse
-- [ ] [#179](https://github.com/eRgo35/notae/issues/179) Android: opening details on a tablet leaves a blank gap before the pane slides in
-- [ ] [#180](https://github.com/eRgo35/notae/issues/180) Android: Back from a set flashes the empty "no sets yet" state
-- [ ] [#181](https://github.com/eRgo35/notae/issues/181) Android: the rail and side panel vanish mid-transition, leaving the left edge blank
-- [ ] [#183](https://github.com/eRgo35/notae/issues/183) Web: the samples' composers are missing, while Android shows them
-- [ ] [#184](https://github.com/eRgo35/notae/issues/184) Web: a set in the side menu is indented 10 px off the labels above it
 - [ ] [#185](https://github.com/eRgo35/notae/issues/185) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is flaky
 - [ ] [#186](https://github.com/eRgo35/notae/issues/186) feat(android): Layout and Select in the ⋮ menu on every score tab
 - [ ] [#187](https://github.com/eRgo35/notae/issues/187) feat(web): Layout and Select in the ⋮ menu, as on Android
 - [ ] [#188](https://github.com/eRgo35/notae/issues/188) fix(sets): other rows make room while a piece is dragged
 - [ ] [#189](https://github.com/eRgo35/notae/issues/189) feat(tour): pictures and words that match the apps
 - [ ] [#190](https://github.com/eRgo35/notae/issues/190) feat(sets): a Relaxed look for the sets list
-- [ ] [#191](https://github.com/eRgo35/notae/issues/191) feat(site): a designed home page for notae.c2yz.com
 
 ## Later
 
