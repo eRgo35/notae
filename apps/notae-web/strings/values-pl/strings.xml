@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="web_other_tab">Notae jest otwarte w innej karcie.</string>
+    <string name="web_other_tab">Notæ jest otwarte w innej karcie.</string>
     <string name="web_take_over">Użyj tutaj</string>
-    <string name="web_taken_over">Notae otwarto w innej karcie.</string>
-    <string name="web_unsupported">Ta przeglądarka nie może przechowywać biblioteki Notae. Użyj aktualnego Safari, Chrome, Edge lub Firefoksa.</string>
-    <string name="web_failed">Notae przestało działać: %1$s</string>
+    <string name="web_taken_over">Notæ otwarto w innej karcie.</string>
+    <string name="web_unsupported">Ta przeglądarka nie może przechowywać biblioteki Notæ. Użyj aktualnego Safari, Chrome, Edge lub Firefoksa.</string>
+    <string name="web_failed">Notæ przestało działać: %1$s</string>
     <string name="web_reload">Odśwież</string>
-    <string name="web_update_ready">Nowa wersja Notae jest gotowa.</string>
+    <string name="web_update_ready">Nowa wersja Notæ jest gotowa.</string>
     <string name="web_library">Biblioteka</string>
     <string name="web_viewer_cannot_open">Nie można otworzyć tych nut. Plik PDF może być uszkodzony lub chroniony hasłem.</string>
     <string name="web_library_empty_detail">Otwórz Bibliotekę, aby dodać plik ZIP lub link z Twoimi nutami.</string>
     <string name="web_setup_intro">Twoje nuty w należytym porządku. Zaimportuj je z pliku ZIP lub .ntz.</string>
     <string name="web_setup_files">Twoje nuty zostają na tym urządzeniu</string>
-    <string name="web_setup_files_detail">Notae trzyma kopię w tej przeglądarce. Nic nie jest zmieniane ani wysyłane.</string>
+    <string name="web_setup_files_detail">Notæ trzyma kopię w tej przeglądarce. Nic nie jest zmieniane ani wysyłane.</string>
     <string name="web_sections">Sekcje</string>
-    <string name="web_install_hint">Aby zachować bibliotekę i zestawy, najpierw dodaj Notae do ekranu początkowego (Udostępnij, potem Do ekranu początkowego) i korzystaj z niego stamtąd: karta Safari przechowuje dane osobno od zainstalowanej aplikacji.</string>
+    <string name="web_install_hint">Aby zachować bibliotekę i zestawy, najpierw dodaj Notæ do ekranu początkowego (Udostępnij, potem Do ekranu początkowego) i korzystaj z niego stamtąd: karta Safari przechowuje dane osobno od zainstalowanej aplikacji.</string>
     <string name="web_storage">Pamięć na tym urządzeniu</string>
     <string name="web_storage_used">Zajęte: %1$s, dostępne: %2$s</string>
-    <string name="web_storage_kept">Przeglądarka zachowuje dane Notae.</string>
-    <string name="web_storage_not_kept">Przeglądarka może usunąć dane Notae, gdy zabraknie miejsca. Wyeksportuj zestawy jako kopię zapasową.</string>
+    <string name="web_storage_kept">Przeglądarka zachowuje dane Notæ.</string>
+    <string name="web_storage_not_kept">Przeglądarka może usunąć dane Notæ, gdy zabraknie miejsca. Wyeksportuj zestawy jako kopię zapasową.</string>
     <string name="web_storage_keep">Zachowaj dane</string>
     <string name="web_folder_error_no_pdfs">W tym folderze nie ma plików PDF.</string>
     <string name="web_folder_error_unreadable">Nie udało się odczytać folderu: %1$s</string>

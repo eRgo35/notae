@@ -140,7 +140,7 @@ class ImportReadTest {
             Thread.sleep(20)
         }
 
-        assertEquals("Could not import sets: this is not a Notae sets file", ShadowToast.getTextOfLatestToast())
+        assertEquals("Could not import sets: this is not a Notæ sets file", ShadowToast.getTextOfLatestToast())
         scenario.close()
     }
 

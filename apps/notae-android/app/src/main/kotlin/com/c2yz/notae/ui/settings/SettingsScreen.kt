@@ -122,14 +122,14 @@ data class AboutInfo(val version: String, val build: String)
 
 /**
  * Settings in One UI's way: back and the page's title, the operation banner, then the page's cards in a list (at most
- * 720 dp, centred, 12 dp from the window's edges on a phone, its scrollbar in that margin). The main page: Library
- * (source and status) and Sync (state, with its switch), Opening scores, Library view and General (Language, Sets and
- * favorites, About Notae). The Library, Library status, Sync and About pages are Kotlin's own ([SettingsPage]): Back,
- * the back arrow and Escape go from a page to its parent, and only from the main page leave Settings.
- * On a tablet's two panes (a window [TWO_PANE_WIDTH] wide and not short) the main page is a list of six entries with
- * their values on the left ([listItems]) and the chosen entry's page is on the right, Library first. Choosing an entry
- * swaps the page in place; Back leaves Settings at once, except from Library status, which goes back to Library. A
- * medium window keeps the phone's pages.
+ * 720 dp, centred, 12 dp from the window's edges on a phone, its scrollbar in that margin). The main page is the list
+ * of entries with their values ([listItems]): Library and Sync (with its switch); Opening scores, Library view and
+ * Language; Backup; About Notae. Each entry opens its page ([SettingsPage], Kotlin's own): Back, the back arrow and
+ * Escape go from a page to its parent, and only from the main page leave Settings.
+ * On a tablet's two panes (a window [TWO_PANE_WIDTH] wide and not short) the list is on the left and the chosen
+ * entry's page on the right, Library first, its title and cards on one left edge. Choosing an entry swaps the page in
+ * place; Back leaves Settings at once, except from Library status, which goes back to Library. A medium window keeps
+ * the phone's pages.
  * The language is Android's per-app language (AppCompat); a choice is also dispatched to the core, so sync carries it.
  * [syncActions], [syncWords] and [syncQr] are the Sync page's ([syncItems]); its Delete on server asks first
  * ([SyncDeleteDialog]). The screen has the keys as soon as it shows, and again when the import confirmation closes:
@@ -150,18 +150,14 @@ fun SettingsScreen(
     var zipDialog by remember { mutableStateOf(false) }
     var deleteSync by remember { mutableStateOf(false) }
     var turnOffSync by rememberSaveable { mutableStateOf(false) }
+    var stopLink by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     var syncInfo by rememberSaveable { mutableStateOf(false) }
     // The source the Library page shows chosen: the library's own until the user picks another to set it up.
     var source by rememberSaveable(zip.source()) { mutableStateOf(zip.source()) }
     val twoPane = LocalConfiguration.current.screenWidthDp >= TWO_PANE_WIDTH.value && windowHeightClass() == HeightClass.REGULAR
-    // The page shown: two panes always show one beside the list, Library first; one pane shows the main page in place
-    // of a page only two panes have, when the window narrows.
-    val shown = when {
-        twoPane && page == SettingsPage.MAIN -> SettingsPage.LIBRARY
-        !twoPane && page in TWO_PANE_PAGES -> SettingsPage.MAIN
-        else -> page
-    }
+    // The page shown: two panes always show one beside the list, Library first.
+    val shown = if (twoPane && page == SettingsPage.MAIN) SettingsPage.LIBRARY else page
     // Where Back goes inside Settings: the page's parent, but never the list beside it on two panes.
     val backTo = shown.parent?.takeUnless { twoPane && it == SettingsPage.MAIN }
     // A choice not set up by the time the user leaves the Library pages is dropped.
@@ -185,6 +181,7 @@ fun SettingsScreen(
                 when {
                     deleteSync && escape -> deleteSync = false
                     turnOffSync && escape -> turnOffSync = false
+                    stopLink && escape -> stopLink = false
                     event.isCtrlK() -> onAction(Action.OpenSearch)
                     escape && backTo != null -> goBack()
                     escape -> onAction(Action.CloseSettings)
@@ -195,10 +192,10 @@ fun SettingsScreen(
             .focusRequester(keys)
             .focusable(),
     ) {
-        // A page's cards; the main page's open their pages.
+        // A page's cards; the main page's entries open their pages.
         val pageItems: LazyListScope.(SettingsPage) -> Unit = { shownPage ->
             when (shownPage) {
-                SettingsPage.MAIN -> mainItems(snapshot, onAction, about, zip, sync) { page = it }
+                SettingsPage.MAIN -> listItems(snapshot, about, zip, sync, null) { page = it }
                 SettingsPage.LIBRARY -> libraryItems(
                     snapshot.settings.libraryName.orEmpty(),
                     snapshot.settings,
@@ -207,13 +204,15 @@ fun SettingsScreen(
                     { source = it },
                     onAction,
                     { zipDialog = true },
-                ) { page = SettingsPage.LIBRARY_STATUS }
+                    { page = SettingsPage.LIBRARY_STATUS },
+                ) { stopLink = true }
                 SettingsPage.LIBRARY_STATUS -> libraryStatusItems(snapshot.settings, snapshot.rescanEnabled, onAction)
                 SettingsPage.SYNC -> syncItems(snapshot.sync, syncWords, syncQr, sync, syncInfo)
-                SettingsPage.ABOUT -> aboutItems(about, onAction)
                 SettingsPage.OPENING_SCORES -> item { OpeningScoresCard(snapshot.layout, onAction, layoutLabels()) }
                 SettingsPage.LIBRARY_VIEW -> item { LayoutCard(snapshot.layout.libraryView, onAction, openingLabels()) }
-                SettingsPage.GENERAL -> item { GeneralCard(snapshot.settings, onAction) }
+                SettingsPage.LANGUAGE -> languageItems(onAction)
+                SettingsPage.BACKUP -> backupItems(snapshot.settings, onAction)
+                SettingsPage.ABOUT -> aboutItems(about, onAction)
             }
         }
         if (twoPane) {
@@ -232,7 +231,7 @@ fun SettingsScreen(
                     )
                     Text(
                         shown.title(),
-                        Modifier.weight(1f).semantics { heading() },
+                        Modifier.weight(1f).readAsNotae(shown.title()).semantics { heading() },
                         color = c.foreground,
                         fontSize = screenTitleSize(narrow),
                         fontWeight = FontWeight.SemiBold,
@@ -285,39 +284,11 @@ fun SettingsScreen(
                 syncActions.turnOff()
             }
         }
-    }
-}
-
-/** The main page's cards: Library and Sync, Opening scores, Library view, General. [open] goes to a page. */
-private fun LazyListScope.mainItems(
-    snapshot: Snapshot,
-    onAction: (Action) -> Unit,
-    about: AboutInfo,
-    zip: ZipImports,
-    sync: SyncActions,
-    open: (SettingsPage) -> Unit,
-) {
-    item {
-        SettingsCard {
-            LibraryRow(snapshot.settings, zip) { open(SettingsPage.LIBRARY) }
-            RowDivider()
-            SyncRow(snapshot.sync, sync.turnOff) { open(SettingsPage.SYNC) }
-        }
-    }
-    item { GroupLabel(stringResource(R.string.settings_opening_scores)) }
-    item { OpeningScoresCard(snapshot.layout, onAction, layoutLabels()) }
-    item { GroupLabel(stringResource(R.string.settings_library_view)) }
-    item { LayoutCard(snapshot.layout.libraryView, onAction, openingLabels()) }
-    item { GroupLabel(stringResource(R.string.settings_general)) }
-    item {
-        SettingsCard {
-            LanguageRow(onAction)
-            RowDivider()
-            SetsRow(snapshot.settings, onAction)
-            RowDivider()
-            ShowTourRow(onAction)
-            RowDivider()
-            PageRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version_value, about.version)) { open(SettingsPage.ABOUT) }
+        if (stopLink) {
+            LinkStopDialog({ stopLink = false }) {
+                stopLink = false
+                zip.stopUpdating()
+            }
         }
     }
 }
@@ -372,21 +343,23 @@ private fun TwoPanes(
                     contentPadding = PaddingValues(start = 20.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    listItems(snapshot, about, zip, sync, shown, choose)
+                    // Library status is the Library entry's page too.
+                    listItems(snapshot, about, zip, sync, if (shown == SettingsPage.LIBRARY_STATUS) SettingsPage.LIBRARY else shown, choose)
                 }
                 ListScrollbar(state, Modifier.align(Alignment.TopEnd))
             }
         }
         Column(Modifier.weight(1f - LIST_SHARE).fillMaxHeight()) {
+            // The page's title starts where its cards do (#212); a page under a page has its back arrow before it.
             Row(
-                Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 24.dp),
+                Modifier.heightIn(min = 64.dp).padding(start = if (backTo == null) PANE_INSET else 16.dp, end = PANE_INSET),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (backTo != null) IconButton(stringResource(R.string.settings_page_back), painterResource(R.drawable.ic_arrow_back), goBack)
                 Text(
                     shown.title(),
-                    Modifier.weight(1f).padding(start = if (backTo == null) 8.dp else 0.dp).semantics { heading() },
+                    Modifier.weight(1f).readAsNotae(shown.title()).semantics { heading() },
                     color = c.foreground,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -406,9 +379,9 @@ private fun TwoPanes(
                     val state = rememberLazyListState()
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(
-                            Modifier.align(Alignment.TopCenter).fillMaxHeight().widthIn(max = 720.dp + 48.dp).fillMaxWidth(),
+                            Modifier.align(Alignment.TopStart).fillMaxHeight().widthIn(max = 720.dp + PANE_INSET * 2).fillMaxWidth(),
                             state = state,
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                            contentPadding = PaddingValues(start = PANE_INSET, end = PANE_INSET, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             pageItems(current)
@@ -421,49 +394,52 @@ private fun TwoPanes(
     }
 }
 
+/** How far a two-pane page's title and cards are in from the pane's start. */
+private val PANE_INSET = 24.dp
+
 /**
- * The two panes' list: Library and Sync (with its switch), then Opening scores, Library view and General, then About
- * Notae, each with its value under its name; the [shown] page's entry is chosen.
+ * The list of entries, each with its value under its name: Library and Sync (with its switch); Opening scores,
+ * Library view and Language; Backup; About Notae. On two panes the [chosen] page's entry is tinted; a phone's list
+ * ([chosen] null) has plain rows.
  */
 private fun LazyListScope.listItems(
     snapshot: Snapshot,
     about: AboutInfo,
     zip: ZipImports,
     sync: SyncActions,
-    shown: SettingsPage,
+    chosen: SettingsPage?,
     choose: (SettingsPage) -> Unit,
 ) {
-    // Library status is the Library entry's page too.
-    val chosen = if (shown == SettingsPage.LIBRARY_STATUS) SettingsPage.LIBRARY else shown
+    fun isChosen(entry: SettingsPage) = chosen?.let { it == entry }
     item {
         EntryCard {
-            Entry(stringResource(R.string.settings_library), libraryValue(snapshot.settings, zip), chosen == SettingsPage.LIBRARY) { choose(SettingsPage.LIBRARY) }
-            SyncRow(snapshot.sync, sync.turnOff, chosen == SettingsPage.SYNC) { choose(SettingsPage.SYNC) }
+            Entry(stringResource(R.string.settings_library), libraryValue(snapshot.settings, zip), isChosen(SettingsPage.LIBRARY)) { choose(SettingsPage.LIBRARY) }
+            SyncRow(snapshot.sync, sync.turnOff, isChosen(SettingsPage.SYNC)) { choose(SettingsPage.SYNC) }
         }
     }
     item {
         EntryCard {
             val layout = snapshot.layout
             val opening = openingLabels()[openingChoice(layout)]
-            Entry(stringResource(R.string.settings_opening_scores), stringResource(R.string.settings_pair, opening, scaleName(layout.viewerScale)), chosen == SettingsPage.OPENING_SCORES) {
+            Entry(stringResource(R.string.settings_opening_scores), stringResource(R.string.settings_pair, opening, scaleName(layout.viewerScale)), isChosen(SettingsPage.OPENING_SCORES)) {
                 choose(SettingsPage.OPENING_SCORES)
             }
             val views = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RELAXED)
-            Entry(stringResource(R.string.settings_library_view), layoutLabels()[views.indexOf(layout.libraryView).coerceAtLeast(0)], chosen == SettingsPage.LIBRARY_VIEW) {
+            Entry(stringResource(R.string.settings_library_view), layoutLabels()[views.indexOf(layout.libraryView).coerceAtLeast(0)], isChosen(SettingsPage.LIBRARY_VIEW)) {
                 choose(SettingsPage.LIBRARY_VIEW)
             }
-            Entry(
-                stringResource(R.string.settings_general),
-                stringResource(R.string.settings_pair, languageName(), stringResource(R.string.settings_sets)),
-                chosen == SettingsPage.GENERAL,
-            ) { choose(SettingsPage.GENERAL) }
+            Entry(stringResource(R.string.settings_language), languageName(), isChosen(SettingsPage.LANGUAGE)) { choose(SettingsPage.LANGUAGE) }
         }
     }
     item {
         EntryCard {
-            Entry(stringResource(R.string.settings_about), stringResource(R.string.settings_version_value, about.version), chosen == SettingsPage.ABOUT) {
-                choose(SettingsPage.ABOUT)
-            }
+            Entry(stringResource(R.string.settings_backup), stringResource(R.string.settings_sets), isChosen(SettingsPage.BACKUP)) { choose(SettingsPage.BACKUP) }
+        }
+    }
+    item {
+        EntryCard {
+            val value = stringResource(R.string.settings_pair, stringResource(R.string.settings_version_value, about.version), stringResource(R.string.settings_tour))
+            Entry(stringResource(R.string.settings_about), value, isChosen(SettingsPage.ABOUT)) { choose(SettingsPage.ABOUT) }
         }
     }
 }
@@ -474,15 +450,15 @@ private fun EntryCard(content: @Composable ColumnScope.() -> Unit) {
     SettingsCard { Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), content = content) }
 }
 
-/** An entry of the list: its name and value; the chosen one is tinted. */
+/** An entry of the list: its name and value; on two panes the chosen one is tinted, a phone's ([chosen] null) is a plain row. */
 @Composable
-private fun Entry(title: String, value: String, chosen: Boolean, onClick: () -> Unit) {
+private fun Entry(title: String, value: String, chosen: Boolean?, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .entryShape(chosen)
-            .selectable(chosen, role = Role.Button, onClick = onClick)
+            .entryShape(chosen == true)
+            .then(if (chosen == null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier.selectable(chosen, role = Role.Button, onClick = onClick))
             .padding(horizontal = ENTRY_INSET, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -501,35 +477,6 @@ private val ENTRY_INSET = 12.dp
 /** The list's share of the two panes' width. */
 private const val LIST_SHARE = 0.38f
 
-/** General on its own page: Language, Sets and favorites, then Show the tour. */
-@Composable
-private fun GeneralCard(settings: SettingsInfo, onAction: (Action) -> Unit) {
-    SettingsCard {
-        LanguageRow(onAction)
-        RowDivider()
-        SetsRow(settings, onAction)
-        RowDivider()
-        ShowTourRow(onAction)
-    }
-}
-
-/** The tour shows over the library, so Settings closes as it starts. */
-@Composable
-private fun ShowTourRow(onAction: (Action) -> Unit) {
-    PageRow(stringResource(R.string.settings_show_tour), null) {
-        onAction(Action.ShowTour)
-        onAction(Action.CloseSettings)
-    }
-}
-
-/** "Folder · NotaeRef" (or Link with its address, ZIP with its name), then the link's last check or the score count. */
-@Composable
-private fun LibraryRow(settings: SettingsInfo, zip: ZipImports, onClick: () -> Unit) {
-    val count = settings.indexedCount.toInt()
-    val detail = zip.link?.let { linkStatus(it) } ?: pluralStringResource(R.plurals.library_scores, count, count)
-    PageRow(stringResource(R.string.settings_library), libraryValue(settings, zip), detail, onClick)
-}
-
 /** The library's source and what it is: "Folder · NotaeRef", "Link · czyz.icu/nutki", "ZIP file · name". */
 @Composable
 private fun libraryValue(settings: SettingsInfo, zip: ZipImports): String {
@@ -543,20 +490,19 @@ private fun libraryValue(settings: SettingsInfo, zip: ZipImports): String {
 }
 
 /**
- * Sync's state ("On · Last synced 5 minutes ago", or "Off") opening the Sync page, and its switch after a divider: on,
- * it turns sync off (the caller asks first); off, it is a button to the page ("Set up sync"), where sync starts with a
- * server and a code.
+ * Sync's entry: its state ("On · Last synced 5 minutes ago", or "Off") opening the Sync page, and its switch after a
+ * divider: on, it turns sync off (the caller asks first); off, it is a button to the page ("Set up sync"), where sync
+ * starts with a server and a code. [chosen] as for [Entry].
  */
 @Composable
-private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, chosen: Boolean? = null, onClick: () -> Unit) {
+private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, chosen: Boolean?, onClick: () -> Unit) {
     val c = NotaeTheme.colors
     val on = sync.phase != SyncPhase.OFF
     val label = stringResource(R.string.settings_sync)
     val value = if (on) stringResource(R.string.settings_pair, stringResource(R.string.sync_on), syncStatus(sync)) else stringResource(R.string.sync_off)
-    // In the two panes' list it is an entry: chosen or not, inset as the list's entries are.
-    val inset = if (chosen == null) ROW_INSET else ENTRY_INSET
+    val inset = ENTRY_INSET
     Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(if (chosen == null) Modifier else Modifier.entryShape(chosen)),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).entryShape(chosen == true),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -666,53 +612,11 @@ private fun LayoutCard(view: LibraryView, onAction: (Action) -> Unit, sizeWith: 
     }
 }
 
-/**
- * Language: System default, English or Polski. A choice goes straight to AppCompat, which switches the whole UI and
- * keeps it (on API 33+ as Android's per-app language). The value follows the configuration, so a change made in
- * Android's own settings shows too.
- */
 /** The language's name as Language shows it: System default, English or Polski. */
 @Composable
 private fun languageName(): String {
     val current = remember(LocalConfiguration.current) { appLanguage().substringBefore('-') }
-    return stringResource((LANGUAGES.firstOrNull { it.first == current } ?: LANGUAGES[0]).second)
-}
-
-@Composable
-private fun LanguageRow(onAction: (Action) -> Unit) {
-    var current by remember(LocalConfiguration.current) { mutableStateOf(appLanguage().substringBefore('-')) }
-    val labels = LANGUAGES.map { stringResource(it.second) }
-    val shown = LANGUAGES.indexOfFirst { it.first == current }.takeIf { it >= 0 } ?: 0
-    Box(Modifier.padding(horizontal = ROW_INSET)) {
-        DropdownRow(stringResource(R.string.settings_language), labels[shown], labels) { index ->
-            val tag = LANGUAGES[index].first
-            setAppLanguage(tag)
-            current = tag
-            // The core keeps it too, so sync can carry it to the other devices.
-            onAction(Action.SetLanguage(tag, chosen = true))
-        }
-    }
-}
-
-/** Sets and favorites: Export and Import on one row, then how the last of them went. */
-@Composable
-private fun SetsRow(settings: SettingsInfo, onAction: (Action) -> Unit) {
-    val c = NotaeTheme.colors
-    Column(Modifier.fillMaxWidth().padding(horizontal = ROW_INSET, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RowText(stringResource(R.string.settings_sets), null, stringResource(R.string.settings_sets_hint))
-        // Each button keeps its whole label; at large text the second goes under the first.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(stringResource(R.string.settings_export_short), { onAction(Action.ExportSets) }, tonal = true)
-            PillButton(stringResource(R.string.settings_import_short), { onAction(Action.ImportRequested) }, tonal = true)
-        }
-        val status = when (val export = settings.export) {
-            null -> null
-            ExportStatus.Exported -> stringResource(R.string.settings_exported)
-            is ExportStatus.Failed -> stringResource(R.string.settings_export_failed, export.detail)
-        }
-        status?.let { Text(it, color = c.muted, fontSize = 14.sp) }
-        settings.importStatus?.let { Text(importStatusText(it), color = c.muted, fontSize = 14.sp) }
-    }
+    return stringResource((LANGUAGE_CHOICES.firstOrNull { it.first == current } ?: LANGUAGE_CHOICES[0]).second)
 }
 
 /** "Favorites and sets imported", or "Could not import sets: …" with why; shown in Settings and on the setup screen. */
@@ -815,10 +719,3 @@ private fun SharedSetSummary(shared: SharedSetReview, replaced: String?) {
         }
     }
 }
-
-/** 0.3.0's order, with the AppCompat tag each sets: `""` follows the system. */
-private val LANGUAGES = listOf(
-    "" to R.string.settings_language_system,
-    "en" to R.string.settings_language_english,
-    "pl" to R.string.settings_language_polish,
-)

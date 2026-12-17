@@ -27,7 +27,8 @@ test('the manifest makes the app installable', async ({ page, request }) => {
   const response = await request.get('/manifest.webmanifest');
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
-  expect(manifest.name).toBe('Notae');
+  expect(manifest.name).toBe('Notæ');
+  expect(manifest.short_name).toBe('Notæ');
   expect(manifest.display).toBe('standalone');
   expect(manifest.icons).toContainEqual(
     expect.objectContaining({ src: '/icons/icon-512.png', sizes: '512x512' }),
@@ -81,7 +82,7 @@ test('Settings opens the license notices the build ships', async ({ page, reques
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: /^About Notae/ }).click();
+  await page.getByRole('button', { name: /^About Notæ/ }).click();
   await page.getByRole('button', { name: 'Open-source licenses' }).click();
   await expect(page.getByRole('heading', { name: 'Open-source licenses' })).toBeVisible();
   await expect(page.locator('pre', { hasText: 'svelte' }).first()).toBeAttached();

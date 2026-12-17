@@ -811,7 +811,7 @@ class ScreenMotionTest {
         val settings = Fixture.library().copy(screen = Screen.Settings)
         val parts = mapOf(
             "the title" to (hasText("Settings") and isHeading()),
-            "the list" to hasText("About Notae"),
+            "the list" to hasText("About Notæ"),
             "the page" to hasText("Where the scores come from"),
         )
         show(settings)

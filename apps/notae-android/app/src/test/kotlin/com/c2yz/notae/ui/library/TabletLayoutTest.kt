@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -132,6 +133,8 @@ class TabletLayoutTest {
         compose.onNode(hasContentDescription("Hide sidebar") and inMenu).assertIsDisplayed()
         compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
         assertEquals(5, columns())
+        // The menu's head shows the name as Notæ; a screen reader reads it as the word Notae (#204).
+        compose.onNode(hasText("Notæ") and inMenu, useUnmergedTree = true).assertIsDisplayed().assert(hasContentDescription("Notae"))
     }
 
     @Test

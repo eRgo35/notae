@@ -91,7 +91,7 @@ test.describe('stutter (#166)', () => {
       if (response.request().resourceType() === 'script') scripts.push(await response.text());
     });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Welcome to Notae' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome to Notæ' })).toBeVisible();
     // A message only pdf.js has.
     expect(
       scripts.some((text) => text.includes('Worker was destroyed during onPassword callback')),

@@ -2018,6 +2018,16 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Records that sets and favorites were exported just now, for Settings › Backup.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the date stays in effect.
+    pub fn record_export(&mut self) -> std::io::Result<()> {
+        self.ui_prefs.last_export = unix_now_ms();
+        self.save_ui_prefs()
+    }
+
     /// Records that the first-run tour was finished or skipped (`shown`), or asks for it again.
     ///
     /// # Errors

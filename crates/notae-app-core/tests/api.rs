@@ -1615,6 +1615,36 @@ fn export_failure_keeps_the_platform_reason() {
 }
 
 #[test]
+fn the_last_export_date_is_kept_on_the_device() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().settings.last_export, None);
+
+    harness.core.dispatch(Action::ExportSets);
+    harness
+        .core
+        .file_written(Some("No space left on device".to_owned()));
+    assert_eq!(harness.core.snapshot().settings.last_export, None);
+
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after 1970")
+        .as_millis();
+    harness.core.file_written(None);
+    let saved = harness
+        .core
+        .snapshot()
+        .settings
+        .last_export
+        .expect("an export's date");
+    assert!(i128::from(saved) >= before as i128, "{saved} < {before}");
+    drop(harness);
+
+    let harness = start(dir.path(), Arc::new(FakePlatform::default()));
+    assert_eq!(harness.core.snapshot().settings.last_export, Some(saved));
+}
+
+#[test]
 fn a_new_core_restores_the_open_set_and_selection() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave Maria", "Barka"]);

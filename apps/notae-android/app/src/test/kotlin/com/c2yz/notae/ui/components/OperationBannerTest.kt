@@ -81,7 +81,7 @@ class OperationBannerTest {
     @Test
     fun a_folder_that_cannot_be_opened_offers_choose_folder() {
         show(Failure.LibraryUnreadable(DETAIL))
-        compose.onNodeWithText("Notae cannot open your library folder.").assertIsDisplayed()
+        compose.onNodeWithText("Notæ cannot open your library folder.").assertIsDisplayed()
         compose.onNodeWithText("Choose folder").performClick()
         assertEquals(listOf<Action>(Action.PickLibraryRoot), actions)
         compose.onNodeWithText("Dismiss").performClick()
@@ -91,7 +91,7 @@ class OperationBannerTest {
     @Test
     fun a_folder_that_cannot_be_listed_offers_a_new_scan() {
         show(Failure.EnumerationFailed(DETAIL))
-        compose.onNodeWithText("Notae could not list the files in your library folder.").assertIsDisplayed()
+        compose.onNodeWithText("Notæ could not list the files in your library folder.").assertIsDisplayed()
         compose.onNodeWithText("Choose folder").assertDoesNotExist()
         compose.onNodeWithText("Try again").performClick()
         assertEquals(listOf(Action.AcknowledgeOperation, Action.Rescan), actions)
@@ -100,7 +100,7 @@ class OperationBannerTest {
     @Test
     fun on_a_tablet_the_buttons_stay_beside_the_text() {
         show(Failure.EnumerationFailed(DETAIL))
-        val text = compose.onNodeWithText("Notae could not list the files in your library folder.").getBoundsInRoot()
+        val text = compose.onNodeWithText("Notæ could not list the files in your library folder.").getBoundsInRoot()
         val button = compose.onNodeWithText("Try again").getBoundsInRoot()
         assertTrue("$button beside $text", button.top < text.bottom && button.left > text.right)
     }
@@ -109,7 +109,7 @@ class OperationBannerTest {
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun on_a_phone_the_buttons_go_under_the_text() {
         show(Failure.EnumerationFailed(DETAIL))
-        val text = compose.onNodeWithText("Notae could not list the files in your library folder.").getBoundsInRoot()
+        val text = compose.onNodeWithText("Notæ could not list the files in your library folder.").getBoundsInRoot()
         val retry = compose.onNodeWithText("Try again").getBoundsInRoot()
         val dismiss = compose.onNodeWithText("Dismiss").getBoundsInRoot()
         assertTrue("$retry under $text", retry.top >= text.bottom)
@@ -119,7 +119,7 @@ class OperationBannerTest {
     @Test
     fun a_database_hiccup_offers_a_new_scan() {
         show(Failure.IndexUpdate(IndexFailure.Database(DETAIL)))
-        compose.onNodeWithText("Notae could not read or save its list of your scores.").assertIsDisplayed()
+        compose.onNodeWithText("Notæ could not read or save its list of your scores.").assertIsDisplayed()
         compose.onNodeWithText("Choose folder").assertDoesNotExist()
         compose.onNodeWithText("Try again").performClick()
         // The failure is dismissed first: a scan starts only from an idle library.

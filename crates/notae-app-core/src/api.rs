@@ -256,7 +256,10 @@ impl NotaeCore {
         let snapshot = {
             let mut state = self.shared.lock();
             state.export = Some(match error {
-                None => ExportStatus::Exported,
+                None => {
+                    log_prefs(state.model.record_export());
+                    ExportStatus::Exported
+                }
                 Some(detail) => ExportStatus::Failed { detail },
             });
             state.next_snapshot()

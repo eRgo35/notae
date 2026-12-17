@@ -6,10 +6,10 @@ test('first tab shows setup, second tab offers take over', async ({ context }) =
   await expect(one.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
   const two = await context.newPage();
   await two.goto('/');
-  await expect(two.getByText('Notae is open in another tab.')).toBeVisible();
+  await expect(two.getByText('Notæ is open in another tab.')).toBeVisible();
   await two.getByRole('button', { name: 'Use here' }).click();
   await expect(two.getByRole('button', { name: /^ZIP file/ })).toBeVisible();
-  await expect(one.getByText('Notae was opened in another tab.')).toBeVisible();
+  await expect(one.getByText('Notæ was opened in another tab.')).toBeVisible();
 });
 
 test('take over while the first tab is busy', async ({ context }) => {
@@ -27,5 +27,5 @@ test('take over while the first tab is busy', async ({ context }) => {
     await two.locator('input[type=file][accept*=".zip"]').setInputFiles(samples);
   await expect(two.getByRole('listitem')).toHaveCount(12);
   await one.reload();
-  await expect(one.getByText('Notae is open in another tab.')).toBeVisible();
+  await expect(one.getByText('Notæ is open in another tab.')).toBeVisible();
 });

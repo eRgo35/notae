@@ -73,8 +73,8 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: 'prompt',
       manifest: {
-        name: 'Notae',
-        short_name: 'Notae',
+        name: 'Notæ',
+        short_name: 'Notæ',
         start_url: '/',
         scope: '/',
         display: 'standalone',
