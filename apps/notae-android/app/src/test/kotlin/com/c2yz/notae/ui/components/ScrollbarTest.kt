@@ -268,27 +268,39 @@ class ScrollbarTest {
             compose.waitForIdle()
         }
         val atEnd = { scroll(hasTestTag(GRID_TAG)).let { (value, max) -> value >= max } }
+        val heightOf = { grid.getBoundsInRoot().let { it.bottom - it.top }.value }
+        // On a tablet the large title folds first (#202): scroll until the window stops growing, and measure from there.
+        val unfolded = heightOf()
+        var base = 0
+        do {
+            val before = heightOf()
+            scrollBy(step)
+            base++
+        } while (heightOf() != before)
         val window = grid.getBoundsInRoot()
+        val height = (window.bottom - window.top).value
+        val folded = height - unfolded
         val thumbAt = {
             val track = thumb.getBoundsInRoot()
             (track.top - window.top).value to (track.bottom - track.top).value
         }
         val start = thumbAt().first
-        // The whole scroll in exact steps; the last is cut short at the end.
+        // The rest of the scroll in exact steps; the last is cut short at the end.
         var steps = 0
         while (!atEnd()) {
             scrollBy(step)
             steps++
         }
         val (endTop, length) = thumbAt()
-        val height = (window.bottom - window.top).value
-        // Back to the top: the steps are whole there, so the scroll so far is known to the pixel.
-        repeat(steps + 1) { scrollBy(-step) }
+        // Back to the top, where the steps are whole, then the same steps down again: the same place, to the pixel.
+        repeat(steps + base + 1) { scrollBy(-step) }
+        repeat(base) { scrollBy(step) }
         val (top, _) = thumbAt()
-        assertEquals("back at the top", start, top, 1f)
+        assertEquals("back where it started", start, top, 1f)
         val travel = endTop - top
-        // How much of the content the window shows, from the step counted from the foot: the thumb is as long, or 48 dp.
-        val max = with(compose.density) { (steps * step).toDp() }.value
+        // How much of the content the window shows, from the steps the grid itself scrolled (less those the title took): the
+        // thumb is as long, or 48 dp.
+        val max = with(compose.density) { ((steps + base) * step).toDp() }.value - folded
         assertTrue("the thumb is $length dp long, the window $height, the content about ${height + max}", length >= 48f && length <= maxOf(48f, height / (height + max) * height * 1.25f))
         val points = mutableListOf<Pair<Float, Float>>()
         for (k in 1 until steps) {
