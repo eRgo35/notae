@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The filters under the library's title (FilterRow.kt): on All scores and a composer's scores the library section
-  // (when the library has sections), the composer (when it has composers) and the sort; other lists have none. The
-  // layout is in the ⋮ next to search (LibraryMenu.svelte). Each chooser is a short radio list; a choice closes it
-  // and goes to the core.
+  // The filters under the library's title (FilterRow.kt): on All scores, a composer's scores, Recent and Favorites
+  // the library section and the composer, each offering only what the view has (the core's lists), and the sort but
+  // on Recent, which keeps the order of opening; other lists have none. The layout is in the ⋮ next to search
+  // (LibraryMenu.svelte). Each chooser is a short radio list; a choice closes it and goes to the core.
   import type { Action, ScoreSort, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
@@ -20,8 +20,17 @@
   ];
 
   const key = $derived(snapshot.section_key);
-  const filters = $derived(key === 'all' || key.startsWith('composer:'));
+  const filters = $derived(
+    key === 'all' || key === 'recent' || key === 'favorites' || key.startsWith('composer:'),
+  );
+  const sortable = $derived(key !== 'recent');
   const sections = $derived(snapshot.library_layout?.sections ?? []);
+  /** The sections the view has, with their indexes in the layout. */
+  const offered = $derived(
+    snapshot.filter_sections.flatMap((index) =>
+      sections[index] === undefined ? [] : [{ index, name: sections[index].name }],
+    ),
+  );
   const section = $derived(
     snapshot.library_section === null ? null : (sections[snapshot.library_section] ?? null),
   );
@@ -47,12 +56,12 @@
       title: t('library_sections'),
       choices: [
         { name: t('all_sections'), action: { type: 'SelectLibrarySection', index: null } },
-        ...sections.map((s, index) => ({
-          name: s.name,
+        ...offered.map(({ index, name }) => ({
+          name,
           action: { type: 'SelectLibrarySection', index } as const,
         })),
       ],
-      chosen: section === null ? 0 : (snapshot.library_section ?? 0) + 1,
+      chosen: offered.findIndex(({ index }) => index === snapshot.library_section) + 1,
     });
 
   const chooseSort = () =>
@@ -68,7 +77,7 @@
 
 {#if filters}
   <div class="filters">
-    {#if sections.length > 0}
+    {#if offered.length > 0}
       <button
         type="button"
         class="chip"
@@ -79,18 +88,20 @@
         {sectionName}<Icon name="down" />
       </button>
     {/if}
-    {#if snapshot.composers.length > 0}
+    {#if snapshot.filter_composers.length > 0}
       <ComposerChip {snapshot} {send} />
     {/if}
-    <button
-      type="button"
-      class="chip"
-      aria-pressed="false"
-      aria-label={t('sort_by_choice', sortName)}
-      onclick={chooseSort}
-    >
-      {sortName}<Icon name="down" />
-    </button>
+    {#if sortable}
+      <button
+        type="button"
+        class="chip"
+        aria-pressed="false"
+        aria-label={t('sort_by_choice', sortName)}
+        onclick={chooseSort}
+      >
+        {sortName}<Icon name="down" />
+      </button>
+    {/if}
   </div>
 {/if}
 

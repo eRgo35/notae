@@ -816,7 +816,7 @@ private fun ColumnScope.Content(
     val fabRoom = phone && snapshot.sectionKey.startsWith(SET_PREFIX)
     // All scores and a composer's come sorted by number or by title; Recent and Favorites come newest first, a set in its
     // own order. Only sorted by number across every section do the scores fall under the sections' headings.
-    val filtered = filtersApply(snapshot.sectionKey)
+    val filtered = snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith(COMPOSER_PREFIX)
     val byTitle = filtered && snapshot.layout.scoreSort == ScoreSort.TITLE
     val sections = snapshot.libraryLayout?.sections?.takeIf { filtered && !byTitle && snapshot.librarySection == null }.orEmpty()
     val step = snapshot.libraryLayout?.scrollbarStep?.toInt() ?: 10
@@ -913,8 +913,8 @@ private fun EmptyState(snapshot: Snapshot, scanning: Boolean, onAction: (Action)
     }
 }
 
-/** The library filters (section, sort) apply to All scores and a composer's scores. */
-internal fun filtersApply(key: String): Boolean = key == "all" || key.startsWith("composer:")
+/** The library filters (section, composer, sort) apply to All scores, a composer's scores, Recent and Favorites (#205). */
+internal fun filtersApply(key: String): Boolean = key == "all" || key == "recent" || key == "favorites" || key.startsWith(COMPOSER_PREFIX)
 
 /** The empty card's glyph: the scan's while one runs, else the section's own, as beside it in the side panel. */
 internal fun emptyStateIcon(key: String, scanning: Boolean): Int = if (scanning) R.drawable.ic_scan else sectionIcon(key)

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The composer filter on All scores and a composer's scores (PhoneChrome.kt `ComposerChip` and
-  // `ComposerSheet`): a chip with the composer shown, which opens the composers as a radio list,
-  // All composers first, each with its count.
+  // The composer filter on All scores, a composer's scores, Recent and Favorites (PhoneChrome.kt
+  // `ComposerChip` and `ComposerSheet`): a chip with the composer shown, which opens the view's
+  // composers as a radio list, All composers first, each with its count.
   import type { Action, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import Icon from './Icon.svelte';
@@ -10,13 +10,14 @@
 
   let dialog = $state<HTMLDialogElement>();
   const current = $derived(
-    snapshot.composers.find((composer) => composer.key === snapshot.section_key) ?? null,
+    snapshot.filter_composers.find((composer) => composer.name === snapshot.composer_filter) ??
+      null,
   );
   const name = $derived(current?.name ?? t('all_composers'));
 
-  function choose(key: string): void {
+  function choose(composer: string | null): void {
     dialog?.close();
-    send({ type: 'SelectSection', key });
+    send({ type: 'SelectComposerFilter', name: composer });
   }
 </script>
 
@@ -39,17 +40,17 @@
         type="radio"
         name="composer"
         checked={current === null}
-        onchange={() => choose('all')}
+        onchange={() => choose(null)}
       />
       <span>{t('all_composers')}</span>
     </label>
-    {#each snapshot.composers as composer (composer.key)}
+    {#each snapshot.filter_composers as composer (composer.key)}
       <label>
         <input
           type="radio"
           name="composer"
           checked={current?.key === composer.key}
-          onchange={() => choose(composer.key)}
+          onchange={() => choose(composer.name)}
         />
         <span>{composer.name}</span>
         <span class="count">{composer.count}</span>

@@ -38,8 +38,8 @@ use crate::sync::{Changed, SyncStores};
 use crate::text::{Failure, SectionTitle, StatusMessage};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse::{
-    LibrarySection, Neighbours, SectionContext, SetEntry, narrow_rows, neighbours, row_id,
-    section_rows, set_entries, sort_by_sections,
+    ComposerCount, LibrarySection, Neighbours, SectionContext, SetEntry, composers, narrow_rows,
+    neighbours, row_id, section_rows, sections_present, set_entries, sort_by_sections,
 };
 use crate::ui::metadata_editor::EditableMetadata;
 use crate::ui::search::SearchRow;
@@ -180,6 +180,8 @@ pub struct UiModel {
     /// `(set id, item id)` of a piece with drawings waiting for "Remove" to be confirmed.
     pending_remove_item: Option<(String, String)>,
     section: LibrarySection,
+    /// Recent's or Favorites' own section and composer filters, cleared when the view changes.
+    view_filter: ViewFilter,
     recent: RecentScores,
     recent_file: Option<StoreFile>,
     favorites: Favorites,
@@ -238,6 +240,7 @@ impl UiModel {
             overlays: None,
             pending_remove_item: None,
             section: LibrarySection::All,
+            view_filter: ViewFilter::default(),
             recent: RecentScores::default(),
             recent_file: None,
             favorites: Favorites::default(),
@@ -1711,12 +1714,17 @@ impl UiModel {
     }
 
     /// Narrows All and a composer's scores to the library layout's section at `index`, or shows
-    /// them all with `None`, and persists a change.
+    /// them all with `None`, and persists a change. On Recent and Favorites it narrows that view
+    /// alone, until the view changes, and saves nothing.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
     pub fn select_library_section(&mut self, index: Option<u32>) -> std::io::Result<()> {
+        if self.has_view_filter() {
+            self.view_filter.section = index;
+            return Ok(());
+        }
         if self.ui_prefs.library_section == index {
             return Ok(());
         }
@@ -1743,8 +1751,86 @@ impl UiModel {
         self.chosen_library_section().map(|(index, _)| index)
     }
 
+    /// Whether the view is Recent or Favorites, which keep their filters to themselves.
+    fn has_view_filter(&self) -> bool {
+        matches!(
+            self.section,
+            LibrarySection::Recent | LibrarySection::Favorites
+        )
+    }
+
+    /// Narrows Recent or Favorites to the scores naming `composer`, or shows them all with
+    /// `None`, until the view changes. Elsewhere it opens that composer's scores, or All with
+    /// `None`, as choosing the composer in the side panel does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn select_composer_filter(&mut self, composer: Option<String>) -> std::io::Result<()> {
+        if self.has_view_filter() {
+            self.view_filter.composer = composer;
+            return Ok(());
+        }
+        self.select_section(composer.map_or(LibrarySection::All, LibrarySection::Composer))
+    }
+
+    /// The composer the view is narrowed to, spelled as [`UiModel::filter_composers`] lists it:
+    /// the composer's own scores, or Recent's or Favorites' filter.
+    #[must_use]
+    pub fn composer_filter(&self) -> Option<String> {
+        let chosen = match &self.section {
+            LibrarySection::Composer(name) => name,
+            _ if self.has_view_filter() => self.view_filter.composer.as_ref()?,
+            _ => return None,
+        };
+        let key = chosen.to_lowercase();
+        Some(
+            self.filter_composers()
+                .into_iter()
+                .find(|composer| composer.name.to_lowercase() == key)
+                .map_or_else(|| chosen.clone(), |composer| composer.name),
+        )
+    }
+
+    /// The view's rows before its section and composer filters: Recent's or Favorites', or the
+    /// whole library's for All and a composer.
+    fn filter_base(&self) -> Vec<SearchRow> {
+        if self.has_view_filter() {
+            section_rows(&self.search_rows, &self.section, &self.section_context())
+        } else {
+            self.search_rows.clone()
+        }
+    }
+
+    /// Indexes of the library layout's sections the section filter offers: those holding a
+    /// score of the view (on All and a composer, every section).
+    #[must_use]
+    pub fn filter_sections(&self) -> Vec<u32> {
+        let Some(layout) = self.library_layout.as_ref() else {
+            return Vec::new();
+        };
+        if self.has_view_filter() {
+            sections_present(&self.filter_base(), Some(layout))
+        } else {
+            (0..layout.sections.len())
+                .filter_map(|index| u32::try_from(index).ok())
+                .collect()
+        }
+    }
+
+    /// The composers the composer filter offers: those of the view's scores, sorted ignoring
+    /// case ([`composers`]).
+    #[must_use]
+    pub fn filter_composers(&self) -> Vec<ComposerCount> {
+        composers(&self.filter_base())
+    }
+
     fn chosen_library_section(&self) -> Option<(u32, &notae_domain::Section)> {
-        let index = self.ui_prefs.library_section?;
+        let index = if self.has_view_filter() {
+            self.view_filter.section?
+        } else {
+            self.ui_prefs.library_section?
+        };
         let section = self
             .library_layout
             .as_ref()?
@@ -1756,10 +1842,21 @@ impl UiModel {
     /// The current section's rows as shown: narrowed to the chosen library section and in the
     /// chosen order ([`narrow_rows`]).
     fn shown_rows(&self) -> Vec<SearchRow> {
+        // Favorites follow the sort as All does: by number they are in the library's order.
+        let rows = if self.section == LibrarySection::Favorites {
+            self.search_rows
+                .iter()
+                .filter(|row| self.favorites.contains(&row.note_key))
+                .cloned()
+                .collect()
+        } else {
+            section_rows(&self.search_rows, &self.section, &self.section_context())
+        };
         narrow_rows(
-            section_rows(&self.search_rows, &self.section, &self.section_context()),
+            rows,
             &self.section,
             self.chosen_library_section().map(|(_, section)| section),
+            self.view_filter.composer.as_deref(),
             self.ui_prefs.score_sort,
         )
     }
@@ -1976,12 +2073,16 @@ impl UiModel {
         self.section.title(&self.sets)
     }
 
-    /// Switches section, closes the details pane and remembers the section.
+    /// Switches section, closes the details pane and remembers the section. A new view starts
+    /// without Recent's or Favorites' filters.
     ///
     /// # Errors
     ///
     /// Returns the I/O error when the preferences cannot be saved; the section is still shown.
     pub fn select_section(&mut self, section: LibrarySection) -> std::io::Result<()> {
+        if self.section != section {
+            self.view_filter = ViewFilter::default();
+        }
         self.section = section;
         self.reordering = false;
         self.selected = None;
@@ -2422,4 +2523,12 @@ impl UiModel {
             StorageState::Error(error) => StorageStateKindView::Error(error.clone()),
         }
     }
+}
+
+/// Recent's or Favorites' own filters: an index into the library layout's sections and a
+/// composer's name.
+#[derive(Debug, Clone, Default)]
+struct ViewFilter {
+    section: Option<u32>,
+    composer: Option<String>,
 }

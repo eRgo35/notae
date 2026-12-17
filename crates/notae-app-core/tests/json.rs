@@ -114,6 +114,12 @@ fn actions_parse_from_json() {
         Action::SelectLibrarySection { index: None }
     );
     assert_eq!(
+        action(r#"{"type":"SelectComposerFilter","name":"Bach"}"#),
+        Action::SelectComposerFilter {
+            name: Some("Bach".to_owned())
+        }
+    );
+    assert_eq!(
         action(r#"{"type":"SearchScopeChanged","scope":"Titles"}"#),
         Action::SearchScopeChanged {
             scope: SearchScope::Titles

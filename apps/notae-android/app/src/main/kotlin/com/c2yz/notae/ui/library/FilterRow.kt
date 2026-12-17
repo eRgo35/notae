@@ -53,13 +53,14 @@ internal val LAYOUTS = listOf(LibraryView.LIST, LibraryView.GRID, LibraryView.RE
 internal val CHIP_LABEL_MAX = 180.dp
 
 /**
- * The filters under the title on All scores and a composer's scores: the library section (when the library has
- * sections), the composer (when it has composers, [onComposers]) and the sort as chips, in a row that scrolls sideways
- * rather than wraps and fades at its end while more lie beyond. Each opens its sheet ([onSheet]); the layout is in ⋮.
+ * The filters under the title on All scores, a composer's scores, Recent and Favorites (#205): the library section and
+ * the composer, each while the view has any ([Snapshot.filterSections], [Snapshot.filterComposers], [onComposers]), and
+ * the sort but on Recent, which keeps the order of opening, as chips in a row that scrolls sideways rather than wraps
+ * and fades at its end while more lie beyond. Each opens its sheet ([onSheet]); the layout is in ⋮.
  */
 @Composable
 internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (FilterSheet) -> Unit, modifier: Modifier = Modifier) {
-    val sections = snapshot.libraryLayout?.sections.orEmpty()
+    val sections = offeredSections(snapshot)
     Row(modifier.fillMaxWidth().testTag(FILTER_ROW_TAG), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f, fill = false).scrollWithEndFade(),
@@ -67,19 +68,27 @@ internal fun FilterRow(snapshot: Snapshot, onComposers: () -> Unit, onSheet: (Fi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (sections.isNotEmpty()) {
-                val chosen = snapshot.librarySection?.let { sections.getOrNull(it.toInt()) }
-                val name = chosen?.name ?: stringResource(R.string.all_sections)
+                val chosen = sections.firstOrNull { it.first == snapshot.librarySection }
+                val name = chosen?.second ?: stringResource(R.string.all_sections)
                 DropChip(name, stringResource(R.string.choose_section, name), selected = chosen != null, maxLabelWidth = CHIP_LABEL_MAX) { onSheet(FilterSheet.SECTION) }
             }
-            if (snapshot.composers.isNotEmpty()) {
-                val composer = snapshot.composers.firstOrNull { it.key == snapshot.sectionKey }
+            if (snapshot.filterComposers.isNotEmpty()) {
+                val composer = snapshot.filterComposers.firstOrNull { it.name == snapshot.composerFilter }
                 val name = composer?.name ?: stringResource(R.string.all_composers)
                 DropChip(name, stringResource(R.string.choose_composer, name), selected = composer != null, maxLabelWidth = CHIP_LABEL_MAX, onClick = onComposers)
             }
-            val sort = sortName(snapshot.layout.scoreSort)
-            DropChip(sort, stringResource(R.string.sort_by_choice, sort), selected = false) { onSheet(FilterSheet.SORT) }
+            if (snapshot.sectionKey != "recent") {
+                val sort = sortName(snapshot.layout.scoreSort)
+                DropChip(sort, stringResource(R.string.sort_by_choice, sort), selected = false) { onSheet(FilterSheet.SORT) }
+            }
         }
     }
+}
+
+/** The sections the view has, as their index in the library's layout and their name. */
+private fun offeredSections(snapshot: Snapshot): List<Pair<UInt, String>> {
+    val sections = snapshot.libraryLayout?.sections.orEmpty()
+    return snapshot.filterSections.mapNotNull { index -> sections.getOrNull(index.toInt())?.let { index to it.name } }
 }
 
 @Composable
@@ -111,13 +120,13 @@ internal fun FilterSheetOverlay(sheet: FilterSheet?, snapshot: Snapshot, onActio
         AnimatedOverlay(sheet) { shown ->
             when (shown) {
                 FilterSheet.SECTION -> {
-                    val sections = snapshot.libraryLayout?.sections.orEmpty()
+                    val sections = offeredSections(snapshot)
                     ChoiceSheet(
                         stringResource(R.string.library_sections),
-                        listOf(stringResource(R.string.all_sections)) + sections.map { it.name },
-                        snapshot.librarySection?.let { it.toInt() + 1 } ?: 0,
+                        listOf(stringResource(R.string.all_sections)) + sections.map { it.second },
+                        sections.indexOfFirst { it.first == snapshot.librarySection } + 1,
                         onClose,
-                    ) { choose(Action.SelectLibrarySection(if (it == 0) null else (it - 1).toUInt())) }
+                    ) { choose(Action.SelectLibrarySection(if (it == 0) null else sections[it - 1].first)) }
                 }
                 FilterSheet.SORT -> ChoiceSheet(
                     stringResource(R.string.sort_by),

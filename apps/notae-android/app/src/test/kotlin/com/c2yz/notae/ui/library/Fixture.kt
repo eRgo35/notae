@@ -130,6 +130,11 @@ object Fixture {
             ComposerEntry("composer:palestrina", "Palestrina", 1u),
             ComposerEntry("composer:schubert", "Schubert", 1u),
         ),
+        filterComposers = listOf(
+            ComposerEntry("composer:bach", "Bach", 1u),
+            ComposerEntry("composer:palestrina", "Palestrina", 1u),
+            ComposerEntry("composer:schubert", "Schubert", 1u),
+        ),
         rows = rows,
         rescanEnabled = true,
     )
@@ -140,6 +145,7 @@ object Fixture {
             row.copy(number = if (index < 2) "${101 + index}" else if (index < 18) "${305 + index}" else null)
         },
         libraryLayout = LibraryLayout(10u, listOf(LibrarySection(100u, 199u, names[0]), LibrarySection(300u, 399u, names[1]))),
+        filterSections = listOf(0u, 1u),
     )
 
     const val FRIDAY_NAME = "Wielki Piatek - liturgia Meki Panskiej z adoracja krzyza i procesja do Grobu Panskiego"
@@ -276,6 +282,9 @@ object Fixture {
         layout = layout,
         libraryLayout = null,
         librarySection = null,
+        filterSections = emptyList(),
+        filterComposers = emptyList(),
+        composerFilter = null,
         reordering = false,
         setDialog = null,
         removeItem = null,

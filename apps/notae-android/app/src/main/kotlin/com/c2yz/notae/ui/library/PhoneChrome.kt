@@ -128,7 +128,7 @@ private val PANE_FOOT = 16.dp
 /** The floating button and its margin inside the content: the foot a list under it leaves free. */
 internal val FAB_CLEARANCE = FAB_SIZE + FAB_MARGIN
 
-private const val COMPOSER_PREFIX = "composer:"
+internal const val COMPOSER_PREFIX = "composer:"
 
 /** The slim rail of a short window. */
 internal const val SLIM_RAIL_TAG = "slimRail"
@@ -271,7 +271,7 @@ internal fun ComposerSheetOverlay(open: Boolean, snapshot: Snapshot, onAction: (
         AnimatedOverlay(if (open) Unit else null) {
             ComposerSheet(snapshot, { onOpen(false) }) {
                 onOpen(false)
-                onAction(Action.SelectSection(it))
+                onAction(Action.SelectComposerFilter(it))
             }
         }
     }
@@ -610,9 +610,12 @@ internal fun DropChip(
     }
 }
 
-/** The composers as a radio list in a bottom sheet: All composers first, then each composer with their count. */
+/**
+ * The view's composers as a radio list in a bottom sheet: All composers first (null to [onSelect]), then each composer
+ * with their count.
+ */
 @Composable
-private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (String?) -> Unit) {
     val c = NotaeTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val listHeight = maxOf(112.dp, maxHeight - 200.dp)
@@ -620,9 +623,9 @@ private fun ComposerSheet(snapshot: Snapshot, onDismiss: () -> Unit, onSelect: (
             SheetHandle()
             Text(stringResource(R.string.library_composers), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             LazyColumn(Modifier.heightIn(max = listHeight).selectableGroup()) {
-                item { RadioRow(stringResource(R.string.all_composers), null, snapshot.sectionKey == "all") { onSelect("all") } }
-                items(snapshot.composers, key = { it.key }) { composer ->
-                    RadioRow(composer.name, composer.count.toCount(), composer.key == snapshot.sectionKey) { onSelect(composer.key) }
+                item { RadioRow(stringResource(R.string.all_composers), null, snapshot.composerFilter == null) { onSelect(null) } }
+                items(snapshot.filterComposers, key = { it.key }) { composer ->
+                    RadioRow(composer.name, composer.count.toCount(), composer.name == snapshot.composerFilter) { onSelect(composer.name) }
                 }
             }
         }

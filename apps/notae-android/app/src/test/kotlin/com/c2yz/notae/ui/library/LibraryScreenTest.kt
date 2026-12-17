@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.onRoot
 import com.c2yz.notae.core.Banner
+import com.c2yz.notae.core.ComposerEntry
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.PdfOpenError
 import com.c2yz.notae.core.Row
@@ -420,7 +421,7 @@ class LibraryScreenTest {
     private val christmas = LibraryLayout(scrollbarStep = 10u, sections = listOf(LibrarySection(100u, 199u, "Adwent"), LibrarySection(300u, 399u, "Boże Narodzenie")))
 
     /** Three Advent scores, two for Christmas, one between the sections and one without a number. */
-    private val sectioned = Fixture.library().copy(rows = numbered(101, 102, 103, 250, 310, 311, null), libraryLayout = christmas)
+    private val sectioned = Fixture.library().copy(rows = numbered(101, 102, 103, 250, 310, 311, null), libraryLayout = christmas, filterSections = listOf(0u, 1u))
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
@@ -452,7 +453,7 @@ class LibraryScreenTest {
     @Test
     fun aVeryLongSectionNameTakesTwoLines() {
         val name = "Okres Narodzenia Pańskiego ".repeat(20).trim()
-        show(sectioned.copy(libraryLayout = christmas.copy(sections = listOf(LibrarySection(100u, 199u, name)))))
+        show(sectioned.copy(libraryLayout = christmas.copy(sections = listOf(LibrarySection(100u, 199u, name))), filterSections = listOf(0u)))
         val layout = mutableListOf<TextLayoutResult>()
         heading(name).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
         assertEquals(2, layout.single().lineCount)
@@ -474,7 +475,7 @@ class LibraryScreenTest {
             sectioned.copy(sectionKey = "favorites"),
             set,
             sectioned.copy(libraryLayout = null),
-            sectioned.copy(libraryLayout = christmas.copy(sections = emptyList())),
+            sectioned.copy(libraryLayout = christmas.copy(sections = emptyList()), filterSections = emptyList()),
             sectioned.copy(rows = numbered(1, 2, null)),
         )
         for (snapshot in without + without.map { it.withView(LibraryView.LIST) }) {
@@ -559,10 +560,48 @@ class LibraryScreenTest {
         }
     }
 
+    /** Recent (#205): the sections and composers it has, no sort; the composer narrows it without leaving it. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun recent_offers_only_its_sections_and_composers_and_no_sort() {
+        show(
+            sectioned.copy(
+                sectionKey = "recent",
+                title = SectionTitle.Recent,
+                filterSections = listOf(1u),
+                filterComposers = listOf(ComposerEntry("composer:bach", "Bach", 1u)),
+            ),
+        )
+
+        compose.onNode(hasContentDescription("Sort by", substring = true) and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG))).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Choose section, All sections").performClick()
+        compose.onNode(hasText("Adwent") and radio).assertDoesNotExist()
+        compose.onNode(hasText("Boże Narodzenie") and radio).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Choose composer, All composers").performClick()
+        compose.onNode(hasText("Palestrina") and radio).assertDoesNotExist()
+        compose.onNode(hasText("Bach") and radio).performClick()
+
+        assertEquals(listOf(Action.SelectLibrarySection(1u), Action.SelectComposerFilter("Bach")), actions)
+    }
+
+    /** Favorites (#205) have the filter row of All scores, the chosen composer on its chip. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun favorites_show_the_filter_row() {
+        show(sectioned.copy(sectionKey = "favorites", title = SectionTitle.Favorites, composerFilter = "Bach"))
+
+        compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Choose composer, Bach").performClick()
+        compose.onNode(hasText("All composers") and radio).performClick()
+
+        assertEquals(listOf<Action>(Action.SelectComposerFilter(null)), actions)
+    }
+
     /** A section chosen and nothing left: say so, and offer every section again. */
     @Test
     fun anEmptiedSectionOffersAllSections() {
-        show(sectioned.copy(librarySection = 0u, sectionKey = "composer:bach", rows = emptyList()))
+        show(sectioned.copy(librarySection = 0u, sectionKey = "composer:bach", composerFilter = "Bach", rows = emptyList()))
 
         compose.onNodeWithText("No scores in this section").assertIsDisplayed()
         compose.onNodeWithText("Show all sections").performClick()
@@ -689,7 +728,7 @@ class LibraryScreenTest {
                 Action.OpenSearch,
                 Action.SetSidebarCollapsed(portrait = false, collapsed = true),
                 Action.SelectSection("favorites"),
-                Action.SelectSection("composer:schubert"),
+                Action.SelectComposerFilter("Schubert"),
                 Action.OpenSettings,
             ),
             actions,
@@ -979,15 +1018,23 @@ class LibraryScreenTest {
         compose.onRoot().captureRoboImage("src/test/screenshots/$state-$orientation-${if (dark) "dark" else "light"}.png")
     }
 
-    private fun section(key: String, title: SectionTitle, rows: List<Row>) =
-        Fixture.library().copy(sectionKey = key, title = title, subtitle = Subtitle.Scores(rows.size.toUInt()), rows = rows)
+    /** The section [key] showing [rows], its composer chip offering only their composers, as the core's does. */
+    private fun section(key: String, title: SectionTitle, rows: List<Row>) = Fixture.library().let { library ->
+        library.copy(
+            sectionKey = key,
+            title = title,
+            subtitle = Subtitle.Scores(rows.size.toUInt()),
+            rows = rows,
+            filterComposers = library.filterComposers.filter { entry -> rows.any { it.composer == entry.name } },
+        )
+    }
 
     private fun titled(vararg titles: String) = titles.map { title -> Fixture.rows.first { it.title == title } }
 
     private val all = Fixture.library()
     private val allList = all.withView(LibraryView.LIST)
     private val collapsed = all.copy(layout = all.layout.copy(sidebarCollapsedLandscape = true))
-    private val composer = section("composer:schubert", SectionTitle.Composer("Schubert"), titled("Ave Maria"))
+    private val composer = section("composer:schubert", SectionTitle.Composer("Schubert"), titled("Ave Maria")).copy(composerFilter = "Schubert")
     private val favorites = section("favorites", SectionTitle.Favorites, titled("Te Deum laudamus", "Magnificat", "Ave Maria"))
     private val recent = section("recent", SectionTitle.Recent, titled("Alleluja", "Ave Maria"))
     private val emptySets = Fixture.library().copy(sectionKey = "sets", title = SectionTitle.Sets, subtitle = Subtitle.Sets(0u), rows = emptyList(), setCards = emptyList())

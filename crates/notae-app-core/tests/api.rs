@@ -3780,3 +3780,36 @@ fn unreadable_item_overlay_keeps_set_only() {
     );
     assert_eq!(viewer.overlay, None);
 }
+
+#[test]
+fn the_filter_lists_follow_the_view() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    serve_sidecar(
+        &platform,
+        ave_entry("Ave", None),
+        Some(package_layout_json()),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    let all = harness
+        .listener
+        .wait_for("the layout", |snapshot| snapshot.library_layout.is_some());
+    assert_eq!(all.filter_sections, vec![0, 1], "All offers every section");
+    assert_eq!(all.composer_filter, None);
+
+    harness.core.dispatch(Action::SelectComposerFilter {
+        name: Some("Bach".to_owned()),
+    });
+    let composer = harness.core.snapshot();
+    assert_eq!(composer.section_key, "composer:Bach");
+    assert_eq!(composer.composer_filter.as_deref(), Some("Bach"));
+
+    harness.core.dispatch(Action::SelectSection {
+        key: "recent".to_owned(),
+    });
+    let recent = harness.core.snapshot();
+    assert!(recent.filter_sections.is_empty(), "nothing opened yet");
+    assert!(recent.filter_composers.is_empty());
+    assert_eq!(recent.composer_filter, None);
+}

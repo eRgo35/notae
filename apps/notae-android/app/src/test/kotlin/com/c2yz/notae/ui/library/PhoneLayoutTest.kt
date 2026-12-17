@@ -150,7 +150,7 @@ class PhoneLayoutTest {
 
     @Test
     fun bottom_bar_keeps_all_scores_selected_for_a_composer() {
-        show(Fixture.library().copy(sectionKey = "composer:bach"))
+        show(Fixture.library().copy(sectionKey = "composer:bach", composerFilter = "Bach"))
 
         compose.onNode(hasText("All") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertIsSelected()
     }
@@ -296,7 +296,7 @@ class PhoneLayoutTest {
     /** A set has its own order: no filters there, nor on Recent and Favorites. */
     @Test
     fun filters_only_on_all_scores_and_a_composer() {
-        show(Fixture.library().copy(sectionKey = "composer:bach"))
+        show(Fixture.library().copy(sectionKey = "composer:bach", composerFilter = "Bach"))
         compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
         for (snapshot in listOf(Fixture.palmSunday(), Fixture.library().copy(sectionKey = "recent"))) {
             shown = snapshot
@@ -313,7 +313,7 @@ class PhoneLayoutTest {
         compose.onNode(hasText("All composers") and radio).assertIsSelected()
         compose.onNode(hasText("Palestrina") and radio).performClick()
 
-        assertEquals(listOf<Action>(Action.SelectSection("composer:palestrina")), actions)
+        assertEquals(listOf<Action>(Action.SelectComposerFilter("Palestrina")), actions)
         compose.onNodeWithText("Composers").assertDoesNotExist()
     }
 
@@ -464,7 +464,7 @@ class PhoneLayoutTest {
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
     fun shot_filters_polish_large_text_light() = shot(
         "filters-pl-fs13",
-        longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u).withView(LibraryView.GRID),
+        longSections.copy(sectionKey = "composer:palestrina", composerFilter = "Palestrina", librarySection = 1u).withView(LibraryView.GRID),
         dark = false,
     ) {
         val row = compose.onNodeWithTag(FILTER_ROW_TAG).getBoundsInRoot()
@@ -475,7 +475,7 @@ class PhoneLayoutTest {
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
     fun the_chip_row_scrolls_whole_and_caps_a_long_section() {
-        show(longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u))
+        show(longSections.copy(sectionKey = "composer:palestrina", composerFilter = "Palestrina", librarySection = 1u))
 
         val inRow = hasAnyAncestor(hasScrollAction() and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG)))
         compose.onNode(hasContentDescription("Wybierz dział", substring = true) and inRow).assertExists()

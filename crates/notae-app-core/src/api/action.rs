@@ -92,11 +92,18 @@ pub enum Action {
         /// Recently edited, by name or by date.
         sort: SetsSort,
     },
-    /// The section chip of All and a composer's scores.
+    /// The section chip of All, a composer's scores, Recent and Favorites.
     SelectLibrarySection {
         /// Index into [`LibraryLayout::sections`](super::LibraryLayout::sections); `None` shows
         /// every score.
         index: Option<u32>,
+    },
+    /// The composer chip: on Recent and Favorites it narrows the view to the scores naming
+    /// `name`; elsewhere it opens that composer's scores. `None` shows every score.
+    SelectComposerFilter {
+        /// A composer's name, as [`Snapshot::filter_composers`](super::Snapshot::filter_composers)
+        /// lists it.
+        name: Option<String>,
     },
     /// Settings' "Open scores in".
     SetOpenScoresIn {

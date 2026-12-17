@@ -79,6 +79,14 @@ pub struct Snapshot {
     /// Index into [`LibraryLayout::sections`] of the section All and a composer's scores are
     /// narrowed to; `None` when every score shows, also when the layout lacks the chosen one.
     pub library_section: Option<u32>,
+    /// Indexes into [`LibraryLayout::sections`] the section chip offers: the sections holding a
+    /// score of the view (every one on All and a composer's scores).
+    pub filter_sections: Vec<u32>,
+    /// The composers the composer chip offers: those of the view's scores, sorted ignoring case.
+    pub filter_composers: Vec<ComposerEntry>,
+    /// The composer the view is narrowed to: a composer's scores, or Recent's or Favorites'
+    /// composer filter.
+    pub composer_filter: Option<String>,
     /// Reorder mode is on in the open set: Kotlin shows its items as a list with move
     /// controls, whatever [`LayoutPrefs::library_view`] says.
     pub reordering: bool,
@@ -1231,6 +1239,17 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         },
         library_layout: model.library_layout().map(Into::into),
         library_section: model.library_section(),
+        filter_sections: model.filter_sections(),
+        filter_composers: model
+            .filter_composers()
+            .into_iter()
+            .map(|composer| ComposerEntry {
+                key: browse::LibrarySection::Composer(composer.name.clone()).key(),
+                name: composer.name,
+                count: count(composer.count),
+            })
+            .collect(),
+        composer_filter: model.composer_filter(),
         reordering: model.reordering(),
         set_dialog: extras.set_dialog.cloned(),
         remove_item: model
