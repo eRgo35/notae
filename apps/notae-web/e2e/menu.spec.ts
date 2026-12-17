@@ -42,6 +42,8 @@ for (const [width, wide] of [
       expect(await menuItems(page), String(name)).toEqual(['Select', 'Layout Normal', ...settings]);
     }
     await go(/^Sets/);
+    // The Sets screen must be in before its ⋮ is read, or the score tab's menu is still the one there.
+    await expect(page.getByRole('heading', { name: 'Sets', exact: true })).toBeVisible();
     expect(await menuItems(page)).toEqual(['Layout Normal', 'Export sets', ...settings]);
   });
 }
