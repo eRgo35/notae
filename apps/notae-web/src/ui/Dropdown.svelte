@@ -17,8 +17,16 @@
   // use it. It sits over everything (a popover), so the scrolling row of filters does not cut it off, and a long list
   // scrolls inside it, as tall as the window leaves room for. The keyboard works it as the ⋮: arrows, Home and End move
   // through it, Escape and a press elsewhere close it and give the keyboard back to the button.
+  //
+  // With [sheet], in a window under 600 px wide it is a bottom sheet instead, as the Android phone's (FilterRow.kt's
+  // ChoiceSheet on ActionSheet.kt): a modal dialog on the bottom edge, at most 640 px wide, rounded 26 px on its top
+  // corners and padded 28, with a 32 by 4 drag handle, the title in 22 px and the choices as 56 px radio rows, the list
+  // scrolling once taller than the window less 200 px. It rises from the bottom edge over Medium and drops back over
+  // Short (closeDialog() in motion.ts); with less motion it fades. A tap on the scrim, Escape and Back close it, and the
+  // keyboard goes back to the button.
   import { flushSync, type Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import { closeDialog } from '../lib/motion';
   import Icon from './Icon.svelte';
 
   let {
@@ -28,7 +36,7 @@
     buttonClass,
     title,
     pressed,
-    compact,
+    sheet,
     children,
   }: {
     /** The menu's name, for screen readers. */
@@ -38,8 +46,8 @@
     buttonClass: string;
     title?: string;
     pressed?: boolean;
-    /** Opens this instead of the menu in a window under 600 px wide: the phone's dialog. */
-    compact?: () => void;
+    /** In a window under 600 px wide, a bottom sheet titled [label] instead of the menu. */
+    sheet?: boolean;
     /** The button's content. */
     children: Snippet;
   } = $props();
@@ -49,14 +57,17 @@
 
   const id = $props.id();
   const wide = new MediaQuery('(min-width: 600px)');
-  const dialog = $derived(compact !== undefined && !wide.current);
+  const dialog = $derived(sheet === true && !wide.current);
   const radio = $derived(entries.some((entry) => entry.checked !== undefined));
   let open = $state(false);
   let button = $state<HTMLButtonElement>();
   let menu = $state<HTMLElement>();
+  let bottom = $state<HTMLDialogElement>();
 
   const enabled = (): HTMLElement[] => [
-    ...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []),
+    ...((dialog ? bottom : menu)?.querySelectorAll<HTMLElement>(
+      '[role^="menuitem"]:not(:disabled), [role="radio"]',
+    ) ?? []),
   ];
 
   /** Puts the menu under the button: from its start, or its end where the window has no room. */
@@ -81,7 +92,8 @@
   /** Opens the menu with the keyboard on its current choice, else its first row or its last. */
   function show(at: 'first' | 'last' = 'first'): void {
     if (dialog) {
-      compact?.();
+      bottom?.showModal();
+      (bottom?.querySelector<HTMLElement>('[aria-checked="true"]') ?? enabled()[0])?.focus();
       return;
     }
     open = true;
@@ -99,9 +111,10 @@
     button?.focus();
   }
 
-  /** A row's action, once the menu is closed. */
+  /** A row's action, once the menu or the sheet is closed. */
   function run(entry: Entry): void {
-    close();
+    if (bottom?.open === true) closeDialog(bottom);
+    else close();
     entry.run();
   }
 
@@ -124,7 +137,7 @@
     else if (event.key === 'ArrowUp') to(at - 1);
     else if (event.key === 'Home') to(0);
     else if (event.key === 'End') to(all.length - 1);
-    else if (event.key === 'Tab') open = false;
+    else if (event.key === 'Tab' && !dialog) open = false;
   }
 
   // A press anywhere else closes it, and so does the keyboard leaving it; Escape closes it wherever the keyboard is,
@@ -195,6 +208,45 @@
       </button>
     {/each}
   </div>
+{/if}
+{#if sheet === true}
+  <!-- A press on the dialog itself, not on its content, is on the scrim. -->
+  <dialog
+    bind:this={bottom}
+    class="sheet"
+    aria-labelledby="{id}-title"
+    oncancel={(event) => {
+      event.preventDefault();
+      if (bottom !== undefined) closeDialog(bottom);
+    }}
+    onclick={(event) => {
+      if (event.target === bottom) closeDialog(bottom);
+    }}
+    onkeydown={menuKey}
+  >
+    <div class="sheet-content">
+      <div class="handle"></div>
+      <h2 id="{id}-title">{label}</h2>
+      <div class="choices" role="radiogroup" aria-labelledby="{id}-title">
+        {#each entries as entry, i (i)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={entry.checked === true}
+            tabindex={entry.checked === true ? 0 : -1}
+            class:chosen={entry.checked === true}
+            onclick={() => run(entry)}
+          >
+            <span class="name">{entry.name}</span>
+            {#if entry.count !== undefined}<span class="count">{entry.count}</span>{/if}
+            <span class="check">
+              {#if entry.checked === true}<Icon name="check" />{/if}
+            </span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  </dialog>
 {/if}
 
 <style>
@@ -287,8 +339,104 @@
     cursor: default;
   }
   @media (forced-colors: active) {
-    .menu {
+    .menu,
+    .sheet {
       border: 1px solid;
     }
+  }
+
+  /* The phone's bottom sheet (ActionSheet.kt), over the dialogs' scrim (look.css). */
+  .sheet {
+    position: fixed;
+    inset: auto 0 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 640px;
+    max-height: 100dvh;
+    margin: 0 auto;
+    padding: 0;
+    border: none;
+    border-radius: 26px 26px 0 0;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .sheet[open] {
+    display: block;
+    /* It rises from the bottom edge over Medium (W1, #214). */
+    animation: sheet-in var(--motion-medium) var(--ease-emphasized);
+  }
+  /* Closing (closeDialog()): its copy, where the sheet stood, drops back over Short, its scrim fading as fast. */
+  .sheet:global(.leaving) {
+    inset: auto;
+    margin: 0;
+    animation: sheet-in var(--motion-short) var(--ease-standard) reverse both;
+  }
+  .sheet:global(.leaving)::backdrop {
+    animation-duration: var(--motion-short);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  /* Less motion: it fades in and out where it stands. */
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes sheet-in {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+  .sheet-content {
+    display: grid;
+    gap: 8px;
+    padding: 28px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .handle {
+    justify-self: center;
+    width: 32px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-muted);
+  }
+  .sheet h2 {
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .choices {
+    display: grid;
+    max-height: max(112px, 100dvh - 200px);
+    overflow-y: auto;
+  }
+  [role='radio'] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 56px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 16px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    text-align: start;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  [role='radio'] .count {
+    font-size: 14px;
+  }
+  [role='radio'] .check {
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+  }
+  [role='radio']:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+  [role='radio']:focus-visible {
+    outline-offset: -2px;
   }
 </style>

@@ -21,7 +21,7 @@ const sectioned: Snapshot = {
   filter_sections: [0, 1],
 };
 
-/** A window 600 px wide or more ([wide]), where the choosers drop down, or a phone's, where they are dialogs. */
+/** A window 600 px wide or more ([wide]), where the choosers drop down, or a phone's, where they are bottom sheets. */
 function windowOf(wide: boolean): void {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query: string) =>
@@ -61,13 +61,104 @@ const byLabel = (target: HTMLElement, label: string) =>
 function choose(target: HTMLElement, label: string, choice: string): void {
   byLabel(target, label).click();
   flushSync();
-  const dialog = target.querySelector<HTMLDialogElement>('dialog[open]')!;
-  const radio = [...dialog.querySelectorAll('label')].find(
-    (l) => l.querySelector('span')?.textContent === choice,
+  const sheet = target.querySelector<HTMLDialogElement>('dialog[open]')!;
+  const radio = [...sheet.querySelectorAll<HTMLElement>('[role=radio]')].find(
+    (row) => row.querySelector('.name')?.textContent === choice,
   )!;
-  radio.querySelector('input')!.click();
+  radio.click();
   flushSync();
 }
+
+const composed: Snapshot = {
+  ...sectioned,
+  filter_composers: [
+    { key: 'bach', name: 'Bach', count: 3 },
+    { key: 'mozart', name: 'Mozart', count: 1 },
+  ],
+  composer_filter: 'Mozart',
+};
+
+/** Opens the chooser behind [label] on a phone: its sheet, open. */
+function sheetOf(target: HTMLElement, label: string): HTMLDialogElement {
+  byLabel(target, label).click();
+  flushSync();
+  return target.querySelector<HTMLDialogElement>('dialog[open]')!;
+}
+
+test('on a phone each chooser is a bottom sheet as on Android (#214)', () => {
+  const target = render([], composed);
+  for (const [label, title, names] of [
+    ['Choose section, Pieśni', 'Sections', ['All sections', 'Adwent', 'Pieśni']],
+    ['Choose composer, Mozart', 'Composers', ['All composers', 'Bach', 'Mozart']],
+  ] as const) {
+    const sheet = sheetOf(target, label);
+    expect(sheet).not.toBeNull();
+    expect(sheet.getAttribute('aria-labelledby')).not.toBeNull();
+    expect(document.getElementById(sheet.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      title,
+    );
+    // On the bottom edge, rounded 26 px on its top corners only, as ActionSheet.kt.
+    const box = sheet.getBoundingClientRect();
+    expect(box.bottom).toBeCloseTo(window.innerHeight, 0);
+    const look = getComputedStyle(sheet);
+    expect(look.borderTopLeftRadius).toBe('26px');
+    expect(look.borderBottomLeftRadius).toBe('0px');
+    // The drag handle: 32 by 4, 28 px in from the sheet's top.
+    const handle = sheet.querySelector<HTMLElement>('.handle')!.getBoundingClientRect();
+    expect([handle.width, handle.height]).toEqual([32, 4]);
+    expect(handle.top - box.top).toBe(28);
+    // The choices: 56 px rows, the current one checked, ticked and holding the keyboard.
+    const rows = [...sheet.querySelectorAll<HTMLElement>('[role=radiogroup] [role=radio]')];
+    expect(rows.map((row) => row.querySelector('.name')?.textContent)).toEqual(names);
+    for (const row of rows) expect(row.getBoundingClientRect().height).toBe(56);
+    const checked = rows.filter((row) => row.getAttribute('aria-checked') === 'true');
+    expect(checked).toHaveLength(1);
+    expect(checked[0]!.querySelector('.check svg')).not.toBeNull();
+    expect(document.activeElement).toBe(checked[0]);
+    // A tap on the scrim, above the sheet, closes it.
+    sheet.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 10, clientY: 5 }));
+    flushSync();
+    expect(target.querySelector('dialog[open]')).toBeNull();
+  }
+});
+
+test("on a phone the sheet's arrows move through the choices and Escape closes it (#214)", () => {
+  const target = render([], composed);
+  const sheet = sheetOf(target, 'Choose composer, Mozart');
+  const rows = [...sheet.querySelectorAll<HTMLElement>('[role=radio]')];
+  const key = (name: string) =>
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true }),
+    );
+  key('ArrowDown');
+  expect(document.activeElement).toBe(rows[0]);
+  key('ArrowUp');
+  expect(document.activeElement).toBe(rows[2]);
+  key('Home');
+  expect(document.activeElement).toBe(rows[0]);
+  key('End');
+  expect(document.activeElement).toBe(rows[2]);
+  // Escape cancels the dialog; it closes, and the keyboard goes back to the chip.
+  sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+  flushSync();
+  expect(target.querySelector('dialog[open]')).toBeNull();
+});
+
+test('on a phone a composer chosen in the sheet goes to the core (#214)', () => {
+  const sent: Action[] = [];
+  const target = render(sent, composed);
+  choose(target, 'Choose composer, Mozart', 'Bach');
+  expect(sent).toEqual([{ type: 'SelectComposerFilter', name: 'Bach' }]);
+  expect(target.querySelector('dialog[open]')).toBeNull();
+});
+
+test('600 px wide or more the choosers still drop down (#214)', () => {
+  const target = render([], composed, true);
+  byLabel(target, 'Choose composer, Mozart').click();
+  flushSync();
+  expect(target.querySelector('dialog[open]')).toBeNull();
+  expect(target.querySelector('[role=menu]')).not.toBeNull();
+});
 
 test('filter_row_dispatches_section', () => {
   const sent: Action[] = [];
@@ -108,7 +199,9 @@ test('recent_filters: sections and composers it has, no sort', () => {
   ).toEqual(['Choose section, All sections', 'Choose composer, All composers']);
   byLabel(target, 'Choose section, All sections').click();
   flushSync();
-  const names = [...target.querySelectorAll('dialog[open] label span')].map((s) => s.textContent);
+  const names = [...target.querySelectorAll('dialog[open] [role=radio] .name')].map(
+    (s) => s.textContent,
+  );
   expect(names).toEqual(['All sections', 'Pieśni']);
   choose(target, 'Choose section, All sections', 'Pieśni');
   choose(target, 'Choose composer, All composers', 'Gelineau');
@@ -133,9 +226,9 @@ test('favorites_filters: the same as All scores', () => {
 
 test('no_layout_button_in_filter_row: All scores keeps sections, no sort and no layout (#207)', () => {
   const target = render([]);
-  expect([...target.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
-    'Choose section, Pieśni',
-  ]);
+  expect(
+    [...target.querySelectorAll('.filters > button')].map((b) => b.getAttribute('aria-label')),
+  ).toEqual(['Choose section, Pieśni']);
 });
 
 /** The open dropdown's choices: each one's name and whether it is the chosen one. */

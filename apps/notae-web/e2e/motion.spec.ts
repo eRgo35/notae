@@ -414,6 +414,25 @@ async function caughtLeaving(page: Page, selector: string, trigger: () => Promis
   await page.evaluate(() => (window as unknown as { caught: Promise<void> }).caught);
 }
 
+/** Runs [trigger] and holds still the way in [selector]'s element starts with, so animationFrames() can step it. */
+async function caughtOpening(page: Page, selector: string, trigger: () => Promise<void>) {
+  await page.evaluate((sel) => {
+    const w = window as unknown as { caught: Promise<void> };
+    w.caught = new Promise((resolve) => {
+      const look = () => {
+        const animations = document.querySelector(sel)?.getAnimations() ?? [];
+        if (animations.length > 0) {
+          for (const animation of animations) animation.pause();
+          resolve();
+        } else requestAnimationFrame(look);
+      };
+      look();
+    });
+  }, selector);
+  await trigger();
+  await page.evaluate(() => (window as unknown as { caught: Promise<void> }).caught);
+}
+
 for (const width of [1280, 390]) {
   test.describe(`screens like the Android app at ${width} px (W1, #214)`, () => {
     test.use({ viewport: { width, height: 800 } });
@@ -805,6 +824,68 @@ test.describe('menus and dialogs (W1, #214)', () => {
     expect(seen[0]!.x).toBeCloseTo(end.x + 24, 0);
     expect(seen[0]!.opacity).toBe(0);
     for (let i = 1; i < seen.length; i++) expect(seen[i]!.x).toBeLessThan(seen[i - 1]!.x);
+  });
+});
+
+test.describe('the choosers on a phone (#214)', () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  test('a chooser rises from the bottom edge in 220 ms and drops back in 120 ms', async ({
+    page,
+  }, info) => {
+    await withComposers(page, info.outputPath('composers.ntz'));
+    const chip = page.getByRole('button', { name: /^Choose composer/ });
+    await caughtOpening(page, 'dialog[open]', () => chip.click());
+    const { seen, durations, easings } = await animationFrames(
+      page,
+      'dialog[open]',
+      [0, 55, 110, 165, 220],
+    );
+    expect(durations).toEqual([220]);
+    expect(easings).toEqual([EMPHASIZED]);
+    const end = seen.at(-1)!;
+    expect(end.y + end.height).toBeCloseTo(800, 0);
+    // Whole and opaque, from just below the window up to its place.
+    expect(seen[0]!.y).toBeCloseTo(800, 0);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!.y).toBeLessThan(seen[i - 1]!.y);
+    for (const frame of seen) {
+      expect(frame.opacity).toBe(1);
+      expect(frame.width).toBe(end.width);
+      expect(frame.x).toBe(end.x);
+    }
+
+    await caughtLeaving(page, 'dialog.leaving', () => page.keyboard.press('Escape'));
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    const out = await animationFrames(page, 'dialog.leaving', [0, 40, 80, 120]);
+    expect(out.durations).toEqual([120]);
+    expect(out.seen[0]!.y).toBeCloseTo(end.y, 0);
+    expect(out.seen.at(-1)!.y).toBeCloseTo(800, 0);
+    for (let i = 1; i < out.seen.length; i++)
+      expect(out.seen[i]!.y).toBeGreaterThan(out.seen[i - 1]!.y);
+    for (const frame of out.seen) {
+      expect(frame.opacity).toBe(1);
+      expect(frame.x).toBe(end.x);
+    }
+    await expect(page.locator('dialog.leaving')).toHaveCount(0);
+    await expect(chip).toBeFocused();
+  });
+
+  test('with less motion it only fades in and out', async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await withComposers(page, info.outputPath('composers.ntz'));
+    await caughtOpening(page, 'dialog[open]', () =>
+      page.getByRole('button', { name: /^Choose composer/ }).click(),
+    );
+    const into = await animationFrames(page, 'dialog[open]', [0, 110, 220]);
+    for (const frame of into.seen) expect(frame.y).toBe(into.seen.at(-1)!.y);
+    expect(into.seen[0]!.opacity).toBe(0);
+    expect(into.seen.at(-1)!.opacity).toBe(1);
+
+    await caughtLeaving(page, 'dialog.leaving', () => page.keyboard.press('Escape'));
+    const out = await animationFrames(page, 'dialog.leaving', [0, 60, 120]);
+    for (const frame of out.seen) expect(frame.y).toBe(out.seen[0]!.y);
+    expect(out.seen[0]!.opacity).toBe(1);
+    expect(out.seen.at(-1)!.opacity).toBe(0);
   });
 });
 
