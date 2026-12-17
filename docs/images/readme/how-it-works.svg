@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">How Notae works</title>
+  <desc id="desc">Your scores come from a folder of PDFs, a ZIP or .ntz package, or a link to one; the notae PC tool can prepare the package. One Rust core indexes and searches them on your device, inside the Android app and, compiled to WebAssembly, inside the web app. Optional end-to-end encrypted sync goes to a server you run.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8A8D96"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="520" rx="28" fill="#F2F2F4"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif">
+    <!-- column labels -->
+    <g font-size="18" font-weight="700" letter-spacing="2.5" fill="#1A4FB8">
+      <text x="56" y="64">YOUR SCORES</text>
+      <text x="452" y="64">ON YOUR DEVICE</text>
+      <text x="852" y="64">WHERE YOU READ</text>
+    </g>
+
+    <!-- sources -->
+    <g id="sources">
+      <rect x="56" y="88" width="296" height="72" rx="20" fill="#FFFFFF"/>
+      <text x="80" y="122" font-size="22" font-weight="700" fill="#17171A">A folder of PDFs</text>
+      <text x="80" y="148" font-size="18" fill="#5E6068">read in place, never changed</text>
+
+      <rect x="56" y="176" width="296" height="72" rx="20" fill="#FFFFFF"/>
+      <text x="80" y="210" font-size="22" font-weight="700" fill="#17171A">A ZIP or .ntz file</text>
+      <text x="80" y="236" font-size="18" fill="#5E6068">unpacked into the app</text>
+
+      <rect x="56" y="264" width="296" height="72" rx="20" fill="#FFFFFF"/>
+      <text x="80" y="298" font-size="22" font-weight="700" fill="#17171A">A link to one</text>
+      <text x="80" y="324" font-size="18" fill="#5E6068">kept up to date</text>
+
+      <!-- the PC tool prepares a package -->
+      <rect x="56" y="376" width="296" height="96" rx="20" fill="none" stroke="#B9BCC6" stroke-width="2" stroke-dasharray="7 6"/>
+      <text x="80" y="410" font-size="22" font-weight="700" fill="#17171A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">notae <tspan font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="700">PC tool</tspan></text>
+      <text x="80" y="438" font-size="18" fill="#5E6068">OCR, thumbnails, line by line;</text>
+      <text x="80" y="460" font-size="18" fill="#5E6068">packs a .ntz</text>
+      <path d="M204 376 L204 352" stroke="#8A8D96" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+    </g>
+
+    <!-- arrows into the core -->
+    <g stroke="#8A8D96" stroke-width="2" fill="none" marker-end="url(#arrow)">
+      <path d="M352 124 C 400 124, 400 200, 446 210"/>
+      <path d="M352 212 L 446 212"/>
+      <path d="M352 300 C 400 300, 400 224, 446 214"/>
+    </g>
+
+    <!-- the core -->
+    <g id="core">
+      <rect x="452" y="88" width="336" height="222" rx="26" fill="#FFFFFF" stroke="#2F6FEB" stroke-width="2.5"/>
+      <text x="480" y="130" font-size="28" font-weight="700" fill="#17171A">Notae core</text>
+      <text x="480" y="158" font-size="18" fill="#5E6068">one Rust library, on the device</text>
+      <g font-size="22" fill="#17171A">
+        <text x="480" y="210">index and full-text search</text>
+        <text x="480" y="244">sets, notes, favorites</text>
+        <text x="480" y="278">drawings over the PDF</text>
+      </g>
+    </g>
+
+    <!-- arrows out to the apps -->
+    <g stroke="#8A8D96" stroke-width="2" fill="none" marker-end="url(#arrow)">
+      <path d="M788 170 C 820 170, 820 140, 846 132"/>
+      <path d="M788 254 C 820 254, 820 284, 846 292"/>
+    </g>
+
+    <!-- apps -->
+    <g id="apps">
+      <rect x="852" y="88" width="292" height="112" rx="20" fill="#FFFFFF"/>
+      <text x="876" y="124" font-size="22" font-weight="700" fill="#17171A">Android app</text>
+      <text x="876" y="152" font-size="18" fill="#5E6068">phone and tablet, Compose,</text>
+      <text x="876" y="176" font-size="18" fill="#5E6068">core through UniFFI</text>
+
+      <rect x="852" y="236" width="292" height="112" rx="20" fill="#FFFFFF"/>
+      <text x="876" y="272" font-size="22" font-weight="700" fill="#17171A">Web app</text>
+      <text x="876" y="300" font-size="18" fill="#5E6068">in the browser, Svelte,</text>
+      <text x="876" y="324" font-size="18" fill="#5E6068">core as WebAssembly</text>
+    </g>
+
+    <!-- optional sync -->
+    <g id="sync">
+      <rect x="452" y="376" width="692" height="104" rx="20" fill="none" stroke="#B9BCC6" stroke-width="2" stroke-dasharray="7 6"/>
+      <text x="480" y="414" font-size="22" font-weight="700" fill="#17171A">Optional sync, end-to-end encrypted</text>
+      <text x="480" y="442" font-size="18" fill="#5E6068">favorites, sets, notes and drawings, to a server you run.</text>
+      <text x="480" y="464" font-size="18" fill="#5E6068">Off by default; no account.</text>
+      <path d="M620 310 L620 370" stroke="#8A8D96" stroke-width="2" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+    </g>
+  </g>
+</svg>
