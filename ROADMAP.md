@@ -51,16 +51,12 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Merged into v0.22.0 (one release, maintainer 2026-12-15)
 
-1 of 29 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
+1 of 25 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
 
 - [x] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
-- [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [ ] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
 - [ ] [#195](https://github.com/eRgo35/notae/issues/195) test(web): WebKit sets.spec 'the rows a dragged row passes glide out of its way' is flaky
-- [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
-- [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
-- [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 - [ ] [#199](https://github.com/eRgo35/notae/issues/199) feat(viewer): a notation size setting for the line-by-line view
 - [ ] [#200](https://github.com/eRgo35/notae/issues/200) fix(details): switching scores in the tablet details pane overlaps the old and new content
 - [ ] [#201](https://github.com/eRgo35/notae/issues/201) fix(tablet): the rail jumps and the side menu breaks the screen when it opens and closes
@@ -82,6 +78,15 @@ Merged into v0.22.0 (one release, maintainer 2026-12-15)
 - [ ] [#218](https://github.com/eRgo35/notae/issues/218) Side menu: "Wszystkie utwory" wraps to two lines on the tablet
 - [ ] [#219](https://github.com/eRgo35/notae/issues/219) Library beside details: the filter row is cut at the pane's edge instead of scrolling
 - [ ] [#220](https://github.com/eRgo35/notae/issues/220) Set beside score details: two cards highlighted blue at once
+
+## Next: 0.24.0
+
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/28)).
+
+- [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
+- [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
+- [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
+- [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 
 ## Later
 
