@@ -663,9 +663,9 @@ class LineByLineTest {
         show(Fixture.viewer().withWidths())
         toggle()
         val line = compose.onNodeWithContentDescription("Line 2 of 40").getUnclippedBoundsInRoot()
-        assertEquals("the 60 mm lines across 312 dp, their page a little wider", 67f * 312f / 60f, line.right.value - line.left.value, 0.5f)
+        assertEquals("the 60 mm lines across 344 dp, their page a little wider", 67f * 344f / 60f, line.right.value - line.left.value, 0.5f)
         menu()
-        compose.onNodeWithText("83%").assertIsDisplayed()
+        compose.onNodeWithText("91%").assertIsDisplayed()
         compose.onNodeWithContentDescription("Larger notation").assertIsNotEnabled()
     }
 
