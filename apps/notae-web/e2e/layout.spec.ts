@@ -161,7 +161,7 @@ test("the welcome's source cards light up under the pointer, as the sidebar's ro
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const card = page.getByRole('button', { name: /^Folder on this computer/ });
+  const card = page.getByRole('button', { name: /^Link/ }); // every browser has it; only Chrome and Edge open a folder
   const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
   const resting = await background();
   await card.hover();
