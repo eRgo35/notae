@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "android-skills@android-skills": true,
+    "rust-analyzer-lsp@claude-plugins-official": true
+  }
+}
