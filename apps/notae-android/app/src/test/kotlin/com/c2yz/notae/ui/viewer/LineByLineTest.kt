@@ -120,9 +120,9 @@ class LineByLineTest {
 
     /** As the core gives them: the chant's for version 1 and the modern's for version 2, or the only one for version 1. */
     private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
-        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it)) }))
+        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it, null)) }))
 
-    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf") }
+    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf", null) }
 
     private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
 

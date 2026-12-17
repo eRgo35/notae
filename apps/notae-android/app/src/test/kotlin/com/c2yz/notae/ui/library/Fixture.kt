@@ -112,6 +112,7 @@ object Fixture {
         modernFromPage = null,
         versions = emptyList(),
         notes = null,
+        barNotes = emptyList(),
     )
 
     fun library(): Snapshot = base.copy(
