@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.1
 
-5 of 19 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
+5 of 20 done ([milestone](https://github.com/eRgo35/notae/milestone/25)).
 
 - [x] [#146](https://github.com/eRgo35/notae/issues/146) Recent: keep fewer scores (20 instead of 30)?
 - [x] [#170](https://github.com/eRgo35/notae/issues/170) test(core): fastscan adroppedentrytakesitsnotationandcomesbackwithit is flaky on GitHub runners
@@ -70,6 +70,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#185](https://github.com/eRgo35/notae/issues/185) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is flaky
 - [ ] [#186](https://github.com/eRgo35/notae/issues/186) feat(android): Layout and Select in the ⋮ menu on every score tab
 - [ ] [#187](https://github.com/eRgo35/notae/issues/187) feat(web): Layout and Select in the ⋮ menu, as on Android
+- [ ] [#188](https://github.com/eRgo35/notae/issues/188) fix(sets): other rows make room while a piece is dragged
 
 ## Later
 
