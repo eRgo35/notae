@@ -127,8 +127,7 @@ test('two_contexts_converge', async ({ page: a, otherContext }) => {
   await expect(card(a)).toContainText(SERVER);
 });
 
-test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext, browserName }) => {
-  test.fixme(browserName === 'webkit', 'flaky in WebKit, #175');
+test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext }) => {
   const b = await otherContext.newPage();
   await imported(a);
   await imported(b);
@@ -155,7 +154,8 @@ test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext, brow
     };
     draw();
     setInterval(draw, 50);
-    navigator.mediaDevices.getUserMedia = async () => canvas.captureStream(20);
+    // On the prototype: WebKit may collect navigator.mediaDevices' wrapper, and a property set on it goes too (#175).
+    MediaDevices.prototype.getUserMedia = async () => canvas.captureStream(20);
   }, picture);
   await openSettings(b);
   await button(b, 'Scan QR code').click();
