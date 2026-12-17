@@ -14,15 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,19 +63,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import com.c2yz.notae.ui.components.HeightClass
 import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.screenTitleSize
 import com.c2yz.notae.ui.components.windowHeightClass
 import com.c2yz.notae.ui.theme.NotaeMotion
-import com.c2yz.notae.ui.theme.Tokens
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
@@ -227,32 +220,34 @@ private fun WideDetails(
 }
 
 /**
- * The details' body moving with the score: Next slides it in from the end, Previous from the start, by
- * [Tokens.motionShift], and a score picked without a place in a list fades in; the score leaving keeps drawing its own row as it goes. Another change to the same score (its
- * star, say) redraws it in place. The score arriving starts where the last one was scrolled to, so stepping through a
- * set keeps the same part of the details in view.
+ * The details' body changing with the score, in place under the still header (#200): the score leaving fades out, still
+ * drawing its own row, then the next one fades in, each over [NotaeMotion.short], so the two never show together. Another
+ * change to the same score (its star, say) redraws it in place; a score picked while one fades out takes its turn from
+ * where the fade is. The score arriving starts where the last one was scrolled to, so stepping through a set keeps the
+ * same part of the details in view.
  */
 @Composable
 private fun Stepping(selection: Selection, modifier: Modifier, content: @Composable (Selection, ScrollState) -> Unit) {
     val carried = remember { mutableIntStateOf(0) }
-    val shift = with(LocalDensity.current) { Tokens.motionShift.roundToPx() } * if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    AnimatedContent(
-        selection,
-        modifier,
-        transitionSpec = {
-            val by = shift * stepDirection(initialState.position?.position, targetState.position?.position)
-            if (by == 0) {
-                fadeIn(NotaeMotion.medium()) togetherWith fadeOut(NotaeMotion.short())
-            } else {
-                slideInHorizontally(NotaeMotion.medium()) { by } togetherWith slideOutHorizontally(NotaeMotion.medium()) { -by }
-            }
-        },
-        contentKey = { it.row.selectionId },
-        label = "details step",
-    ) { shown ->
-        val scroll = rememberScrollState(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { carried.intValue })
-        LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { carried.intValue = it } }
-        content(shown, scroll)
+    val latest by rememberUpdatedState(selection)
+    var shown by remember { mutableStateOf(selection) }
+    val alpha = remember { Animatable(1f) }
+    val id = selection.row.selectionId
+    LaunchedEffect(id) {
+        if (id != shown.row.selectionId) {
+            alpha.animateTo(0f, NotaeMotion.short())
+            shown = latest
+        }
+        alpha.animateTo(1f, NotaeMotion.short())
+    }
+    // The newest snapshot of the score on show, or the last one of the score fading out.
+    val drawn = if (shown.row.selectionId == id) selection else shown
+    Box(modifier.graphicsLayer { this.alpha = alpha.value }) {
+        key(drawn.row.selectionId) {
+            val scroll = rememberScrollState(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { carried.intValue })
+            LaunchedEffect(scroll) { snapshotFlow { scroll.value }.collect { carried.intValue = it } }
+            content(drawn, scroll)
+        }
     }
 }
 
@@ -668,11 +663,4 @@ internal fun statusText(status: RowStatus): String? = when (status) {
     RowStatus.STALE -> stringResource(R.string.status_stale)
     RowStatus.ID_CONFLICT -> stringResource(R.string.status_id_conflict)
     RowStatus.IMPORT_MISMATCH -> stringResource(R.string.status_import_mismatch)
-}
-
-/** Toward the end (1) for a later place in the list, the start (-1) for an earlier one, and 0 without both places. */
-internal fun stepDirection(from: UInt?, to: UInt?): Int = when {
-    from == null || to == null -> 0
-    to < from -> -1
-    else -> 1
 }
