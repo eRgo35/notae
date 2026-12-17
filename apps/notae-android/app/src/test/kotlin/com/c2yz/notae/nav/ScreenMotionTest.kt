@@ -42,6 +42,11 @@ import com.c2yz.notae.ui.details.DETAILS_BODY_TAG
 import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.ui.library.FILTER_ROW_TAG
+import com.c2yz.notae.ui.library.LARGE_TITLE_TAG
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -142,13 +147,14 @@ class ScreenMotionTest {
      * down and each marked with the milliseconds since [start], go into one grid saved as `motion-<name>-filmstrip.png`,
      * so a change to the motion shows as a Roborazzi diff.
      */
-    private fun film(name: String, start: () -> Unit) {
+    private fun film(name: String, each: ((Int) -> Unit)? = null, start: () -> Unit) {
         compose.mainClock.autoAdvance = false
         val began = compose.mainClock.currentTime
         start()
         val frames = List(FILM_FRAMES) { index ->
             if (index > 0) {
                 compose.mainClock.advanceTimeBy(FILM_STEP_MILLIS)
+                each?.invoke(index)
                 compose.waitForIdle()
             }
             // Drawn on the spot: a capture that waits for the next frame would wait for the paused clock.
@@ -764,6 +770,58 @@ class ScreenMotionTest {
         finish()
         film("menu-section-beside-details-landscape") { snapshot = Fixture.library() }
     }
+
+    /** The large title's area, and where the filter row starts. */
+    private fun titleHeight(): Float = bounds(hasTestTag(LARGE_TITLE_TAG)).single().height
+
+    /**
+     * #202: scrolling the grid folds the large title into a bar as the phone's does, the filter row following it, and
+     * scrolling back to the top unfolds it.
+     */
+    private fun assertTitleFolds(name: String, first: Snapshot) {
+        show(first)
+        val full = titleHeight()
+        val filtersFull = bounds(hasTestTag(FILTER_ROW_TAG)).singleOrNull()?.top
+        // The bar: the header's actions (48 dp) and the 8 dp over them, at xhdpi.
+        val bar = (48f + 8f) * 2f
+        assertTrue("$name: the title rests taller than a bar: $full", full > bar + 40f)
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
+        finish()
+        val folded = titleHeight()
+        assertEquals("$name: the title folds into a bar: $full -> $folded", bar, folded, 4f)
+        filtersFull?.let { top ->
+            val now = bounds(hasTestTag(FILTER_ROW_TAG)).single().top
+            assertEquals("$name: the filters follow the title", top - (full - folded), now, 4f)
+        }
+        repeat(3) { compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeDown(startY = top + 10f, endY = bottom - 10f) } }
+        finish()
+        assertEquals("$name: back at the top, the title unfolds: $full", full, titleHeight(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_title_folds_on_scroll_beside_the_menu() {
+        assertTitleFolds("beside the menu", Fixture.library())
+        snapshot = Fixture.library()
+        finish()
+        // A finger drawing the scores up 24 dp a frame, then lifting.
+        val grid = compose.onNodeWithTag(GRID_TAG)
+        film("title-fold-landscape", each = { grid.performTouchInput { moveBy(Offset(0f, -48f)) } }) { grid.performTouchInput { down(center) } }
+        grid.performTouchInput { up() }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_title_folds_on_scroll_beside_the_rail() =
+        assertTitleFolds("beside the rail", Fixture.library().let { it.copy(layout = it.layout.copy(sidebarCollapsedLandscape = true)) })
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_title_folds_on_scroll_beside_the_details() = assertTitleFolds("beside the details", selecting(ave))
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun the_title_folds_on_scroll_upright() = assertTitleFolds("upright", Fixture.library())
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")

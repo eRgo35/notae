@@ -292,7 +292,7 @@ internal fun navSelected(key: String, current: String): Boolean =
  * top, as One UI's collapsing app bar does. When the finger lifts (after any fling) a half-folded title finishes the
  * way it was nearer to.
  */
-private class TitleCollapse(
+internal class TitleCollapse(
     private val range: Float,
     private val folded: () -> Float,
     private val setFolded: (Float) -> Unit,
@@ -329,7 +329,7 @@ private val TOOLBAR = 64.dp
 
 /** The large title's size; it shrinks to [TOOLBAR_TITLE] in the toolbar. */
 private const val LARGE_TITLE_SP = 34f
-private const val TOOLBAR_TITLE_SP = 20f
+internal const val TOOLBAR_TITLE_SP = 20f
 
 /**
  * One UI's large title over the phone's toolbar, as one title that moves and shrinks from the [large] space above the

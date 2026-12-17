@@ -65,6 +65,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
@@ -505,6 +510,13 @@ private fun LargeLibrary(
     val railSpan = if (slim) railWidth else railWidth + 8.dp
     // Selecting hides the filters, as One UI's selection mode keeps only what acts on the selection.
     val filters = selection == null && !inSet && filtersApply(snapshot.sectionKey)
+    // #202: the large title folds into a bar as the scores scroll up, as the phone's does (TitleCollapse), and unfolds
+    // back at the top; a short window's title has no room to give.
+    val titleArea = if (slim) 0.dp else (LocalConfiguration.current.screenHeightDp * TITLE_SHARE).dp
+    val range = with(LocalDensity.current) { (titleArea - TITLE_BAR).coerceAtLeast(0.dp).toPx() }
+    var folded by remember(range) { mutableFloatStateOf(0f) }
+    val collapse = remember(range) { TitleCollapse(range, { folded }, { folded = it }) }
+    val fold = TitleFold(titleArea, { folded }, { if (range == 0f) 0f else folded / range })
     Box(Modifier.fillMaxSize().clipToBounds()) {
         if (!inPane) {
             // One bar for the rail and the menu, which stays put under a screen without it sliding over it (#181).
@@ -535,7 +547,8 @@ private fun LargeLibrary(
                     val placeable = measurable.measure(constraints.offset(horizontal = -start))
                     layout(placeable.width + start, placeable.height) { placeable.placeRelative(start, 0) }
                 }
-                .padding(end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp),
+                .padding(end = 16.dp, bottom = if (selection != null) 0.dp else 8.dp)
+                .nestedScroll(collapse),
             verticalArrangement = collapsingGaps(if (slim) 8.dp else 12.dp),
         ) {
             // Each bar on its own, so the column keeps its children (its gaps count them).
@@ -545,11 +558,11 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT } }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) { filterSheet = FilterSheet.LAYOUT } }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu) { filterSheet = FilterSheet.LAYOUT }
+                Header(snapshot, onAction, slim, portrait, wide, inSet, inPane, reordering, selection, menu, fold) { filterSheet = FilterSheet.LAYOUT }
                 if (filters) filterRow(Modifier)
             }
             // Beside the list of sets, the list shows them once.
@@ -584,6 +597,7 @@ private fun Header(
     reordering: Boolean,
     selection: SelectionChrome?,
     menu: LibraryMenu,
+    fold: TitleFold,
     onLayout: () -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -683,9 +697,18 @@ private fun Header(
             )
         }
     }
-    // A short window keeps every dp for the scores: its title takes only the room it needs.
-    val titleArea = if (slim) 0.dp else (LocalConfiguration.current.screenHeightDp * TITLE_SHARE).dp
-    Box(Modifier.fillMaxWidth().heightIn(min = titleArea).testTag(LARGE_TITLE_TAG), contentAlignment = Alignment.BottomStart) {
+    // A short window keeps every dp for the scores: its title takes only the room it needs. Folding, the area gives up
+    // what the scores have scrolled, down to the bar, its row at the foot.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .testTag(LARGE_TITLE_TAG)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val height = maxOf(placeable.height, (fold.area.toPx() - fold.folded()).roundToInt())
+                layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
+            },
+    ) {
         // Reorder mode always shows the list, and beside the list of sets a set is always rows (T4): no layout to choose.
         val ownMenu: (@Composable ColumnScope.(() -> Unit) -> Unit)? = if (selection != null || reordering || inPane) null else { close ->
             LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
@@ -693,35 +716,65 @@ private fun Header(
         HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.
             Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp)) {
+                val fontSize = when {
+                    slim -> 24f
+                    portrait -> 34f
+                    else -> 30f
+                }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 LargeTitle(
                     selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
                     selecting = selection != null,
-                    fontSize = when {
-                        slim -> 24.sp
-                        portrait -> 34.sp
-                        else -> 30.sp
+                    fontSize = fontSize.sp,
+                    // Shrinking to the bar's title as the phone's does, taking only the room it shows in.
+                    Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val scale = 1f - (1f - TOOLBAR_TITLE_SP / fontSize) * fold.fraction()
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, (placeable.height * scale).roundToInt()) {
+                            placeable.placeRelativeWithLayer(0, 0) {
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
+                            }
+                        }
                     },
-                    Modifier.fillMaxWidth(),
                 )
-                val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
-                // A short window has room for one line under the title: the set's notes win over its date and counts, and
-                // the reorder hint wins over the notes.
-                if (selection == null && (reordering || !(slim && notes != null))) {
-                    Text(
-                        if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
-                        color = c.muted,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (selection == null && notes != null && !(slim && reordering)) {
-                    Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Under the title, folding away with it and gone by halfway, so text never draws over text.
+                if (selection == null) Column(
+                    Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, (placeable.height * (1f - fold.fraction())).roundToInt()) {
+                            placeable.placeRelativeWithLayer(0, 0) { alpha = (1f - fold.fraction() * 2f).coerceIn(0f, 1f) }
+                        }
+                    }.clipToBounds(),
+                    verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp),
+                ) {
+                    val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
+                    // A short window has room for one line under the title: the set's notes win over its date and counts, and
+                    // the reorder hint wins over the notes.
+                    if (selection == null && (reordering || !(slim && notes != null))) {
+                        Text(
+                            if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
+                            color = c.muted,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (selection == null && notes != null && !(slim && reordering)) {
+                        Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
     }
 }
+
+/** The large title's bar once folded: the header's actions (48 dp) and the 8 dp over them. */
+private val TITLE_BAR = 56.dp
+
+/** The large title's [area] at rest, how far it has [folded] (pixels) and that as a [fraction] of its range, read as it lays out. */
+private class TitleFold(val area: Dp, val folded: () -> Float, val fraction: () -> Float)
 
 @Composable
 private fun ColumnScope.Content(
