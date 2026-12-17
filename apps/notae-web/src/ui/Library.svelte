@@ -483,7 +483,13 @@
   ondblclickcapture={dblclickCapture}
 >
   {#if wide}
-    <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
+    <Sidebar
+      {snapshot}
+      {send}
+      {rail}
+      onToggle={toggleSidebar}
+      inert={!besidePane && detailsShown}
+    />
   {:else if !selecting}
     <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}

@@ -13,6 +13,7 @@
     send,
     rail,
     onToggle,
+    inert = false,
   }: {
     snapshot: Snapshot;
     send: (action: Action) => void;
@@ -20,6 +21,8 @@
     rail: boolean;
     /** The fold button was pressed. */
     onToggle: () => void;
+    /** Out of reach under the details sheet's scrim: no pointer and no keyboard (#211). */
+    inert?: boolean;
   } = $props();
 
   /** PhoneChrome.kt `navSelected`: All scores stays picked for a composer's scores, Sets for the sets section. */
@@ -41,7 +44,7 @@
   }
 </script>
 
-<nav class="sidebar" class:rail aria-label={t('web_sections')} data-screen-still>
+<nav class="sidebar" class:rail aria-label={t('web_sections')} {inert} data-screen-still>
   <div class="panel"></div>
   <div class="head">
     <button

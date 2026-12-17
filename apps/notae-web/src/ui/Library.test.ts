@@ -397,6 +397,20 @@ test('details_is_sheet_in_wide_portrait', async () => {
   await page.viewport(1440, 900);
 });
 
+test('the sidebar is out of reach while the portrait sheet is open (#211)', async () => {
+  // The scrim takes the pointer; the keyboard must not reach the sidebar under it either, as the narrow bottom bar.
+  const target = await chosenAt(960, 1500);
+  const sidebar = target.querySelector<HTMLElement>('nav.sidebar')!;
+  expect(sidebar.closest('[inert]')).not.toBeNull();
+  await page.viewport(1440, 900);
+});
+
+test('the sidebar stays in reach beside the landscape pane (#211)', async () => {
+  const target = await chosenAt(1500, 960);
+  expect(target.querySelector('nav.sidebar')!.closest('[inert]')).toBeNull();
+  await page.viewport(1440, 900);
+});
+
 test('details_pane_stays_in_wide_landscape', async () => {
   const target = await chosenAt(1500, 960);
   expect(target.querySelector('aside.pane section.details h2')).not.toBeNull();
