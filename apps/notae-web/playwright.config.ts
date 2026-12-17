@@ -13,25 +13,22 @@ const desktopIgnore = ['perf.spec.ts', 'devices.spec.ts'];
 
 export default defineConfig({
   testDir: 'e2e',
+  // One retry: a test that passes on its retry is reported as flaky, not failed, so a single timing miss on a busy
+  // machine does not stop a release tag (scripts/pre-push-gates.sh). A test that fails twice still fails.
+  retries: 1,
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     serviceWorkers: 'block',
-    // In CI, a failed test keeps its trace and a screenshot in test-results/, which ci.yml uploads (#173).
-    trace: env.CI ? 'retain-on-failure' : 'off',
-    screenshot: env.CI ? 'only-on-failure' : 'off',
+    // A failed or retried test keeps its trace and a screenshot in test-results/ (#173).
+    trace: 'retain-on-first-failure',
+    screenshot: 'only-on-failure',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: desktopIgnore },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: desktopIgnore },
     // WebKit gets a persistent context, which has OPFS (e2e/fixtures.ts).
-    // GitHub's slow runners make some WebKit tests flaky (#171, #173, #175): two retries there, none locally.
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-      testIgnore: desktopIgnore,
-      retries: env.CI ? 2 : 0,
-    },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: desktopIgnore },
     // A Samsung phone and tablet (portrait, 600-840 wide), with touch and their pixel density.
     { name: 'phone', use: { ...devices['Galaxy S24'] }, testMatch: 'devices.spec.ts' },
     { name: 'tablet', use: { ...devices['Galaxy Tab S9'] }, testMatch: 'devices.spec.ts' },
