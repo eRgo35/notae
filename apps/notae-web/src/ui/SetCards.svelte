@@ -2,7 +2,7 @@
   // The Sets section (SetsPane.kt): one card per set in the order chosen in the ⋮ (LibraryMenu.svelte, #207),
   // with its first pages, name, date and count and when it was edited. A card opens its set; its More button offers
   // Edit set, Share and Delete set. A new order glides the cards to their places (W4). Relaxed (#190) draws each set
-  // as a big card with the whole first pages of its first three pieces, numbered in set order.
+  // as a big card with the whole first pages of its first three pieces, in set order.
   import type { Action, LibraryView, SetCard } from '../lib/core/types';
   import { editedText, setDetail } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -51,7 +51,7 @@
           <span class="previews" aria-hidden="true">
             {#each card.previews.slice(0, 3) as preview, i (i)}
               <span class="thumb">
-                <Thumb name={preview} />{#if relaxed}<span class="page-number">{i + 1}</span>{/if}
+                <Thumb name={preview} />
               </span>
             {:else}
               <span class="thumb empty"><Icon name="sets" /></span>
@@ -217,20 +217,6 @@
   /* An empty set's page stays blank, as in Normal. */
   .relaxed .thumb.empty {
     background: var(--field);
-  }
-  .page-number {
-    position: absolute;
-    top: 6px;
-    inset-inline-start: 6px;
-    display: grid;
-    place-items: center;
-    min-width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-size: 11px;
-    font-weight: 700;
   }
   .relaxed .more {
     top: auto;

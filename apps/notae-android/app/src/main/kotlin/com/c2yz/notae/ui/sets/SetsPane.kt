@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import com.c2yz.notae.core.SetEntry
@@ -110,8 +109,6 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 /** The Sets screen's pane of set cards or rows. */
 internal const val SETS_TAG = "sets"
 
-/** A Relaxed set card's place number on its page, suffixed with the number: "set-page-number-1". */
-internal const val SET_PAGE_NUMBER_TAG = "set-page-number"
 
 /** The sets' orders, as the sort chip's menu lists them. */
 internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
@@ -307,7 +304,7 @@ internal fun relaxedSetColumns(inner: Dp, gap: Dp, narrow: Boolean): Int =
 
 /**
  * #190's Relaxed set card: the whole first pages of the set's first three pieces side by side on accent-soft, in set
- * order, each with its place number; then the name, date · count, edit time and ⋮. A set with fewer pieces shows as many
+ * order, unnumbered (#210); then the name, date · count, edit time and ⋮. A set with fewer pieces shows as many
  * pages; one without any, the [ScoreStack]'s note or empty page.
  */
 @Composable
@@ -337,12 +334,7 @@ private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onM
                     ScoreStack(shown, card.count == 0u, Modifier.fillMaxWidth().height(pageHeight), pages = 1)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RELAXED_PAGE_GAP, Alignment.CenterHorizontally)) {
-                        shown.forEachIndexed { index, preview ->
-                            Box(Modifier.width(pageWidth).height(pageHeight)) {
-                                PagePreview(preview, Modifier.fillMaxSize(), pageWidth * 0.06f)
-                                PageNumber(index + 1, Modifier.align(Alignment.TopStart).padding(6.dp))
-                            }
-                        }
+                        shown.forEach { preview -> PagePreview(preview, Modifier.width(pageWidth).height(pageHeight), pageWidth * 0.06f) }
                     }
                 }
             }
@@ -353,18 +345,6 @@ private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onM
             }
         }
         SetActions(card.name, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
-    }
-}
-
-/** A Relaxed set page's place in the set: a 20 dp accent circle. The card reads the set, so the number is not read out. */
-@Composable
-private fun PageNumber(number: Int, modifier: Modifier = Modifier) {
-    val c = NotaeTheme.colors
-    Box(
-        modifier.clearAndSetSemantics { testTag = "$SET_PAGE_NUMBER_TAG-$number" }.size(20.dp).clip(CircleShape).background(c.accent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(number.toString(), color = c.onAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
     }
 }
 

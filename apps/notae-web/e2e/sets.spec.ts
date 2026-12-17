@@ -674,7 +674,9 @@ const setColumns = (page: Page) =>
     .locator('ul.cards')
     .evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
 
-test("Relaxed shows each set's first pages, numbered, in two columns (#190)", async ({ page }) => {
+test("Relaxed shows each set's first pages, unnumbered, in two columns (#190, #210)", async ({
+  page,
+}) => {
   await imported(page);
   await newSet(page, 'Advent');
   await tile(page, /Gaudete/).click({ modifiers: ['ControlOrMeta'] });
@@ -693,10 +695,10 @@ test("Relaxed shows each set's first pages, numbered, in two columns (#190)", as
   await expect(page.getByRole('menu')).toBeHidden();
 
   const advent = page.locator('ul.cards.relaxed li').filter({ hasText: 'Advent' });
-  await expect(advent.locator('.page-number')).toHaveText(['1', '2']);
+  await expect(advent.locator('.previews > .thumb')).toHaveCount(2);
+  await expect(page.locator('.page-number')).toHaveCount(0);
   await expect(advent).toContainText('2 items');
   const empty = page.locator('ul.cards.relaxed li').filter({ hasText: 'Empty' });
-  await expect(empty.locator('.page-number')).toHaveCount(0);
   await expect(empty.locator('.thumb.empty')).toBeVisible();
   // The pages are whole: as tall as A4 to their width.
   const box = (await advent.locator('.thumb').first().boundingBox())!;

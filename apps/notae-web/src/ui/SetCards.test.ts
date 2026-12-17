@@ -35,18 +35,19 @@ function render(view: LibraryView): HTMLElement {
   return target;
 }
 
-const numbers = (target: HTMLElement, name: string) =>
+const pages = (target: HTMLElement, name: string) =>
   [...target.querySelectorAll('li')]
     .find((li) => li.querySelector('.name')?.textContent === name)!
-    .querySelectorAll('.page-number');
+    .querySelectorAll('.previews > .thumb:not(.empty)');
 
-test('Relaxed shows each set as a big card with its first three pages, numbered in set order (#190)', () => {
+test('Relaxed shows each set as a big card with its first three pages, unnumbered (#190, #210)', () => {
   const target = render('Relaxed');
   expect(target.querySelector('ul.cards.relaxed')).not.toBeNull();
-  expect([...numbers(target, 'Palm')].map((n) => n.textContent)).toEqual(['1', '2', '3']);
-  expect([...numbers(target, 'Wedding')].map((n) => n.textContent)).toEqual(['1']);
-  // An empty set keeps its blank page, with no number.
-  expect(numbers(target, 'Empty')).toHaveLength(0);
+  expect(pages(target, 'Palm')).toHaveLength(3);
+  expect(pages(target, 'Wedding')).toHaveLength(1);
+  expect(target.querySelectorAll('.page-number')).toHaveLength(0);
+  // An empty set keeps its blank page.
+  expect(pages(target, 'Empty')).toHaveLength(0);
   const empty = [...target.querySelectorAll('li')].find((li) => li.textContent?.includes('Empty'))!;
   expect(empty.querySelector('.thumb.empty')).not.toBeNull();
   expect(target.textContent).toContain('Edited today');
