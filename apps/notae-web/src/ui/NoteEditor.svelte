@@ -10,11 +10,14 @@
     text,
     onSave,
     onClose,
+    sheet = false,
   }: {
     title: string;
     text: string;
     onSave: (text: string) => void;
     onClose: () => void;
+    /** Shown as a bottom sheet (a note on a bar) rather than a dialog. */
+    sheet?: boolean;
   } = $props();
 
   let value = $state(untrack(() => text));
@@ -28,7 +31,7 @@
   }
 </script>
 
-<Modal open {title} {onClose}>
+<Modal open {title} {onClose} {sheet}>
   <form onsubmit={save}>
     <label class="labelled">
       <span>{t('note_field')}</span>

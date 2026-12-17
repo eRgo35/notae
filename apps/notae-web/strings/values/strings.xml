@@ -48,4 +48,12 @@
     <!-- The tour's cards on the web, for a mouse as much as for a finger (Android's tour_* speak of touch only). -->
     <string name="web_tour_select_body">Choose Select in the ⋮ menu, then pick more scores. Add the selection to a set, share it or favorite it.</string>
     <string name="web_tour_reading_body">Turn a page at its edge or with the arrow keys. Use Line by line to read notation one line at a time.</string>
+    <!-- Notes on bars in Line by line (#215). -->
+    <string name="web_bar_note">Note</string>
+    <string name="web_bar_notes_count">Notes · %1$d</string>
+    <string name="web_bar_notes">Notes on bars</string>
+    <string name="web_bar_notes_empty">No notes yet. Choose Note, then tap a bar, or hold a bar.</string>
+    <string name="web_bar_note_bar">Bar %1$d</string>
+    <string name="web_bar_note_on">Note on bar %1$d</string>
+    <string name="web_bar_note_marker">Note %1$d, bar %2$d</string>
 </resources>

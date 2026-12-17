@@ -134,8 +134,8 @@ test('the version shown: the first, every page, or the first of the name chosen'
 });
 
 test('line by line: each version shows the drawing the core gives it, the first for All pages', () => {
-  const c = [{ width_mm: 60, path: 'c-60.pdf' }];
-  const m = [{ width_mm: 60, path: 'm-60.pdf' }];
+  const c = [{ width_mm: 60, path: 'c-60.pdf', bars: null }];
+  const m = [{ width_mm: 60, path: 'm-60.pdf', bars: null }];
   const both = { by_version: [c, m] };
   expect(linesFile(both, 3, 0)).toBe(c);
   expect(linesFile(both, 3, null)).toBe(c);
@@ -153,20 +153,25 @@ test('line by line: each version shows the drawing the core gives it, the first 
 const points = (mm: number) => (mm * 72) / 25.4;
 
 test('a drawing over a quarter wider than its width is too wide: its lines did not break', () => {
-  const drawn = { width_mm: 120, path: 'm-120.pdf' };
+  const drawn = { width_mm: 120, path: 'm-120.pdf', bars: null };
   // Its lines and 3.5 mm on each side.
   expect(tooWide(drawn, points(127))).toBe(false);
   expect(tooWide(drawn, points(150))).toBe(false);
   expect(tooWide(drawn, points(151))).toBe(true);
   expect(tooWide(drawn, points(1470))).toBe(true);
-  expect(tooWide({ width_mm: null, path: 'm.pdf' }, points(1470))).toBe(false);
+  expect(tooWide({ width_mm: null, path: 'm.pdf', bars: null }, points(1470))).toBe(false);
 });
 
 const six = [60, 75, 90, 110, 165, 270].map((width_mm) => ({
   width_mm,
   path: `m-${width_mm}.pdf`,
+  bars: null,
 }));
-const fourOld = [60, 120, 180, 270].map((width_mm) => ({ width_mm, path: `m-${width_mm}.pdf` }));
+const fourOld = [60, 120, 180, 270].map((width_mm) => ({
+  width_mm,
+  path: `m-${width_mm}.pdf`,
+  bars: null,
+}));
 
 test('lines keep a side margin of 24 px', () => {
   expect(lineRoom(360)).toBe(312);
@@ -190,14 +195,16 @@ test('the default size picks a drawing whose lyrics are body text, shown at that
 });
 
 test('a drawing is shown at its size, centred, never past the margins', () => {
-  const wide = { width_mm: 270, path: 'm-270.pdf' };
+  const wide = { width_mm: 270, path: 'm-270.pdf', bars: null };
   expect((lineScale(wide, 1232, 0.65)! * 270) / 0.15875).toBeCloseTo(1105.5, 0);
   expect(linePageWidth(wide, points(277), 1232, 0.65)).toBeCloseTo((277 * 0.65) / 0.15875, 0);
   // Too big for the room: shrunk until its lines fit it.
-  const narrowest = { width_mm: 60, path: 'm-60.pdf' };
+  const narrowest = { width_mm: 60, path: 'm-60.pdf', bars: null };
   expect(lineScale(narrowest, 312, 1.7)).toBeCloseTo((312 * 0.15875) / 60);
-  expect(lineScale({ width_mm: null, path: 'm.pdf' }, 312, 0.65)).toBeNull();
-  expect(linePageWidth({ width_mm: null, path: 'm.pdf' }, points(100), 312, 0.65)).toBeNull();
+  expect(lineScale({ width_mm: null, path: 'm.pdf', bars: null }, 312, 0.65)).toBeNull();
+  expect(
+    linePageWidth({ width_mm: null, path: 'm.pdf', bars: null }, points(100), 312, 0.65),
+  ).toBeNull();
 });
 
 test('the size steps about a fifth at a time and stops at the ends', () => {
@@ -225,7 +232,11 @@ test('stepping up on a tablet takes narrower drawings; an old library steps thro
 });
 
 test('the drawing that fits: the widest no wider than the window over the zoom, else the narrowest', () => {
-  const files = [60, 120, 180, 270].map((width_mm) => ({ width_mm, path: `c-${width_mm}.pdf` }));
+  const files = [60, 120, 180, 270].map((width_mm) => ({
+    width_mm,
+    path: `c-${width_mm}.pdf`,
+    bars: null,
+  }));
   const pick = (px: number, zoom = 1) => lineWidthFile(files, px, zoom)?.width_mm;
   // A CSS pixel is 1/160 inch: 0.15875 mm.
   expect(pick(375)).toBe(60); // 59.5 mm: none fits, so the narrowest
@@ -242,7 +253,7 @@ test('the drawing that fits: the widest no wider than the window over the zoom, 
   // Zoomed out, a wider one.
   expect(pick(800, 0.5)).toBe(180);
   // A file from before widths is the only one, whatever the window.
-  const old = [{ width_mm: null, path: 'chant.pdf' }];
+  const old = [{ width_mm: null, path: 'chant.pdf', bars: null }];
   expect(lineWidthFile(old, 375, 1)).toBe(old[0]);
   expect(lineWidthFile(old, 4000, 2)).toBe(old[0]);
   expect(lineWidthFile([], 800, 1)).toBeNull();

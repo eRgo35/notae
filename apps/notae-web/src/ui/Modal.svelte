@@ -10,6 +10,7 @@
     onClose,
     children,
     wide = false,
+    sheet = false,
   }: {
     open: boolean;
     title: string;
@@ -17,6 +18,8 @@
     children: Snippet;
     /** A list to choose from, which takes more room than a question. */
     wide?: boolean;
+    /** A bottom sheet, at most 640 px wide, sliding up (Library.svelte's details sheet). */
+    sheet?: boolean;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
@@ -32,6 +35,7 @@
 <dialog
   bind:this={dialog}
   class:wide
+  class:sheet
   aria-labelledby={id}
   oncancel={(event) => {
     // The owner closes it, so a dialog the core keeps stays until the core lets it go.
@@ -49,5 +53,26 @@
   dialog.wide {
     width: min(36rem, calc(100vw - 2 * var(--space-m)));
     max-width: none;
+  }
+  dialog.sheet {
+    width: min(640px, 100vw);
+    max-width: none;
+    max-height: 90dvh;
+    margin: auto auto 0;
+    padding-bottom: calc(var(--space-l) + env(safe-area-inset-bottom));
+    border-radius: 28px 28px 0 0;
+  }
+  dialog.sheet[open] {
+    animation: sheet-in var(--motion-medium) var(--ease-emphasized);
+  }
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    dialog.sheet[open] {
+      animation: dialog-in var(--motion-medium) linear;
+    }
   }
 </style>

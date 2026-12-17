@@ -13,11 +13,15 @@ import Viewer from './Viewer.svelte';
 const CHANT = '.notae/notation/aa/chant.pdf';
 const MODERN = '.notae/notation/aa/modern.pdf';
 /** A library from before widths: one drawing of each kind. */
-const old = (path: string) => [{ width_mm: null, path }];
+const old = (path: string) => [{ width_mm: null, path, bars: null }];
 /** A kind drawn at every width. */
 const WIDTHS = [60, 120, 180, 270];
 const widths = (kind: string) =>
-  WIDTHS.map((width_mm) => ({ width_mm, path: `.notae/notation/bb/${kind}-${width_mm}.pdf` }));
+  WIDTHS.map((width_mm) => ({
+    width_mm,
+    path: `.notae/notation/bb/${kind}-${width_mm}.pdf`,
+    bars: null,
+  }));
 
 const files = vi.hoisted(() => ({ open: null as unknown as (path: string) => Promise<unknown> }));
 vi.mock('../lib/pdf', async (original) => ({
@@ -85,6 +89,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   modern_from_page: null,
   versions: [],
   notes: { by_version: [old(CHANT), old(MODERN)] },
+  bar_notes: [],
   ...more,
 });
 const layoutOf = (more: Partial<LayoutPrefs> = {}): LayoutPrefs => ({
@@ -137,7 +142,7 @@ const onPage = (number: number) =>
 const onLines = () => vi.waitFor(() => expect(labels()).toContain('Line 2 of 40'));
 const key = (name: string) =>
   window.dispatchEvent(new KeyboardEvent('keydown', { key: name, cancelable: true }));
-const scroller = () => document.querySelector('[role=img]')!.parentElement!;
+const scroller = () => document.querySelector('[role=img]')!.closest<HTMLElement>('.lines')!;
 const lineBox = () => document.querySelector('[role=img]')!.getBoundingClientRect();
 const stepper = (name: string) =>
   document.querySelector<HTMLButtonElement>(`dialog button[aria-label="${name}"]`);
