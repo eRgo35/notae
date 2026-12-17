@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use crate::build::{hex, is_sha256};
 use crate::check::one_line;
-use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO};
+use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO, QPDF};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError, musicxml, say};
 
@@ -112,6 +112,15 @@ pub trait Engraver: Sync {
 
     /// Names a program that drawing this format needs and that is not installed.
     fn missing(&self, format: Format) -> Option<&'static str>;
+
+    /// Rewrites the drawing `pdf` in place, smaller and showing exactly the same.
+    ///
+    /// # Errors
+    /// Returns a message describing why it failed.
+    fn compress(&self, pdf: &Path) -> Result<(), String>;
+
+    /// Whether [`Engraver::compress`] can run: qpdf is installed.
+    fn can_compress(&self) -> bool;
 }
 
 /// The real engraver: LilyPond with `musicxml2ly`, and LuaLaTeX with Gregorio.
@@ -217,6 +226,33 @@ impl Engraver for Programs {
             started.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
         });
         missing.map(|program| program.name)
+    }
+
+    fn compress(&self, pdf: &Path) -> Result<(), String> {
+        let pdf = fs::canonicalize(pdf).map_err(|e| e.to_string())?;
+        let work = pdf.with_extension("qpdf");
+        fs::create_dir(&work).map_err(|e| format!("creating a temporary folder: {e}"))?;
+        let result = run(
+            program(QPDF.name, &work)
+                .args(["--object-streams=generate", "--recompress-flate"])
+                .args(["--compression-level=9", "--deterministic-id"])
+                .arg("--warning-exit-0")
+                .arg(&pdf)
+                .arg("small.pdf"),
+            LIMIT,
+        )
+        .and_then(|_| fs::rename(work.join("small.pdf"), &pdf).map_err(|e| e.to_string()));
+        let _ = fs::remove_dir_all(&work);
+        result
+    }
+
+    fn can_compress(&self) -> bool {
+        let started = QPDF
+            .command()
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output();
+        !started.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     }
 }
 
@@ -745,11 +781,24 @@ pub(crate) fn draw(
         }
         let unchanged = current.len();
         fs::create_dir_all(staging).map_err(|e| ToolError::new("creating staging directory", e))?;
-        let results = draw_all(&jobs, staging, engraver);
+        let compress = jobs.is_empty() || engraver.can_compress();
+        if !compress {
+            report
+                .warnings
+                .push("qpdf is not installed; the drawings are not compressed".to_owned());
+        }
+        let results = draw_all(&jobs, staging, engraver, compress);
         let mut new = 0;
         for (job, result) in jobs.iter().zip(results) {
             match result {
-                Ok(()) => {
+                Ok(uncompressed) => {
+                    if let Some(why) = uncompressed {
+                        report.warnings.push(format!(
+                            "{:?}: the {} notation is not compressed: {why}",
+                            job.path,
+                            job.kind.name()
+                        ));
+                    }
                     let widths = fitting_widths(job, staging, pages, &mut report.warnings);
                     if widths.is_empty() {
                         continue;
@@ -775,9 +824,14 @@ pub(crate) fn draw(
             }
         }
         report.notes.push(format!(
-            "notation: {new} drawn, {unchanged} unchanged, {} without notes, {} failed",
+            "notation: {new} drawn, {unchanged} unchanged, {} without notes, {} failed{}",
             without_notes.len(),
-            jobs.len() - new + not_drawn
+            jobs.len() - new + not_drawn,
+            if compress {
+                ""
+            } else {
+                ", not compressed: no qpdf"
+            }
         ));
         if !without_notes.is_empty() {
             report
@@ -893,9 +947,15 @@ pub(crate) fn outdated(library: &Path, scores: &[SidecarEntry]) -> Vec<String> {
     warnings
 }
 
-/// Draws the jobs on all cores, each at every width, and returns their results in the order of
-/// the jobs.
-fn draw_all(jobs: &[Job], staging: &Path, engraver: &dyn Engraver) -> Vec<Result<(), String>> {
+/// Draws the jobs on all cores, each at every width, compressed when `compress` says so, and
+/// returns their results in the order of the jobs: for a drawing made, why it is not compressed,
+/// if it is not. A drawing that cannot be compressed is kept as it was drawn.
+fn draw_all(
+    jobs: &[Job],
+    staging: &Path,
+    engraver: &dyn Engraver,
+    compress: bool,
+) -> Vec<Result<Option<String>, String>> {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let next = AtomicUsize::new(0);
     let done = Mutex::new(BTreeMap::new());
@@ -906,9 +966,16 @@ fn draw_all(jobs: &[Job], staging: &Path, engraver: &dyn Engraver) -> Vec<Result
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     jobs.get(i).map(|job| (i, job))
                 } {
+                    let mut uncompressed = None;
                     let result = NOTATION_WIDTHS.iter().try_for_each(|&width| {
-                        draw_one(job, width, &job.temp(staging, width), engraver)
+                        let out = job.temp(staging, width);
+                        draw_one(job, width, &out, engraver)?;
+                        if compress && let Err(e) = engraver.compress(&out) {
+                            uncompressed.get_or_insert(e);
+                        }
+                        Ok(())
                     });
+                    let result = result.map(|()| uncompressed);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     done.insert(i, result);
                     say(format_args!(

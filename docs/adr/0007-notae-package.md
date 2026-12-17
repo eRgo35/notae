@@ -32,7 +32,8 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
 6. **Native notation is drawn on the PC, as a PDF with one line of music per page.** The apps draw no notation
    themselves: **Line by line** shows that PDF with the code they already have for PDFs. The score's own PDF stays the
    default and the fallback. Since 0.18.0 each source is drawn at several line widths (four until 0.22, then
-   eight from 60 to 270 mm, each about a fifth wider), the apps pick the one that fits the window, the zoom and the
+   six: 60, 75, 90, 110, 165 and 270 mm, finely stepped for phones and wider apart for tablets, to keep the package
+   small), the apps pick the one that fits the window, the zoom and the
    notation size and show it in their own colours, and the setting **Native
    notation** opens scores in it.
 7. **`sources/` can hold code.** A `.ly` file is a program for LilyPond and a `.tex` file one for LuaLaTeX, so
@@ -76,8 +77,8 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
 ## Consequences
 
 - The PC tool uses two new crates, `zip` and `clap`. Neither reaches the Android app or the web app.
-- The tool runs other programs (poppler, Tesseract, LilyPond, LuaLaTeX with Gregorio) and names a missing one only when
-  a command needs it. `notae doctor` lists them all.
+- The tool runs other programs (poppler, Tesseract, LilyPond, LuaLaTeX with Gregorio, qpdf) and names a missing one only
+  when a command needs it; without qpdf, the drawings are kept uncompressed. `notae doctor` lists them all.
 - The line breaks are fixed on the PC, so a narrow phone shows smaller notes rather than shorter lines. Drawings belong
   to the pages of the score's PDF and are not shown in the line-by-line view.
 - The same library always gives the same package, byte for byte, so an update from a link fetches only what changed.

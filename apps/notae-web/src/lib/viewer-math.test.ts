@@ -162,7 +162,7 @@ test('a drawing over a quarter wider than its width is too wide: its lines did n
   expect(tooWide({ width_mm: null, path: 'm.pdf' }, points(1470))).toBe(false);
 });
 
-const eight = [60, 75, 90, 110, 135, 165, 200, 270].map((width_mm) => ({
+const six = [60, 75, 90, 110, 165, 270].map((width_mm) => ({
   width_mm,
   path: `m-${width_mm}.pdf`,
 }));
@@ -178,13 +178,13 @@ test('the default size picks a drawing whose lyrics are body text, shown at that
   expect(DEFAULT_NOTATION_SIZE).toBe(65);
   const zoom = DEFAULT_NOTATION_SIZE / 100;
   const windows = [360, 411, 800, 1280];
-  expect(windows.map((w) => lineWidthFile(eight, lineRoom(w), zoom)?.width_mm)).toEqual([
+  expect(windows.map((w) => lineWidthFile(six, lineRoom(w), zoom)?.width_mm)).toEqual([
     75, 75, 165, 270,
   ]);
   // Until 0.22.1: the widest of four that fit the whole window, filled to it.
   expect(windows.map((w) => lineWidthFile(fourOld, w, 1)?.width_mm)).toEqual([60, 60, 120, 180]);
   for (const w of windows) {
-    const file = lineWidthFile(eight, lineRoom(w), zoom)!;
+    const file = lineWidthFile(six, lineRoom(w), zoom)!;
     expect(lineScale(file, lineRoom(w), zoom)).toBeCloseTo(zoom);
   }
 });
@@ -216,8 +216,8 @@ test('the size steps about a fifth at a time and stops at the ends', () => {
 
 test('stepping up on a tablet takes narrower drawings; an old library steps through its four', () => {
   const room = lineRoom(1280);
-  expect(NOTATION_SIZES.map((p) => lineWidthFile(eight, room, p / 100)?.width_mm)).toEqual([
-    270, 270, 270, 200, 200, 165, 135, 110,
+  expect(NOTATION_SIZES.map((p) => lineWidthFile(six, room, p / 100)?.width_mm)).toEqual([
+    270, 270, 270, 165, 165, 165, 110, 110,
   ]);
   expect([65, 95, 140].map((p) => lineWidthFile(fourOld, room, p / 100)?.width_mm)).toEqual([
     270, 180, 120,

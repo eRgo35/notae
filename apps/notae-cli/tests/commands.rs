@@ -51,6 +51,14 @@ impl Engraver for Fakes {
     fn missing(&self, _format: Format) -> Option<&'static str> {
         None
     }
+
+    fn compress(&self, _pdf: &Path) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn can_compress(&self) -> bool {
+        true
+    }
 }
 
 /// Reads the same text from every PDF.
@@ -640,8 +648,8 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
     let drawn = tree(&dir.path().join(".notae/notation"));
     assert_eq!(
         drawn.len(),
-        18,
-        "two drawings of eight widths in their folders: {drawn:?}"
+        14,
+        "two drawings of six widths in their folders: {drawn:?}"
     );
     assert!(
         drawn
@@ -680,6 +688,53 @@ fn code_in_a_converted_score_never_reaches_lilypond() {
     assert!(!dir.path().join(".notae/notation").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn qpdf_compresses_each_drawing_in_place() {
+    let dir = folder(&LIBRARY);
+    let args = dir.path().join("qpdf-args");
+    // Writes its input and "small" to its output, the last argument, and keeps its arguments.
+    let qpdf = format!(
+        "[ \"$1\" = --version ] && exit\necho \"$*\" >> {}\n\
+         for out; do :; done\neval in=\\${{$(($# - 1))}}\n\
+         {{ cat \"$in\"; echo small; }} > \"$out\"",
+        args.display()
+    );
+    let mut scripts = DRAWING.to_vec();
+    scripts.push(("qpdf", &qpdf));
+    let programs = programs(&scripts);
+    let (code, _, text) = notae_with(dir.path(), &["build", "--notation"], programs.path());
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!text.contains("qpdf"), "{text}");
+    let drawn = tree(&dir.path().join(".notae/notation"));
+    let pdfs: Vec<_> = drawn
+        .iter()
+        .filter(|(name, _)| name.ends_with(".pdf"))
+        .collect();
+    assert!(!pdfs.is_empty(), "{drawn:?}");
+    for (name, pdf) in pdfs {
+        assert!(pdf.ends_with(b"small\n"), "{name}: {pdf:?}");
+    }
+    let args = fs::read_to_string(args).expect("qpdf ran");
+    assert!(
+        args.lines().all(|line| line.starts_with(
+            "--object-streams=generate --recompress-flate --compression-level=9 --deterministic-id --warning-exit-0 /"
+        )),
+        "{args}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn without_qpdf_a_build_still_draws_and_says_so_once() {
+    let dir = folder(&LIBRARY);
+    let programs = programs(&DRAWING);
+    let (code, _, text) = notae_with(dir.path(), &["build", "--notation"], programs.path());
+    assert_eq!(code, Some(0), "{text}");
+    assert_eq!(text.matches("qpdf is not installed").count(), 1, "{text}");
+    assert!(text.contains("not compressed: no qpdf"), "{text}");
+}
+
 #[test]
 fn clean_then_build_gives_the_same_library() {
     let dir = folder(&LIBRARY);
@@ -694,7 +749,7 @@ fn clean_then_build_gives_the_same_library() {
         "says how much it freed: {report:?}"
     );
     assert!(
-        report.notes[0].contains("3 thumbnails, 8 drawings,"),
+        report.notes[0].contains("3 thumbnails, 6 drawings,"),
         "{report:?}"
     );
     build(dir.path());
