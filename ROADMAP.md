@@ -49,7 +49,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.22.2
 
-0 of 23 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
+0 of 24 done ([milestone](https://github.com/eRgo35/notae/milestone/27)).
 
 - [ ] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
@@ -74,6 +74,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [ ] [#212](https://github.com/eRgo35/notae/issues/212) feat(settings): split General into Language, Backup and About; updates as rows under Library
 - [ ] [#213](https://github.com/eRgo35/notae/issues/213) feat(site): landing page variant V1 (theme icon, Play coming soon, compact footer, depth, motion)
 - [ ] [#214](https://github.com/eRgo35/notae/issues/214) feat(web): screen transitions like the Android app
+- [ ] [#216](https://github.com/eRgo35/notae/issues/216) test(web): Library 'back in a long section it is drawn in parts again' fails in most full runs
 
 ## Next: 0.23.0
 
