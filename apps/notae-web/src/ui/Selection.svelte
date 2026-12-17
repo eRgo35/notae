@@ -2,6 +2,7 @@
   // Picking scores (T3, Selection.kt): in place of the large title, All and "N selected"; along the bottom of the list
   // the bar with Favorite (Unfavorite when every picked score is one already), Add to set (with a set to add to),
   // Share and Details (with exactly one). Each action ends the picking, as the app's Back does (Library's back()).
+  // Select in the ⋮ starts it with none picked: "0 selected", and the actions wait for a pick.
   import { fade } from 'svelte/transition';
   import type { Action, Row, SetCard } from '../lib/core/types';
   import { setDetail } from '../lib/format';
@@ -17,6 +18,7 @@
     sets,
     send,
     onPicks,
+    onEnd,
   }: {
     /** The picked scores, in the list's order. */
     picked: Row[];
@@ -24,12 +26,15 @@
     rows: Row[];
     sets: SetCard[];
     send: (action: Action) => void;
-    /** Picks exactly these scores, by selection id; none ends the picking. */
+    /** Picks exactly these scores, by selection id; none ends a picking a pick started. */
     onPicks: (ids: string[]) => void;
+    /** Ends the picking, after an action of the bar. */
+    onEnd: () => void;
   } = $props();
 
-  const everything = $derived(picked.length === rows.length);
-  const allFavorite = $derived(picked.every((row) => row.favorite));
+  const none = $derived(picked.length === 0);
+  const everything = $derived(!none && picked.length === rows.length);
+  const allFavorite = $derived(!none && picked.every((row) => row.favorite));
   const noteKeys = $derived([...new Set(picked.map((row) => row.note_key))]);
   let addingToSet = $state(false);
   let bar = $state<HTMLElement>();
@@ -45,7 +50,7 @@
   });
 
   function done(action?: Action): void {
-    onPicks([]);
+    onEnd();
     if (action !== undefined) send(action);
   }
 
@@ -54,7 +59,7 @@
     const keys = new Set(
       picked.filter((row) => allFavorite || !row.favorite).map((row) => row.note_key),
     );
-    onPicks([]);
+    onEnd();
     for (const note_key of keys) send({ type: 'ToggleFavorite', note_key });
   }
 </script>
@@ -85,14 +90,18 @@
   aria-label={tp('selection_count', picked.length, picked.length)}
   bind:this={bar}
 >
-  <button type="button" onclick={favorite}>
+  <button type="button" disabled={none} onclick={favorite}>
     <Icon name={allFavorite ? 'star-filled' : 'star'} />
     {t(allFavorite ? 'selection_unfavorite' : 'selection_favorite')}
   </button>
-  <button type="button" disabled={sets.length === 0} onclick={() => (addingToSet = true)}>
+  <button type="button" disabled={none || sets.length === 0} onclick={() => (addingToSet = true)}>
     <Icon name="sets" />{t('selection_add_to_set')}
   </button>
-  <button type="button" onclick={() => done({ type: 'ShareScores', note_keys: noteKeys })}>
+  <button
+    type="button"
+    disabled={none}
+    onclick={() => done({ type: 'ShareScores', note_keys: noteKeys })}
+  >
     <Icon name="share" />{t('selection_share')}
   </button>
   <button

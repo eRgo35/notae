@@ -7,8 +7,6 @@
       | 'search'
       | 'back'
       | 'close'
-      | 'grid'
-      | 'list'
       | 'library'
       | 'view'
       | 'previous'
@@ -90,11 +88,6 @@
     <path d="M20 12H4m6-7-7 7 7 7" />
   {:else if name === 'close'}
     <path d="M6 6l12 12M18 6 6 18" />
-  {:else if name === 'grid'}
-    <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
-    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
-    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
-    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
   {:else if name === 'view'}
     <path
       d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Zm0 0v13"
@@ -180,8 +173,6 @@
   {:else if name === 'sync'}
     <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
     <path d="M17.5 3v4h-4M6.5 21v-4h4" />
-  {:else if name === 'list'}
-    <path d="M4 6h16M4 12h16M4 18h16" />
   {:else}
     <path d="M5 4v16M10 4v16M15 4.5l4.5 15" />
   {/if}

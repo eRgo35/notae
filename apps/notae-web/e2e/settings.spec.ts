@@ -125,7 +125,9 @@ test.describe('on a narrow window', () => {
     page,
   }) => {
     await imported(page);
-    await page.getByRole('button', { name: 'Settings' }).click();
+    // A narrow window has Settings in the ⋮ next to search.
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
     await page.getByRole('button', { name: /^Sync/ }).click();
     const back = page.getByRole('button', { name: 'Back to settings' });
     await expect(back).toBeFocused();
@@ -143,7 +145,9 @@ test.describe('on a narrow window', () => {
     page,
   }) => {
     await imported(page);
-    await page.getByRole('button', { name: 'Settings' }).click();
+    // A narrow window has Settings in the ⋮ next to search.
+    await page.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Settings' }).click();
     await page.getByRole('button', { name: /^General/ }).click();
     await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
 

@@ -3,11 +3,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
 import { SAMPLES_PATH, withLibraryData } from './samples';
 
-/** Picks the library's [layout] (Compact, Normal or Relaxed) with the filter row's layout button. */
+/** Picks the library's [layout] (Compact, Normal or Relaxed) with Layout in the ⋮ next to search. */
 async function chooseLayout(page: Page, layout: string): Promise<void> {
-  await page.getByRole('button', { name: /^Layout, / }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: /^Layout/ }).click();
   await page.getByRole('radio', { name: layout }).check();
-  await expect(page.getByRole('button', { name: `Layout, ${layout}` })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const lists = {
+    Compact: 'ul:not(.grid)',
+    Normal: 'ul.grid:not(.relaxed)',
+    Relaxed: 'ul.relaxed',
+  };
+  await expect(
+    page.locator(`.groups ${lists[layout as keyof typeof lists]}`).first(),
+  ).toBeVisible();
 }
 
 test('search finds a score by title and back returns to the library', async ({ page }) => {

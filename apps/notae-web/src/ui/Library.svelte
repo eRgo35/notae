@@ -18,7 +18,8 @@
   // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
   // A tap on a score shows its details, in a pane on the right in a wide window and in a sheet in a narrow one; a
-  // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte).
+  // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte), and
+  // Select in the ⋮ next to search (LibraryMenu.svelte) starts the picking with none picked.
   import { flushSync, untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
@@ -30,6 +31,7 @@
   import Details from './Details.svelte';
   import FilterRow from './FilterRow.svelte';
   import Icon from './Icon.svelte';
+  import LibraryMenu from './LibraryMenu.svelte';
   import RowItem from './RowItem.svelte';
   import Sections from './Sections.svelte';
   import Selection from './Selection.svelte';
@@ -80,6 +82,16 @@
     snapshot.set_cards.some((card) => card.id === setId && card.has_drawings),
   );
   let sharing = $state(false);
+  /**
+   * Export sets in the ⋮ was chosen among these sets: how it went shows here, as Settings shows it (the core clears
+   * the last one as the export starts).
+   */
+  let exported = $state(false);
+  $effect.pre(() => {
+    void key;
+    exported = false;
+  });
+  const exportStatus = $derived(exported ? snapshot.settings.export : null);
 
   /** LibraryScreen.kt `EmptyState`: the section's empty title and detail. */
   const EMPTY: Partial<Record<string, [StringKey, StringKey]>> = {
@@ -100,19 +112,22 @@
    * The scores picked by a long press, Ctrl/⌘-click or Shift-click, by selection id (Selection.kt `SelectionState`),
    * in a list of scores: not among the sets or in a set. Picking lasts while a picked score is still shown, and a new
    * section starts without picks. [anchor] is where a Shift-click's range starts; [lastPicked] the score the keyboard
-   * goes back to when the picking ends.
+   * goes back to when the picking ends. [choosing]: Select in the ⋮ started the picking, which then lasts with none
+   * picked until Back or an action of the bar ends it.
    */
   let picks = $state.raw<ReadonlySet<string>>(new Set());
+  let choosing = $state(false);
   let anchor: string | null = null;
   let lastPicked: string | null = null;
   const pickable = $derived(!inSets && setId === null);
   const picked = $derived(
     pickable && picks.size > 0 ? snapshot.rows.filter((row) => picks.has(row.selection_id)) : [],
   );
-  const selecting = $derived(picked.length > 0);
+  const selecting = $derived(picked.length > 0 || (pickable && choosing));
   $effect.pre(() => {
     void key;
     picks = new Set();
+    choosing = false;
     anchor = null;
     lastPicked = null;
   });
@@ -124,13 +139,33 @@
   });
 
   function setPicks(ids: Iterable<string>): void {
-    const was = picks.size;
+    const was = selecting;
     picks = new Set(ids);
-    if (picks.size > 0 || was === 0) return;
+    if (picks.size > 0 || choosing || !was) return;
     // The picking ended (Escape or an action of the bar, which goes with it): the keyboard goes back to the list.
     anchor = null;
     if (lastPicked !== null)
       rows?.querySelector<HTMLElement>(`[data-selection-id="${lastPicked}"]`)?.focus();
+  }
+
+  /** Ends the picking, however it started; the keyboard goes back to the last picked score, or to the ⋮. */
+  function endPicking(): void {
+    const was = selecting;
+    choosing = false;
+    setPicks([]);
+    if (!was || lastPicked !== null) return;
+    flushSync();
+    root?.querySelector<HTMLElement>('header.top button[aria-haspopup="menu"]')?.focus();
+  }
+
+  /** Select in the ⋮: the picking starts with none picked, and the keyboard is on All. */
+  function startPicking(): void {
+    if (selection !== null) send({ type: 'ClearSelection' });
+    anchor = null;
+    lastPicked = null;
+    choosing = true;
+    flushSync();
+    root?.querySelector<HTMLElement>('main.list [role="checkbox"]')?.focus();
   }
 
   function pick(row: Row, how: 'toggle' | 'range'): void {
@@ -162,7 +197,7 @@
     if (root === undefined || root.closest('[inert]') !== null) return false;
     if (setView?.back() === true) return true;
     if (!selecting) return false;
-    setPicks([]);
+    endPicking();
     return true;
   }
 
@@ -478,7 +513,20 @@
       <button type="button" class="icon" aria-label={t('web_library')} onclick={onLibrary}>
         <Icon name="library" />
       </button>
-      {#if !wide}
+      {#if setId === null && !selecting}
+        <LibraryMenu
+          {snapshot}
+          {send}
+          settings={!wide}
+          onSelect={pickable ? startPicking : undefined}
+          onExport={inSets
+            ? () => {
+                exported = true;
+                send({ type: 'ExportSets' });
+              }
+            : undefined}
+        />
+      {:else if !wide}
         <button
           type="button"
           class="icon"
@@ -496,6 +544,7 @@
         sets={snapshot.set_cards}
         {send}
         onPicks={setPicks}
+        onEnd={endPicking}
       />
     {:else}
       <div class="heading" bind:this={heading}>
@@ -508,6 +557,13 @@
     {/if}
     {#if !inSets && !snapshot.reordering && !selecting}
       <FilterRow {snapshot} {send} />
+    {/if}
+    {#if exportStatus !== null}
+      <p class="export" class:error={exportStatus.type === 'Failed'} role="status">
+        {exportStatus.type === 'Exported'
+          ? t('settings_exported')
+          : t('settings_export_failed', exportStatus.detail)}
+      </p>
     {/if}
     {#if inSets && snapshot.set_cards.length > 0}
       <div class="tools">
@@ -666,6 +722,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-s);
+  }
+  .export {
+    margin: 0;
+    color: var(--text-muted);
+  }
+  .export.error {
+    color: var(--error);
   }
   .description {
     margin: 0;
