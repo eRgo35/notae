@@ -544,13 +544,13 @@ class LineByLineTest {
         }
     }
 
-    /** White background: black on white across the window in light and dark, beside the lines too. */
+    /** White background, in the dark theme: black on white across the window, beside the lines too. */
     @Test
     fun notesAreBlackOnWhiteWithTheWhiteBackground() {
         layout = layout.copy(whitePaper = true)
         show(Fixture.viewer().withNotes())
         toggle()
-        for (scheme in listOf(false, true)) {
+        for (scheme in listOf(true)) {
             dark = scheme
             compose.waitForIdle()
             val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
@@ -561,8 +561,33 @@ class LineByLineTest {
         captureScreenRoboImage("src/test/screenshots/viewer-lines-white-tablet-dark.png")
     }
 
+    /**
+     * #199: White background is paper-white notes in the dark theme. In the light theme the switch is not offered and a
+     * stored White background is ignored: the app's background with the notes in its text colour.
+     */
+    @Test
+    fun theWhiteBackgroundIsOnlyForTheDarkTheme() {
+        layout = layout.copy(whitePaper = true)
+        show(Fixture.viewer().withNotes())
+        toggle()
+        val beside = {
+            val top = compose.onNodeWithContentDescription("Line 3 of 40").fetchSemanticsNode().boundsInRoot
+            compose.onRoot().captureToImage().toPixelMap().let { it[10, top.top.toInt() + 1] }
+        }
+        assertColour("light: the app's background", paper, beside())
+        menu()
+        compose.onNodeWithText("White background").assertDoesNotExist()
+        dark = true
+        compose.waitForIdle()
+        compose.onNodeWithText("White background").assertIsDisplayed().assertIsOn()
+        dark = false
+        compose.waitForIdle()
+        compose.onNodeWithText("White background").assertDoesNotExist()
+    }
+
     @Test
     fun theWhiteBackgroundSwitchIsInTheLineViewsMenuAndIsKept() {
+        dark = true
         show(Fixture.viewer().withNotes())
         val white = compose.onNodeWithText("White background")
         menu()

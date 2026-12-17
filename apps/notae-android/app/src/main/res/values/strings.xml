@@ -569,7 +569,7 @@
     <string name="settings_open_line_by_line">Line by line</string>
     <string name="settings_open_other_app">Other app</string>
     <string name="settings_white_page">White page</string>
-    <string name="settings_white_page_hint">Line-by-line music black on white</string>
+    <string name="settings_white_page_hint">In dark mode, line-by-line music black on white</string>
     <string name="settings_default_scale">Default scale</string>
     <string name="settings_scale_auto">Automatic</string>
     <string name="settings_library_view">Library view</string>

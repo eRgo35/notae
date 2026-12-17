@@ -517,6 +517,13 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await expect.poll(async () => (await colours()).opaque).toContain('rgb(0, 0, 0)');
   expect((await colours()).clear).toBe(false);
   await expect(page.locator('.lines')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  // In the light theme it is neither offered nor applied: the app's background, the notes in its text colour.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(inked).toBe(light);
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await expect(white).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.getByRole('button', { name: 'Page layout and size' }).click();
   await white.click();
   await expect.poll(inked).not.toBeNull();

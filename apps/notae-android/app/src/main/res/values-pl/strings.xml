@@ -571,7 +571,7 @@
     <string name="settings_open_line_by_line">Widok nut</string>
     <string name="settings_open_other_app">Inna aplikacja</string>
     <string name="settings_white_page">Biała strona</string>
-    <string name="settings_white_page_hint">Widok nut czarno na białym</string>
+    <string name="settings_white_page_hint">W\u00a0trybie ciemnym widok nut czarno na białym</string>
     <string name="settings_default_scale">Domyślna skala</string>
     <string name="settings_scale_auto">Automatyczna</string>
     <string name="settings_library_view">Widok biblioteki</string>

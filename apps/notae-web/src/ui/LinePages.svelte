@@ -3,7 +3,7 @@
   // gaps, in the app's text colour on its background, again when the theme changes. A drawing made
   // for a width is `width` CSS pixels wide (linePageWidth: the notation size, or less to keep the
   // side margins), centred. An old one (`width` null) is as wide as the window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
-  // With White background (`white`) the music is black on white instead, beside the lines too, in either theme.
+  // With White background (`white`, dark theme only) the music is black on white instead, beside the lines too.
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';

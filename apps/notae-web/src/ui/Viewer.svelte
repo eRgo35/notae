@@ -259,6 +259,17 @@
   const handDrawn = $derived((viewer.overlay?.pages.length ?? 0) > 0);
   // The line-by-line view. Each piece starts with it as the Native notation setting has it, off
   // with hand drawings.
+  // The dark theme, again when it changes. White background is paper-white notes in it; the light theme's background
+  // is already light, so there it is neither offered nor applied.
+  let darkTheme = $state(matchMedia('(prefers-color-scheme: dark)').matches);
+  $effect(() => {
+    const query = matchMedia('(prefers-color-scheme: dark)');
+    const read = () => (darkTheme = query.matches);
+    query.addEventListener('change', read);
+    return () => query.removeEventListener('change', read);
+  });
+  let whitePaper = $derived(darkTheme && layout.white_paper);
+
   let linesOn = $derived.by(() => {
     void piece;
     return nativeOn && !handDrawn;
@@ -1070,7 +1081,7 @@
             sizes={lines.sizes}
             start={startLine(lines)}
             width={lineWidth}
-            white={layout.white_paper}
+            white={whitePaper}
             onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
             onBeyond={beyond}
           />
@@ -1184,7 +1195,7 @@
         onchange={(event) => setLines(event.currentTarget.checked)}
       />
     </label>
-    {#if linesOn}
+    {#if linesOn && darkTheme}
       <label class="switch">
         {t('viewer_view_white_paper')}
         <input

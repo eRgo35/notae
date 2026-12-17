@@ -167,7 +167,10 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
     val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
     val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
     val nativeNotation = layout?.nativeNotation ?: false
-    val whitePaper = layout?.whitePaper ?: false
+    // White background is paper-white notes in the dark theme; the light theme's background is already light, so there it
+    // is neither offered nor applied.
+    val darkTheme = NotaeTheme.dark
+    val whitePaper = darkTheme && layout?.whitePaper == true
     var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
     val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
     // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
@@ -475,7 +478,7 @@ fun ViewerScreen(viewer: Viewer, onAction: (Action) -> Unit, openPages: PageSour
                             finishDrawing()
                             linesChosen = on
                         },
-                        whitePaper,
+                        whitePaper.takeIf { darkTheme },
                         { onAction(Action.SetWhitePaper(it)) },
                         { l, p, s -> onAction(Action.SetViewerLook(l, p, s)) },
                         notationStepper,

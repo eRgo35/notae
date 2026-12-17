@@ -104,7 +104,7 @@ private val MENU_EDGE_MARGIN = 48.dp
  *
  * With [lines] set (a score with native notation) a "Line by line" switch follows the Version group; it calls
  * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden, and a "White background"
- * switch ([whitePaper]) follows; it calls [onWhitePaper] and closes the menu. With [notation] (a drawing of a width on
+ * switch ([whitePaper], null in the light theme, where it is not offered) follows; it calls [onWhitePaper] and closes the menu. With [notation] (a drawing of a width on
  * screen) a "Notation size" stepper follows: − and + call [onNotationSize] with the next size and leave the menu open.
  * With [drawingsShown] (a phone, whose top bar has no room for the eye button) a "Show drawings" checkbox row ends the
  * menu; ticking it calls [onToggleDrawings] and leaves the menu open.
@@ -125,7 +125,7 @@ fun BoxScope.ViewMenu(
     onVersion: (VersionChoice) -> Unit,
     lines: Boolean?,
     onLines: (Boolean) -> Unit,
-    whitePaper: Boolean,
+    whitePaper: Boolean?,
     onWhitePaper: (Boolean) -> Unit,
     onPick: (ViewerLayout, ViewerPages, ViewerScale) -> Unit,
     notation: NotationStepper? = null,
@@ -192,9 +192,11 @@ fun BoxScope.ViewMenu(
             }
         }
         if (lines == true) {
-            SwitchRow(stringResource(R.string.viewer_view_white_paper), whitePaper) { on ->
-                onDismiss()
-                onWhitePaper(on)
+            whitePaper?.let {
+                SwitchRow(stringResource(R.string.viewer_view_white_paper), it) { on ->
+                    onDismiss()
+                    onWhitePaper(on)
+                }
             }
             notation?.let { NotationSizeRow(it, onNotationSize) }
         }

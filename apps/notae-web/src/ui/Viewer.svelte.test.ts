@@ -176,6 +176,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  darkSpy?.mockRestore();
+  darkSpy = null;
   if (shown !== null) void unmount(shown);
   shown = null;
   document.body.replaceChildren();
@@ -638,7 +640,35 @@ const whiteSwitch = () =>
     (each) => each.labels?.[0]?.textContent?.trim() === 'White background',
   );
 
+/** The dark theme, as far as the viewer asks: `prefers-color-scheme: dark` matches; other queries as they are. */
+let darkSpy: { mockRestore: () => void } | null = null;
+function darkScheme(): void {
+  const real = window.matchMedia.bind(window);
+  darkSpy = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query.includes('prefers-color-scheme: dark')
+      ? ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        } as unknown as MediaQueryList)
+      : real(query),
+  );
+}
+
+test('White background is for the dark theme: in the light one it is not offered and a stored one is ignored', async () => {
+  show(viewerOf(), layoutOf({ white_paper: true }));
+  await toggle();
+  await onLines();
+  expect(whiteSwitch()).toBeUndefined();
+  await vi.waitFor(() => expect(firstPixel()).toEqual([...textColour(), 255]));
+  expect(getComputedStyle(scroller()).backgroundColor).toBe(
+    getComputedStyle(document.body).backgroundColor,
+  );
+});
+
 test('White background is offered only line by line, and asks the core', async () => {
+  darkScheme();
   show();
   await onPage(1);
   expect(whiteSwitch()).toBeUndefined();
@@ -654,6 +684,7 @@ test('White background is offered only line by line, and asks the core', async (
 });
 
 test('with White background the lines are black on white, beside them too, until it is off', async () => {
+  darkScheme();
   const props = show(viewerOf(), layoutOf({ white_paper: true }));
   await toggle();
   await onLines();
