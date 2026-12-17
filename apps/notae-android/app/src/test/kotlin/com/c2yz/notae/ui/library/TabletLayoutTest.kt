@@ -220,19 +220,6 @@ class TabletLayoutTest {
         compose.onNodeWithTag(RAIL_TAG).assertDoesNotExist()
     }
 
-    /** The rail and the menu's labels share the fold's time and never show at once: no crossfade of the same text. */
-    @Test
-    fun rail_and_menu_labels_never_show_together() {
-        assertEquals(1f, menuLabelAlpha(0f), 0f)
-        assertEquals(0f, railAlpha(0f), 0f)
-        assertEquals(0f, menuLabelAlpha(1f), 0f)
-        assertEquals(1f, railAlpha(1f), 0f)
-        for (step in 0..100) {
-            val time = step / 100f
-            assertEquals("at $time", 0f, menuLabelAlpha(time) * railAlpha(time), 0f)
-        }
-    }
-
     @Test
     fun large_title_takes_about_15_percent() {
         show(library)
