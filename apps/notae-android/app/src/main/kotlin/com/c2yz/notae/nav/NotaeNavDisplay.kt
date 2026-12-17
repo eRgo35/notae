@@ -129,7 +129,7 @@ fun NotaeNavDisplay(
     val backState = rememberNavigationEventState(NavigationEventInfo.None)
     val claims = remember { BackClaims() }
     Box(modifier.shellFrame()) {
-        // #160: two panes from TWO_PANE_WIDTH on a window that is not short, the same rule the library's grid follows
+        // #160: two panes from TWO_PANE_WIDTH on a landscape window that is not short (#211), the same rule the library's grid follows
         // (windowDetailsAsSheet). The window's size, not this box's: it shrinks with the keyboard, which would drop the
         // library pane behind an editor while it is typed in.
         val twoPane = !asSheet

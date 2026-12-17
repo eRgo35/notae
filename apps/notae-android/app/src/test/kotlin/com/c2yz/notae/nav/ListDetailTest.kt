@@ -188,6 +188,36 @@ class ListDetailTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h1500dp-xhdpi")
+    fun wide_portrait_tablet_shows_details_as_sheet() {
+        // #211: a portrait window never has the side pane, however wide; the details are the sheet.
+        show(selecting(ave))
+
+        compose.onNode(sheet).assertExists()
+        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h1500dp-xhdpi")
+    fun wide_portrait_tablet_set_is_its_own_screen() {
+        // #211: an open set has the full width in portrait too.
+        show(palm())
+
+        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1500dp-h960dp-xhdpi")
+    fun landscape_tablet_keeps_details_pane() {
+        show(selecting(ave))
+
+        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
+        compose.onNode(sheet).assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w915dp-h412dp-xhdpi")
     fun sideways_phone_tap_opens() {
         // A phone on its side (slim rail) is a phone: a tap opens the score, as upright.

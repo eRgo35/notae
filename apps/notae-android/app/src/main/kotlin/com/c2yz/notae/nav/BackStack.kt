@@ -85,12 +85,15 @@ fun rootBackHandled(snapshot: Snapshot, systemSendsHome: Boolean): Boolean =
 /**
  * Whether a score's details are a sheet over the screen below rather than a pane or screen of their own: on a phone
  * ([WidthClass.COMPACT]), on a tablet under [TWO_PANE_WIDTH] (portrait, or a narrow window) and in a short window
- * (#163, spec goal 4). From [TWO_PANE_WIDTH] they are the pane beside the library.
+ * (#163, spec goal 4), and in any portrait window, however wide (#211). From [TWO_PANE_WIDTH] in landscape they are
+ * the pane beside the library.
  */
-fun detailsAsSheet(widthClass: WidthClass, widthDp: Int, height: HeightClass): Boolean =
-    widthClass == WidthClass.COMPACT || widthDp < TWO_PANE_WIDTH.value || height == HeightClass.COMPACT
+fun detailsAsSheet(widthClass: WidthClass, widthDp: Int, heightDp: Int, height: HeightClass): Boolean =
+    widthClass == WidthClass.COMPACT || widthDp < TWO_PANE_WIDTH.value || height == HeightClass.COMPACT || heightDp > widthDp
 
 /** [detailsAsSheet] for this window: the shell's two panes and the library's grid both ask it, so they never disagree. */
 @Composable
-fun windowDetailsAsSheet(): Boolean =
-    detailsAsSheet(windowWidthClass(), LocalConfiguration.current.screenWidthDp, windowHeightClass())
+fun windowDetailsAsSheet(): Boolean {
+    val configuration = LocalConfiguration.current
+    return detailsAsSheet(windowWidthClass(), configuration.screenWidthDp, configuration.screenHeightDp, windowHeightClass())
+}
