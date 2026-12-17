@@ -1,0 +1,30 @@
+/* notae.c2yz.com: the home page and the privacy layout share these tokens. Fonts are served from this site (OFL, see fonts/). */
+@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/instrument-serif-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Instrument Serif';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/instrument-serif-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/inter-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/inter-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--ink:#111114;--ink-2:#3A3A40;--ink-3:#55555B;--paper:#F4F4F6;--card:#FFFFFF;--line:#DCDCE2;--accent:#2F6FEB;--accent-ink:#1A4FB8;--accent-soft:#E6EEFE;--night:#111114;--night-2:#2C2C31;--night-text:#F2F2F4;--night-muted:#B4B4BA;--deep:#0F2E6E;--deep-text:#1E2A44;--on-accent:#FFFFFF;--display:'Instrument Serif', Georgia, serif;--body:Inter, system-ui, sans-serif;--shadow:0 24px 48px rgba(17,17,20,.16);--shadow-strong:0 24px 48px rgba(17,17,20,.22);--mono:ui-monospace, 'SF Mono', Menlo, monospace}
+html,body{margin:0;overflow-x:clip;background:var(--paper)}
+::selection{background:var(--accent-soft);color:var(--ink)}
+a{color:var(--accent-ink);text-underline-offset:3px}a:hover{color:var(--deep)}
+a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+a:active{opacity:.8}
+h1,h2{text-wrap:balance;overflow-wrap:break-word;min-width:0}
+.links{display:flex;gap:4px}
+@media (max-width:720px){.links{display:none}}
+
+/* The privacy policy, rendered by Jekyll from PRIVACY.md. */
+.prose{max-width:720px;margin:0 auto;padding:40px 24px 96px;line-height:1.6;color:var(--ink-2)}
+.prose h1,.prose h2{font-family:var(--display);font-weight:400;letter-spacing:-0.02em;line-height:1;color:var(--ink)}
+.prose h1{margin:0 0 32px;font-size:clamp(44px, 6vw, 72px)}
+.prose h2{margin:56px 0 16px;font-size:clamp(30px, 4vw, 40px)}
+.prose h3{margin:32px 0 8px;font-size:20px;color:var(--ink)}
+.prose strong{color:var(--ink)}
+.prose ul,.prose ol{padding-left:1.25em}
+.prose li{margin:6px 0}
+.prose code{font-family:var(--mono);font-size:.9em;background:var(--accent-soft);padding:1px 6px;border-radius:5px}
+.prose pre{background:var(--night);color:var(--night-text);border-radius:12px;padding:14px 16px;overflow-x:auto}
+.prose pre code{background:none;padding:0;color:inherit}
+.prose blockquote{margin:16px 0;padding:0 16px;border-left:3px solid var(--line)}
+.prose table{border-collapse:collapse;display:block;max-width:100%;overflow-x:auto}
+.prose td,.prose th{border:1px solid var(--line);padding:6px 12px;text-align:left;vertical-align:top}

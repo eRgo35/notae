@@ -1,12 +1,12 @@
-# Publishes the project site (https://notae.c2yz.com): README.md as the home page and PRIVACY.md at /privacy/.
-# Only those two files and the README's images are published; links to other repository files point at GitHub.
-# scripts/pages-site.sh assembles the site with the layout in .github/pages/.
+# Publishes the project site (https://notae.c2yz.com): the hand-written home page in .github/pages/ (with its
+# screenshots and self-hosted fonts) and PRIVACY.md at /privacy/; links to other repository files point at GitHub.
+# scripts/pages-site.sh assembles the site.
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: [README.md, PRIVACY.md, docs/images/**, .github/pages/**, scripts/pages-site.sh, .github/workflows/pages.yml]
+    paths: [PRIVACY.md, docs/images/notae-icon.png, .github/pages/**, scripts/pages-site.sh, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
