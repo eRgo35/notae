@@ -133,6 +133,10 @@ pub struct Notation {
     /// `<kind>-<width>.pdf`; empty for the one width of 0.17.0, in `<kind>.pdf`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub widths: Vec<u32>,
+    /// Whether the modern drawing has a bar map beside each of its PDFs,
+    /// `modern-<width>.bars.json` ([`crate::BarMap`]); only with `widths`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bars: bool,
 }
 
 /// A kind of native notation, and the name its files start with.
@@ -184,15 +188,35 @@ impl Notation {
             .collect()
     }
 
-    /// Every file the score's drawings have, chant first.
+    /// The bar maps of the modern drawing, in the score's folder of [`SIDECAR_NOTATION`], with
+    /// their widths narrowest first; empty without them.
+    #[must_use]
+    pub fn bar_maps(&self) -> Vec<(u32, String)> {
+        if !self.bars || self.modern.is_none() {
+            return Vec::new();
+        }
+        self.widths
+            .iter()
+            .map(|&width| (width, bars_file(width)))
+            .collect()
+    }
+
+    /// Every file the score's drawings have, chant first, then the bar maps.
     #[must_use]
     pub fn all_files(&self) -> Vec<String> {
         NotationKind::ALL
             .into_iter()
             .flat_map(|kind| self.files(kind))
             .map(|(_, name)| name)
+            .chain(self.bar_maps().into_iter().map(|(_, name)| name))
             .collect()
     }
+}
+
+/// The bar map of the modern drawing at `width` millimetres.
+#[must_use]
+pub fn bars_file(width: u32) -> String {
+    format!("modern-{width}.bars.json")
 }
 
 /// The file of a drawing of `kind` at `width` millimetres.
@@ -202,22 +226,27 @@ pub fn notation_file(kind: NotationKind, width: u32) -> String {
 }
 
 /// Whether a file in a score's notation folder is one a drawing may have: `chant.pdf`,
-/// `modern-120.pdf` and the like.
+/// `modern-120.pdf`, `modern-120.bars.json` and the like.
 #[must_use]
 pub fn is_notation_file(name: &str) -> bool {
+    if let Some(width) = name
+        .strip_prefix("modern-")
+        .and_then(|rest| rest.strip_suffix(".bars.json"))
+    {
+        return is_width(width);
+    }
     let Some(stem) = name.strip_suffix(".pdf") else {
         return false;
     };
     NotationKind::ALL.into_iter().any(|kind| {
-        stem.strip_prefix(kind.name()).is_some_and(|rest| {
-            rest.is_empty()
-                || rest.strip_prefix('-').is_some_and(|width| {
-                    !width.is_empty()
-                        && width.len() <= 4
-                        && width.bytes().all(|b| b.is_ascii_digit())
-                })
-        })
+        stem.strip_prefix(kind.name())
+            .is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-').is_some_and(is_width))
     })
+}
+
+/// Whether `text` is a width in a file name: one to four digits.
+fn is_width(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 4 && text.bytes().all(|b| b.is_ascii_digit())
 }
 
 impl SidecarEntry {
@@ -462,12 +491,14 @@ mod tests {
             chant: Some("aa".to_owned()),
             modern: None,
             widths: Vec::new(),
+            bars: false,
         };
         assert_eq!(
             old.files(NotationKind::Chant),
             [(None, "chant.pdf".to_owned())]
         );
         assert_eq!(old.files(NotationKind::Modern), []);
+        assert_eq!(old.bar_maps(), []);
         let new = Notation {
             modern: Some("bb".to_owned()),
             widths: vec![60, 120],
@@ -486,9 +517,44 @@ mod tests {
             new.files(NotationKind::Modern)[1],
             (Some(120), "modern-120.pdf".to_owned())
         );
+        assert_eq!(new.bar_maps(), []);
         let json = serde_json::to_string(&new).expect("serialize");
         assert_eq!(json, r#"{"chant":"aa","modern":"bb","widths":[60,120]}"#);
-        for name in ["chant.pdf", "modern.pdf", "chant-60.pdf", "modern-1000.pdf"] {
+        let with_bars = Notation { bars: true, ..new };
+        assert_eq!(
+            with_bars.bar_maps(),
+            [
+                (60, "modern-60.bars.json".to_owned()),
+                (120, "modern-120.bars.json".to_owned())
+            ]
+        );
+        assert_eq!(
+            with_bars.all_files(),
+            [
+                "chant-60.pdf",
+                "chant-120.pdf",
+                "modern-60.pdf",
+                "modern-120.pdf",
+                "modern-60.bars.json",
+                "modern-120.bars.json"
+            ]
+        );
+        let json = serde_json::to_string(&with_bars).expect("serialize");
+        assert_eq!(
+            json,
+            r#"{"chant":"aa","modern":"bb","widths":[60,120],"bars":true}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<Notation>(&json).expect("parse"),
+            with_bars
+        );
+        for name in [
+            "chant.pdf",
+            "modern.pdf",
+            "chant-60.pdf",
+            "modern-1000.pdf",
+            "modern-60.bars.json",
+        ] {
             assert!(is_notation_file(name), "{name}");
         }
         for name in [
@@ -497,6 +563,9 @@ mod tests {
             "other.pdf",
             "chant.png",
             "modern-12345.pdf",
+            "chant-60.bars.json",
+            "modern.bars.json",
+            "modern-60.json",
         ] {
             assert!(!is_notation_file(name), "{name}");
         }
@@ -515,6 +584,7 @@ mod tests {
             chant: Some("aa".to_owned()),
             modern: None,
             widths: vec![60, 75, 90, 110, 135, 165, 200, 270],
+            bars: false,
         });
         assert!(e.notation().is_ok());
     }
@@ -533,6 +603,7 @@ mod tests {
                 chant: Some("aa".to_owned()),
                 modern: None,
                 widths: widths.clone(),
+                bars: false,
             });
             assert!(e.notation().is_err(), "{widths:?}");
         }
@@ -540,6 +611,7 @@ mod tests {
             chant: Some("aa".to_owned()),
             modern: None,
             widths: NOTATION_WIDTHS.to_vec(),
+            bars: false,
         });
         assert!(e.notation().is_ok());
     }

@@ -561,6 +561,7 @@ impl IndexStore {
                         notation.chant AS notation_chant,
                         notation.modern AS notation_modern,
                         notation.widths AS notation_widths,
+                        notation.bars AS notation_bars,
                         versions.versions AS versions
                  FROM notes
                  LEFT JOIN notation_split ON notation_split.sha256 = notes.sha256
@@ -816,7 +817,7 @@ impl IndexStore {
             .conn
             .query_row(
                 "SELECT chant AS notation_chant, modern AS notation_modern,
-                        widths AS notation_widths
+                        widths AS notation_widths, bars AS notation_bars
                  FROM notation WHERE sha256 = ?1",
                 [sha256.to_string()],
                 notation_from_row,
@@ -837,10 +838,12 @@ impl IndexStore {
     ) -> Result<(), IndexError> {
         match notation {
             Some(notation) => self.conn.execute(
-                "INSERT INTO notation (sha256, chant, modern, widths) VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO notation (sha256, chant, modern, widths, bars)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(sha256) DO UPDATE SET chant = excluded.chant,
                                                    modern = excluded.modern,
-                                                   widths = excluded.widths",
+                                                   widths = excluded.widths,
+                                                   bars = excluded.bars",
                 params![
                     sha256.to_string(),
                     notation.chant,
@@ -850,7 +853,8 @@ impl IndexStore {
                         .iter()
                         .map(u32::to_string)
                         .collect::<Vec<_>>()
-                        .join(",")
+                        .join(","),
+                    notation.bars
                 ],
             )?,
             None => self.conn.execute(
@@ -936,8 +940,8 @@ pub(crate) fn versions_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Vec<Ve
         .transpose()
 }
 
-/// The native notation in a row's `notation_chant`, `notation_modern` and `notation_widths`
-/// columns, the first two null when the record has none.
+/// The native notation in a row's `notation_chant`, `notation_modern`, `notation_widths` and
+/// `notation_bars` columns, the first two null when the record has none.
 pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notation>> {
     let widths: Option<String> = row.get("notation_widths")?;
     let widths = widths
@@ -951,6 +955,9 @@ pub(crate) fn notation_from_row(row: &Row<'_>) -> rusqlite::Result<Option<Notati
         chant: row.get("notation_chant")?,
         modern: row.get("notation_modern")?,
         widths,
+        bars: row
+            .get::<_, Option<bool>>("notation_bars")?
+            .unwrap_or(false),
     };
     Ok((notation.chant.is_some() || notation.modern.is_some()).then_some(notation))
 }

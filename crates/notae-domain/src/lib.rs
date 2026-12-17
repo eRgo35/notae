@@ -3,6 +3,7 @@
 //! The serde representations of these types are stable, and they depend on no
 //! storage or platform crate.
 
+mod bars;
 mod filename;
 mod identity;
 mod metadata;
@@ -12,6 +13,7 @@ mod sidecar;
 mod status;
 mod text;
 
+pub use bars::{BarMap, BarSpan};
 pub use filename::{
     FilenameError, ParsedFilename, is_note_filename, parse_filename, parse_note_filename,
 };
@@ -27,7 +29,7 @@ pub use package::{
 };
 pub use sidecar::{
     NOTATION_WIDTHS, Notation, NotationKind, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_NOTATION,
-    SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile, is_notation_file,
+    SIDECAR_THUMBNAILS, SIDECAR_VERSION, SidecarEntry, SidecarFile, bars_file, is_notation_file,
     notation_file,
 };
 pub use status::IndexStatus;

@@ -15,7 +15,9 @@
   // off for a piece with hand drawings, and Draw turns it off: drawings belong to the PDF's pages);
   // when its file cannot be opened the PDF stays. Back and Escape close the viewer through the core
   // (installBack). On a wide window (W2) the pages' thumbnails stand beside them and the bar has Zoom, Fit, Two
-  // pages and Line by line; a turn slides the new pages in (W4).
+  // pages and Line by line; a turn slides the new pages in (W4). A drawing with a bar map has notes on its bars
+  // (#215): Note, then a tap on a bar, or holding a bar, writes one in a sheet; each has a numbered marker over its
+  // bar, and Notes · N lists them, in a pane beside the lines on a wide window and in a sheet on a narrow one.
   import { untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
@@ -24,12 +26,13 @@
     LineFile,
     Overlay,
     Viewer,
+    ViewerBarNote,
     VersionName,
     ViewerLayout,
     ViewerPages,
     ViewerScale,
   } from '../lib/core/types';
-  import { t } from '../lib/i18n';
+  import { language, t } from '../lib/i18n';
   import { duration, motion } from '../lib/motion';
   import {
     DrawSession,
@@ -38,7 +41,8 @@
     type DrawTarget,
     type DrawTool,
   } from '../lib/drawing';
-  import { openScore, pageSizes } from '../lib/pdf';
+  import { barAt, barPlace, parseBarMap, type BarMap } from '../lib/bar-map';
+  import { openScore, pageSizes, scoreFile } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import {
     linePageWidth,
@@ -60,6 +64,7 @@
   import LinePages from './LinePages.svelte';
   import Modal from './Modal.svelte';
   import NoteBlocks from './NoteBlocks.svelte';
+  import NoteEditor from './NoteEditor.svelte';
   import PageCanvas, { drawSlots } from './PageCanvas.svelte';
   import Thumb from './Thumb.svelte';
 
@@ -322,6 +327,83 @@
    */
   let read = $state.raw({ key: '', line: 0, count: 1 });
   const lineKey = $derived(`${piece}|${versions.length === 0 ? '' : shown}`);
+  /** The bar map of the drawing shown, read from the library; null without one, or when it is missing or malformed. */
+  const barsPath = $derived(lines === null ? null : (linesDrawn?.file.bars ?? null));
+  let barMap = $state.raw<{ path: string; map: BarMap | null } | null>(null);
+  $effect(() => {
+    const at = barsPath;
+    const from = folder;
+    if (at === null || from === null) return;
+    let stopped = false;
+    void scoreFile(from, at)
+      .then((file) => file.text())
+      .then((text) => {
+        if (!stopped) barMap = { path: at, map: parseBarMap(text) };
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+      barMap = null;
+    };
+  });
+  const bars = $derived(barMap !== null && barMap.path === barsPath ? barMap.map : null);
+  /** Note was pressed: the next tap on a bar writes a note on it. */
+  let picking = $state(false);
+  /** The bar whose note is being written, the note whose marker was opened, and the list of notes open. */
+  let writing = $state<number | null>(null);
+  let opening = $state.raw<ViewerBarNote | null>(null);
+  let barListOpen = $state(false);
+  let barListButton = $state<HTMLButtonElement>();
+  /** Each note's marker: over the middle of its bar on the first line that has it, numbered as the list is. */
+  const marks = $derived.by(() => {
+    const map = bars;
+    if (map === null) return [];
+    return viewer.bar_notes.flatMap((note, index) => {
+      const place = barPlace(map, note.bar);
+      if (place === null) return [];
+      return [
+        {
+          line: place.line,
+          x: (place.from + place.to) / 2,
+          number: index + 1,
+          bar: note.bar,
+          label: t('web_bar_note_marker', index + 1, note.bar),
+        },
+      ];
+    });
+  });
+  const noteOn = (bar: number) => viewer.bar_notes.find((note) => note.bar === bar);
+  const noteDate = (at: number) =>
+    new Intl.DateTimeFormat(language(), { dateStyle: 'short' }).format(at);
+
+  function pickBar(line: number, x: number): void {
+    if (bars === null) return;
+    picking = false;
+    const bar = barAt(bars, line, x);
+    if (bar !== null) writing = bar;
+  }
+
+  function showBar(bar: number): void {
+    const place = bars === null ? null : barPlace(bars, bar);
+    if (place !== null) linePages?.show(place.line);
+  }
+
+  function closeBarList(): void {
+    barListOpen = false;
+    barListButton?.focus();
+  }
+
+  // Without a bar map there is nothing to note; another piece starts without any of it open.
+  $effect(() => {
+    void piece;
+    if (bars === null)
+      untrack(() => {
+        picking = false;
+        writing = null;
+        opening = null;
+        barListOpen = false;
+      });
+  });
   /** A sentence over the bottom of the pages, gone after a moment. Each is a new object, so the same one again counts. */
   let cue = $state.raw<{ text: string } | null>(null);
 
@@ -1031,6 +1113,27 @@
       <button type="button" class="primary" onclick={finishDrawing}>{t('draw_done')}</button>
     </div>
   {/if}
+  {#if bars !== null && drawing === null}
+    <div class="tools line-tools" role="toolbar" aria-label={t('viewer_view_lines')}>
+      <button
+        type="button"
+        class="look"
+        aria-pressed={picking}
+        onclick={() => (picking = !picking)}
+      >
+        <Icon name="note" />{t('web_bar_note')}
+      </button>
+      <button
+        type="button"
+        class="look"
+        aria-expanded={barListOpen}
+        bind:this={barListButton}
+        onclick={() => (barListOpen ? closeBarList() : (barListOpen = true))}
+      >
+        {t('web_bar_notes_count', viewer.bar_notes.length)}
+      </button>
+    </div>
+  {/if}
   {#if viewer.content_changed}
     <p class="changed" role="alert">{t('viewer_content_changed')}</p>
   {/if}
@@ -1088,6 +1191,10 @@
             white={whitePaper}
             onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
             onBeyond={beyond}
+            marks={bars === null ? [] : marks}
+            onMark={(bar) => (opening = noteOn(bar) ?? null)}
+            {picking}
+            onPick={bars === null ? undefined : pickBar}
           />
         {:else if look.scroll}
           {#key `${shownKey}|${look.twoPages}`}
@@ -1147,6 +1254,32 @@
         {#key cue}{#if cue !== null}<span>{cue.text}</span>{/if}{/key}
       </p>
     </div>
+    {#if barListOpen && wide}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <aside
+        class="bar-notes"
+        aria-labelledby="bar-notes-title"
+        onkeydown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          closeBarList();
+        }}
+      >
+        <header class="bar">
+          <h2 id="bar-notes-title">{t('web_bar_notes')}</h2>
+          <button
+            type="button"
+            class="icon"
+            aria-label={t('viewer_close_notes')}
+            {@attach (button) => button.focus()}
+            onclick={closeBarList}
+          >
+            <Icon name="close" />
+          </button>
+        </header>
+        {@render barList(false)}
+      </aside>
+    {/if}
   </div>
 </main>
 
@@ -1337,6 +1470,84 @@
   </div>
 </Modal>
 
+{#snippet barList(inSheet: boolean)}
+  {#if viewer.bar_notes.length === 0}
+    <p class="muted bar-notes-empty" class:in-sheet={inSheet}>{t('web_bar_notes_empty')}</p>
+  {:else}
+    <ul class="bar-note-list" class:in-sheet={inSheet}>
+      {#each viewer.bar_notes as note (note.bar)}
+        <li>
+          <button
+            type="button"
+            onclick={() => {
+              if (inSheet) barListOpen = false;
+              showBar(note.bar);
+            }}
+          >
+            <span class="bar-number">{t('web_bar_note_bar', note.bar)}</span>
+            <span class="bar-text">{note.text}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
+<Modal open={barListOpen && !wide} title={t('web_bar_notes')} onClose={closeBarList} sheet>
+  {@render barList(true)}
+  <div class="actions">
+    <button type="button" class="text" onclick={closeBarList}>{t('viewer_close_notes')}</button>
+  </div>
+</Modal>
+
+<Modal
+  open={opening !== null}
+  title={opening === null ? '' : t('web_bar_note_bar', opening.bar)}
+  onClose={() => (opening = null)}
+>
+  {#if opening !== null}
+    <p class="bar-note-text">{opening.text}</p>
+    <p class="muted bar-note-date">{noteDate(opening.modified)}</p>
+    <div class="actions">
+      <button
+        type="button"
+        class="text"
+        onclick={() => {
+          const bar = opening?.bar ?? null;
+          opening = null;
+          if (bar !== null) send({ type: 'DeleteBarNote', note_key: viewer.row.note_key, bar });
+        }}
+      >
+        {t('draw_delete')}
+      </button>
+      <button
+        type="button"
+        class="primary"
+        onclick={() => {
+          writing = opening?.bar ?? null;
+          opening = null;
+        }}
+      >
+        {t('note_edit')}
+      </button>
+    </div>
+  {/if}
+</Modal>
+
+{#if writing !== null}
+  {@const bar = writing}
+  <NoteEditor
+    title={t('web_bar_note_on', bar)}
+    text={noteOn(bar)?.text ?? ''}
+    sheet
+    onSave={(text) => {
+      send({ type: 'SaveBarNote', note_key: viewer.row.note_key, bar, text });
+      writing = null;
+    }}
+    onClose={() => (writing = null)}
+  />
+{/if}
+
 <Modal open={clearing} title={t('draw_clear_question')} onClose={() => (clearing = false)}>
   <div class="actions">
     <button type="button" class="text" onclick={() => (clearing = false)}>{t('set_cancel')}</button>
@@ -1438,6 +1649,86 @@
   }
   .tools .primary {
     align-self: auto;
+  }
+  .line-tools {
+    padding-block-start: var(--space-xs);
+  }
+  .bar-notes {
+    display: flex;
+    flex-direction: column;
+    width: var(--wide-details);
+    flex: none;
+    overflow-y: auto;
+    border-inline-start: 1px solid var(--line);
+    background: var(--surface);
+    animation: pane-in var(--motion-medium) var(--ease-emphasized) both;
+  }
+  @keyframes pane-in {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bar-notes {
+      animation: none;
+    }
+  }
+  .bar-notes .bar {
+    padding: 0 var(--space-s) 0 var(--space-m);
+  }
+  .bar-notes h2 {
+    flex: 1;
+    margin: 0;
+    font-size: var(--text-m);
+  }
+  .bar-notes-empty {
+    margin: 0;
+    padding: 0 var(--space-m);
+  }
+  .bar-notes-empty.in-sheet {
+    padding: 0;
+  }
+  .bar-note-list {
+    margin: 0;
+    padding: 0 var(--space-s) var(--space-m);
+    list-style: none;
+  }
+  .bar-note-list.in-sheet {
+    padding: 0;
+  }
+  .bar-note-list button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    min-height: 48px;
+    padding: var(--space-s) var(--space-m);
+    border: none;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .bar-note-list button:hover {
+    background: var(--field);
+  }
+  .bar-number {
+    color: var(--accent);
+    font-size: var(--text-s);
+    font-weight: 600;
+  }
+  .bar-text,
+  .bar-note-text {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .bar-note-text,
+  .bar-note-date {
+    margin: 0;
+  }
+  .bar-note-date {
+    font-size: var(--text-s);
   }
   .changed {
     margin: 0;

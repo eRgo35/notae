@@ -223,6 +223,23 @@ pub enum Action {
         /// The note field.
         text: String,
     },
+    /// Line by line's note sheet, "Save": stores the note on a bar of a score; blank text
+    /// removes it.
+    SaveBarNote {
+        /// The score's content key.
+        note_key: String,
+        /// The bar's number, as the drawing's bar map counts it.
+        bar: u32,
+        /// The note field.
+        text: String,
+    },
+    /// A bar note's "Delete".
+    DeleteBarNote {
+        /// The score's content key.
+        note_key: String,
+        /// The bar's number.
+        bar: u32,
+    },
     /// A tap on a score, or "Open score": asks Kotlin to open the PDF
     /// ([`Effect::OpenPdf`](super::Effect::OpenPdf)).
     OpenPdf {

@@ -909,6 +909,7 @@ fn chant_from(source: &str) -> Option<Notation> {
         chant: Some(source.to_owned()),
         modern: None,
         widths: Vec::new(),
+        bars: false,
     })
 }
 

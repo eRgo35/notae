@@ -528,6 +528,14 @@
     <string name="viewer_view_fit_height">Fit height</string>
     <string name="viewer_view_percent">%1$d%%</string>
     <string name="viewer_close_notes">Close notes</string>
+    <string name="bar_note">Note</string>
+    <string name="bar_notes_count">Notes · %1$d</string>
+    <string name="bar_notes_title">Notes on bars</string>
+    <string name="bar_label">Bar %1$d</string>
+    <string name="bar_note_marker">Note %1$d on bar %2$d</string>
+    <string name="bar_note_edit">Edit</string>
+    <string name="bar_note_delete">Delete</string>
+    <string name="bar_notes_empty">Press and hold a bar, or tap Note and then a bar, to write a note on it.</string>
     <string name="viewer_draw">Draw</string>
     <string name="draw_pen">Pen</string>
     <string name="draw_red_pen">Red pen</string>

@@ -2015,7 +2015,7 @@ fn import_of_a_wrong_file_says_why_and_back_closes_the_confirmation() {
     );
     harness
         .core
-        .import_file_read(r#"{"app":"notae","schema_version":5}"#.to_owned());
+        .import_file_read(r#"{"app":"notae","schema_version":6}"#.to_owned());
     assert_eq!(
         harness.core.snapshot().settings.import_status,
         Some(ImportStatus::Failed {
@@ -3186,6 +3186,7 @@ fn notes_paths_come_from_the_sidecar() {
             chant: digest(chant),
             modern: digest(modern),
             widths: Vec::new(),
+            bars: false,
         });
         serve_sidecar(&platform, entry, None);
         let harness = start(dir.path(), platform);
@@ -3195,6 +3196,7 @@ fn notes_paths_come_from_the_sidecar() {
         let file = |name| LineFile {
             width_mm: None,
             path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
+            bars: None,
         };
         // Version 1 is the chant and version 2 the modern; with one drawing, version 1 only.
         let by_version: Vec<Vec<LineFile>> = [chant.then_some("chant"), modern.then_some("modern")]
@@ -3208,6 +3210,70 @@ fn notes_paths_come_from_the_sidecar() {
 }
 
 #[test]
+fn bar_maps_and_bar_notes_reach_the_viewer() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave Maria", None);
+    entry.notation = Some(Notation {
+        chant: Some("cd".repeat(32)),
+        modern: Some("ab".repeat(32)),
+        widths: vec![60, 120],
+        bars: true,
+    });
+    serve_sidecar(&platform, entry, None);
+    let harness = start(dir.path(), platform);
+    let library = open_and_scan(&harness);
+    open(&harness, &library.rows[0]);
+    let viewer = harness.core.snapshot().viewer.expect("the viewer is open");
+    let folder = format!(".notae/notation/{}", sha256_hex(b"Ave"));
+    let by_version = viewer.notes.expect("notes").by_version;
+    // The chant has no bars; each modern width has its bar map.
+    assert!(by_version[0].iter().all(|file| file.bars.is_none()));
+    let maps: Vec<Option<String>> = by_version[1].iter().map(|f| f.bars.clone()).collect();
+    assert_eq!(
+        maps,
+        [60, 120].map(|w| Some(format!("{folder}/modern-{w}.bars.json")))
+    );
+    assert!(viewer.bar_notes.is_empty());
+
+    let note_key = viewer.row.note_key.clone();
+    let save = |bar: u32, text: &str| {
+        harness.core.dispatch(Action::SaveBarNote {
+            note_key: note_key.clone(),
+            bar,
+            text: text.to_owned(),
+        });
+    };
+    save(11, "Tenors from Venite adoremus");
+    save(5, "  Breathe before Venite ");
+    let notes = harness.core.snapshot().viewer.expect("open").bar_notes;
+    let listed: Vec<(u32, &str)> = notes.iter().map(|n| (n.bar, n.text.as_str())).collect();
+    assert_eq!(
+        listed,
+        [
+            (5, "Breathe before Venite"),
+            (11, "Tenors from Venite adoremus")
+        ]
+    );
+    assert!(notes.iter().all(|note| note.modified > 0));
+
+    save(5, " ");
+    harness.core.dispatch(Action::DeleteBarNote {
+        note_key: note_key.clone(),
+        bar: 11,
+    });
+    assert!(
+        harness
+            .core
+            .snapshot()
+            .viewer
+            .expect("open")
+            .bar_notes
+            .is_empty()
+    );
+}
+
+#[test]
 fn notes_of_every_width_reach_the_viewer_narrowest_first() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);
@@ -3216,6 +3282,7 @@ fn notes_of_every_width_reach_the_viewer_narrowest_first() {
         chant: None,
         modern: Some("ab".repeat(32)),
         widths: vec![60, 120, 180, 270],
+        bars: false,
     });
     serve_sidecar(&platform, entry, None);
     let harness = start(dir.path(), platform);

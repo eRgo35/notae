@@ -298,6 +298,8 @@ export type Viewer = {
   modern_from_page: number | null;
   versions: ViewerVersion[];
   notes: ViewerNotes | null;
+  /** The user's notes on bars of the score, by bar. */
+  bar_notes: ViewerBarNote[];
 };
 
 /**
@@ -307,8 +309,13 @@ export type Viewer = {
  * past these shows its pages; the first also stands for the whole score and All pages.
  */
 export type ViewerNotes = { by_version: LineFile[][] };
-/** A drawing at one line width; `width_mm` is null for a library from before widths. */
-export type LineFile = { width_mm: number | null; path: string };
+/**
+ * A drawing at one line width; `width_mm` is null for a library from before widths. `bars` is the library path of its
+ * bar map, when it has one.
+ */
+export type LineFile = { width_mm: number | null; path: string; bars: string | null };
+/** A note on one bar of the open score: the bar's number, its text and when it last changed (unix ms). */
+export type ViewerBarNote = { bar: number; text: string; modified: number };
 /** A version of a score: its name and its pages, in order. */
 export type ViewerVersion = { name: VersionName; pages: PageSpan[] };
 /** A version's name: the library's, or the app's own word for an old page set. */
@@ -459,6 +466,8 @@ export type Action =
   | { type: 'ClearSelection' }
   | { type: 'ToggleFavorite'; note_key: string }
   | { type: 'SaveScoreNote'; note_key: string; text: string }
+  | { type: 'SaveBarNote'; note_key: string; bar: number; text: string }
+  | { type: 'DeleteBarNote'; note_key: string; bar: number }
   | { type: 'OpenPdf'; relative_path: string; note_key: string; item_id: string | null }
   | { type: 'OpenSettings' }
   | { type: 'CloseSettings' }

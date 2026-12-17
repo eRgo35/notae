@@ -528,6 +528,14 @@
     <string name="viewer_view_fit_height">Dopasuj wysokość</string>
     <string name="viewer_view_percent">%1$d\u00a0%%</string>
     <string name="viewer_close_notes">Zamknij notatki</string>
+    <string name="bar_note">Notatka</string>
+    <string name="bar_notes_count">Notatki · %1$d</string>
+    <string name="bar_notes_title">Notatki w taktach</string>
+    <string name="bar_label">Takt %1$d</string>
+    <string name="bar_note_marker">Notatka %1$d w takcie %2$d</string>
+    <string name="bar_note_edit">Edytuj</string>
+    <string name="bar_note_delete">Usuń</string>
+    <string name="bar_notes_empty">Przytrzymaj takt albo dotknij Notatka, a potem taktu, aby zapisać przy nim notatkę.</string>
     <string name="viewer_draw">Rysuj</string>
     <string name="draw_pen">Pióro</string>
     <string name="draw_red_pen">Czerwone pióro</string>

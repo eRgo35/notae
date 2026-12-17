@@ -155,6 +155,7 @@ SELECT bm25(notes_fts, 8.0, 10.0, 6.0, 5.0, 4.0, 1.0) AS relevance, notes.*,
        page_sets.chant_pages AS chant_pages, page_sets.modern_pages AS modern_pages,
        notation.chant AS notation_chant, notation.modern AS notation_modern,
        notation.widths AS notation_widths,
+       notation.bars AS notation_bars,
        versions.versions AS versions
 FROM notes_fts
 JOIN notes ON notes.row_id = notes_fts.rowid

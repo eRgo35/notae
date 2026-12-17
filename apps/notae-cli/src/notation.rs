@@ -13,8 +13,8 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use notae_domain::{
-    NOTATION_WIDTHS, Notation, NotationKind, SIDECAR_FILE, SIDECAR_NOTATION, SidecarEntry,
-    SidecarFile, is_notation_file, notation_file,
+    BarMap, BarSpan, NOTATION_WIDTHS, Notation, NotationKind, SIDECAR_FILE, SIDECAR_NOTATION,
+    SidecarEntry, SidecarFile, bars_file, is_notation_file, notation_file,
 };
 use sha2::{Digest, Sha256};
 
@@ -24,8 +24,12 @@ use crate::doctor::{GREGORIO, LILYPOND, LUALATEX, MUSICXML2LY, PDFINFO, QPDF};
 use crate::pages::PageCounter;
 use crate::{Report, ToolError, musicxml, say};
 
-/// Part of every stored digest: raise it when the drawing itself changes, to draw everything again.
-const DRAWING_VERSION: &str = "3";
+/// Part of every stored digest of a chant: raise it when the drawing itself changes, to draw every
+/// chant again.
+const CHANT_DRAWING_VERSION: &str = "3";
+/// Part of every stored digest of modern notation, as [`CHANT_DRAWING_VERSION`]: 4 adds the bar
+/// maps.
+const MODERN_DRAWING_VERSION: &str = "4";
 /// How long one run of a program may take: a source can hold a loop that never ends.
 const LIMIT: Duration = Duration::from_secs(5 * 60);
 /// How much wider than its lines a page of a drawing may be, in millimetres: the margins, 3.5 mm
@@ -91,14 +95,16 @@ impl Format {
 /// Draws a score's source as a PDF with one line of music per page, the lines `width`
 /// millimetres wide.
 pub trait Engraver: Sync {
-    /// Draws the LilyPond file `source` to exactly `out`; its folder is the search path.
+    /// Draws the LilyPond file `source` to exactly `out`; its folder is the search path. Writes
+    /// the drawing's bar map ([`notae_domain::BarMap`]) beside `out`, with `.bars.json` in place
+    /// of `.pdf`; a drawing without one gets no notes on bars.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
     fn lilypond(&self, source: &Path, width: u32, out: &Path) -> Result<(), String>;
 
     /// Draws the MusicXML file `source`, which is compressed if its extension is `.mxl`, to
-    /// exactly `out`.
+    /// exactly `out`, with a bar map as [`Engraver::lilypond`] does.
     ///
     /// # Errors
     /// Returns a message describing why drawing failed.
@@ -284,7 +290,68 @@ fn draw_lines(
     };
     let sizes = fs::read_to_string(work.join("line-sizes")).map_err(|e| e.to_string())?;
     cut_pages(&mut pdf, &sizes)?;
+    let bars = fs::read_to_string(work.join("line-bars")).map_err(|e| e.to_string())?;
+    let map = bar_map(&sizes, &bars)?;
+    fs::write(bar_map_path(out), map.to_json()).map_err(|e| e.to_string())?;
     fs::write(out, pdf).map_err(|e| e.to_string())
+}
+
+/// The bar map of a drawing from what `modern-lines.ly` writes: `sizes`, a page width and height
+/// in points on each line, and `bars`, on each line the bars of that page as LilyPond numbers
+/// them, each a number and where it starts and ends in points from the page's left edge. The bars
+/// are counted again from 1 through the whole drawing: a bar goes on with the number of the one
+/// before it, as when a line break cuts it, and the next number starts the next bar, also when a
+/// second piece starts again from 1.
+fn bar_map(sizes: &str, bars: &str) -> Result<BarMap, String> {
+    let sizes: Vec<&str> = sizes.lines().collect();
+    let lines: Vec<&str> = bars.lines().collect();
+    if sizes.len() != lines.len() {
+        return Err(format!(
+            "lilypond wrote bars for {} lines of {}",
+            lines.len(),
+            sizes.len()
+        ));
+    }
+    let bad = |what: &str| format!("lilypond wrote bad bars: {what}");
+    let mut map = BarMap::default();
+    let mut last: Option<&str> = None;
+    let mut count = 0;
+    for (size, line) in sizes.into_iter().zip(lines) {
+        let width: f64 = size
+            .split_whitespace()
+            .next()
+            .and_then(|w| w.parse().ok())
+            .filter(|w: &f64| *w > 0.0)
+            .ok_or_else(|| bad(size))?;
+        let fraction = |text: &str| -> Result<f32, String> {
+            let points: f64 = text.parse().map_err(|_| bad(line))?;
+            #[allow(clippy::cast_possible_truncation)]
+            Ok(((points / width).clamp(0.0, 1.0) * 10_000.0).round() as f32 / 10_000.0)
+        };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let (bars, rest) = words.as_chunks::<3>();
+        if !rest.is_empty() {
+            return Err(bad(line));
+        }
+        let mut spans = Vec::new();
+        for [number, from, to] in bars {
+            let (number, from, to) = (*number, fraction(from)?, fraction(to)?);
+            if number.parse::<i64>().is_err() {
+                return Err(bad(line));
+            }
+            if last != Some(number) {
+                count += 1;
+                last = Some(number);
+            }
+            spans.push(BarSpan {
+                bar: count,
+                from,
+                to: to.max(from),
+            });
+        }
+        map.lines.push(spans);
+    }
+    Ok(map)
 }
 
 /// Cuts each page of `pdf`, as LilyPond writes it, to its line of `sizes`: a width and a height in
@@ -559,7 +626,11 @@ impl Sources {
             taken.insert(file, bytes);
         }
         let mut hasher = Sha256::new();
-        hasher.update(DRAWING_VERSION);
+        hasher.update(if format == Format::Gregorio {
+            CHANT_DRAWING_VERSION
+        } else {
+            MODERN_DRAWING_VERSION
+        });
         if format == Format::MusicXml {
             hasher.update(MUSICXML_SETTINGS);
         }
@@ -657,11 +728,13 @@ impl Job {
     }
 }
 
-/// What a drawing was made from, and at which widths; no widths for the one of 0.17.0.
+/// What a drawing was made from, and at which widths; no widths for the one of 0.17.0. A modern
+/// one may have a bar map beside each PDF.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Drawn {
     digest: String,
     widths: Vec<u32>,
+    bars: bool,
 }
 
 /// The folder of a score's drawings.
@@ -669,13 +742,27 @@ fn folder(library: &Path, sha256: &str) -> PathBuf {
     library.join(SIDECAR_NOTATION).join(sha256)
 }
 
-/// The files of a drawing, as [`Notation::files`] names them.
+/// The PDFs of a drawing, as [`Notation::files`] names them.
 fn files(kind: Kind, drawn: &Drawn) -> Vec<String> {
     if drawn.widths.is_empty() {
         return vec![format!("{}.pdf", kind.name())];
     }
     let name = |&width| notation_file(kind.domain(), width);
     drawn.widths.iter().map(name).collect()
+}
+
+/// The bar maps of a drawing, as [`Notation::bar_maps`] names them.
+fn bar_maps(kind: Kind, drawn: &Drawn) -> Vec<String> {
+    if kind != Kind::Modern || !drawn.bars {
+        return Vec::new();
+    }
+    drawn.widths.iter().map(|&width| bars_file(width)).collect()
+}
+
+/// Where an engraver writes the bar map of the drawing it writes to `pdf`: beside it, with
+/// `.bars.json` in place of `.pdf`.
+pub(crate) fn bar_map_path(pdf: &Path) -> PathBuf {
+    pdf.with_extension("bars.json")
 }
 
 /// Sets each entry's notation: the drawings in `.notae/` that are still current and, with an
@@ -695,6 +782,7 @@ pub(crate) fn draw(
     listed.retain(|(sha256, kind), drawn| {
         files(*kind, drawn)
             .iter()
+            .chain(&bar_maps(*kind, drawn))
             .all(|name| folder(library, sha256).join(name).is_file())
     });
     if engraver.is_some() {
@@ -804,13 +892,24 @@ pub(crate) fn draw(
                         continue;
                     }
                     new += 1;
+                    let bars = job.kind == Kind::Modern
+                        && widths
+                            .iter()
+                            .all(|&width| bar_map_path(&job.temp(staging, width)).is_file());
                     let drawn = Drawn {
                         digest: job.digest.clone(),
                         widths,
+                        bars,
                     };
                     for (width, name) in drawn.widths.iter().zip(files(job.kind, &drawn)) {
                         staged.push((
                             job.temp(staging, *width),
+                            folder(library, &job.sha256).join(name),
+                        ));
+                    }
+                    for (width, name) in drawn.widths.iter().zip(bar_maps(job.kind, &drawn)) {
+                        staged.push((
+                            bar_map_path(&job.temp(staging, *width)),
                             folder(library, &job.sha256).join(name),
                         ));
                     }
@@ -906,10 +1005,13 @@ fn set_notation(entries: &mut [SidecarEntry], current: &BTreeMap<(String, Kind),
             })
             .map(|d| d.digest.clone())
         };
+        let modern_kept = keep(modern);
+        let bars = !widths.is_empty() && modern_kept.is_some() && modern.is_some_and(|d| d.bars);
         let notation = Notation {
             chant: keep(chant),
-            modern: keep(modern),
+            modern: modern_kept,
             widths,
+            bars,
         };
         entry.notation =
             (notation.chant.is_some() || notation.modern.is_some()).then_some(notation);
@@ -1018,6 +1120,7 @@ fn listed_notation(library: &Path) -> BTreeMap<(String, Kind), Drawn> {
                 let drawn = Drawn {
                     digest: digest.to_owned(),
                     widths: notation.widths.clone(),
+                    bars: kind == Kind::Modern && notation.bars,
                 };
                 listed.insert((entry.sha256.clone(), kind), drawn);
             }
@@ -1065,6 +1168,31 @@ pub(crate) fn remove_stale(library: &Path, scores: &[SidecarEntry]) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bars_lilypond_writes_become_a_bar_map_counted_through_the_drawing() {
+        // A title, then two lines of a piece whose bar 3 a line break cuts in two, then the
+        // next piece, which counts from 1 again.
+        let sizes = "200 40\n200 80\n100 80\n200 80\n";
+        let bars = "\n1 10 90 2 90 150 3 150 190\n3 10 40 4 40 90\n1 10 100 2 100 190\n";
+        let map = bar_map(sizes, bars).expect("map");
+        let spans: Vec<Vec<(u32, f32, f32)>> = map
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|s| (s.bar, s.from, s.to)).collect())
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                vec![],
+                vec![(1, 0.05, 0.45), (2, 0.45, 0.75), (3, 0.75, 0.95)],
+                vec![(3, 0.1, 0.4), (4, 0.4, 0.9)],
+                vec![(5, 0.05, 0.5), (6, 0.5, 0.95)],
+            ]
+        );
+        assert!(bar_map(sizes, "\n").is_err());
+        assert!(bar_map(sizes, "\nx 1 2\n\n\n").is_err());
+    }
 
     #[test]
     fn pages_are_cut_to_their_lines_in_place() {
@@ -1179,11 +1307,11 @@ mod tests {
             }
             hex(&Sha256::digest(bytes))
         };
-        assert_eq!(digest("a.ly", Format::LilyPond), expected("3", "a.ly"));
+        assert_eq!(digest("a.ly", Format::LilyPond), expected("4", "a.ly"));
         assert_eq!(digest("a.tex", Format::Gregorio), expected("3", "a.tex"));
         assert_eq!(
             digest("a.mxl", Format::MusicXml),
-            expected(&format!("3{MUSICXML_SETTINGS}"), "a.mxl")
+            expected(&format!("4{MUSICXML_SETTINGS}"), "a.mxl")
         );
     }
 

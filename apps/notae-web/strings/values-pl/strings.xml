@@ -45,4 +45,12 @@
     <string name="web_draw_set_only_off_confirm">Użyj rysunków z utworu</string>
     <string name="web_tour_select_body">Wybierz „Zaznacz” w menu ⋮, a potem kolejne nuty. Zaznaczone dodasz do zestawu, udostępnisz lub oznaczysz jako ulubione.</string>
     <string name="web_tour_reading_body">Przewracaj strony na ich brzegu lub strzałkami. Widok nut pokazuje zapis nutowy po jednej linii.</string>
+    <!-- Notes on bars in Line by line (#215). -->
+    <string name="web_bar_note">Notatka</string>
+    <string name="web_bar_notes_count">Notatki · %1$d</string>
+    <string name="web_bar_notes">Notatki w taktach</string>
+    <string name="web_bar_notes_empty">Brak notatek. Wybierz Notatka i dotknij taktu albo przytrzymaj takt.</string>
+    <string name="web_bar_note_bar">Takt %1$d</string>
+    <string name="web_bar_note_on">Notatka w takcie %1$d</string>
+    <string name="web_bar_note_marker">Notatka %1$d, takt %2$d</string>
 </resources>

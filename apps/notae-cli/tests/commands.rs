@@ -597,7 +597,7 @@ const DRAWING: [(&str, &str); 3] = [
     ("pdftoppm", "for out; do :; done; echo png > \"$out.png\""),
     (
         "lilypond",
-        "[ \"$1\" = --version ] || { cp source.ly lines.pdf; : > line-sizes; }",
+        "[ \"$1\" = --version ] || { cp source.ly lines.pdf; : > line-sizes; : > line-bars; }",
     ),
     (
         "pdfinfo",
@@ -648,8 +648,8 @@ fn an_error_that_musicxml2ly_only_prints_is_a_warning() {
     let drawn = tree(&dir.path().join(".notae/notation"));
     assert_eq!(
         drawn.len(),
-        14,
-        "two drawings of six widths in their folders: {drawn:?}"
+        26,
+        "two drawings of six widths with their bar maps in their folders: {drawn:?}"
     );
     assert!(
         drawn

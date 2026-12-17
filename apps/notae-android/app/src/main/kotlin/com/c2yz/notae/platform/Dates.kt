@@ -2,6 +2,7 @@ package com.c2yz.notae.platform
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -14,6 +15,10 @@ fun formatIsoDate(iso: String, locale: Locale): String = try {
 } catch (_: DateTimeParseException) {
     iso
 }
+
+/** A core unix-millis time as its day in [locale]'s medium style, in the device's time zone. */
+fun formatMillisDate(millis: Long, locale: Locale): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
 
 /**
  * A core `YYYY-MM-DD` date as the Material date picker's millis: midnight UTC of that day, whatever the default zone.

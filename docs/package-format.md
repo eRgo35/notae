@@ -17,6 +17,7 @@ are required.
 | `.notae/library.json` | All that the apps know about the library beyond the PDFs. | `notae build` | tool, apps |
 | `.notae/thumbnails/<sha256>.png` | The first page of each score. | `notae build` | apps |
 | `.notae/notation/<sha256>/chant-<width>.pdf`, `modern-<width>.pdf` | Native notation, one line of music per page, at each line width. | `notae build --notation` | apps |
+| `.notae/notation/<sha256>/modern-<width>.bars.json` | Where each bar of the modern notation is, line by line. | `notae build --notation` | apps |
 | `sources/` | Sources of the native notation. | you | tool |
 | `skany/`, `inne/` | Original scans and other material. | you | nobody |
 
@@ -111,7 +112,8 @@ This is the file to write if you make a package without the `notae` tool. UTF-8,
       ],
       "notation": {
         "modern": "6cbe4f2d99cfdef73a21a2170e64ecb9ff629e0dcf0f36bd1d4ea4801ace9231",
-        "widths": [60, 75, 90, 110, 165, 270]
+        "widths": [60, 75, 90, 110, 165, 270],
+        "bars": true
       }
     }
   ],
@@ -142,7 +144,7 @@ Each entry of `scores`:
 | `versions` | The score's versions, in order: each a `name` and its `pages`, a list of `[from, to]` pairs, both ends included. |
 | `modern_from_page` | The page where the modern notation starts, from 2 to the last. |
 | `chant_pages`, `modern_pages` | Page sets: lists of `[from, to]` pairs, both ends included. Both or neither. |
-| `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. `widths` lists the line widths in millimetres both were drawn at, rising: at most 8, each from 20 to 1000. Without it there is one width, in the files of 0.17.0. |
+| `notation` | Which drawings the score has: `chant`, `modern` or both. Each value is a SHA-256 that stands for the source it was drawn from. The apps only look whether it is there; `notae build` compares it to see whether the source changed. `widths` lists the line widths in millimetres both were drawn at, rising: at most 8, each from 20 to 1000. Without it there is one width, in the files of 0.17.0. `bars`, when `true`, says the modern drawing has a bar map at each width ([Bar maps](#bar-maps)); without it the apps offer no notes on bars. |
 
 - An app uses an entry only if a PDF has the same path and size. For a new or changed PDF it then trusts the `sha256`
   and does not read the file to check it, so a wrong one attaches the wrong data.
@@ -170,6 +172,7 @@ ones it does not know. An app ignores a whole file with another `version`.
 | 0.16.0 | `modern_from_page` |
 | 0.17.0 | `chant_pages`, `modern_pages`, `notation`, `layout` |
 | 0.18.0 | `versions`, `notation.widths` |
+| 0.23.0 | `notation.bars` |
 
 ## Thumbnails
 
@@ -227,6 +230,26 @@ folder below `sources/`.
   A drawing of 0.17.0, at one width, or one at other widths, is drawn again at the six widths.
 - Without `--notation`, `notae build` keeps the drawings that are still current, also those of 0.17.0 at one width,
   and removes those whose source changed or is gone.
+
+### Bar maps
+
+`modern-<width>.bars.json` sits beside each `modern-<width>.pdf` when the entry's `notation` has `"bars": true`. It
+says where each bar is, so that a note on a bar (the line-by-line view's **Note**) stays on its bar at every width:
+
+```json
+{ "lines": [[], [{ "bar": 1, "from": 0.052, "to": 0.31 }, { "bar": 2, "from": 0.31, "to": 0.55 }]] }
+```
+
+- `lines` has one list for each page of the PDF, in order: the bars on that line, from left to right. A line of words
+  has none.
+- `bar` counts the bars from 1 through the whole drawing, as LilyPond numbers them: a pickup belongs to bar 1, and a
+  bar that a line break cuts in two has its number on both lines. A second piece in the same source goes on counting
+  (its first bar after the first piece's last).
+- `from` and `to` are where the bar starts and ends, as fractions of the page's width, from 0 at its left edge to 1 at
+  its right. The first bar of a line starts where the line does, with its clef.
+- `notae build --notation` writes them for every drawing made with LilyPond (`.ly`, MusicXML), not for chant. A library
+  built before 0.23.0 has none, and its modern drawings are drawn again by the next `notae build --notation`; a build
+  without `--notation` removes them until then.
 
 ## The ZIP
 

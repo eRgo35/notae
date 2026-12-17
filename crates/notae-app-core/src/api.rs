@@ -66,7 +66,7 @@ pub use snapshot::{
     Row, ScanSummary, Screen, SearchBox, SearchScope, SectionEntry, SectionTitle, Selection,
     SetCard, SetChoice, SetDialog, SetEntry, SettingsInfo, SetupError, SetupScreen,
     SharedSetReview, Snapshot, Snippet, StatusMessage, Subtitle, UnmatchedPiece, VersionName,
-    Viewer, ViewerNotes, ViewerVersion,
+    Viewer, ViewerBarNote, ViewerNotes, ViewerVersion,
 };
 
 use crate::backup::{BackupError, ImportFile};
@@ -1303,6 +1303,12 @@ impl CoreState {
                 }
             }
             Action::SaveScoreNote { note_key, text } => model.set_score_note(&note_key, &text),
+            Action::SaveBarNote {
+                note_key,
+                bar,
+                text,
+            } => model.set_bar_note(&note_key, bar, &text),
+            Action::DeleteBarNote { note_key, bar } => model.remove_bar_note(&note_key, bar),
             Action::OpenPdf {
                 relative_path,
                 note_key,

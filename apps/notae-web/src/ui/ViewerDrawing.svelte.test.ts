@@ -43,6 +43,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   modern_from_page: null,
   versions: [],
   notes: null,
+  bar_notes: [],
   ...more,
 });
 const layout: LayoutPrefs = {

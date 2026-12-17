@@ -729,6 +729,20 @@ pub struct Viewer {
     pub versions: Vec<ViewerVersion>,
     /// The score's native notation, line by line, by version; `None` when the library has none.
     pub notes: Option<ViewerNotes>,
+    /// The user's notes on bars of the score, by bar. The app shows them over a drawing that
+    /// has a bar map ([`LineFile::bars`]).
+    pub bar_notes: Vec<ViewerBarNote>,
+}
+
+/// A note on one bar of the open score.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, uniffi::Record)]
+pub struct ViewerBarNote {
+    /// The bar's number, as the bar map counts it, from 1.
+    pub bar: u32,
+    /// The note's text.
+    pub text: String,
+    /// When the text last changed, in unix ms.
+    pub modified: i64,
 }
 
 /// Where a score's native notation is: PDFs with one line of music per page, each kind drawn at
@@ -752,6 +766,9 @@ pub struct LineFile {
     pub width_mm: Option<u32>,
     /// The library path of the PDF.
     pub path: String,
+    /// The library path of the drawing's bar map ([`notae_domain::BarMap`]), when it has one:
+    /// where each bar is on each line, for notes on bars.
+    pub bars: Option<String>,
 }
 
 /// A version of a score: its name and its pages, in order.
@@ -820,13 +837,23 @@ fn viewer_versions(
 
 /// The files of `notation` for the score whose SHA-256 is `note_key`.
 fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
+    let path = |name: &str| format!("{SIDECAR_NOTATION}/{note_key}/{name}");
+    let bar_maps = notation.bar_maps();
     let files = |kind| {
         notation
             .files(kind)
             .into_iter()
             .map(|(width_mm, name)| LineFile {
                 width_mm,
-                path: format!("{SIDECAR_NOTATION}/{note_key}/{name}"),
+                path: path(&name),
+                bars: (kind == NotationKind::Modern)
+                    .then(|| {
+                        bar_maps
+                            .iter()
+                            .find(|(width, _)| Some(*width) == width_mm)
+                            .map(|(_, map)| path(map))
+                    })
+                    .flatten(),
             })
             .collect()
     };
@@ -1167,6 +1194,16 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     .notation
                     .as_ref()
                     .map(|notation| viewer_notes(&row.note_key, notation));
+                let bar_notes = model
+                    .bar_notes()
+                    .of(&row.note_key)
+                    .into_iter()
+                    .map(|note| ViewerBarNote {
+                        bar: note.bar,
+                        text: note.text.clone(),
+                        modified: note.modified,
+                    })
+                    .collect();
                 let row = lookup.row(row);
                 Viewer {
                     uri,
@@ -1191,6 +1228,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     modern_from_page,
                     versions,
                     notes,
+                    bar_notes,
                 }
             }),
         selection: model.selected_row().map(|row| {

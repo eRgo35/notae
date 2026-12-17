@@ -25,6 +25,8 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The folder holding the core's PC sidecar files. */
 internal const val SIDECAR_DIR = ".notae"
@@ -205,6 +207,15 @@ fun sha256Hex(input: InputStream): String {
         digest.update(buffer, 0, read)
     }
     return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** Reads a text file of the library ([readLibraryText] by default): the viewer's bar maps. */
+typealias LibraryTextReader = suspend (treeUri: String, relativePath: String) -> String
+
+/** The text of the library-relative [relativePath] below [treeUri], found as a line drawing is; throws when it cannot be read. */
+suspend fun readLibraryText(resolver: ContentResolver, treeUri: String, relativePath: String): String = withContext(Dispatchers.IO) {
+    val document = documentUri(resolver, treeUri.toUri(), relativePath, requirePdf = false)
+    resolver.openInputStream(document)?.use { it.readBytes().decodeToString() } ?: throw FileNotFoundException("no stream for $relativePath")
 }
 
 /** Resolves the library-relative [path] below [tree] to its document URI, walking display names; a PDF unless [requirePdf] is false. */

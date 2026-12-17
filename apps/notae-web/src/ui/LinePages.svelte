@@ -4,6 +4,8 @@
   // for a width is `width` CSS pixels wide (linePageWidth: the notation size, or less to keep the
   // side margins), centred. An old one (`width` null) is as wide as the window up to MAX_WIDTH. Every line has its height from the start; only those near the window are drawn.
   // With White background (`white`, dark theme only) the music is black on white instead, beside the lines too.
+  // With a bar map (`onPick`), the notes on bars have numbered markers over their bars (`marks`); a bar is picked
+  // by a tap while `picking`, or by holding it (or the context menu) at any time (#215).
   import { tick, untrack } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
@@ -18,6 +20,10 @@
     white = false,
     onLine,
     onBeyond,
+    marks = [],
+    onMark,
+    picking = false,
+    onPick,
   }: {
     doc: PDFDocumentProxy;
     /** Each line's size in points. */
@@ -31,7 +37,21 @@
     onLine: (line: number) => void;
     /** A turn past the last line (1) or before the first (-1). */
     onBeyond: (by: number) => void;
+    /** The notes on bars: the line each is on, from 0, where across it (a part of its width), and its number. */
+    marks?: { line: number; x: number; number: number; bar: number; label: string }[];
+    onMark?: (bar: number) => void;
+    /** A tap on a line picks a bar (Note). */
+    picking?: boolean;
+    /** A bar was picked on [line] at [x], a part of its width; without it bars cannot be picked. */
+    onPick?: (line: number, x: number) => void;
   } = $props();
+
+  /** How long a press is held before it picks a bar, and how far it may move. */
+  const HOLD_MILLIS = 500;
+  const HOLD_SLOP = 10;
+  let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
+  /** A hold picked a bar: the click that ends it is not a tap. */
+  let held = false;
 
   /** Wider, the notes are larger than print needs and fewer lines fit. */
   const MAX_WIDTH = 900;
@@ -93,6 +113,67 @@
     };
   });
 
+  /** Shows [line] at the top of the window. */
+  export function show(line: number): void {
+    const box = list?.children[line] as HTMLElement | undefined;
+    if (list && box) list.scrollTop = box.offsetTop;
+  }
+
+  function pickAt(line: number, event: MouseEvent): void {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (box.width > 0) onPick?.(line, (event.clientX - box.left) / box.width);
+  }
+
+  function stopHold(): void {
+    if (hold !== null) clearTimeout(hold.timer);
+    hold = null;
+  }
+
+  function pressed(line: number, event: PointerEvent): void {
+    held = false;
+    stopHold();
+    if (onPick === undefined || !event.isPrimary || event.button > 0) return;
+    const target = event.currentTarget as HTMLElement;
+    const { clientX, clientY } = event;
+    hold = {
+      x: clientX,
+      y: clientY,
+      timer: setTimeout(() => {
+        hold = null;
+        held = true;
+        const box = target.getBoundingClientRect();
+        if (box.width > 0) onPick?.(line, (clientX - box.left) / box.width);
+      }, HOLD_MILLIS),
+    };
+  }
+
+  function moved(event: PointerEvent): void {
+    if (hold !== null && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > HOLD_SLOP)
+      stopHold();
+  }
+
+  function clicked(line: number, event: MouseEvent): void {
+    if (held) {
+      held = false;
+      event.stopPropagation();
+    } else if (picking && onPick !== undefined) {
+      event.stopPropagation();
+      pickAt(line, event);
+    }
+  }
+
+  /** A right click, or a touch browser's own hold: the same as holding. */
+  function menu(line: number, event: MouseEvent): void {
+    if (onPick === undefined) return;
+    event.preventDefault();
+    stopHold();
+    if (held) return;
+    held = true;
+    pickAt(line, event);
+  }
+
+  $effect(() => stopHold);
+
   const sizeOf = (points: { w: number; h: number }) =>
     pageCssSize(
       points,
@@ -106,16 +187,45 @@
   {#if width > 0 && ink !== undefined}
     {#each sizes as points, index (index)}
       {@const size = sizeOf(points)}
-      <PageCanvas
-        {doc}
-        number={index + 1}
-        w={size.w}
-        h={size.h}
-        label={t('viewer_line_description', index + 1, sizes.length)}
-        lazy
-        root={list ?? undefined}
-        ink={white ? undefined : ink}
-      />
+      <!-- Picking a bar is also open to the keyboard through the list of notes; the lines are pictures. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="line"
+        class:picking={picking && onPick !== undefined}
+        onpointerdown={(event) => pressed(index, event)}
+        onpointermove={moved}
+        onpointerup={stopHold}
+        onpointercancel={stopHold}
+        onpointerleave={stopHold}
+        onclick={(event) => clicked(index, event)}
+        oncontextmenu={(event) => menu(index, event)}
+      >
+        <PageCanvas
+          {doc}
+          number={index + 1}
+          w={size.w}
+          h={size.h}
+          label={t('viewer_line_description', index + 1, sizes.length)}
+          lazy
+          root={list ?? undefined}
+          ink={white ? undefined : ink}
+        />
+        {#each marks.filter((mark) => mark.line === index) as mark (mark.bar)}
+          <button
+            type="button"
+            class="bar-mark"
+            style:left="{mark.x * 100}%"
+            aria-label={mark.label}
+            onpointerdown={(event) => event.stopPropagation()}
+            onclick={(event) => {
+              event.stopPropagation();
+              onMark?.(mark.bar);
+            }}
+          >
+            {mark.number}
+          </button>
+        {/each}
+      </div>
     {/each}
   {/if}
 </div>
@@ -134,8 +244,44 @@
     color-scheme: light;
     background: var(--paper);
   }
-  .lines > :global(.page) {
+  .line {
+    position: relative;
+    width: fit-content;
     margin: 0 auto;
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .line.picking {
+    cursor: crosshair;
+  }
+  .line > :global(.page) {
     box-shadow: none;
+  }
+  /* A note on a bar: a small numbered disc over the middle of the bar, at the top of its line. */
+  .bar-mark {
+    position: absolute;
+    top: 2px;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border: none;
+    border-radius: 11px;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* The target is 44 px around the disc. */
+  .bar-mark::before {
+    content: '';
+    position: absolute;
+    inset: -11px;
   }
 </style>
