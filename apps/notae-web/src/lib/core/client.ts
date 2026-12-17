@@ -7,8 +7,8 @@ import type { QrMatrix, QrPayload, Row, Snapshot } from './types';
 const FLUSH_WAIT_MS = 250;
 
 /**
- * The core, compiled here and sent to each Worker (#177). index.html starts its download before any script runs (the
- * preload in vite.config.ts); this fetch takes that download, so it is not made again and not left unused.
+ * The core, compiled here and sent to each Worker (#177), from the download index.html's inline script started
+ * (vite.config.ts), so it is downloaded once; without that script (the dev server), from a fetch of its own.
  */
 let compiled: Promise<WebAssembly.Module> | null = null;
 
@@ -48,7 +48,11 @@ export class CoreClient {
       type: 'module',
     });
     const client = new CoreClient(worker, onMessage);
-    compiled ??= WebAssembly.compileStreaming(fetch(coreUrl));
+    if (compiled === null) {
+      const started = window.notaeCore;
+      window.notaeCore = undefined; // a response is read once: a retry downloads again
+      compiled = WebAssembly.compileStreaming(started ?? fetch(coreUrl));
+    }
     compiled.then(
       (module) => client.send({ type: 'core', module }),
       (error: unknown) => {
