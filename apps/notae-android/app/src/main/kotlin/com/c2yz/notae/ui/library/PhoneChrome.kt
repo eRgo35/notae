@@ -148,6 +148,7 @@ internal fun CompactLibrary(
     composerSheet: Boolean,
     onComposerSheet: (Boolean) -> Unit,
     selection: SelectionChrome?,
+    menu: LibraryMenu,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -164,7 +165,7 @@ internal fun CompactLibrary(
         var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection) { sortSet = it }
+                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu, { filterSheet = FilterSheet.LAYOUT }) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
@@ -344,6 +345,8 @@ private fun TitleBar(
     large: Dp,
     fraction: Float,
     selection: SelectionChrome?,
+    menu: LibraryMenu,
+    onLayout: () -> Unit,
     onSortSet: (ScoreSort) -> Unit,
 ) {
     val c = NotaeTheme.colors
@@ -388,7 +391,7 @@ private fun TitleBar(
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
                     SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction, onSortSet)
                 } else {
-                    OverflowMenu(onAction)
+                    OverflowMenu(snapshot, menu, onLayout, onAction)
                 }
             }
         }
@@ -462,15 +465,11 @@ internal fun LargeTitle(
     )
 }
 
-/** ⋮: Settings. Scan library lives in Settings › Library, and the layout behind the filter row's button. */
+/** ⋮: the library's own items ([LibraryMenuItems]), then Settings. Scan library lives in Settings › Library. */
 @Composable
-private fun OverflowMenu(onAction: (Action) -> Unit) {
+private fun OverflowMenu(snapshot: Snapshot, menu: LibraryMenu, onLayout: () -> Unit, onAction: (Action) -> Unit) {
     val c = NotaeTheme.colors
     var open by remember { mutableStateOf(false) }
-    val choose = { action: Action ->
-        open = false
-        onAction(action)
-    }
     Box {
         IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), { open = true })
         DropdownMenu(
@@ -479,9 +478,58 @@ private fun OverflowMenu(onAction: (Action) -> Unit) {
             shape = RoundedCornerShape(20.dp),
             containerColor = c.card,
         ) {
-            MenuItem(stringResource(R.string.screen_settings), painterResource(R.drawable.ic_settings), { choose(Action.OpenSettings) })
+            val close = { open = false }
+            LibraryMenuItems(snapshot, menu, onLayout, onAction, close)
+            MenuTextItem(stringResource(R.string.screen_settings), {
+                close()
+                onAction(Action.OpenSettings)
+            })
         }
     }
+}
+
+/**
+ * What the library's ⋮ offers besides Layout (#186): Select ([onSelect]; null where there is nothing of the kind to
+ * pick, as on Sets), disabled while no score is shown ([canSelect] false).
+ */
+internal class LibraryMenu(val onSelect: (() -> Unit)?, val canSelect: Boolean)
+
+/**
+ * The library's own ⋮ items, on a phone and a tablet (#186), text only as in One UI: Select, Layout with the layout chosen
+ * at the end of its row (opening the layout sheet, [onLayout]), and on Sets Export sets. Each closes the menu ([close]).
+ */
+@Composable
+internal fun LibraryMenuItems(snapshot: Snapshot, menu: LibraryMenu, onLayout: () -> Unit, onAction: (Action) -> Unit, close: () -> Unit) {
+    menu.onSelect?.let { select ->
+        MenuTextItem(stringResource(R.string.selection_select), {
+            close()
+            select()
+        }, enabled = menu.canSelect)
+    }
+    MenuTextItem(stringResource(R.string.library_layout), {
+        close()
+        onLayout()
+    }, value = layoutName(snapshot.layout.libraryView))
+    if (snapshot.sectionKey == "sets") {
+        MenuTextItem(stringResource(R.string.settings_export), {
+            close()
+            onAction(Action.ExportSets)
+        })
+    }
+}
+
+/** A text-only row of a ⋮ menu, as One UI draws them: a 16 sp label, and a [value] at its end in the accent colour. */
+@Composable
+internal fun MenuTextItem(label: String, onClick: () -> Unit, value: String? = null, enabled: Boolean = true) {
+    val c = NotaeTheme.colors
+    DropdownMenuItem(
+        text = { Text(label, fontSize = 16.sp) },
+        onClick = onClick,
+        trailingIcon = value?.let { { Text(it, color = c.accent, fontSize = 14.sp) } },
+        enabled = enabled,
+        colors = MenuDefaults.itemColors(textColor = c.foreground, disabledTextColor = c.muted),
+        modifier = Modifier.heightIn(min = 52.dp),
+    )
 }
 
 /** A row of the toolbar's drop-down menus: a 24 dp icon and a 16 sp label, at least 52 dp tall. */

@@ -230,15 +230,15 @@ class PhoneLayoutTest {
         compose.onNodeWithContentDescription("Choose section, All sections").assertIsDisplayed()
         compose.onNodeWithContentDescription("Choose composer, All composers").assertIsDisplayed()
         compose.onNodeWithContentDescription("Sort by, Number").assertIsDisplayed()
-        // The layout button scrolls with the chips, after them.
-        compose.onNodeWithContentDescription("Layout, Normal").performScrollTo().assertIsDisplayed()
+        // The layout lives in ⋮ (#186), not in the filter row.
+        compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
 
         shown = Fixture.sectioned().copy(librarySection = 1u, layout = Fixture.layout.copy(scoreSort = ScoreSort.TITLE, libraryView = LibraryView.LIST))
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Choose section, Boże Narodzenie").assertIsDisplayed()
         // Past the long section's chip, the row scrolls to it.
         compose.onNodeWithContentDescription("Sort by, Title").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Layout, Compact").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
 
         shown = Fixture.library()
         compose.waitForIdle()
@@ -246,17 +246,51 @@ class PhoneLayoutTest {
         compose.onNodeWithContentDescription("Sort by", substring = true).assertIsDisplayed()
     }
 
+    /** ⋮ › Layout, its value at the end of the row, opens the Compact, Normal and Relaxed sheet (#186). */
     @Test
-    fun layout_button_chooses_compact_normal_or_relaxed() {
+    fun layout_in_the_menu_chooses_compact_normal_or_relaxed() {
         show(Fixture.library())
 
-        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Normal").assertIsDisplayed()
+        compose.onNodeWithText("Layout").performClick()
         compose.onNode(hasText("Normal") and radio).assertIsSelected()
         compose.onNode(hasText("Relaxed") and radio).performClick()
-        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Layout").performClick()
         compose.onNode(hasText("Compact") and radio).performClick()
 
         assertEquals(listOf(Action.SetLibraryView(LibraryView.RELAXED), Action.SetLibraryView(LibraryView.LIST)), actions)
+    }
+
+    /** The score tabs' ⋮ (#186): Select, Layout with its value, Settings; text only, no Export sets. */
+    @Test
+    fun score_tabs_menu_has_select_layout_and_settings() {
+        show(Fixture.library().withView(LibraryView.RELAXED))
+        for (key in listOf("all", "composer:bach", "recent", "favorites")) {
+            shown = Fixture.library().withView(LibraryView.RELAXED).copy(sectionKey = key)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("More options").performClick()
+            for (item in listOf("Select", "Layout", "Relaxed", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
+            compose.onNodeWithText("Export sets").assertDoesNotExist()
+            compose.onNodeWithText("Settings").performClick()
+        }
+
+        assertEquals(List(4) { Action.OpenSettings }, actions)
+    }
+
+    /** The Sets ⋮ (#186): Layout, Export sets, Settings. */
+    @Test
+    fun sets_menu_has_layout_export_and_settings() {
+        show(Fixture.sets())
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        for (item in listOf("Layout", "Normal", "Export sets", "Settings")) compose.onNodeWithText(item).assertIsDisplayed()
+        // Sets have no selection mode of their own yet.
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        compose.onNodeWithText("Export sets").performClick()
+
+        assertEquals(listOf<Action>(Action.ExportSets), actions)
     }
 
     /** A set has its own order: no filters there, nor on Recent and Favorites. */
@@ -437,14 +471,14 @@ class PhoneLayoutTest {
         assertTrue("one row of chips: $row", row.bottom - row.top <= 56.dp)
     }
 
-    /** The layout button scrolls with the chips instead of sitting over the last one, and a long section is capped. */
+    /** The chips scroll in their row, and a long section is capped. */
     @Test
     @Config(qualifiers = "pl-w360dp-h640dp-xhdpi", fontScale = 1.3f)
     fun the_chip_row_scrolls_whole_and_caps_a_long_section() {
         show(longSections.copy(sectionKey = "composer:palestrina", librarySection = 1u))
 
         val inRow = hasAnyAncestor(hasScrollAction() and hasAnyAncestor(hasTestTag(FILTER_ROW_TAG)))
-        compose.onNode(hasContentDescription("Układ", substring = true) and inRow).assertExists()
+        compose.onNode(hasContentDescription("Wybierz dział", substring = true) and inRow).assertExists()
         val chip = compose.onNodeWithContentDescription("Wybierz dział", substring = true).getBoundsInRoot()
         assertTrue("the section chip is capped: ${chip.right - chip.left}", chip.right - chip.left <= 240.dp)
     }

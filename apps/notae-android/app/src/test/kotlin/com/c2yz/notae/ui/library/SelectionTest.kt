@@ -17,6 +17,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -459,13 +461,73 @@ class SelectionTest {
         }
     }
 
+    /**
+     * ⋮ › Select (#186) opens the selection mode with nothing picked: "0 selected", All unticked, a check circle on every
+     * tile and the actions disabled until a pick. Putting the last pick back keeps the mode; Back leaves it.
+     */
+    @Test
+    fun select_in_the_menu_starts_with_nothing_picked() {
+        show()
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Select").performClick()
+
+        compose.onNodeWithText("0 selected").assertIsDisplayed()
+        compose.onNodeWithTag(SELECT_ALL_TAG).assertIsDisplayed().assertIsOff()
+        assertTrue(compose.onAllNodesWithTag(CHECK_CIRCLE_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        for (label in listOf("Favorite", "Add to set", "Share", "Details")) compose.onNodeWithText(label).assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Agnus Dei").performClick()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithText("Favorite").assertIsEnabled()
+        compose.onNodeWithContentDescription("Agnus Dei").performClick()
+        compose.onNodeWithText("0 selected").assertIsDisplayed()
+        // All, then All again, picks every score and then none, still selecting.
+        compose.onNodeWithTag(SELECT_ALL_TAG).performClick()
+        compose.onNodeWithText("${Fixture.rows.size} selected").assertIsDisplayed()
+        compose.onNodeWithTag(SELECT_ALL_TAG).performClick()
+        compose.onNodeWithText("0 selected").assertIsDisplayed()
+        assertTrue("picking opens nothing: $actions", actions.isEmpty())
+
+        back()
+
+        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
+    }
+
+    /** On a tablet Select is in the header's ⋮ beside Search, with Layout. */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun tablet_select_in_the_header_menu() {
+        show()
+
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Select").performClick()
+
+        compose.onNodeWithText("0 selected").assertIsDisplayed()
+        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Details").assertIsNotEnabled()
+    }
+
+    /** Select's mode with nothing picked survives a turn of the window, as the picks do. */
+    @Test
+    fun an_empty_selection_mode_is_saved() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        val state = SelectionState().apply { start() }
+        val saved = with(SelectionState.Saver) { scope.save(state) } ?: error("nothing saved")
+        val restored = SelectionState.Saver.restore(saved) ?: error("nothing restored")
+
+        assertTrue(restored.selecting)
+        assertEquals(emptySet<String>(), restored.ids)
+        restored.clear()
+        assertFalse(restored.selecting)
+    }
+
     /** A few thousand picks would push the activity's saved state past its limit: past the cap, none are saved (M5). */
     @Test
     fun a_huge_selection_is_not_saved() {
         val scope = androidx.compose.runtime.saveable.SaverScope { true }
         fun saved(count: Int) = with(SelectionState.Saver) { scope.save(SelectionState(List(count) { "key-$it" }.toSet())) } as List<*>? ?: emptyList<Any>()
 
-        assertEquals(SAVED_PICKS_MAX, saved(SAVED_PICKS_MAX).size)
-        assertEquals(emptyList<Any>(), saved(SAVED_PICKS_MAX + 1))
+        assertEquals(SAVED_PICKS_MAX, saved(SAVED_PICKS_MAX).count { it is String })
+        assertEquals(0, saved(SAVED_PICKS_MAX + 1).count { it is String })
     }
 }

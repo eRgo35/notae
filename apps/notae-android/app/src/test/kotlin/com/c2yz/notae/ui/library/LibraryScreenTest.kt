@@ -203,8 +203,9 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(GRID_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LIST_TAG).assertDoesNotExist()
-        // The header's layout button offers all three layouts, as Settings does, the current one ticked.
-        compose.onNodeWithContentDescription("Layout, Normal").performClick()
+        // ⋮ › Layout (#186) opens the sheet of all three layouts, as Settings offers them, the current one checked.
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Layout").performClick()
         compose.onNodeWithText("Relaxed").performClick()
         assertEquals(listOf<Action>(Action.SetLibraryView(LibraryView.RELAXED)), actions)
 
@@ -213,10 +214,47 @@ class LibraryScreenTest {
 
         compose.onNodeWithTag(LIST_TAG).assertIsDisplayed()
         compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Layout, Compact").performClick()
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Compact").assertIsDisplayed()
+        compose.onNodeWithText("Layout").performClick()
         compose.onNodeWithText("Normal").performClick()
         assertEquals(LibraryView.GRID, (actions.last() as Action.SetLibraryView).view)
         compose.assertAllClickablesLabelled()
+    }
+
+    /**
+     * The header's ⋮ beside Search (#186): Select and Layout on the score tabs, Layout and Export sets on Sets, Layout
+     * in an open set; Settings stays in the side menu. No layout button of its own in the header or the filter row.
+     */
+    @Test
+    fun the_header_menu_holds_select_and_layout() {
+        show(Fixture.library())
+        for (key in listOf("all", "composer:bach", "recent", "favorites")) {
+            shown = Fixture.library().copy(sectionKey = key)
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
+            compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+            for (item in listOf("Select", "Layout", "Normal")) compose.onNodeWithText(item).assertIsDisplayed()
+            compose.onNodeWithText("Export sets").assertDoesNotExist()
+            compose.onAllNodesWithText("Settings").assertCountEquals(1)
+            compose.onNodeWithText("Select").performClick()
+            compose.onNodeWithText("0 selected").assertIsDisplayed()
+        }
+
+        shown = Fixture.sets()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Layout").assertIsDisplayed()
+        compose.onNodeWithText("Select").assertDoesNotExist()
+        compose.onNodeWithText("Export sets").performClick()
+        assertEquals(listOf<Action>(Action.ExportSets), actions)
+
+        shown = Fixture.palmSunday()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Layout", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Layout").assertIsDisplayed()
     }
 
     @Test
