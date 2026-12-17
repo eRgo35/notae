@@ -9,7 +9,7 @@
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
   import { download, exportFile, shareScores, shareSet } from './lib/share';
-  import { screenChange } from './lib/motion';
+  import { screenChange, type ScreenMotion } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
@@ -28,7 +28,7 @@
   import Viewer from './ui/Viewer.svelte';
   import { opfsDir } from './worker/dir';
 
-  type Block = { message: string; action: 'take_over' | 'reload' | null };
+  type Block = { title?: string; message: string; action: 'take_over' | 'reload' | null };
 
   let block = $state<Block | null>(null);
   let snapshot = $state.raw<Snapshot | null>(null);
@@ -106,7 +106,8 @@
     guard = await acquireTab();
     guard.onTaken(() => stop({ message: t('web_taken_over'), action: 'reload' }));
     if (guard.state === 'held') run();
-    else block = { message: t('web_other_tab'), action: 'take_over' };
+    else
+      block = { title: t('web_other_tab'), message: t('web_other_tab_why'), action: 'take_over' };
   }
 
   function run(): void {
@@ -193,16 +194,32 @@
     Search: 1,
     Settings: 1,
     Licenses: 2,
-    Viewer: 3,
   };
   const screenOf = (s: Snapshot) => (s.viewer !== null ? 'Viewer' : s.screen.type);
 
-  /** Which way the page travels from [from] to [to]: null when it stays or either is not a screen that moves. */
-  function travel(from: Snapshot | null, to: Snapshot): 'forward' | 'back' | null {
+  /** The library's sections the side menu picks among, which cross-fade (W1, #214). */
+  const MENU_SECTIONS = ['all', 'recent', 'favorites', 'sets'];
+  const isSet = (key: string) => key.startsWith('set:');
+
+  /**
+   * How the page moves from [from] to [to]: null when it stays or either is not a screen that moves. A score comes
+   * over the screen it opens from and goes away the same way; so does a set, beside the side menu (W1, #214).
+   */
+  function travel(from: Snapshot | null, to: Snapshot): ScreenMotion | null {
     if (from === null) return null;
-    const [a, b] = [depth[screenOf(from)], depth[screenOf(to)]];
-    if (a === undefined || b === undefined || screenOf(from) === screenOf(to)) return null;
-    return b < a ? 'back' : 'forward';
+    const [a, b] = [screenOf(from), screenOf(to)];
+    if (a !== b && b === 'Viewer') return 'over';
+    if (a !== b && a === 'Viewer') return 'away';
+    if (a === 'Library' && b === 'Library') {
+      const [was, now] = [from.section_key, to.section_key];
+      if (was === now) return null;
+      if (!isSet(was) && isSet(now)) return 'over-content';
+      if (isSet(was) && now === 'sets') return 'away-content';
+      return MENU_SECTIONS.includes(now) ? 'fade' : null;
+    }
+    const [da, db] = [depth[a], depth[b]];
+    if (da === undefined || db === undefined || a === b) return null;
+    return db < da ? 'back' : 'forward';
   }
 
   /** The snapshot a screen change will show once the old screen is captured; later ones replace it. */
@@ -627,6 +644,7 @@
   <!-- Keyed: a new block gets a button that was not pressed yet. -->
   {#key block}
     <Blocked
+      title={block.title ?? null}
       message={block.message}
       action={block.action === 'take_over'
         ? t('web_take_over')

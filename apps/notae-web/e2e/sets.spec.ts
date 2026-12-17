@@ -439,6 +439,17 @@ async function newSet(page: Page, name: string): Promise<void> {
   await expect(dialog).toBeHidden();
   await section(page, 'All').click();
   await expect(page.locator('.groups li')).toHaveCount(12);
+  await screenSettled(page);
+}
+
+/**
+ * Waits for a screen change to end (#214: the sections cross-fade, a set slides in): until then the page takes no
+ * presses and its rows are not where they will be, so a drag or a long press by the mouse must wait for it.
+ */
+async function screenSettled(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.screenChange ?? null))
+    .toBeNull();
 }
 
 const tile = (page: Page, title: RegExp) =>
@@ -543,6 +554,8 @@ test('a set row is dragged in place by its handle', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: /Drag/ }).click();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /^Drag/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Drag', level: 1 })).toBeVisible();
+  await screenSettled(page);
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
@@ -634,6 +647,8 @@ test('Escape during a set row drag ends the drag and stays in the set', async ({
   await page.getByRole('dialog').getByRole('button', { name: /Hold/ }).click();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /^Hold/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
+  await screenSettled(page);
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   const firstTitle = (await rows.first().locator('.title').textContent())!.trim();

@@ -726,6 +726,9 @@ test('Notation size steps the notes a fifth at a time, only line by line, and st
     .querySelector<HTMLButtonElement>('.bar button[aria-label="Page layout and size"]')!
     .click();
   await vi.waitFor(() => expect(document.querySelector('dialog[open]')).not.toBeNull());
+  // Measured at full size, once the menu has grown from its button (#214).
+  for (const animation of document.querySelector('dialog[open]')!.getAnimations())
+    animation.finish();
   for (const name of ['Smaller notation', 'Larger notation']) {
     const button = stepper(name)!.getBoundingClientRect();
     expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(48);
@@ -1015,7 +1018,7 @@ test('reduced_motion_turns_without_slide', async () => {
 
 /** A screen change running, as motion.ts screenChange marks it on the page's root for its whole time. */
 function screenChanging(): () => void {
-  document.documentElement.dataset.screenChange = 'forward';
+  document.documentElement.dataset.screenChange = 'over';
   return () => delete document.documentElement.dataset.screenChange;
 }
 /** A click as the browser gives it during a view transition: to the page's root, at [x] and [y]. */
@@ -1069,7 +1072,7 @@ test('#168: a root tap while the viewer is closing (a change back) does not turn
   show(viewerOf(PDF_ONLY));
   await onPage(1);
   const { area, y } = middleOf();
-  document.documentElement.dataset.screenChange = 'back';
+  document.documentElement.dataset.screenChange = 'away';
   try {
     rootClick(area.right - 10, y);
     await settled();

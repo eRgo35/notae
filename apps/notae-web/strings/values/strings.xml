@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Strings only the web app shows. The rest come from the Android app's strings.xml. -->
 <resources>
-    <string name="web_other_tab">Notæ is open in another tab.</string>
-    <string name="web_take_over">Use here</string>
+    <string name="web_other_tab">Notæ is open in another tab</string>
+    <string name="web_other_tab_why">One tab at a time, so your data doesn’t get mixed up.</string>
+    <string name="web_take_over">Use it here</string>
     <string name="web_taken_over">Notæ was opened in another tab.</string>
     <string name="web_unsupported">This browser cannot keep Notæ’s library. Use a current Safari, Chrome, Edge or Firefox.</string>
     <string name="web_failed">Notæ stopped: %1$s</string>

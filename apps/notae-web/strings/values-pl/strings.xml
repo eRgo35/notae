@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="web_other_tab">Notæ jest otwarte w innej karcie.</string>
+    <string name="web_other_tab">Notæ jest otwarte w innej karcie</string>
+    <string name="web_other_tab_why">Jedna karta naraz, żeby dane się nie pomieszały.</string>
     <string name="web_take_over">Użyj tutaj</string>
     <string name="web_taken_over">Notæ otwarto w innej karcie.</string>
     <string name="web_unsupported">Ta przeglądarka nie może przechowywać biblioteki Notæ. Użyj aktualnego Safari, Chrome, Edge lub Firefoksa.</string>

@@ -6,6 +6,7 @@
  */
 export const motion = {
   short: 120,
+  quick: 150,
   medium: 220,
   long: 300,
   fadeOut: 90,
@@ -23,20 +24,51 @@ export function duration(ms: number): number {
   return reducedMotion() ? 0 : ms;
 }
 
+/**
+ * Starts the page's scroll-driven animations again (the large title's fold), so each reads the page now. Chromium keeps
+ * one where it was when the page scrolled back and stopped scrolling at all within a view transition (a long list
+ * scrolled down, then a short section): the large title stayed folded away (#214).
+ */
+function rereadScroll(): void {
+  for (const animation of document.getAnimations()) {
+    if (animation.timeline === null || animation.timeline === document.timeline) continue;
+    animation.cancel();
+    animation.play();
+  }
+}
+
 /** The screen changes started: only the last one clears the direction it left on the page. */
 let changes = 0;
 
 /**
- * Shows another screen with [update], which must change the page before it returns: a shared-axis change, deeper
- * ([direction] 'forward') or back, with a view transition where the browser has them and look.css's fade in where it
- * does not. Resolves once the page has changed.
+ * How a screen changes (look.css): 'forward' and 'back' along the shared axis (Settings, Search); 'over' slides the new
+ * screen in from the right over the old one and 'away' slides the old one off to the right (a score, W1 #214), the
+ * whole window, or with '-content' only what is beside the side menu, which stays still (a set); 'fade' cross-fades
+ * the content beside the still side menu (the library's sections).
  */
-export function screenChange(update: () => void, direction: 'forward' | 'back'): Promise<void> {
+export type ScreenMotion =
+  'forward' | 'back' | 'over' | 'away' | 'over-content' | 'away-content' | 'fade';
+
+/**
+ * Shows another screen with [update], which must change the page before it returns, moving as [direction] says, with
+ * a view transition where the browser has them and look.css's fade in where it does not. Resolves once the page has
+ * changed.
+ */
+export function screenChange(update: () => void, direction: ScreenMotion): Promise<void> {
   const root = document.documentElement;
   const change = ++changes;
   const done = () => {
-    if (change === changes) delete root.dataset.screenChange;
+    if (change !== changes) return;
+    delete root.dataset.screenChange;
+    root.style.removeProperty('--screen-still');
+    rereadScroll();
   };
+  // Where the content starts, right of what stays still (look.css [data-screen-still]): a set slides in from the
+  // window's edge to there, cut off at it.
+  const still = document.querySelector('[data-screen-still]');
+  if (direction.endsWith('-content') && still !== null)
+    root.style.setProperty('--screen-still', `${still.getBoundingClientRect().right}px`);
+  else root.style.removeProperty('--screen-still');
   if (typeof document.startViewTransition === 'function') {
     root.dataset.screenChange = direction;
     const transition = document.startViewTransition(update);

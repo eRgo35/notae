@@ -41,7 +41,7 @@
   }
 </script>
 
-<nav class="sidebar" class:rail aria-label={t('web_sections')}>
+<nav class="sidebar" class:rail aria-label={t('web_sections')} data-screen-still>
   <div class="panel"></div>
   <div class="head">
     <button

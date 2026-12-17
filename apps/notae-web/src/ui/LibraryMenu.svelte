@@ -283,12 +283,13 @@
     background: var(--surface);
     box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
     transform-origin: top right;
-    animation: menu-in var(--motion-short) var(--ease-standard);
+    /* It grows from its button, fading in (W1, #214). */
+    animation: menu-in var(--motion-quick) var(--ease-emphasized);
   }
   @keyframes menu-in {
     from {
       opacity: 0;
-      transform: scale(0.92);
+      transform: scale(0.95);
     }
   }
   /* Less motion: it fades in where it stands. */
