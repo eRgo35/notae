@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,7 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -62,15 +64,27 @@ internal enum class Change {
 internal class SharedBars {
     private val bars = mutableStateListOf<Pair<ScreenPart, String>>()
 
+    /** Where each still bar ([screenBar]) is, in the window. */
+    private val stills = mutableStateMapOf<Pair<ScreenPart, String>, Rect>()
+
     fun add(bar: Pair<ScreenPart, String>) {
         bars += bar
     }
 
+    fun place(bar: Pair<ScreenPart, String>, at: Rect) {
+        stills[bar] = at
+    }
+
     fun remove(bar: Pair<ScreenPart, String>) {
         bars -= bar
+        stills -= bar
     }
 
     fun elsewhere(part: ScreenPart, key: String): Boolean = bars.any { it.second == key && it.first !== part }
+
+    /** Where the other screen's still bars are that [part] has none of: [part] slides over them and off them. */
+    fun stillsUnder(part: ScreenPart): List<Rect> =
+        stills.filter { (bar, _) -> bar.first !== part && bars.none { it.first === part && it.second == bar.second } }.values.toList()
 }
 
 /**
@@ -133,6 +147,18 @@ internal class ScreenPart(
     val barsShown: Boolean
         get() = whole || if (run?.entering != false) time() >= HALF else time() > HALF
 
+    /**
+     * Whether this screen's bar that the other screen has too shows: the coming screen's from the change's first frame, so
+     * what differs between the two (the section chosen) changes on the tap (#181). Back draws the going screen on top, its
+     * background over the one below for the first half, so there the going screen's shows until the half ([barsShown]).
+     */
+    val sharedShown: Boolean
+        get() = when {
+            whole -> true
+            change == Change.Pop || change == Change.PredictivePop -> barsShown
+            else -> run?.entering != false
+        }
+
     /** A bar of this screen alone, or text that changes: fades out over the first half going, in over the second half coming. */
     val fadeAlpha: Float get() = if (whole) 1f else ((time() - HALF) / HALF).coerceIn(0f, 1f)
 }
@@ -170,34 +196,46 @@ internal fun ScreenFrame(motion: ScreenMotion, content: @Composable () -> Unit) 
 /**
  * The screen's background, behind its bars and around its content: shown with the bars (the going screen's in the first
  * half of a change, the coming one's in the second) and never over the content's place, which the content fills with
- * its own background ([screenContent]). Outside Navigation 3 (a screen alone in a test) it is a plain background.
+ * its own background ([screenContent]). Over the other screen's still bars it lacks (the rail under Settings), it
+ * reaches only as far as its content has slid, so it slides over them and off them with the content (#181). Outside
+ * Navigation 3 (a screen alone in a test) it is a plain background.
  */
 internal fun Modifier.screenBackground(color: Color): Modifier = composed {
     val part = LocalScreenPart.current ?: return@composed background(color)
     onGloballyPositioned { part.origin = it.positionInWindow() }.drawBehind {
         if (!part.barsShown) return@drawBehind
-        val hole = part.hole?.translate(-part.origin)
-        if (hole == null) {
-            drawRect(color)
-        } else {
-            clipRect(hole.left, hole.top, hole.right, hole.bottom, ClipOp.Difference) { drawRect(color) }
+        val open = Path()
+        part.hole?.translate(-part.origin)?.let { open.addRect(it) }
+        // The screen as its content has slid, and what of the still bars lies outside it.
+        val shift = part.away * part.end * size.width
+        part.bars.stillsUnder(part).map { it.translate(-part.origin) }.forEach { bar ->
+            if (bar.left < shift) open.addRect(Rect(bar.left, bar.top, minOf(bar.right, shift), bar.bottom))
+            if (bar.right > size.width + shift) open.addRect(Rect(maxOf(bar.left, size.width + shift), bar.top, bar.right, bar.bottom))
         }
+        clipPath(open, ClipOp.Difference) { drawRect(color) }
     }
 }
 
 /**
  * A bar, or a control in one, by [key]: the rail, the bottom bar, the top bar's Search. When the other screen of a
- * change has a bar with the same [key], it does not move or fade: the going screen's shows for the first half of
- * the change and the coming screen's for the second. A bar only one screen has fades through ([screenFade]).
+ * change has a bar with the same [key], it does not move or fade: one screen's shows at a time ([ScreenPart.sharedShown]).
+ * A bar only one screen has fades through ([screenFade]), unless it is [still]: the rail and the side menu stay put
+ * under a screen without them that slides over them and off them (#181).
  */
-internal fun Modifier.screenBar(key: String): Modifier = composed {
+internal fun Modifier.screenBar(key: String, still: Boolean = false): Modifier = composed {
     val part = LocalScreenPart.current ?: return@composed this
-    DisposableEffect(part, key) {
-        val bar = part to key
+    val bar = remember(part, key) { part to key }
+    DisposableEffect(bar) {
         part.bars.add(bar)
         onDispose { part.bars.remove(bar) }
     }
-    graphicsLayer { alpha = if (part.bars.elsewhere(part, key)) (if (part.barsShown) 1f else 0f) else part.fadeAlpha }
+    (if (still) onGloballyPositioned { part.bars.place(bar, Rect(it.positionInWindow(), it.size.toSize())) } else Modifier).graphicsLayer {
+        alpha = when {
+            part.bars.elsewhere(part, key) -> if (part.sharedShown) 1f else 0f
+            still -> 1f
+            else -> part.fadeAlpha
+        }
+    }
 }
 
 /**

@@ -26,7 +26,6 @@ import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.details.DETAILS_BODY_TAG
-import com.c2yz.notae.ui.library.RAIL_FADE_MILLIS
 import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
@@ -504,49 +503,120 @@ class ScreenMotionTest {
         }
     }
 
+    /** How many sampled pixels of [strip] right of [from] differ between the window now and [atRest]. */
+    private fun offRest(strip: Rect, from: Float, below: Float, atRest: Bitmap): Int {
+        val window = compose.activity.window.decorView.drawToBitmap()
+        var off = 0
+        for (x in maxOf(strip.left, from).toInt() until strip.right.toInt() step 4) {
+            for (y in below.toInt() until strip.bottom.toInt() step 4) {
+                if (window.getPixel(x, y) != atRest.getPixel(x, y)) off++
+            }
+        }
+        return off
+    }
+
+    /**
+     * Sends [next] and draws its change a frame at a time: on each frame, wherever the opaque side panel does not lie over
+     * the rail's [strip], the rail shows there as it rests in one of its states ([atRest]), never faded nor gone.
+     */
+    private fun assertRailOrPanel(change: String, strip: Rect, atRest: List<Bitmap>, next: Snapshot) {
+        compose.mainClock.autoAdvance = false
+        snapshot = next
+        val frames = List(PANEL_FRAMES * 2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val panelEnd = bounds(sidePanel).filter { it.width > 0f }.maxOfOrNull { it.right + EDGE_SLACK } ?: strip.left
+            atRest.minOf { offRest(strip, panelEnd, strip.top, it) }
+        }
+        finish()
+        assertTrue("$change: the rail shows off its rest beside the panel: $frames", frames.all { it == 0 })
+    }
+
+    // #181: the rail stays opaque under the side panel, which slides over it and off it.
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun the_rail_fades_through_as_the_side_panel_hides_and_shows() {
+    fun the_rail_or_the_side_panel_fills_the_strip_at_every_frame() {
         val shown = Fixture.library()
         val hidden = shown.copy(layout = shown.layout.copy(sidebarCollapsedLandscape = true))
         show(hidden)
-        val area = bounds(rail).single()
-        // The rail as drawn: see-through while it fades, and under the panel while the panel slides over it.
-        fun drawnRail(): android.graphics.Bitmap {
-            val window = compose.activity.window.decorView.drawToBitmap()
-            return android.graphics.Bitmap.createBitmap(window, area.left.toInt(), area.top.toInt(), area.width.toInt(), area.height.toInt())
+        val strip = bounds(rail).single()
+        val atRest = compose.activity.window.decorView.drawToBitmap()
+        assertRailOrPanel("showing the panel", strip, listOf(atRest), shown)
+        assertRailOrPanel("hiding the panel", strip, listOf(atRest), hidden)
+        assertEquals("the rail ends where it was", strip, bounds(rail).single())
+        // Beside the details, the rail as it rests there, without the control that unfolds the menu, which it takes back
+        // as the menu starts to come back.
+        snapshot = selecting(ave)
+        finish()
+        val besideDetails = compose.activity.window.decorView.drawToBitmap()
+        snapshot = shown
+        finish()
+        assertRailOrPanel("the details opening", strip, listOf(besideDetails, atRest), selecting(ave))
+        assertRailOrPanel("the details closing", strip, listOf(besideDetails, atRest), shown)
+    }
+
+    // #181: Settings, which has no rail, slides over the rail and off it: wherever Settings has not slid to, the rail shows
+    // as at rest, never faded.
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun settings_slide_over_the_rail_and_off_it() {
+        val settings = Fixture.library().copy(screen = Screen.Settings)
+        show(Fixture.library())
+        val strip = bounds(rail).single()
+        val railAtRest = compose.activity.window.decorView.drawToBitmap()
+        snapshot = settings
+        finish()
+        // Where Settings' content starts at rest, and the foot of its top bar, whose title fades in place.
+        val folder = hasText("Opening scores")
+        fun folderLeft() = compose.onAllNodes(folder, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.positionInRoot?.x
+        val restLeft = folderLeft() ?: error("Settings shows")
+        val below = bounds(settingsTitle).single().bottom
+        snapshot = Fixture.library()
+        finish()
+
+        for ((change, next) in listOf("Settings opening" to settings, "Settings closing" to Fixture.library())) {
+            compose.mainClock.autoAdvance = false
+            snapshot = next
+            val frames = List(PANEL_FRAMES * 2) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                // Settings' screen as slid: its start edge as far from the window's start as its content from its place.
+                val edge = folderLeft()?.let { it - restLeft } ?: Float.MAX_VALUE
+                offRest(Rect(strip.left, strip.top, minOf(strip.right, edge - EDGE_SLACK), strip.bottom), strip.left, below, railAtRest)
+            }
+            finish()
+            assertTrue("$change: the rail shows off its rest beside Settings: $frames", frames.all { it == 0 })
         }
-        val atRest = drawnRail()
-        // A frame at a time, each composing and drawing.
-        fun frameAt(millis: Long) = repeat((millis / FRAME_MILLIS).toInt()) {
+    }
+
+    // #181: the coming section's side panel shows from the first frame, so the highlight moves on the tap.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun the_side_panel_highlight_moves_on_the_tap() {
+        show(Fixture.sets())
+        val panel = bounds(sidePanel).single()
+        // In the gap after the Sets row's label, on the row's pill when the row is the one chosen.
+        val label = bounds(sets).first { it.right <= panel.right }
+        val x = label.right.toInt() + 8
+        val y = label.center.y.toInt()
+        fun pill() = compose.activity.window.decorView.drawToBitmap().getPixel(x, y)
+        val chosen = pill()
+        snapshot = Fixture.library()
+        finish()
+        val other = pill()
+        assertTrue("the pill shows only on the chosen row", chosen != other)
+
+        compose.mainClock.autoAdvance = false
+        snapshot = Fixture.sets()
+        // Each frame: whether the sets have come (the change has started), and whether Sets is the row chosen.
+        val frames = List(PANEL_FRAMES) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
+            bounds(palmCard).isNotEmpty() to (pill() == chosen)
         }
-        fun drawn() = differing(drawnRail(), atRest, Rect(0f, 0f, atRest.width.toFloat(), atRest.height.toFloat()))
-
-        // Showing the panel: the rail fades out over the first half (looked at three quarters into it, as the change
-        // starts a frame or two after the snapshot), then it goes.
-        compose.mainClock.autoAdvance = false
-        snapshot = shown
-        frameAt(3 * FADE_QUARTER_MILLIS / 2)
-        val fading = bounds(rail)
-        val fadingDiffers = drawn()
-        frameAt(3 * FADE_QUARTER_MILLIS / 2)
-        val gone = bounds(rail)
         finish()
-        assertTrue("the rail is still there early on: $fading", fading.size == 1)
-        assertTrue("the rail is fading out: $fadingDiffers", fadingDiffers > 20)
-        assertTrue("the rail is gone in the second half: $gone", gone.isEmpty())
-
-        // Hiding it: the rail fades in over the second half, where it was.
-        compose.mainClock.autoAdvance = false
-        snapshot = hidden
-        frameAt(3 * FADE_QUARTER_MILLIS)
-        val coming = drawn()
-        finish()
-        assertTrue("the rail is fading in: $coming", coming > 20)
-        assertEquals("the rail ends as it was", 0, drawn())
-        assertEquals("the rail ends where it was", area, bounds(rail).single())
+        assertTrue("the change starts: $frames", frames.any { it.first })
+        assertTrue("Sets is chosen from the change's first frame: $frames", frames.filter { it.first }.all { it.second })
     }
 
     @Test
@@ -713,14 +783,13 @@ class ScreenMotionTest {
         /** Most of the side panel's 250 ms, a frame at a time. */
         const val PANEL_FRAMES = 12
 
+        /** Pixels beside a sliding edge (Settings', the side panel's) left out of the comparison, for its anti-aliasing. */
+        const val EDGE_SLACK = 4f
+
         /** Pixels: what a 16 ms frame moves the content at the start of a slide, well below a jump to where it began. */
         const val TURN_JUMP = 150f
         /** About 100 ms into the 300 ms change, before the emphasized curve has settled the content. */
         const val HALFWAY_STEPS = 3
-        const val FRAME_MILLIS = 16L
-
-        /** A quarter of the rail's fade through: halfway into its first half. */
-        const val FADE_QUARTER_MILLIS = RAIL_FADE_MILLIS / 2L
 
         const val STEP_MILLIS = 40L
 
