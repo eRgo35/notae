@@ -153,6 +153,22 @@ dialog[open]:not(.tour, .menu)::backdrop {
   }
 }
 
+/* A dialog closing (closeDialog() in motion.ts): a copy of it where it stood, its way in played backwards. */
+dialog.leaving {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: hidden;
+  display: grid;
+  gap: var(--space-m);
+  pointer-events: none;
+  animation: dialog-in var(--motion-medium) var(--ease-emphasized) reverse both;
+}
+dialog.leaving::backdrop {
+  pointer-events: none;
+  animation: screen-fade-in var(--motion-medium) linear reverse both;
+}
+
 dialog h2 {
   margin: 0;
   font-size: var(--text-m);

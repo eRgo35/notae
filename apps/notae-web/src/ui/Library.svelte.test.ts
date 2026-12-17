@@ -1,8 +1,10 @@
 import { flushSync, mount, unmount } from 'svelte';
+import { page } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
+import { orientation } from '../lib/orientation.svelte';
 import Library from './Library.svelte';
 
 const snapshot = golden as Snapshot;
@@ -189,4 +191,47 @@ test('Export sets from the ⋮ shows how the export went, there among the sets',
   flushSync();
   expect(status()).toBe('Could not export sets: disk full');
   matchMedia.mockRestore();
+});
+
+test('the details pane slides back out to the right as it closes (#214)', async () => {
+  // A landscape window: a portrait one shows the details in a sheet (#211).
+  await page.viewport(1440, 900);
+  await expect.poll(() => orientation.portrait).toBe(false);
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: query.includes('min-width'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  const shownSection = section('all', 3);
+  const row = shownSection.rows[0]!;
+  const { props } = show({
+    ...shownSection,
+    selection: { row, previous: null, next: null, position: null },
+  });
+  const pane = document.querySelector<HTMLElement>('aside.pane')!;
+  for (const animation of pane.getAnimations()) animation.finish();
+  const box = pane.getBoundingClientRect();
+  props.snapshot = { ...shownSection, selection: null };
+  flushSync();
+  // Still there, where it stood, sliding back to the window's edge over Medium, emphasized, the reverse of its way in.
+  expect(pane.isConnected).toBe(true);
+  expect(pane.getBoundingClientRect().left).toBeCloseTo(box.left, 0);
+  const slide = pane
+    .getAnimations()
+    .find((animation) =>
+      (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform),
+    )!;
+  const timing = slide.effect!.getComputedTiming();
+  expect(timing.duration).toBe(220);
+  expect(timing.direction).toBe('reverse');
+  expect((slide.effect as KeyframeEffect).getKeyframes()[0]).toMatchObject({
+    transform: 'translateX(100%)',
+    easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
+  });
+  for (const animation of pane.getAnimations()) animation.finish();
+  await vi.waitFor(() => expect(pane.isConnected).toBe(false));
 });

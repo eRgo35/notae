@@ -24,7 +24,7 @@
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { glide, places } from '../lib/motion';
+  import { glide, paneOut, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Banner from './Banner.svelte';
@@ -483,7 +483,13 @@
   ondblclickcapture={dblclickCapture}
 >
   {#if wide}
-    <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} />
+    <Sidebar
+      {snapshot}
+      {send}
+      {rail}
+      onToggle={toggleSidebar}
+      inert={!besidePane && detailsShown}
+    />
   {:else if !selecting}
     <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}
@@ -653,7 +659,7 @@
   </main>
   {#if selection !== null && detailsShown}
     {#if besidePane}
-      <aside class="pane">
+      <aside class="pane" out:paneOut|global>
         <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
       </aside>
     {:else}

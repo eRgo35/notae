@@ -537,7 +537,7 @@ test('sets are sorted from the ⋮, a set by its options, and Start opens its fi
   const rows = page.locator('ol.rows li');
   await expect(rows).toHaveCount(2);
   await page.getByRole('button', { name: 'Set options' }).click();
-  await page.getByRole('button', { name: 'Sort by title' }).click();
+  await page.getByRole('menuitem', { name: 'Sort by title' }).click();
   await expect(rows.first()).toContainText('Gaudete');
 
   await page.getByRole('button', { name: 'Start' }).click();

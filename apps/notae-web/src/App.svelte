@@ -9,7 +9,7 @@
   import type { FromWorker, ImportState, LinkStatus } from './lib/protocol';
   import { openScore, scoreFile, warmPdfjs } from './lib/pdf';
   import { download, exportFile, shareScores, shareSet } from './lib/share';
-  import { screenChange, type ScreenMotion } from './lib/motion';
+  import { closeDialog, screenChange, type ScreenMotion } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
   import Blocked from './ui/Blocked.svelte';
@@ -400,7 +400,7 @@
 
   function replace(): void {
     const picked = chosen;
-    replaceDialog.close();
+    closeDialog(replaceDialog);
     if (picked !== null) importPicked(picked);
   }
 
@@ -503,17 +503,17 @@
     state?.kind === 'failed' || state?.kind === 'linkFailed';
 
   function chooseAnother(): void {
-    importDialog?.close();
+    closeImport();
     chooseZip();
   }
 
   function openInBrowser(url: string): void {
-    importDialog?.close();
+    closeImport();
     window.open(url, '_blank', 'noopener');
   }
 
   function tryAgain(url: string, keepUpdated: boolean): void {
-    importDialog?.close();
+    closeImport();
     downloadLink(url, keepUpdated);
   }
 
@@ -564,10 +564,19 @@
     placeOfSearch = 0;
   });
 
+  /** Closes the import's dialog, fading it out (closeDialog()). */
+  function closeImport(): void {
+    if (importDialog !== undefined) closeDialog(importDialog);
+  }
+
+  // Before the page changes, so the dialog fades out with what it said.
+  $effect.pre(() => {
+    if (importState === null && importDialog?.open === true) closeDialog(importDialog);
+  });
+
   $effect(() => {
     if (importDialog === undefined) return;
     if (importState !== null && !importDialog.open) importDialog.showModal();
-    if (importState === null && importDialog.open) importDialog.close();
     // The dialog opened without a button, so the keyboard is on the dialog itself until its first one, Close, comes.
     if (!importRunning(importState)) importDialog.querySelector('button')?.focus();
   });
@@ -774,11 +783,18 @@
   onchange={importChosen}
 />
 
-<dialog bind:this={replaceDialog} onclose={() => (chosen = null)}>
+<dialog
+  bind:this={replaceDialog}
+  oncancel={(event) => {
+    event.preventDefault();
+    closeDialog(replaceDialog);
+  }}
+  onclose={() => (chosen = null)}
+>
   <h2>{t('zip_replace_question', chosen?.name ?? '')}</h2>
   <p class="message">{t('zip_replace_detail')}</p>
   <div class="actions">
-    <button type="button" class="text" onclick={() => replaceDialog.close()}>
+    <button type="button" class="text" onclick={() => closeDialog(replaceDialog)}>
       {t('set_cancel')}
     </button>
     <button type="button" class="primary" onclick={replace}>{t('zip_replace')}</button>
@@ -789,7 +805,8 @@
   bind:this={importDialog}
   aria-busy={importRunning(importState) ? true : undefined}
   oncancel={(event) => {
-    if (importRunning(importState)) event.preventDefault();
+    event.preventDefault();
+    if (!importRunning(importState)) closeImport();
   }}
   onclose={() => (importState = null)}
 >
@@ -801,13 +818,13 @@
       <TransferProgress read={importState.read} total={importState.total} />
     {:else if importState.kind === 'noLibraryData'}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
       </div>
     {:else if importState.kind === 'failed'}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
         <button type="button" class="primary" onclick={chooseAnother}>
@@ -817,7 +834,7 @@
     {:else if importState.kind === 'linkFailed'}
       {@const failed = importState}
       <div class="actions">
-        <button type="button" class="text" onclick={() => importDialog?.close()}>
+        <button type="button" class="text" onclick={() => closeImport()}>
           {t('dismiss')}
         </button>
         {#if failed.reason === 'not_zip'}
