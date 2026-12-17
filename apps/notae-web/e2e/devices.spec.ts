@@ -33,3 +33,44 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('listitem')).toHaveCount(12);
   });
 }
+
+test('the ⋮ next to search: its items, Layout, and Select with nothing picked (#187)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  // The filter row keeps its chips; the layout is in the ⋮.
+  await expect(page.getByRole('button', { name: /^Layout/ })).toHaveCount(0);
+
+  const more = page.getByRole('button', { name: 'More options' });
+  await more.tap();
+  const items = page.getByRole('menu').getByRole('menuitem');
+  // Settings is in the ⋮ only where the window has no side panel with it.
+  const sidePanel = (page.viewportSize()?.width ?? 0) >= 960;
+  await expect(items).toHaveText(
+    sidePanel ? ['Select', /^Layout\s*Normal$/] : ['Select', /^Layout\s*Normal$/, 'Settings'],
+  );
+  await fitsWidth(page);
+
+  await page.getByRole('menuitem', { name: /^Layout/ }).tap();
+  await page.getByRole('radio', { name: 'Compact' }).check();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.locator('.groups ul.grid')).toHaveCount(0);
+
+  await more.tap();
+  await page.getByRole('menuitem', { name: 'Select' }).tap();
+  await expect(page.getByRole('heading', { name: '0 selected' })).toBeVisible();
+  for (const action of await page.getByRole('toolbar').getByRole('button').all())
+    await expect(action).toBeDisabled();
+  await page.locator('[data-selection-id]').first().tap();
+  await expect(page.getByRole('heading', { name: '1 selected' })).toBeVisible();
+  await fitsWidth(page);
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /selected$/ })).toBeHidden();
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+});

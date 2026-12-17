@@ -131,3 +131,48 @@ test('set rows glide to their new places when the set changes order', () => {
   expect(moved.length).toBeGreaterThan(0);
   expect(animate.mock.calls[0]![1]).toMatchObject({ duration: 220 });
 });
+
+test('Export sets from the ⋮ shows how the export went, there among the sets', () => {
+  const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+  const sent: Action[] = [];
+  // An export from before, in Settings: not shown here.
+  const sets: Snapshot = {
+    ...section('sets', 0),
+    settings: { ...snapshot.settings, export: { type: 'Exported' } },
+  };
+  const { props } = show(sets);
+  props.send = (action) => sent.push(action);
+  flushSync();
+  const status = () => document.querySelector('main [role="status"].export')?.textContent?.trim();
+  expect(status()).toBeUndefined();
+
+  document.querySelector<HTMLButtonElement>('button[aria-label="More options"]')!.click();
+  flushSync();
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    .find((item) => item.textContent?.trim() === 'Export sets')!
+    .click();
+  flushSync();
+  expect(sent).toEqual([{ type: 'ExportSets' }]);
+  // The core clears the last one as the export starts, and says how it went once the file is saved.
+  props.snapshot = { ...sets, settings: { ...sets.settings, export: null } };
+  flushSync();
+  expect(status()).toBeUndefined();
+  props.snapshot = { ...sets, settings: { ...sets.settings, export: { type: 'Exported' } } };
+  flushSync();
+  expect(status()).toBe('Favorites and sets exported');
+  props.snapshot = {
+    ...sets,
+    settings: { ...sets.settings, export: { type: 'Failed', detail: 'disk full' } },
+  };
+  flushSync();
+  expect(status()).toBe('Could not export sets: disk full');
+  matchMedia.mockRestore();
+});

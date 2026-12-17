@@ -1,8 +1,9 @@
 <script lang="ts">
   // The filters under the library's title (FilterRow.kt): on All scores and a composer's scores the library section
-  // (when the library has sections), the composer (when it has composers) and the sort; then, on every list of
-  // scores, the layout. Each chooser is a short radio list; a choice closes it and goes to the core.
-  import type { Action, LibraryView, ScoreSort, Snapshot } from '../lib/core/types';
+  // (when the library has sections), the composer (when it has composers) and the sort; other lists have none. The
+  // layout is in the ⋮ next to search (LibraryMenu.svelte). Each chooser is a short radio list; a choice closes it
+  // and goes to the core.
+  import type { Action, ScoreSort, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
   import ComposerChip from './ComposerChip.svelte';
@@ -17,12 +18,6 @@
     ['Number', 'sort_number'],
     ['Title', 'sort_title'],
   ];
-  /** Compact is the list; Normal the grid of half pages; Relaxed the grid of whole pages. */
-  const LAYOUTS: [LibraryView, StringKey][] = [
-    ['List', 'layout_compact'],
-    ['Grid', 'layout_normal'],
-    ['Relaxed', 'layout_relaxed'],
-  ];
 
   const key = $derived(snapshot.section_key);
   const filters = $derived(key === 'all' || key.startsWith('composer:'));
@@ -32,8 +27,6 @@
   );
   const sectionName = $derived(section?.name ?? t('all_sections'));
   const sortName = $derived(t(SORTS.find(([sort]) => sort === snapshot.layout.score_sort)![1]));
-  const view = $derived(snapshot.layout.library_view);
-  const layoutName = $derived(t(LAYOUTS.find(([layout]) => layout === view)![1]));
 
   let dialog = $state<HTMLDialogElement>();
   // Raw: a choice's action goes to the Worker as it is, and a proxy cannot be posted.
@@ -71,34 +64,24 @@
       })),
       chosen: SORTS.findIndex(([sort]) => sort === snapshot.layout.score_sort),
     });
-
-  const chooseLayout = () =>
-    open({
-      title: t('library_layout'),
-      choices: LAYOUTS.map(([layout, name]) => ({
-        name: t(name),
-        action: { type: 'SetLibraryView', view: layout },
-      })),
-      chosen: LAYOUTS.findIndex(([layout]) => layout === view),
-    });
 </script>
 
-<div class="filters">
-  {#if filters && sections.length > 0}
-    <button
-      type="button"
-      class="chip"
-      aria-pressed={section !== null}
-      aria-label={t('choose_section', sectionName)}
-      onclick={chooseSection}
-    >
-      {sectionName}<Icon name="down" />
-    </button>
-  {/if}
-  {#if filters && snapshot.composers.length > 0}
-    <ComposerChip {snapshot} {send} />
-  {/if}
-  {#if filters}
+{#if filters}
+  <div class="filters">
+    {#if sections.length > 0}
+      <button
+        type="button"
+        class="chip"
+        aria-pressed={section !== null}
+        aria-label={t('choose_section', sectionName)}
+        onclick={chooseSection}
+      >
+        {sectionName}<Icon name="down" />
+      </button>
+    {/if}
+    {#if snapshot.composers.length > 0}
+      <ComposerChip {snapshot} {send} />
+    {/if}
     <button
       type="button"
       class="chip"
@@ -108,17 +91,8 @@
     >
       {sortName}<Icon name="down" />
     </button>
-  {/if}
-  <button
-    type="button"
-    class="icon layout"
-    aria-label={t('library_layout_choice', layoutName)}
-    title={t('library_layout_choice', layoutName)}
-    onclick={chooseLayout}
-  >
-    <Icon name={view === 'List' ? 'list' : 'grid'} />
-  </button>
-</div>
+  </div>
+{/if}
 
 <dialog bind:this={dialog} aria-labelledby="filter-title">
   {#if chooser !== null}
@@ -157,9 +131,6 @@
   }
   .filters > * {
     flex: none;
-  }
-  .layout {
-    margin-inline-start: auto;
   }
   .chip :global(svg) {
     width: 16px;

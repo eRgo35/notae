@@ -59,26 +59,31 @@ test('filter_row_dispatches_section_and_sort', () => {
   choose(target, 'Choose section, Pieśni', 'Adwent');
   choose(target, 'Choose section, Pieśni', 'All sections');
   choose(target, 'Sort by, Number', 'Title');
-  choose(target, 'Layout, Normal', 'Relaxed');
   expect(sent).toEqual([
     { type: 'SelectLibrarySection', index: 0 },
     { type: 'SelectLibrarySection', index: null },
     { type: 'SetScoreSort', sort: 'Title' },
-    { type: 'SetLibraryView', view: 'Relaxed' },
   ]);
   expect(target.querySelector('dialog[open]')).toBeNull();
   // Each goes to the Worker, which takes only what can be posted.
   expect(() => structuredClone(sent)).not.toThrow();
 });
 
-test('a library without sections has no section chip; Recent has the layout alone', () => {
+test('no_layout_button_in_filter_row: a library without sections has no section chip; Recent has no filters', () => {
   const plain = render([], snapshot);
   expect(plain.querySelector('button[aria-label^="Choose section"]')).toBeNull();
   expect(plain.querySelector('button[aria-label^="Sort by"]')).not.toBeNull();
   void unmount(shown!);
   document.body.replaceChildren();
   const recent = render([], { ...sectioned, section_key: 'recent' });
-  expect([...recent.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
-    'Layout, Normal',
+  expect(recent.querySelectorAll('button')).toHaveLength(0);
+  expect(recent.querySelector('.filters')).toBeNull();
+});
+
+test('no_layout_button_in_filter_row: All scores keeps sections, sort and no layout', () => {
+  const target = render([]);
+  expect([...target.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Choose section, Pieśni',
+    'Sort by, Number',
   ]);
 });
