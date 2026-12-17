@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +63,7 @@ internal const val SCROLL_BUBBLE_TAG = "scroll-bubble"
 private const val HIDE_DELAY_MILLIS = 1_000L
 
 /** An offset in pixels into the last item that is taller than any; the list stops at its end. */
-private const val PAST_THE_END = 1_000_000
+internal const val PAST_THE_END = 1_000_000
 
 /** The scrollbar's label: the library section at the top of the window and a score number there, either of which can be missing. */
 data class ScrollLabel(val section: String?, val number: String?) {
@@ -70,8 +71,8 @@ data class ScrollLabel(val section: String?, val number: String?) {
 }
 
 /**
- * 0.3.0's `Scrollbar` for a lazy grid or list: a thin thumb on the right edge of a 48 dp track that shows while the
- * content scrolls or the thumb is dragged and fades about a second later. Dragging it scrolls to the matching item
+ * 0.3.0's `Scrollbar` for a lazy list: a thin thumb on the right edge of a 48 dp track that shows while the content
+ * scrolls or the thumb is dragged and fades about a second later. Dragging it scrolls to the matching item
  * ([onScrollTo]). Positions are in items: [first] visible of [total], [visible] on screen, and how much of the first
  * is [scrolled] away (0 to 1, read as the thumb is placed), so the thumb follows the scroll smoothly rather than item by
  * item. A [label] for the first visible item shows in a bubble beside the thumb while it is dragged, and TalkBack reads
@@ -89,8 +90,52 @@ fun Scrollbar(
     scrolled: () -> Float = { 0f },
 ) {
     if (total <= visible || visible <= 0) return
-    val c = NotaeTheme.colors
     val scope = rememberCoroutineScope()
+    val range = total - visible
+    val currentVisible by rememberUpdatedState(visible)
+    val currentTotal by rememberUpdatedState(total)
+    // Held through a drag: the items on screen vary in number, and a range following them would shake the list. The
+    // total is not held: rows may arrive meanwhile.
+    var dragVisible by remember { mutableIntStateOf(0) }
+    var dragged by remember { mutableFloatStateOf(0f) }
+    Scrollbar(
+        extent = visible.toFloat() / total,
+        position = { ((first + scrolled()) / range).coerceIn(0f, 1f) },
+        first = first,
+        scrolling = scrolling,
+        onDragStart = { dragVisible = currentVisible },
+        onDrag = { fraction ->
+            // At the end the range is exact, so the way back up starts where the list stands.
+            if (dragged == 1f) dragVisible = currentVisible
+            dragged = fraction
+            // Items partly on screen count as visible, so the range can fall short of the end: go to the last item's foot.
+            val end = fraction == 1f
+            val item = if (end) currentTotal - 1 else (fraction * (currentTotal - dragVisible).coerceAtLeast(0)).roundToInt()
+            scope.launch { onScrollTo(item, if (end) PAST_THE_END else 0) }
+        },
+        modifier = modifier,
+        label = label,
+    )
+}
+
+/**
+ * The thumb itself, for any scrolling content: [extent] is how much of the content the window shows (0 to 1, the
+ * thumb's share of the track), [position] how far it is scrolled (0 to 1, read as the thumb is placed, so the thumb
+ * follows every frame without composing again). [first] is the first item on screen, for the [label]; a change keeps
+ * the thumb shown. A drag reports where the finger holds the thumb, as a fraction of the track ([onDrag]).
+ */
+@Composable
+internal fun Scrollbar(
+    extent: Float,
+    position: () -> Float,
+    first: Int,
+    scrolling: Boolean,
+    onDragStart: () -> Unit,
+    onDrag: (fraction: Float) -> Unit,
+    modifier: Modifier = Modifier,
+    label: ((first: Int) -> ScrollLabel?)? = null,
+) {
+    val c = NotaeTheme.colors
     var dragging by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(false) }
     LaunchedEffect(scrolling, dragging, first) {
@@ -105,26 +150,23 @@ fun Scrollbar(
     val name = stringResource(R.string.scroll_position)
     val shownLabel = label?.invoke(first)
     val text = shownLabel?.text
-    val range = total - visible
-    val fraction = (first.toFloat() / range).coerceIn(0f, 1f)
-    val currentFraction by rememberUpdatedState(fraction)
-    val currentVisible by rememberUpdatedState(visible)
-    val currentTotal by rememberUpdatedState(total)
+    val currentPosition by rememberUpdatedState(position)
+    // In whole percents, so TalkBack's state does not compose the thumb again on every frame of a scroll.
+    val percent by remember { derivedStateOf { (currentPosition() * 100).roundToInt() } }
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
     // As wide as the content, so the label's bubble knows its room; only the thumb takes touches.
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val thumb = (maxHeight * (visible.toFloat() / total)).coerceAtLeast(48.dp).coerceAtMost(maxHeight)
+        val thumb = (maxHeight * extent.coerceIn(0f, 1f)).coerceAtLeast(48.dp).coerceAtMost(maxHeight)
         val travel = maxHeight - thumb
         val travelPx = with(LocalDensity.current) { travel.toPx() }
         val currentTravelPx by rememberUpdatedState(travelPx)
         // Where the finger holds the thumb, as a fraction of the track: pixels would lose the end as the thumb's height changes.
         var dragged by remember { mutableFloatStateOf(0f) }
-        // Held through a drag: the items on screen vary in number, and a range following them would shake the list. The
-        // total is not held: rows may arrive meanwhile.
-        var dragVisible by remember { mutableIntStateOf(0) }
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(0, (travelPx * ((first + scrolled()) / range).coerceIn(0f, 1f)).roundToInt()) }
+                .offset { IntOffset(0, (travelPx * currentPosition().coerceIn(0f, 1f)).roundToInt()) }
                 .width(48.dp)
                 .height(thumb)
                 // Hidden, the thumb takes no touches, so the ⋮ buttons beneath it stay tappable (0.3.0's `enabled: root.shown`).
@@ -135,20 +177,15 @@ fun Scrollbar(
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     dragging = true
-                                    dragged = currentFraction
-                                    dragVisible = currentVisible
+                                    dragged = currentPosition().coerceIn(0f, 1f)
+                                    currentOnDragStart()
                                 },
                                 onDragEnd = { dragging = false },
                                 onDragCancel = { dragging = false },
                             ) { change, delta ->
                                 change.consume()
-                                // At the end the range is exact, so the way back up starts where the list stands.
-                                if (dragged == 1f) dragVisible = currentVisible
                                 dragged = (dragged + delta / currentTravelPx).coerceIn(0f, 1f)
-                                // Items partly on screen count as visible, so the range can fall short of the end: go to the last item's foot.
-                                val end = dragged == 1f
-                                val item = if (end) currentTotal - 1 else (dragged * (currentTotal - dragVisible).coerceAtLeast(0)).roundToInt()
-                                scope.launch { onScrollTo(item, if (end) PAST_THE_END else 0) }
+                                currentOnDrag(dragged)
                             }
                         }
                     } else {
@@ -165,7 +202,7 @@ fun Scrollbar(
                     .semantics {
                         contentDescription = name
                         if (text != null) stateDescription = text
-                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                        progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f)
                     },
             )
             val width by animateDpAsState(if (dragging) 8.dp else 4.dp, tween(Tokens.motionShortMillis), label = "thumb width")
@@ -188,7 +225,7 @@ fun Scrollbar(
                 Modifier.align(Alignment.TopEnd).layout { measurable, constraints ->
                     val track = 48.dp.roundToPx()
                     val bubble = measurable.measure(Constraints(maxWidth = maxOf(0, constraints.maxWidth - track - 8.dp.roundToPx())))
-                    val centred = travelPx * fraction + (thumb.toPx() - bubble.height) / 2
+                    val centred = travelPx * currentPosition().coerceIn(0f, 1f) + (thumb.toPx() - bubble.height) / 2
                     layout(0, 0) { bubble.place(-track - bubble.width, centred.roundToInt().coerceIn(0, maxOf(0, constraints.maxHeight - bubble.height))) }
                 },
             )
