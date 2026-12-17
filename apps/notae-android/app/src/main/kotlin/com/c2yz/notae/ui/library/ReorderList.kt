@@ -35,13 +35,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,8 +117,11 @@ internal fun ReorderList(
     // Compared by order, so a row that changes in place (its page decoded, say) does not end the hold.
     val order = entries.map { it.key() }
     var orderAtDrop by remember { mutableStateOf<List<String>?>(null) }
+    // Where the dropped row glides to (from its old place), and the glide: an order arriving mid-glide does not cut it short.
+    var dropTarget by remember { mutableFloatStateOf(0f) }
+    var glide by remember { mutableStateOf<Job?>(null) }
     LaunchedEffect(order) {
-        if (settling != null && order != orderAtDrop) {
+        if (settling != null && order != orderAtDrop && glide?.isActive != true) {
             settling = null
             offset = 0f
         }
@@ -123,6 +129,25 @@ internal fun ReorderList(
     // After a keyboard removal, the neighbour whose remove button takes the focus the removed row held.
     var focusRemoveOn by remember { mutableStateOf<String?>(null) }
     val rowPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
+    // The rows between the moving row's place and where it would land make room for it, one row the other way, until the
+    // new order arrives. The frame it arrives on they are already where it puts them: nothing moves twice.
+    val landed = settling != null && order != orderAtDrop
+    // Derived, so the list recomposes when the moving row passes another, not at every pixel of the drag.
+    val passing by remember(rowPx) {
+        derivedStateOf {
+            val keys = current.map { it.key() }
+            val from = (dragging ?: settling?.takeIf { keys == orderAtDrop })?.let { keys.indexOf(it) } ?: -1
+            if (from < 0) null else from to (from + (offset / rowPx).roundToInt()).coerceIn(0, keys.lastIndex)
+        }
+    }
+    fun room(index: Int): Float {
+        val (from, to) = passing ?: return 0f
+        return when (index) {
+            in (from + 1)..to -> -rowPx
+            in to until from -> rowPx
+            else -> 0f
+        }
+    }
     val frame: @Composable (@Composable BoxScope.() -> Unit) -> Unit = if (phone) {
         { content -> Box(modifier.fillMaxSize(), content = content) }
     } else {
@@ -144,10 +169,17 @@ internal fun ReorderList(
             itemsIndexed(entries, key = { _, entry -> entry.key() }) { index, entry ->
                 val key = entry.key()
                 val dragged = dragging == key
-                val held = settling == key && order == orderAtDrop
-                val moving = dragged || settling == key
+                // Glides into the room it makes; snaps when the new order arrives, which puts the row there itself.
+                val roomFor = room(index)
+                // A row scrolled into view mid-drag starts where it belongs.
+                val shift = remember { Animatable(roomFor) }
+                LaunchedEffect(roomFor, landed) {
+                    if (landed) shift.snapTo(0f) else shift.animateTo(roomFor, NotaeMotion.medium())
+                }
+                val lifted = dragged || settling == key
                 // The drag, from the handle at once or from the row after a long press.
                 val start = {
+                    glide?.cancel()
                     settling = null
                     dragging = key
                     offset = 0f
@@ -170,10 +202,13 @@ internal fun ReorderList(
                         orderAtDrop = current.map { it.key() }
                         act(Action.MoveSetItemTo(itemId, to.toUInt()))
                         // Glide onto the whole row it lands on, so the new order arrives without a jump.
-                        val target = (to - from) * rowPx
-                        scope.launch {
-                            animate(offset, target, animationSpec = NotaeMotion.short()) { value, _ ->
-                                if (settling == key) offset = value
+                        dropTarget = (to - from) * rowPx
+                        glide = scope.launch {
+                            animate(offset, dropTarget, animationSpec = NotaeMotion.short()) { value, _ -> offset = value }
+                            // The order came while it glided: the row is on its slot now.
+                            if (current.map { it.key() } != orderAtDrop) {
+                                settling = null
+                                offset = 0f
                             }
                         }
                     } else {
@@ -210,10 +245,19 @@ internal fun ReorderList(
                     }
                 }
                 // The row under the finger, or held after its drop, places itself; the others glide to their places.
+                // The frame the order arrives on, every row already shows where it lands: none glides there again.
                 val placed = Modifier
-                    .animateItem(placementSpec = if (moving) null else NotaeMotion.medium())
-                    .zIndex(if (moving) 1f else 0f)
-                    .graphicsLayer { translationY = if (dragged || held) offset else 0f }
+                    .animateItem(placementSpec = if (lifted || landed) null else NotaeMotion.medium())
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = when {
+                            dragged -> offset
+                            // Placed on its new slot once the order arrives, it glides on from where it is.
+                            settling == key -> if (landed) offset - dropTarget else offset
+                            landed -> 0f
+                            else -> shift.value
+                        }
+                    }
                 if (pressRows) {
                     DragSetRow(entry, index == 0, index == entries.lastIndex, onAction, handle, longPress, onOpen, onMore, onNoteMore, dragged, numbered = !phone, menu = menu, modifier = placed)
                     return@itemsIndexed

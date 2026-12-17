@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
@@ -20,10 +21,12 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
+import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.details.DETAILS_BODY_TAG
 import com.c2yz.notae.ui.library.RAIL_TAG
@@ -634,6 +637,42 @@ class ScreenMotionTest {
         assertTrue("the rail shows in the middle of the change", railMiddle.isNotEmpty())
         railMiddle.forEach { assertTrue("rail at $it, at rest at $railAtRest", it in railAtRest) }
         assertTrue("the set's pieces come in from the end: $piecesAtRest <- $piecesMiddle", piecesMiddle.left > piecesAtRest.left + 100f)
+    }
+
+    /** #188: the rows a dragged piece passes slide up to make room while it moves, and stay put when the order arrives. */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun a_dragged_piece_makes_room_as_it_passes_and_nothing_moves_twice() {
+        show(palm)
+        val handle = compose.onNode(hasContentDescription("Drag to reorder Kyrie eleison"), useUnmergedTree = true)
+        val magnificat = { bounds(hasContentDescription("Drag to reorder Magnificat")).single().top }
+        val row = magnificat() - bounds(hasContentDescription("Drag to reorder Kyrie eleison")).single().top
+        val atRest = magnificat()
+
+        // Kyrie eleison dragged down past Magnificat and the second Ave Maria: both glide up one row.
+        film("set-row-drag-phone") {
+            handle.performTouchInput {
+                down(center)
+                moveBy(Offset(0f, row))
+                moveBy(Offset(0f, row * 1.4f))
+            }
+        }
+        assertEquals(atRest - row, magnificat(), 2f)
+
+        // Dropped, and the core's order arrives a frame later: Kyrie settles on its slot, the others stay where they are.
+        film("set-row-drop-phone") {
+            handle.performTouchInput { up() }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val moved = palm.setEntries.toMutableList().apply { add(3, removeAt(1)) }.mapIndexed { index, entry ->
+                when (entry) {
+                    is SetEntry.Piece -> SetEntry.Piece(entry.row.copy(position = (index + 1).toUInt()))
+                    is SetEntry.Note -> entry.copy(position = (index + 1).toUInt())
+                }
+            }
+            snapshot = palm.copy(rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
+        }
+        assertEquals(atRest - row, magnificat(), 2f)
     }
 
     @Test

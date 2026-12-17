@@ -349,6 +349,97 @@ class ReorderTest {
     }
 
     @Test
+    fun the_rows_a_dragged_row_passes_make_room_and_stay_put_when_the_order_arrives() {
+        show(reordering)
+        val row = with(density) { 80.dp.toPx() }
+        val top = { title: String -> compose.onNodeWithContentDescription("Drag to reorder $title").getBoundsInRoot().top.value * density.density }
+        // Kyrie eleison (item 2) goes two rows down: Magnificat and the second Ave Maria make room, Sanctus stays.
+        val kyrie = top("Kyrie eleison")
+        val magnificat = top("Magnificat")
+        val sanctus = top("Sanctus")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Drag to reorder Kyrie eleison").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row * 1.4f))
+        }
+        // A few frames in, Magnificat is on its way up, neither still nor there yet.
+        repeat(4) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        val partway = top("Magnificat")
+        assertTrue("Magnificat glides up: $magnificat -> $partway", partway < magnificat - 2f && partway > magnificat - row + 2f)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        // One row up, the slot it leaves is where Kyrie will land; the rows past the target stay.
+        assertEquals(magnificat - row, top("Magnificat"), 2f)
+        assertEquals(sanctus, top("Sanctus"), 1f)
+        assertEquals(emptyList<Action>(), actions)
+
+        compose.onNodeWithContentDescription("Drag to reorder Kyrie eleison").performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+        assertEquals(magnificat - row, top("Magnificat"), 2f)
+        assertEquals(kyrie + row * 2, top("Kyrie eleison"), 2f)
+
+        // The new order arrives: frame by frame, no row moves again.
+        val moved = reordering.setEntries.toMutableList().apply { add(3, removeAt(1)) }.mapIndexed { index, entry ->
+            when (entry) {
+                is SetEntry.Piece -> SetEntry.Piece(entry.row.copy(position = (index + 1).toUInt()))
+                is SetEntry.Note -> entry.copy(position = (index + 1).toUInt())
+            }
+        }
+        shown = reordering.copy(rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
+        repeat(20) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            assertEquals("Magnificat at frame $it", magnificat - row, top("Magnificat"), 2f)
+            assertEquals("Kyrie eleison at frame $it", kyrie + row * 2, top("Kyrie eleison"), 2f)
+            assertEquals("Sanctus at frame $it", sanctus, top("Sanctus"), 1f)
+        }
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun an_order_arriving_while_the_dropped_row_glides_does_not_cut_the_glide_short() {
+        show(reordering)
+        val row = with(density) { 80.dp.toPx() }
+        val top = { title: String -> compose.onNodeWithContentDescription("Drag to reorder $title").getBoundsInRoot().top.value * density.density }
+        val kyrie = top("Kyrie eleison")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Drag to reorder Kyrie eleison").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row * 1.4f))
+            up()
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        // The core answers a frame after the drop, with the row still a good part of a row from its slot.
+        val moved = reordering.setEntries.toMutableList().apply { add(3, removeAt(1)) }.mapIndexed { index, entry ->
+            when (entry) {
+                is SetEntry.Piece -> SetEntry.Piece(entry.row.copy(position = (index + 1).toUInt()))
+                is SetEntry.Note -> entry.copy(position = (index + 1).toUInt())
+            }
+        }
+        shown = reordering.copy(rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
+        var last = top("Kyrie eleison")
+        repeat(15) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val now = top("Kyrie eleison")
+            assertTrue("frame $it: $last -> $now, a jump", kotlin.math.abs(now - last) < row * 0.15f)
+            last = now
+        }
+        assertEquals(kyrie + row * 2, last, 2f)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun a_thumbnail_arriving_after_a_drop_keeps_the_row_in_place() {
         show(reordering)
         val row = with(density) { 80.dp.toPx() }
