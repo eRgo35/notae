@@ -48,37 +48,11 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.23.0
+## Next: 0.23.1
 
-Merged into v0.22.0 (one release, maintainer 2026-12-15)
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/29)).
 
-25 of 25 done ([milestone](https://github.com/eRgo35/notae/milestone/24)).
-
-- [x] [#192](https://github.com/eRgo35/notae/issues/192) test(web): WebKit layout.spec 'the library at 960 with the pane open lays out beside the pane' is flaky
-- [x] [#194](https://github.com/eRgo35/notae/issues/194) test(web): WebKit browse.spec 'back from a score opened near the top keeps the place' is flaky
-- [x] [#195](https://github.com/eRgo35/notae/issues/195) test(web): WebKit sets.spec 'the rows a dragged row passes glide out of its way' is flaky
-- [x] [#199](https://github.com/eRgo35/notae/issues/199) feat(viewer): a notation size setting for the line-by-line view
-- [x] [#200](https://github.com/eRgo35/notae/issues/200) fix(details): switching scores in the tablet details pane overlaps the old and new content
-- [x] [#201](https://github.com/eRgo35/notae/issues/201) fix(tablet): the rail jumps and the side menu breaks the screen when it opens and closes
-- [x] [#202](https://github.com/eRgo35/notae/issues/202) fix(tablet): the library's large title no longer collapses on scroll
-- [x] [#203](https://github.com/eRgo35/notae/issues/203) fix(tablet): the transition into and out of Settings overlaps the library (regression)
-- [x] [#204](https://github.com/eRgo35/notae/issues/204) feat(brand): show the name as Notæ in the apps
-- [x] [#205](https://github.com/eRgo35/notae/issues/205) feat(library): the section and composer filters on Recent and Favorites
-- [x] [#206](https://github.com/eRgo35/notae/issues/206) fix(library): Sets puts its sort chip beside the title; put it in the filter row as elsewhere
-- [x] [#207](https://github.com/eRgo35/notae/issues/207) fix(library): the ⋮ menu looks like Samsung Notes' menu
-- [x] [#208](https://github.com/eRgo35/notae/issues/208) fix(tablet): opening a score from a set and going back runs several half-transitions at once
-- [x] [#209](https://github.com/eRgo35/notae/issues/209) fix(library): the grid's scrollbar is in the wrong place and drawn over the tiles
-- [x] [#210](https://github.com/eRgo35/notae/issues/210) fix(sets): drop the numbered badges on the set cards' thumbnails
-- [x] [#211](https://github.com/eRgo35/notae/issues/211) fix(tablet): in portrait the set beside the details pane is squeezed and cut
-- [x] [#212](https://github.com/eRgo35/notae/issues/212) feat(settings): split General into Language, Backup and About; updates as rows under Library
-- [x] [#213](https://github.com/eRgo35/notae/issues/213) feat(site): landing page variant V1 (theme icon, Play coming soon, compact footer, depth, motion)
-- [x] [#214](https://github.com/eRgo35/notae/issues/214) feat(web): screen transitions like the Android app
-- [x] [#215](https://github.com/eRgo35/notae/issues/215) feat(viewer): text notes on bars in the line-by-line view, with a list per score
-- [x] [#216](https://github.com/eRgo35/notae/issues/216) test(web): Library 'back in a long section it is drawn in parts again' fails in most full runs
-- [x] [#217](https://github.com/eRgo35/notae/issues/217) Phone line-by-line view: music too large and − keeps the same narrow line
-- [x] [#218](https://github.com/eRgo35/notae/issues/218) Side menu: "Wszystkie utwory" wraps to two lines on the tablet
-- [x] [#219](https://github.com/eRgo35/notae/issues/219) Library beside details: the filter row is cut at the pane's edge instead of scrolling
-- [x] [#220](https://github.com/eRgo35/notae/issues/220) Set beside score details: two cards highlighted blue at once
+- [ ] [#221](https://github.com/eRgo35/notae/issues/221) fix(android): don't build the schola's library links into the app
 
 ## Next: 0.24.0
 
