@@ -6,7 +6,6 @@ import {
   checkLinkIncremental,
   DOWNLOAD_FILE,
   downloadLink,
-  KEY_HOSTS,
   linkAddress,
   LinkError,
   linkFile,
@@ -94,10 +93,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('test builds send the key to the test server too', () => {
-  expect(KEY_HOSTS).toEqual(['files.c2yz.com', 'czyz.icu', '127.0.0.1']);
-});
-
 test('a typed link becomes an https address; others are refused', () => {
   expect(linkAddress('  files.c2yz.com/nutki.zip ')).toBe('https://files.c2yz.com/nutki.zip');
   expect(linkAddress('https://czyz.icu/nutki')).toBe('https://czyz.icu/nutki');
@@ -127,7 +122,7 @@ test('checks hourly unless asked', () => {
   expect(shouldCheck(false, 3_600_000, 0)).toBe(true);
 });
 
-test('the key goes only to key hosts', async () => {
+test('no request carries a library key', async () => {
   const name = fresh();
   await put(name, await makeZip(scores(1)));
   const d = new MemoryDir();
@@ -136,72 +131,31 @@ test('the key goes only to key hosts', async () => {
     await downloadLink(`${local}/${name}`, null, d, noop);
   });
   expect(log.map((r) => [r.host, r.key])).toEqual([
-    ['127.0.0.1', true],
+    ['127.0.0.1', false],
     ['localhost', false],
   ]);
 });
 
-test('a short link is resolved without the key, then fetched with it', async () => {
+test('a short link is followed, and the file it leads to is the target', async () => {
   const name = fresh();
   await put(name, await makeZip(scores(1)));
   const target = `${base}/${name}`;
-  let download: Download | null = null;
-  const log = await requests(async () => {
-    download = await downloadLink(
-      `${local}/redirect?to=${encodeURIComponent(target)}`,
-      null,
-      new MemoryDir(),
-      noop,
-    );
-  });
-  expect(log.map((r) => [r.host, r.path, r.key])).toEqual([
-    ['localhost', '/redirect', false],
-    ['127.0.0.1', `/${name}`, false],
-    ['127.0.0.1', `/${name}`, true],
-  ]);
-  expect(download).toMatchObject({ kind: 'fetched', target });
-});
-
-test('a short link on a key host is followed without the key to a key host', async () => {
-  const name = fresh();
-  await put(name, await makeZip(scores(1)));
-  const target = `${base}/${name}`;
-  let download: Download | null = null;
-  const log = await requests(async () => {
-    download = await downloadLink(
-      `${base}/redirect?to=${encodeURIComponent(target)}`,
-      null,
-      new MemoryDir(),
-      noop,
-    );
-  });
-  expect(log.map((r) => [r.path, r.key])).toEqual([
-    ['/redirect', true], // refused: a keyed request never follows a redirect
-    ['/redirect', false],
-    [`/${name}`, false],
-    [`/${name}`, true],
-  ]);
-  expect(download).toMatchObject({ kind: 'fetched', target });
-});
-
-test('a key host that redirects elsewhere never passes the key on', async () => {
-  const name = fresh();
-  await put(name, await makeZip(scores(1)));
-  const url = `${base}/redirect?to=${encodeURIComponent(`${local}/${name}`)}`;
-  const log = await requests(async () => {
-    expect(await reason(downloadLink(url, null, new MemoryDir(), noop))).toBe('http');
-    const state: LinkState = {
-      url,
-      target: url,
-      etag: null,
-      lastModified: null,
-      sha256: null,
-      checkedAt: 0,
-    };
-    await expect(downloadLink(url, state, new MemoryDir(), noop)).rejects.toBeInstanceOf(LinkError);
-  });
-  expect(log.some((r) => r.host === 'localhost' && r.key)).toBe(false);
-  expect(log.filter((r) => r.key).every((r) => r.host === '127.0.0.1')).toBe(true);
+  for (const host of [local, base]) {
+    let download: Download | null = null;
+    const log = await requests(async () => {
+      download = await downloadLink(
+        `${host}/redirect?to=${encodeURIComponent(target)}`,
+        null,
+        new MemoryDir(),
+        noop,
+      );
+    });
+    expect(log.map((r) => [r.path, r.key])).toEqual([
+      ['/redirect', false],
+      [`/${name}`, false],
+    ]);
+    expect(download).toMatchObject({ kind: 'fetched', target });
+  }
 });
 
 test('304 is not modified and downloads nothing', async () => {
@@ -287,7 +241,7 @@ test('one changed score fetches only its bytes', async () => {
     .reduce((sum, m) => sum + (m ? Number(m[2]) - Number(m[1]) + 1 : 0), 0);
   expect(data).toBeGreaterThan(0);
   expect(data).toBeLessThan(zip.length * 0.2);
-  expect(log.every((r) => r.key)).toBe(true);
+  expect(log.every((r) => !r.key)).toBe(true);
 });
 
 test('added and removed scores and a changed sidecar', async () => {
@@ -404,45 +358,17 @@ test('429 on a range fails the check and leaves the library', async () => {
   expect(await dir.list(PATCH_DIR)).toEqual([]);
 });
 
-test('the key goes to a key host only over https', async () => {
+test('a link on a former key host is fetched without a key and follows redirects', async () => {
   const seen: [string, boolean, RequestRedirect | undefined][] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const headers = new Headers(init?.headers);
-    seen.push([String(input), headers.has('X-Notae-Key'), init?.redirect]);
+    seen.push([String(input), new Headers(init?.headers).has('X-Notae-Key'), init?.redirect]);
     return new Response(null, { status: 404 });
   });
-  for (const url of [
-    'https://czyz.icu/nutki',
-    'http://czyz.icu/nutki',
-    'http://files.c2yz.com/a.zip',
-  ]) {
+  for (const url of ['https://czyz.icu/nutki', 'https://files.c2yz.com/a.zip']) {
     await reason(downloadLink(url, null, new MemoryDir(), noop));
   }
   expect(seen).toEqual([
-    ['https://czyz.icu/nutki', true, 'error'],
-    ['http://czyz.icu/nutki', false, 'follow'],
-    ['http://files.c2yz.com/a.zip', false, 'follow'],
-  ]);
-});
-
-test('the key goes to a key host only on its own port and without a user', async () => {
-  const seen: [string, boolean][] = [];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    seen.push([String(input), new Headers(init?.headers).has('X-Notae-Key')]);
-    return new Response(null, { status: 404 });
-  });
-  for (const url of [
-    'https://czyz.icu:443/nutki',
-    'https://czyz.icu:8443/nutki',
-    'https://user@czyz.icu/nutki',
-    'https://user:secret@files.c2yz.com/a.zip',
-  ]) {
-    await reason(downloadLink(url, null, new MemoryDir(), noop));
-  }
-  expect(seen).toEqual([
-    ['https://czyz.icu:443/nutki', true], // 443 is https's own port
-    ['https://czyz.icu:8443/nutki', false],
-    ['https://user@czyz.icu/nutki', false],
-    ['https://user:secret@files.c2yz.com/a.zip', false],
+    ['https://czyz.icu/nutki', false, 'follow'],
+    ['https://files.c2yz.com/a.zip', false, 'follow'],
   ]);
 });

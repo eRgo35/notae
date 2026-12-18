@@ -29,11 +29,6 @@ git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || {
     exit 1
 }
 
-env_file="$root/apps/notae-web/.env.local"
-[[ -f "$env_file" ]] || {
-    echo "missing apps/notae-web/.env.local (it holds VITE_NOTAE_KEY); create it first" >&2
-    exit 1
-}
 [[ -x "$DEPLOY" ]] || {
     echo "deploy script not found or not executable: $DEPLOY" >&2
     exit 1
@@ -55,7 +50,6 @@ trap cleanup EXIT
 
 echo "==> checking out $tag"
 git worktree add --detach "$tmp/src" "$tag" >/dev/null
-cp "$env_file" "$tmp/src/apps/notae-web/.env.local"
 web="$tmp/src/apps/notae-web"
 
 echo "==> installing"
@@ -73,10 +67,6 @@ pnpm -C "$web" build
     echo "build produced no dist/index.html" >&2
     exit 1
 }
-if grep -rqF VITE_NOTAE_KEY "$web/dist"; then
-    echo "dist mentions VITE_NOTAE_KEY; refusing to deploy" >&2
-    exit 1
-fi
 
 echo "==> deploying ${dry[*]:+${dry[*]} }$tag"
 "$DEPLOY" "${dry[@]}" "$web/dist"

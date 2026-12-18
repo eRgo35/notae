@@ -126,25 +126,25 @@ class ZipPatchCheckTest {
     }
 
     @Test
-    fun everyRequestOfAnIncrementalCheckCarriesTheKey() {
+    fun noRequestOfAnIncrementalCheckCarriesAKey() {
         val old = scores(20, 50_000)
         unpacked(zipOf(*old.toTypedArray()))
         val new = old.toMutableList().also { it[7] = it[7].first to bytes(99, 50_000) }
         val server = server(zipOf(*new.toTypedArray()))
-        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into, appKey = "k3y", keyHost = { true })
+        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into)
         assertTrue(result is Download.Patched)
         assertTrue("requests: ${server.keys.size}", server.keys.size >= 2)
-        assertEquals(List(server.keys.size) { "k3y" }, server.keys)
+        assertEquals(List<String?>(server.keys.size) { null }, server.keys)
     }
 
     @Test
-    fun theFullFallbackCarriesTheKey() {
+    fun theFullFallbackCarriesNoKey() {
         unpacked(zipOf(*scores(10, 10_000).toTypedArray()))
         val server = server(zipOf(*scores(10, 10_000, seed = 3).toTypedArray()))
-        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into, appKey = "k3y", keyHost = { true })
+        val result = checkLinkIncremental(server.url, "\"0\"", null, library, patchDir, into)
         assertTrue(result is Download.Fetched)
         assertTrue("requests: ${server.keys.size}", server.keys.size >= 2)
-        assertEquals(List(server.keys.size) { "k3y" }, server.keys)
+        assertEquals(List<String?>(server.keys.size) { null }, server.keys)
     }
 
     @Test

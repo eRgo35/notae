@@ -64,3 +64,6 @@ internal class ZipServer(var zip: ByteArray, var etag: String = "\"1\"") {
 
     fun stop() = server.stop(0)
 }
+
+/** The header the apps used to send a library key in; they send none now, and the tests check that. */
+internal const val KEY_HEADER = "X-Notae-Key"

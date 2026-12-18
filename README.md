@@ -241,9 +241,7 @@ pnpm -C apps/notae-web wasm     # builds the core to WebAssembly
 pnpm -C apps/notae-web dev
 ```
 
-`pnpm -C apps/notae-web zip-server` serves ZIPs on `127.0.0.1:8787` for link tests. The app sends its key in
-`X-Notae-Key` to the Notae library hosts; put it in the untracked `apps/notae-web/.env.local` as `VITE_NOTAE_KEY=...`.
-Never commit it, and never use the real key in tests. Releases are deployed with `scripts/deploy-web.sh vX.Y.Z`
+`pnpm -C apps/notae-web zip-server` serves ZIPs on `127.0.0.1:8787` for link tests. Releases are deployed with `scripts/deploy-web.sh vX.Y.Z`
 ([`docs/android-release.md`](docs/android-release.md)).
 
 </details>
