@@ -630,58 +630,51 @@ test.describe('the details pane (W1, #214)', () => {
     await expect(details.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
     // The pane is in, its slide over.
     await page.waitForTimeout(500);
-    // Every frame until the new score is all in (2 s at most): the body's opacity and title, and the bar's opacity.
-    // Counted to the end of the fade, not for a set time: a busy machine draws a frame only every 50 to 80 ms.
+    // No frames are sampled: a busy machine draws one only every 50 to 100 ms, too seldom for a 150 ms fade. What is
+    // recorded is each fade asked of the body or the bar, and how the body is drawn the moment the title changes.
     await page.evaluate(() => {
       const w = window as unknown as {
-        frames: { t: number; body: number; bar: number; title: string }[];
+        fades: { on: string; to: number }[];
+        atSwap: { body: number; bar: number } | null;
       };
-      w.frames = [];
-      const start = performance.now();
-      const step = () => {
-        const body = document.querySelector('.details .body');
-        const bar = document.querySelector('.details .bar');
-        w.frames.push({
-          t: performance.now() - start,
-          body: body === null ? -1 : Number(getComputedStyle(body).opacity),
-          bar: bar === null ? -1 : Number(getComputedStyle(bar).opacity),
-          title:
-            document.querySelector('.details .body h2, .details .body h1')?.textContent?.trim() ??
-            '',
-        });
-        const last = w.frames.at(-1)!;
-        const done = last.title !== '' && last.title !== 'Adeste fideles' && last.body === 1;
-        if (!done && performance.now() - start < 2000) requestAnimationFrame(step);
+      w.fades = [];
+      w.atSwap = null;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const list = Array.isArray(frames) ? frames : [];
+        const to = list.at(-1)?.opacity;
+        if (to !== undefined && this.closest('.details') !== null)
+          w.fades.push({ on: this.className, to: Number(to) });
+        return animate.call(this, frames, options);
       };
-      requestAnimationFrame(step);
+      const details = document.querySelector('.details')!;
+      new MutationObserver(() => {
+        const title = details.querySelector('.body h2, .body h1')?.textContent?.trim();
+        if (w.atSwap !== null || title !== 'Old Hundredth') return;
+        w.atSwap = {
+          body: Number(getComputedStyle(details.querySelector('.body')!).opacity),
+          bar: Number(getComputedStyle(details.querySelector('.bar')!).opacity),
+        };
+      }).observe(details, { subtree: true, childList: true, characterData: true });
     });
     await details.getByRole('button', { name: 'Next score' }).click();
-    await page.waitForFunction(
-      () => {
-        const frames = (window as unknown as { frames: { title: string; body: number }[] }).frames;
-        const last = frames.at(-1);
-        return last !== undefined && last.title === 'Old Hundredth' && last.body === 1;
-      },
-      undefined,
-      { timeout: 3000 },
-    );
-    const frames = await page.evaluate(
-      () =>
-        (window as unknown as { frames: { t: number; body: number; bar: number; title: string }[] })
-          .frames,
-    );
-    for (const frame of frames) expect(frame.bar).toBe(1);
-    const titles = [...new Set(frames.map((frame) => frame.title))];
-    expect(titles).toEqual(['Adeste fideles', 'Old Hundredth']);
-    const swap = frames.findIndex((frame) => frame.title === 'Old Hundredth');
-    // The old body fades out (it only goes down) and is (nearly) gone when the new one comes, which then comes all the
-    // way in.
-    const out = frames.slice(0, swap).map((frame) => frame.body);
-    for (let i = 1; i < out.length; i++) expect(out[i]!).toBeLessThanOrEqual(out[i - 1]!);
-    expect(frames[swap]!.body).toBeLessThan(0.15);
-    expect(frames.slice(0, swap).some((frame) => frame.body < 1 && frame.body > 0.15)).toBe(true);
-    expect(frames.at(-1)!.body).toBe(1);
     await expect(details.getByRole('heading', { name: 'Old Hundredth' })).toBeVisible();
+    const body = details.locator('.body');
+    await expect.poll(() => body.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    const { fades, atSwap } = await page.evaluate(() => {
+      const w = window as unknown as {
+        fades: { on: string; to: number }[];
+        atSwap: { body: number; bar: number } | null;
+      };
+      return { fades: w.fades, atSwap: w.atSwap };
+    });
+    // The body faded out, then in; the bar was never faded and stayed fully drawn.
+    expect(fades.map((fade) => fade.to)).toEqual([0, 1]);
+    for (const fade of fades) expect(fade.on).toContain('body');
+    // The new score came in only once the old one was (nearly) gone, so the two never showed together.
+    expect(atSwap).not.toBeNull();
+    expect(atSwap!.body).toBeLessThan(0.15);
+    expect(atSwap!.bar).toBe(1);
   });
 });
 
