@@ -159,12 +159,14 @@
     };
   });
 
+  // The body's buttons act on the score chosen, as the bar's do: while the score before fades out, its row is still the
+  // one drawn, and a set piece's row is refused once the section has changed.
   const open = () =>
     send({
       type: 'OpenPdf',
-      relative_path: row.relative_path,
-      note_key: row.note_key,
-      item_id: row.item_id,
+      relative_path: selection.row.relative_path,
+      note_key: selection.row.note_key,
+      item_id: selection.row.item_id,
     });
 </script>
 
@@ -295,11 +297,13 @@
     <div class="actions-row">
       <button type="button" class="primary" onclick={open}>{t('score_open')}</button>
       {#if row.item_id !== null}
-        {@const item_id = row.item_id}
         <button
           type="button"
           class="tonal"
-          onclick={() => send({ type: 'RemoveSetItem', item_id })}
+          onclick={() => {
+            const item_id = selection.row.item_id;
+            if (item_id !== null) send({ type: 'RemoveSetItem', item_id });
+          }}
         >
           <Icon name="delete" />{t('score_remove_from_set')}
         </button>

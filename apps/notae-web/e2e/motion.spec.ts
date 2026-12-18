@@ -623,6 +623,48 @@ test.describe('the details pane (W1, #214)', () => {
     await expect(pane).toHaveCount(0);
   });
 
+  test('details opened again while the pane leaves bring it back where it was', async ({
+    page,
+  }) => {
+    await imported(page);
+    await page.locator('.groups li').first().click();
+    const pane = page.locator('aside.pane');
+    await expect(pane).toBeVisible();
+    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    const rest = (await pane.boundingBox())!;
+    // Held on its way out, so the next score is picked before the pane has gone, however fast the machine is.
+    await caughtLeaving(page, 'aside.pane', () =>
+      page.getByRole('button', { name: 'Back to library' }).click(),
+    );
+    await page.locator('.groups li').nth(1).click();
+    await expect(pane).toHaveCount(1);
+    await expect.poll(async () => (await pane.boundingBox())?.x).toBe(rest.x);
+    expect(await pane.evaluate((el) => el.getAttribute('style'))).toBeFalsy();
+    await page.getByRole('button', { name: 'Open score' }).click();
+    await expect(page.locator('main.viewer')).toBeVisible();
+  });
+
+  test('Open score opens the score chosen, while the one before still fades out', async ({
+    page,
+  }) => {
+    await imported(page);
+    await page.getByRole('button', { name: /Gaudete/ }).click();
+    await expect(page.getByRole('heading', { name: 'Gaudete' })).toBeVisible();
+    // The body's fade is held where it starts, so the button is pressed while Gaudete is still drawn.
+    await page.evaluate(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const animation = animate.call(this, frames, options);
+        if (this.matches('.details .body')) animation.pause();
+        return animation;
+      };
+    });
+    await page.getByRole('button', { name: /Veni Emmanuel/ }).click();
+    await expect(page.getByRole('heading', { name: 'Gaudete' })).toBeVisible();
+    await page.getByRole('button', { name: 'Open score' }).click();
+    await expect(page.locator('main.viewer h1')).toHaveText('Veni Emmanuel');
+  });
+
   test('a new score fades the old one out, then itself in, under a still bar', async ({ page }) => {
     await imported(page);
     await page.locator('.groups li').first().click();
