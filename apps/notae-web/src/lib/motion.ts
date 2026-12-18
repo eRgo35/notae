@@ -181,6 +181,7 @@ export function closeDialog(dialog: HTMLDialogElement): void {
  * grid at once, so the list widens under it, and stays where it stood, over the list, until it has gone.
  */
 export function paneOut(node: HTMLElement): { duration: number } {
+  settle(node);
   const box = node.getBoundingClientRect();
   Object.assign(node.style, {
     position: 'fixed',
@@ -198,6 +199,33 @@ export function paneOut(node: HTMLElement): { duration: number } {
         { transform: 'translateX(100%)', easing: 'cubic-bezier(0.22, 0.25, 0, 1)' },
         { transform: 'none' },
       ];
-  node.animate(frames, { duration: ms, direction: 'reverse', fill: 'both' });
+  leaving.set(node, node.animate(frames, { duration: ms, direction: 'reverse', fill: 'both' }));
   return { duration: ms };
+}
+
+/** The panes on their way out (paneOut()), by their way out. */
+const leaving = new WeakMap<HTMLElement, Animation>();
+
+/**
+ * The details pane brought back on its way out (Library.svelte's `in:`): details opened again before it has gone keep
+ * the same pane, which Svelte cannot set back by itself, as paneOut()'s animation and styles are not its own. It goes
+ * back the way it was leaving, from where it is, and keeps none of it after; a new pane does nothing here.
+ */
+export function paneBack(node: HTMLElement): { duration: number } {
+  const animation = leaving.get(node);
+  if (animation === undefined) return { duration: 0 };
+  animation.reverse();
+  animation.finished.then(
+    () => settle(node),
+    () => {},
+  );
+  return { duration: 0 };
+}
+
+/** Takes off what paneOut() put on [node]. */
+function settle(node: HTMLElement): void {
+  leaving.get(node)?.cancel();
+  leaving.delete(node);
+  for (const name of ['position', 'top', 'left', 'width', 'height', 'z-index'])
+    node.style.removeProperty(name);
 }
