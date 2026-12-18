@@ -51,9 +51,10 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.23.1
 
-0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/29)).
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/29)).
 
 - [ ] [#221](https://github.com/eRgo35/notae/issues/221) fix(android): don't build the schola's library links into the app
+- [ ] [#222](https://github.com/eRgo35/notae/issues/222) fix(link): stop sending a library key
 
 ## Next: 0.24.0
 
