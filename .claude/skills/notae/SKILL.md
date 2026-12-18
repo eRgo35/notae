@@ -117,6 +117,7 @@ Each rule comes from the maintainer's instructions, memory or a past correction.
 12. **Keep the plan live:** milestones, the board and `ROADMAP.md` change while working, not afterwards; never edit between the `roadmap:` markers. *Why:* the maintainer asked for it on 2026-11-30 (`docs/agents/issue-tracker.md`).
 13. **Product direction is settled:** local-first with no accounts in the apps; business logic in the Rust core, not Kotlin or TypeScript; One UI look with a blue accent; network only for the library link. Ask before changing any of these. *Why:* ADRs 0002, 0005, 0006; memory.
 14. **Production code:** no `unwrap`/`expect`, no `unsafe`; tests may unwrap. *Why:* AGENTS.md.
+15. **Gate tests are reproducible.** A test in the gates must pass the same way on any machine: hold animations (pause WAAPI, as `caughtLeaving` does) instead of sampling frames or racing timers, and repeat new e2e tests 10× in the WebKit container before committing. A check that depends on timing or hardware is not a gate test: write it as a manual or agent check in the verify spec. A flaky test is first suspected of a real bug (0.23.0: two web races behind one "flaky" set test). *Why:* "don't write stupid ci tests if you know they might fail"; "tests should be reproducable" (2026-12-18).
 
 ## Known pitfalls
 
