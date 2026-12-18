@@ -41,7 +41,7 @@ and the web app together, with the web app on par with Android. 0.22.0
 redesigns the app on phones and tablets and brings that design to the web
 app, and 0.22.1 polishes it. 0.23.0 adds notes on bars in Line by line,
 a notation size, and One UI motion in the web app; 0.23.1 stops
-building the schola's library links into the Android app. See
+building the schola's library links and a library key into the apps. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1
