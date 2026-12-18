@@ -2,8 +2,7 @@
 // ZIP_SERVER_PORT (default 8787), as files.c2yz.com and czyz.icu do where it matters:
 //   PUT  /__zip/<name>    stores the body as <name>
 //   GET  /<name>          serves it with a strong ETag, Last-Modified, Accept-Ranges, one range,
-//                         If-Range, If-None-Match and If-Modified-Since; with REQUIRE_KEY set, a
-//                         missing or wrong X-Notae-Key gets an empty 404
+//                         If-Range, If-None-Match and If-Modified-Since
 //                         ?noranges  ignores Range      ?weak            a weak ETag
 //                         ?limit=N   429 after N GETs   ?nolength        chunked, no Content-Length
 //                         ?hide=content-range           Content-Range not exposed to the page
@@ -15,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-const KEY_HEADER = 'x-notae-key';
+const KEY_HEADER = 'x-notae-key'; // never sent by the apps: logged so the tests can check
 const EXPOSED = ['ETag', 'Last-Modified', 'Content-Length', 'Content-Range', 'Accept-Ranges'];
 
 /** @type {Map<string, { body: Buffer, etag: string, modified: number }>} */
@@ -53,7 +52,7 @@ async function handle(req, res) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'X-Notae-Key, Range, If-Range, If-None-Match, If-Modified-Since, Content-Type',
+      'Range, If-Range, If-None-Match, If-Modified-Since, Content-Type',
     );
     res.setHeader('Access-Control-Max-Age', '600');
     res.writeHead(204).end();
@@ -89,8 +88,7 @@ async function handle(req, res) {
     return;
   }
   const file = files.get(decodeURIComponent(url.pathname.slice(1)));
-  const required = process.env.REQUIRE_KEY;
-  if (file === undefined || (required && key !== required)) {
+  if (file === undefined) {
     res.writeHead(404).end();
     return;
   }

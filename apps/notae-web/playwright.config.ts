@@ -45,16 +45,14 @@ export default defineConfig({
   webServer: [
     {
       // The e2e build: `import.meta.env.MODE` is 'e2e'. Built into dist-e2e/, never into the dist/ that is
-      // deployed: it sends the key to 127.0.0.1 and may connect to loopback http.
+      // deployed: it may connect to loopback http.
       command: prebuilt ? preview : `pnpm build --mode e2e --outDir dist-e2e && ${preview}`,
       url: `http://127.0.0.1:${port}`,
-      env: { VITE_NOTAE_KEY: 'e2e-key' }, // not a secret: test builds only
     },
     {
-      // The library link's server; it wants the e2e build's key, as files.c2yz.com wants the real one.
+      // The library link's server.
       command: 'node scripts/zip-server.mjs',
       url: 'http://127.0.0.1:8787/__log',
-      env: { REQUIRE_KEY: 'e2e-key' },
     },
     {
       // The sync server, with a database of its own for the run. In the container, which has no cargo, it already

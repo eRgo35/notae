@@ -71,7 +71,7 @@ Also read `CHANGELOG.md` `[Unreleased]`. Say which open issues have no milestone
 
 The app at app.notae.c2yz.com is static files on bastion. A deploy is a server change: load `c2yz-infra` and get the maintainer's go first.
 
-1. Build from the **main checkout** at the commit to ship (usually the release tag). Only the main checkout has `apps/notae-web/.env.local`, which holds the library key. Check it exists with `test -s`; never print, cat or copy it. Without it, imports from a link get 404. If the main checkout has uncommitted changes or sits on another commit, ask before stashing or checking anything out.
+1. Build from the **main checkout** at the commit to ship (usually the release tag). If the main checkout has uncommitted changes or sits on another commit, ask before stashing or checking anything out.
 2. `pnpm -C apps/notae-web wasm && pnpm -C apps/notae-web build` (a fresh checkout has no WASM module, so `build` alone fails).
 3. Ask the maintainer to open sudo: `! ssh -t bastion.c2yz.com sudo -v` (lasts about 20 minutes).
 4. `~/work/c2yz.com/notae-app/deploy.sh --dry-run apps/notae-web/dist`. If the nginx config would change, stop and show it.
@@ -107,7 +107,7 @@ Each rule comes from the maintainer's instructions, memory or a past correction.
 2. **Ask on real ambiguity or a design choice; don't pick silently.** Give lettered options (A/B/C) so the answer can be "A tak, B nie". *Why:* CLAUDE.md; that is how the maintainer answers.
 3. **No new dependency without asking**, Rust crate, npm package or Gradle library. Name each one and why, and keep working on what doesn't need it while you wait. *Why:* CLAUDE.md; the sync prototype waited for the maintainer's OK on its crates.
 4. **Server changes only through `c2yz-infra`:** read-only survey, plan, explicit "go", back up, change, record. Ask before any deletion, even inside an approved plan. *Why:* the maintainer asked "czy użyłeś skilla infrastruktury?" after it was skipped.
-5. **Secrets:** never read, print or copy `~/Documents/notaeLibrary.key`, `.env.local`, `gradle.properties`, keystores or signing passwords. Pipe values; check presence with `test -s`. *Why:* "nie czytaj go pod żadnym pozorem".
+5. **Secrets:** never read, print or copy `.env.local`, `gradle.properties`, keystores or signing passwords. Pipe values; check presence with `test -s`. *Why:* "nie czytaj go pod żadnym pozorem".
 6. **A push of `schola` publishes to every singer.** Commit freely, push only on the maintainer's word. *Why:* `schola/AGENTS.md`.
 7. **UI work is checked on tablet and phone**, light and dark, Polish and English. *Why:* "czy sprawdzałeś layout na telefonie czy tylko na tablecie?"
 8. **Release clean:** turn every finding of a device check into an issue and fix it before releasing, without asking which. Release only with the maintainer's OK in this session. *Why:* "rozwiąż wszystkie znajdowane drobne poprawki i potem zrób pełne wydanie".

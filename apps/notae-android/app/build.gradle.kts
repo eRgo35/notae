@@ -39,12 +39,6 @@ android {
         versionName = workspaceVersion
         versionCode = versionCodeFor(workspaceVersion)
         buildConfigField("String", "BUILD_IDENTITY", "\"$buildIdentity\"")
-        // X-Notae-Key for the library link's server (a deterrent against bots, readable in the APK). From the Gradle
-        // property notaeLibraryKey: the Gradle user home's gradle.properties locally, ORG_GRADLE_PROJECT_notaeLibraryKey
-        // in release.yml. Empty without it: the app then sends no key.
-        val libraryKey = providers.gradleProperty("notaeLibraryKey").getOrElse("")
-        require(libraryKey.matches(Regex("[A-Za-z0-9]*"))) { "notaeLibraryKey may hold only letters and digits" }
-        buildConfigField("String", "LIBRARY_KEY", "\"$libraryKey\"")
     }
 
     // Release signing comes only from these variables (docs/android-release.md); without all four,

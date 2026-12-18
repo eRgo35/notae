@@ -102,7 +102,6 @@ export default defineConfig(({ mode }) => ({
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     // The ZIP server the link tests download from (scripts/zip-server.mjs), on port 8787.
     globalSetup: ['scripts/zip-server.mjs'],
-    env: { VITE_NOTAE_KEY: 'test-key' }, // not a secret: test builds only
     browser: {
       enabled: true,
       provider: playwright(),

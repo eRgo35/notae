@@ -238,7 +238,7 @@ class NotaeViewModel internal constructor(
         viewModelScope.launch(io) {
             val file = File(app.cacheDir, "link.zip")
             zipState.value = try {
-                val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT, appKey = BuildConfig.LIBRARY_KEY, onProgress = { read, total -> zipState.value = ZipImport.Downloading(name, read, total) }) as? Download.Fetched
+                val fetched = downloadLink(url, null, null, file, userAgent = USER_AGENT, onProgress = { read, total -> zipState.value = ZipImport.Downloading(name, read, total) }) as? Download.Fetched
                     ?: throw LinkException(LinkException.Reason.HTTP, "not modified, with nothing asked")
                 zipState.value = ZipImport.Unpacking(name)
                 val library = unpackZipLibrary({ fetched.file.inputStream() }, app.filesDir)
@@ -315,7 +315,7 @@ class NotaeViewModel internal constructor(
                     if (linkState.value?.url == state.url) linkState.value = LinkStatus(state.url, state.checkedAt, LinkResult.CHECKING, read, total)
                 }
                 val library = File(app.filesDir, ZIP_LIBRARY_DIR)
-                when (val download = checkLinkIncremental(state.url, state.etag, state.lastModified, library, patchDir, file, userAgent = USER_AGENT, appKey = BuildConfig.LIBRARY_KEY, onProgress = progress)) {
+                when (val download = checkLinkIncremental(state.url, state.etag, state.lastModified, library, patchDir, file, userAgent = USER_AGENT, onProgress = progress)) {
                     Download.NotModified -> {
                         saveIfCurrent(state.url) { it.copy(checkedAt = now) }
                         LinkResult.UP_TO_DATE

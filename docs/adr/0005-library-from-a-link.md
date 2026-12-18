@@ -43,3 +43,7 @@ corrected. Notae had no `INTERNET` permission, so it could not do this itself.
   library from the link you typed" instead of "no network access". Notae still collects and shares no data.
 - `aapt2 dump permissions` lists `INTERNET` and `ACCESS_NETWORK_STATE`.
 - The link is not a secret: anyone who knows the address can download the ZIP. A passphrase is a later part of #54.
+
+## Note, 2026-12-18
+
+The apps no longer carry a library key or built-in library domains (#222). The link is not secret-protected: anyone who has it can download the ZIP. The server limits bots with a rate limit, robots rules and CrowdSec instead.

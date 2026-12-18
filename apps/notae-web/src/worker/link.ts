@@ -1,7 +1,6 @@
 // The library from a link: a port of the Android app's LinkLibrary.kt (the download, conditional
 // on ETag and Last-Modified) and ZipPatch.kt's checkLinkIncremental (the ZIP's tail and central
-// directory, then only the changed entries' bytes, with HTTP ranges). The app key goes only to
-// KEY_HOSTS, and a request that carries it never follows a redirect (maintainer decision E2).
+// directory, then only the changed entries' bytes, with HTTP ranges). No key is sent: a link works for anyone who has it.
 import type { Dir, FileSink } from './dir';
 import { sha256, SPARE_BYTES, type Manifest } from './library';
 import {
@@ -18,18 +17,8 @@ import {
   type ZipEntry,
 } from './zip';
 
-export const KEY_HEADER = 'X-Notae-Key';
-
-/** Test builds also take plain-http loopback links and send the key to the test ZIP server. */
+/** Test builds also take plain-http loopback links. */
 const TEST_BUILD = import.meta.env.MODE === 'test' || import.meta.env.MODE === 'e2e';
-
-/** The only hosts the app key goes to: the maintainer's file server and short links. */
-export const KEY_HOSTS: readonly string[] = TEST_BUILD
-  ? ['files.c2yz.com', 'czyz.icu', '127.0.0.1']
-  : ['files.c2yz.com', 'czyz.icu'];
-
-/** A deterrent for bots that find the short links, not a secret from users; empty: no header. */
-const APP_KEY = (import.meta.env.VITE_NOTAE_KEY as string | undefined) ?? '';
 
 /** The least time between two automatic checks of the link. */
 export const CHECK_INTERVAL_MS = 3_600_000;
@@ -52,7 +41,7 @@ export const PATCH_DIR = 'patch';
 /** The link the library comes from, and what Notae knew about the file behind it at the last check. */
 export type LinkState = {
   url: string;
-  /** Where keyed requests go: the link once its redirects are followed. */
+  /** Where requests go: the link once its redirects are followed. */
   target: string | null;
   etag: string | null;
   lastModified: string | null;
@@ -147,35 +136,17 @@ export function linkName(url: string): string {
   }
 }
 
-/**
- * Whether [url] is on a key host over https, on its own port and with no user in it (or, in test builds, over loopback
- * http on any port).
- */
-function isKeyHost(url: string): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const loopback = TEST_BUILD && parsed.protocol === 'http:' && isLoopback(parsed.hostname);
-  const secure = (parsed.protocol === 'https:' && parsed.port === '') || loopback;
-  const noUser = parsed.username === '' && parsed.password === '';
-  return secure && noUser && KEY_HOSTS.includes(parsed.hostname);
-}
-
-async function request(
+/** fetch with `cache: 'no-store'`, following redirects. A TypeError → LinkError('offline'). */
+export async function linkFetch(
   url: string,
   headers: Record<string, string>,
-  keyed: boolean,
   signal?: AbortSignal,
 ): Promise<Response> {
   try {
     return await fetch(url, {
-      headers: keyed ? { ...headers, [KEY_HEADER]: APP_KEY } : headers,
+      headers,
       cache: 'no-store',
-      // A redirect never carries the key to another host.
-      redirect: keyed ? 'error' : 'follow',
+      redirect: 'follow',
       signal: signal ?? null,
     });
   } catch (error) {
@@ -184,64 +155,23 @@ async function request(
   }
 }
 
-/**
- * fetch with `cache: 'no-store'`; adds X-Notae-Key (when VITE_NOTAE_KEY is set) only if the host of `url` is in
- * KEY_HOSTS, and then uses `redirect: 'error'`; otherwise `redirect: 'follow'`. A TypeError → LinkError('offline').
- */
-export function linkFetch(
-  url: string,
-  headers: Record<string, string>,
-  signal?: AbortSignal,
-): Promise<Response> {
-  return request(url, headers, APP_KEY !== '' && isKeyHost(url), signal);
-}
-
 /** Drops the body of a response not read. */
 function discard(response: Response): void {
   response.body?.cancel().catch(() => undefined);
 }
 
-/** Where [url] leads once its redirects are followed, asked without the key; the body is not read. */
-async function finalUrl(url: string): Promise<string> {
-  const response = await request(url, {}, false);
-  discard(response);
-  return response.url || url;
-}
-
 /**
- * The first answer for the link, asked with [headers], and the target the later requests go to. Keyed requests go to
- * `state.target` when set, else to the link itself when its host is in KEY_HOSTS. Any other link is asked once
- * without the key, following its redirects (a short link); when they end on a key host, that answer is dropped and
- * the final URL asked again with the key. A keyed request fails as offline also when its target redirects (a short
- * link on a key host, a target that moved): the link is then resolved again once without the key and, if it leads
- * elsewhere, asked there. A key host that leads to another host is refused, so that host never sees the request.
+ * The first answer for the link, asked with [headers], and the target the later requests go to: `state.target` when
+ * set, else the link itself; once its redirects are followed (a short link), where it ended.
  */
 async function openLink(
   url: string,
   state: LinkState | null,
   headers: Record<string, string>,
 ): Promise<{ response: Response; target: string }> {
-  if (!state?.target && !isKeyHost(url)) {
-    const response = await request(url, headers, false);
-    const target = response.url || url;
-    if (APP_KEY === '' || !isKeyHost(target)) return { response, target };
-    discard(response);
-    return { response: await linkFetch(target, headers), target };
-  }
-  const target = state?.target ?? url;
-  try {
-    return { response: await linkFetch(target, headers), target };
-  } catch (error) {
-    if (!(error instanceof LinkError && error.reason === 'offline') || !isKeyHost(target)) {
-      throw error;
-    }
-    const again = await finalUrl(url);
-    if (again === target) throw error;
-    if (isKeyHost(url) && !isKeyHost(again)) {
-      throw new LinkError('http', `${url} leads to another host: ${again}`);
-    }
-    return { response: await linkFetch(again, headers), target: again };
-  }
+  const asked = state?.target ?? url;
+  const response = await linkFetch(asked, headers);
+  return { response, target: response.url || asked };
 }
 
 function conditional(state: LinkState | null): Record<string, string> {

@@ -14,7 +14,6 @@ Since 0.5.0 the app id is `com.c2yz.notae` (0.3.0 and 0.4.0 were `org.notae.andr
 | `NOTAE_KEYSTORE_PASSWORD` | The keystore's password. |
 | `NOTAE_KEY_ALIAS` | The key's alias (`notae-release`). |
 | `NOTAE_KEY_PASSWORD` | The key's password. |
-| `NOTAE_LIBRARY_KEY` | The library-link key (`X-Notae-Key`), from Vaultwarden. Not a signing secret, but kept out of git. The build reads it as the Gradle property `notaeLibraryKey` (letters and digits only); locally, set `notaeLibraryKey` in the Gradle user home's `gradle.properties`, or leave it out and the app sends no key. |
 
 Set or replace one with `gh secret set <NAME> --repo eRgo35/notae` (for the keystore: `base64 -w0 notae-release.jks | gh secret set NOTAE_KEYSTORE_BASE64 --repo eRgo35/notae`). Never commit the keystore, the passwords or the base64 text to the repository.
 
@@ -92,7 +91,7 @@ scripts/deploy-web.sh vX.Y.Z
 
 Prerequisites: `pnpm`, `gh`, `wasm-bindgen` at the locked version, the VPN, and sudo on bastion (the dry run needs the last two as well: `deploy.sh` rsyncs the stage and runs `apply.sh` over `ssh -t sudo`). The Rust wasm build is cold each time, because it happens in a fresh worktree.
 
-The script refuses unless the tag exists and `release.yml` succeeded for it. It builds the tag in a temporary worktree (wasm core, lint, typecheck, tests, production build, with `apps/notae-web/.env.local` copied in; the key is never printed). Vite inlines the key's value into `dist/` (the app sends it as `X-Notae-Key`) and the script only checks that the variable name `VITE_NOTAE_KEY` is absent, which is why the build is made only on this PC and never attached to a release. The script then runs `~/work/c2yz.com/notae-app/deploy.sh` on the result. That asks for sudo on bastion, so it needs the maintainer at the keyboard; in Claude Code run it as `! scripts/deploy-web.sh vX.Y.Z`. Afterwards open app.notae.c2yz.com, check that Settings shows the version, and record the deploy in the c2yz-infra changelog.
+The script refuses unless the tag exists and `release.yml` succeeded for it. It builds the tag in a temporary worktree (wasm core, lint, typecheck, tests, production build). The script then runs `~/work/c2yz.com/notae-app/deploy.sh` on the result. That asks for sudo on bastion, so it needs the maintainer at the keyboard; in Claude Code run it as `! scripts/deploy-web.sh vX.Y.Z`. Afterwards open app.notae.c2yz.com, check that Settings shows the version, and record the deploy in the c2yz-infra changelog.
 
 ### Local builds
 

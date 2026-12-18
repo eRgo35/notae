@@ -1,7 +1,7 @@
 import { expect, test, type Page } from './fixtures';
 import { NO_LIBRARY_DATA, SAMPLES, withoutLast } from './samples';
 
-// scripts/zip-server.mjs, started by playwright.config.ts; it wants the e2e build's key.
+// scripts/zip-server.mjs, started by playwright.config.ts.
 const SERVER = 'http://127.0.0.1:8787';
 
 type Logged = { host: string; path: string; key: boolean };
@@ -42,7 +42,7 @@ test('a typed link downloads the library and keeps it up to date', async ({ page
   const log = (await (await fetch(`${SERVER}/__log`)).json()) as Logged[];
   const mine = log.filter((r) => r.path === `/${name}`);
   expect(mine.length).toBeGreaterThanOrEqual(2);
-  expect(mine.every((r) => r.key)).toBe(true);
+  expect(mine.every((r) => !r.key)).toBe(true);
 });
 
 test('an update waits while a score is open', async ({ page }, info) => {
