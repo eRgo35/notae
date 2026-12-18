@@ -90,13 +90,12 @@ class ZipImports(
 
 /**
  * "Import scores from a ZIP": a link for Notae to download, and keep up to date if asked, or a ZIP file to choose. The
- * link field gets a web-address keyboard without autocorrect, whose Go key downloads as the Download button does. It
- * starts with [opened], a library link that was opened in Notae: nothing is downloaded until the user says so.
+ * link field gets a web-address keyboard without autocorrect, whose Go key downloads as the Download button does.
  */
 @Composable
-fun ZipImportDialog(zip: ZipImports, opened: String = "", onClose: () -> Unit) {
+fun ZipImportDialog(zip: ZipImports, onClose: () -> Unit) {
     val c = NotaeTheme.colors
-    var link by remember(opened) { mutableStateOf(opened) }
+    var link by remember { mutableStateOf("") }
     var keepUpdated by remember { mutableStateOf(true) }
     val address = linkAddress(link)
     val title = stringResource(R.string.zip_import)

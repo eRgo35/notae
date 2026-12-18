@@ -81,29 +81,6 @@ class ImportReadTest {
     }
 
     @Test
-    fun onlyTheLibraryLinksOfTheManifestAreOpened() {
-        fun opened(address: String) = libraryLink(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
-
-        assertEquals("https://czyz.icu/nutki", opened("https://czyz.icu/nutki"))
-        assertEquals("https://czyz.icu/nutki-nightly", opened("https://czyz.icu/nutki-nightly"))
-        for (other in listOf(
-            "https://czyz.icu/other",
-            "http://czyz.icu/nutki",
-            "https://example.com/nutki",
-            "https://czyz.icu@example.com/nutki",
-            "https://user@czyz.icu/nutki",
-            "https://czyz.icu:8443/nutki",
-            "content://czyz.icu/nutki",
-        )) {
-            assertNull(other, opened(other))
-        }
-        val link = Uri.parse("https://czyz.icu/nutki")
-        assertNull(libraryLink(Intent(Intent.ACTION_MAIN, link)))
-        assertNull(libraryLink(Intent(Intent.ACTION_VIEW)))
-        assertNull(libraryLink(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
-    }
-
-    @Test
     fun importUriFromViewAndSend() {
         val file = Uri.parse("content://com.example.files/shared/Mass.notae-set")
 

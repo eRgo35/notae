@@ -54,17 +54,6 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
-            <!-- The schola's library links, as in a QR code: Android checks czyz.icu's assetlinks.json and opens them in
-                 Notae. Other apps' links stay in the browser. Keep in step with `libraryLink`. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:host="czyz.icu" />
-                <data android:path="/nutki" />
-                <data android:path="/nutki-nightly" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
