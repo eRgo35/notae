@@ -9,6 +9,14 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-18
+
+See [`docs/release-notes/v0.23.1.md`](docs/release-notes/v0.23.1.md).
+
+### Removed
+
+- Android: the schola's library links (`czyz.icu/nutki`, `/nutki-nightly`) are no longer built into the app as links it opens; the library link is the one you type. A link typed in the app works as before; a QR code scanned with the camera opens the browser (#221).
+
 ## [0.23.0] - 2026-12-17
 
 Notae 0.23.0 brings notes on bars in Line by line, a notation size setting, a reworked ⋮ menu and Settings, and motion that follows One UI. See
