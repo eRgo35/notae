@@ -41,6 +41,7 @@
       | 'folder'
       | 'link'
       | 'archive'
+      | 'document'
       | 'sync'
       | 'zoom-in'
       | 'zoom-out'
@@ -170,6 +171,11 @@
   {:else if name === 'archive'}
     <rect x="3.5" y="4.5" width="17" height="4" rx="1" />
     <path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4" />
+  {:else if name === 'document'}
+    <path
+      d="M13 3.5H6.5a1.5 1.5 0 0 0-1.5 1.5v14a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V9.5Z"
+    />
+    <path d="M13 3.5v6h6M8.5 13.5h7M8.5 16.5h4.5" />
   {:else if name === 'sync'}
     <path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" />
     <path d="M17.5 3v4h-4M6.5 21v-4h4" />

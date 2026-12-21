@@ -525,7 +525,7 @@
         <LibraryMenu
           {snapshot}
           {send}
-          settings={!wide && setId === null}
+          settings={!wide}
           setId={setId ?? undefined}
           onSelect={pickable ? startPicking : undefined}
           onExport={inSets
@@ -536,7 +536,7 @@
             : undefined}
         />
       {/if}
-      {#if (setId !== null || selecting) && !wide}
+      {#if setId === null && selecting && !wide}
         <button
           type="button"
           class="icon"
@@ -583,7 +583,6 @@
       </div>
     {/if}
     {#if setId !== null}
-      {@const set_id = setId}
       <div class="tools">
         {#if snapshot.reordering}
           <button type="button" class="primary" onclick={() => send({ type: 'ReorderFinished' })}>
@@ -603,9 +602,6 @@
               <Icon name="share" />{t('share_set')}
             </button>
           {/if}
-          <button type="button" class="tonal" onclick={() => send({ type: 'EditSet', set_id })}>
-            <Icon name="edit" />{t('set_edit')}
-          </button>
         {/if}
       </div>
     {/if}
@@ -799,6 +795,12 @@
     border-radius: 5px;
     background: var(--surface);
     font: 0.75rem var(--font);
+  }
+  /* A key to press only where there is a keyboard. */
+  @media (hover: none) {
+    kbd {
+      display: none;
+    }
   }
   .bar-title {
     flex: 1;

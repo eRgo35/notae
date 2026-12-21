@@ -40,7 +40,7 @@
 </script>
 
 {#snippet card(
-  icon: 'folder' | 'link' | 'archive' | 'sync' | 'recent',
+  icon: 'folder' | 'link' | 'archive' | 'sync' | 'document',
   title: StringKey,
   hint: StringKey,
   onclick: () => void,
@@ -100,7 +100,7 @@
         {#if sync.phase === 'Off'}
           {@render card('sync', 'setup_join_sync', 'setup_join_sync_hint', () => (joining = true))}
         {/if}
-        {@render card('recent', 'setup_restore', 'setup_restore_hint', onChoose)}
+        {@render card('document', 'setup_restore', 'setup_restore_hint', onChoose)}
       </div>
     </section>
   </div>

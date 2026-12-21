@@ -144,8 +144,9 @@ test('nothing is wider than a 375 px window: library, details, set and settings'
   await expect(page.getByRole('button', { name: 'Add pieces' })).toBeVisible();
   await fitsWidth(page, 375);
 
-  // Settings.
-  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  // Settings, in the ⋮ on a window this narrow.
+  await page.getByRole('button', { name: 'More options' }).first().click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { name: 'Settings' }).first()).toBeVisible();
   await fitsWidth(page, 375);
 });

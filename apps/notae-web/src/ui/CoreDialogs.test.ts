@@ -70,6 +70,8 @@ test('Add to set toggles a set and makes a new one', () => {
       ],
     },
   });
+  expect(document.querySelector('dialog[open] h2')?.textContent).toBe('Add to set');
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('Kyrie');
   expect(document.body.textContent).toContain('No date · 2 pieces · 1 note');
   document.querySelector<HTMLInputElement>('dialog[open] input[type=checkbox]')!.click();
   button('New set').click();

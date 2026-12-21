@@ -114,7 +114,7 @@
     <button type="button" class="text" onclick={() => send({ type: 'CancelDeleteSet' })}>
       {t('set_cancel')}
     </button>
-    <button type="button" class="primary" onclick={() => send({ type: 'ConfirmDeleteSet' })}>
+    <button type="button" class="primary danger" onclick={() => send({ type: 'ConfirmDeleteSet' })}>
       {t('set_delete_confirm')}
     </button>
   </div>
@@ -130,7 +130,11 @@
     <button type="button" class="text" onclick={() => send({ type: 'CancelRemoveSetItem' })}>
       {t('set_cancel')}
     </button>
-    <button type="button" class="primary" onclick={() => send({ type: 'ConfirmRemoveSetItem' })}>
+    <button
+      type="button"
+      class="primary danger"
+      onclick={() => send({ type: 'ConfirmRemoveSetItem' })}
+    >
       {t('set_remove_item_confirm')}
     </button>
   </div>
@@ -138,13 +142,13 @@
 
 <Modal
   open={addToSet !== null}
-  title={addToSet?.title ?? ''}
+  title={t('selection_add_to_set')}
   onClose={() => send({ type: 'CloseAddToSet' })}
   wide
 >
   {#if addToSet !== null}
     {@const note_key = addToSet.note_key}
-    <p class="muted">{t('score_add_to_set')}</p>
+    <p class="muted">{addToSet.title}</p>
     <ul class="choices">
       {#each addToSet.choices as choice (choice.id)}
         <li>

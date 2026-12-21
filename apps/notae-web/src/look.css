@@ -9,6 +9,7 @@
   --accent: #1a64d6;
   --on-accent: #ffffff;
   --error: #b3261e;
+  --on-error: #ffffff;
   --accent-soft: #dde8fb;
   --line: #dfe1e5;
   --field: #eceef2;
@@ -51,6 +52,7 @@
     --accent: #7eb0ff;
     --on-accent: #0b1a33;
     --error: #ffb4ab;
+    --on-error: #601410;
     --accent-soft: #1f3355;
     --line: #34363b;
     --field: #26282c;
@@ -109,6 +111,12 @@ button.primary {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+}
+
+/* Deletes or removes something, as Android's destructive buttons. */
+button.primary.danger {
+  background: var(--error);
+  color: var(--on-error);
 }
 
 /* A dialog over the screen: the replace question, the import's progress and its failure. */

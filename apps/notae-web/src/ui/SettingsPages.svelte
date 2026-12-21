@@ -149,7 +149,7 @@
 </script>
 
 {#if page === 'library'}
-  <p class="muted lead">{t('settings_library_source')}</p>
+  <h3>{t('settings_library_source')}</h3>
   <div class="card" role="radiogroup" aria-label={t('settings_library_source')}>
     {#each SOURCES as [id, title, hint, icon] (id)}
       {#if id !== 'folder' || folders}
@@ -416,7 +416,7 @@
     <button type="button" class="text" onclick={() => (stopping = false)}>{t('set_cancel')}</button>
     <button
       type="button"
-      class="primary"
+      class="primary danger"
       onclick={() => {
         stopping = false;
         library.stop();

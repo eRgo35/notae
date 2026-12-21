@@ -204,7 +204,7 @@ test('library_page_shows_only_chosen_source', async () => {
   const card = target.querySelector('.page [role=radiogroup]')!;
   expect(card.querySelector('button')).toBeNull();
   const titles = [...target.querySelectorAll('.page h3')].map((h) => h.textContent?.trim());
-  expect(titles).toEqual(['Updates', 'Status']);
+  expect(titles).toEqual(['Where the scores come from', 'Updates', 'Status']);
   const check = row(target, 'Check for updates')!;
   expect(check.querySelector('.value')?.textContent).toBe('Up to date · checked just now');
   expect(row(target, 'Stop updating')!.querySelector('.value')?.textContent).toBe(

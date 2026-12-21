@@ -136,7 +136,7 @@ test('more_menu_items_per_screen: beside the side panel, no Settings', () => {
   expect(sets.names()).toEqual(['View', 'Sort', 'Export sets']);
 });
 
-test('the narrow top bar has the ⋮ in place of the Settings button; an open set keeps it', () => {
+test('the narrow top bar has the ⋮ in place of the Settings button, in an open set too (#239)', () => {
   const { target, more } = show(section('all'));
   expect(more()).not.toBeNull();
   expect(target.querySelector('header button[aria-label="Settings"]')).toBeNull();
@@ -150,7 +150,9 @@ test('the narrow top bar has the ⋮ in place of the Settings button; an open se
     set_entries: [],
   });
   expect(open.more()).not.toBeNull();
-  expect(open.target.querySelector('header button[aria-label="Settings"]')).not.toBeNull();
+  expect(open.target.querySelector('header button[aria-label="Settings"]')).toBeNull();
+  click(open.more()!);
+  expect(open.names()).toContain('Settings');
 });
 
 test('an open set has a ⋮ in every layout: View, a divider, Edit set and Delete set (#228)', () => {
@@ -160,7 +162,9 @@ test('an open set has a ⋮ in every layout: View, a divider, Edit set and Delet
       wide,
     );
     click(more()!);
-    expect(names(), String(wide)).toEqual(['View', 'Edit set', 'Delete set']);
+    expect(names(), String(wide)).toEqual(
+      wide ? ['View', 'Edit set', 'Delete set'] : ['View', 'Settings', 'Edit set', 'Delete set'],
+    );
     // The divider stands between the library's items and the set's, and nowhere else.
     const menu = target.querySelector('[role="menu"]')!;
     const separators = [...menu.children].filter((child) => child.tagName === 'HR');

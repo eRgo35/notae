@@ -373,6 +373,18 @@
   .rows li + li {
     box-shadow: 0 -1px 0 var(--line);
   }
+  /* Square rows keep the lines straight; the ends follow the card's corners, a row lifted out has its own. */
+  .rows li:not(.dragged) {
+    border-radius: 0;
+  }
+  .rows li:first-child:not(.dragged) {
+    border-start-start-radius: 16px;
+    border-start-end-radius: 16px;
+  }
+  .rows li:last-child:not(.dragged) {
+    border-end-start-radius: 16px;
+    border-end-end-radius: 16px;
+  }
   .rows li > :global(.row),
   .rows .note {
     flex: 1;

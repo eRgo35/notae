@@ -303,7 +303,7 @@
   <p class="message">{t('sync_delete_body')}</p>
   <div class="actions">
     <button type="button" class="text" onclick={() => (deleting = false)}>{t('set_cancel')}</button>
-    <button type="button" class="primary" onclick={deleteOnServer}>
+    <button type="button" class="primary danger" onclick={deleteOnServer}>
       {t('sync_delete_confirm')}
     </button>
   </div>

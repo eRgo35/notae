@@ -929,7 +929,7 @@
   aria-label={viewer.row.title}
   data-saving={sent !== null || undefined}
 >
-  <header class="bar">
+  <header class="bar" class:in-set={viewer.set_id !== null}>
     <button
       type="button"
       class="icon"
@@ -1563,7 +1563,7 @@
     <button type="button" class="text" onclick={() => (clearing = false)}>{t('set_cancel')}</button>
     <button
       type="button"
-      class="primary"
+      class="primary danger"
       onclick={() => {
         clearing = false;
         change((draw) => draw.clearPage(pdfIndex(page)));
@@ -1627,7 +1627,7 @@
     <button type="button" class="text" onclick={() => (deleting = null)}>{t('set_cancel')}</button>
     <button
       type="button"
-      class="primary"
+      class="primary danger"
       onclick={() => {
         const at = deleting;
         deleting = null;
@@ -1662,6 +1662,17 @@
   }
   .line-tools {
     padding-block-start: var(--space-xs);
+  }
+  /* A set's Previous and Next leave a phone's bar no room for the title: Back and the title, then the buttons (#240). */
+  @media (max-width: 599px) {
+    .bar.in-set {
+      flex-wrap: wrap;
+      justify-content: space-between;
+      row-gap: 0;
+    }
+    .bar.in-set .heading {
+      flex: 1 1 calc(100% - 48px - var(--space-s));
+    }
   }
   .bar-notes {
     display: flex;

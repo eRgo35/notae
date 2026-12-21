@@ -673,3 +673,29 @@ for (const [width, height, title] of [
     await expect(page.locator('main.viewer h1')).toHaveText(title);
   });
 }
+
+test("in a set on a phone the viewer's bar shows the title and every button (#240)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole('navigation').getByRole('button', { name: /^Sets/ }).click();
+  await page.getByRole('button', { name: 'New set' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Advent');
+  await dialog.getByRole('button', { name: 'Save set' }).click();
+  await page.getByRole('button', { name: 'Add pieces' }).click();
+  await dialog.getByRole('button', { name: 'Add 2 Old Hundredth to set' }).click();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+
+  const viewer = page.locator('main.viewer');
+  const title = (await viewer.locator('h1').boundingBox())!;
+  expect(title.width).toBeGreaterThan(100);
+  const library = (await viewer.getByRole('button', { name: 'Library' }).boundingBox())!;
+  expect(library.x + library.width).toBeLessThanOrEqual(375);
+});
