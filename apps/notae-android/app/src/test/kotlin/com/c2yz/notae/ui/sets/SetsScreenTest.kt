@@ -590,7 +590,7 @@ class SetsScreenTest {
     fun set_header_shows_subtitle_notes_and_actions() {
         show(Fixture.palmSunday())
 
-        compose.onNodeWithText("${formatIsoDate("2026-03-29", Locale.getDefault())} · 9 pieces").assertIsDisplayed()
+        compose.onNodeWithText("${formatIsoDate("2026-03-29", Locale.getDefault())} · 8 pieces · 1 note").assertIsDisplayed()
         compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()
         compose.onNodeWithText("New set").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to sets").performClick()
@@ -822,6 +822,19 @@ class SetsScreenTest {
 
         // Beside the number badge a row's fill shows at its top edge: the opened row's is the plain row's.
         assertEquals(plain[opened.width / 2, 4], opened[opened.width / 2, 4])
+    }
+
+    /** On a phone, and beside the sets on a tablet, the set is the draggable list; its Just opened row is not blue either (#232). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun just_opened_row_in_the_draggable_list_is_not_painted_selected() {
+        show(Fixture.justOpened())
+        compose.waitForIdle()
+
+        val opened = compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").captureToImage().toPixelMap()
+        val plain = compose.onNodeWithContentDescription("1. Ave Maria").captureToImage().toPixelMap()
+
+        assertEquals(plain[opened.width / 2, 2], opened[opened.width / 2, 2])
     }
 }
 

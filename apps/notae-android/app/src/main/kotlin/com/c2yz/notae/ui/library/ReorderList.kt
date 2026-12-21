@@ -462,7 +462,7 @@ private fun DragSetRow(
             .clip(RoundedCornerShape(18.dp))
             .background(
                 when {
-                    dragged || justOpened -> c.accentSoft
+                    dragged -> c.accentSoft
                     entry is SetEntry.Note -> c.note
                     else -> Color.Transparent
                 },
@@ -499,13 +499,13 @@ private fun DragSetRow(
                     Text(
                         title,
                         Modifier.semantics { contentDescription = label },
-                        color = if (justOpened) c.onAccentSoft else c.foreground,
+                        color = c.foreground,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    ScoreSubtitle(row, 14, selected = justOpened)
+                    ScoreSubtitle(row, 14)
                 }
                 if (justOpened) JustOpenedChip()
                 Box {
