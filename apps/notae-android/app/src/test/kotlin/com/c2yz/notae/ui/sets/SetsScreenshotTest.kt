@@ -100,7 +100,7 @@ class SetsScreenshotTest {
         addToSet = AddToSetSheet(
             ave.noteKey,
             ave.title,
-            Fixture.setCards.map { SetChoice(it.id, it.name, it.date, it.count, checked = it.id == "palm", previews = it.previews) },
+            Fixture.setCards.map { SetChoice(it.id, it.name, it.date, it.count, it.pieces, it.notes, checked = it.id == "palm", previews = it.previews) },
         ),
     )
     private val inPalm = Fixture.palmRows.mapNotNull { row -> row.takeUnless { it.missing }?.title }.toSet()
@@ -174,9 +174,9 @@ class SetsScreenshotTest {
 
     @Test fun sheet_add_to_set_dark() = shot("sheet-add-to-set", addToSet, landscape = true, dark = true)
 
-    @Test fun sheet_set_menu_light() = shot("sheet-set-menu", sets, landscape = true, dark = false, before = openSetMenu)
+    @Test fun sheet_set_menu_light() = shot("sheet-set-menu", sets, landscape = true, dark = false, popup = true, before = openSetMenu)
 
-    @Test fun sheet_set_menu_dark() = shot("sheet-set-menu", sets, landscape = true, dark = true, before = openSetMenu)
+    @Test fun sheet_set_menu_dark() = shot("sheet-set-menu", sets, landscape = true, dark = true, popup = true, before = openSetMenu)
 
     private val openShareMenu = { compose.onNodeWithContentDescription("Share").performClick(); Unit }
     private val openSheetShareMenu = {
@@ -326,7 +326,7 @@ class SetsScreenshotTest {
     private val pages by lazy { listOf(scorePage("kyrie.png", 1), scorePage("gloria.png", 2), scorePage("sanctus.png", 3)) }
 
     /** Like [shot] at a named window, once the pages are decoded, so the captures never catch a fade. */
-    private fun stackShot(state: String, window: String, dark: Boolean, snapshot: (List<String>) -> Snapshot, before: () -> Unit = {}) {
+    private fun stackShot(state: String, window: String, dark: Boolean, snapshot: (List<String>) -> Snapshot, popup: Boolean = false, before: () -> Unit = {}) {
         RuntimeEnvironment.setQualifiers(WINDOWS.getValue(window))
         shown = snapshot(pages)
         var decoded = false
@@ -346,7 +346,8 @@ class SetsScreenshotTest {
         compose.waitUntil(5_000) { decoded }
         before()
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("src/test/screenshots/$state-$window-${if (dark) "dark" else "light"}.png")
+        val file = "src/test/screenshots/$state-$window-${if (dark) "dark" else "light"}.png"
+        if (popup) captureScreenRoboImage(file) else compose.onRoot().captureRoboImage(file)
     }
 
     private val stackGrid = { pages: List<String> -> Fixture.stackSets(pages) }
@@ -357,7 +358,7 @@ class SetsScreenshotTest {
             addToSet = AddToSetSheet(
                 ave.noteKey,
                 ave.title,
-                Fixture.stackCards(pages).map { SetChoice(it.id, it.name, it.date, it.count, it.id == "palm", it.previews) },
+                Fixture.stackCards(pages).map { SetChoice(it.id, it.name, it.date, it.count, it.pieces, it.notes, it.id == "palm", it.previews) },
             ),
         )
     }
@@ -402,9 +403,14 @@ class SetsScreenshotTest {
 
     @Test fun stack_checklist_dark() = stackShot("set-stack-checklist", "landscape", dark = true, stackChecklist)
 
-    @Test fun stack_set_menu_light() = stackShot("set-stack-menu", "landscape", dark = false, stackGrid, before = openSetMenu)
+    @Test fun stack_set_menu_light() = stackShot("set-stack-menu", "landscape", dark = false, stackGrid, popup = true, before = openSetMenu)
 
-    @Test fun stack_set_menu_dark() = stackShot("set-stack-menu", "landscape", dark = true, stackGrid, before = openSetMenu)
+    @Test fun stack_set_menu_dark() = stackShot("set-stack-menu", "landscape", dark = true, stackGrid, popup = true, before = openSetMenu)
+
+    // A phone keeps the sheet.
+    @Test fun stack_set_sheet_phone_light() = stackShot("set-stack-sheet", "phone", dark = false, stackGrid, before = openSetMenu)
+
+    @Test fun stack_set_sheet_phone_dark() = stackShot("set-stack-sheet", "phone", dark = true, stackGrid, before = openSetMenu)
 
     private companion object {
         /** The phone, a phone on its side with the rail, and the tablet both ways. */

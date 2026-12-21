@@ -1,12 +1,14 @@
 <script lang="ts">
   // The Sets section (SetsPane.kt): one card per set in the order chosen in the ⋮ (LibraryMenu.svelte, #207),
   // with its first pages, name, date and count and when it was edited. A card opens its set; its More button offers
-  // Edit set, Share and Delete set. A new order glides the cards to their places (W4). Relaxed (#190) draws each set
+  // Edit set, Share and Delete set: a menu dropping down at it in a window 600 px wide or more, a sheet in a phone's. A new order glides the cards to their places (W4). Relaxed (#190) draws each set
   // as a big card with the whole first pages of its first three pieces, in set order.
   import type { Action, LibraryView, SetCard } from '../lib/core/types';
   import { editedText, setDetail } from '../lib/format';
   import { t } from '../lib/i18n';
   import { glide } from '../lib/motion';
+  import { MediaQuery } from 'svelte/reactivity';
+  import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import ShareSetDialog from './ShareSetDialog.svelte';
@@ -33,6 +35,9 @@
   let acting = $state<SetCard | null>(null);
   let sharing = $state<SetCard | null>(null);
 
+  /** A window 600 px wide or more drops the set's menu down at its ⋮; a phone's has the sheet (Dropdown.svelte). */
+  const wide = new MediaQuery('(min-width: 600px)');
+
   function act(action: Action): void {
     acting = null;
     send(action);
@@ -58,17 +63,34 @@
             {/each}
           </span>
           <span class="name">{card.name}</span>
-          <span class="muted small">{setDetail(card.date, card.count)}</span>
+          <span class="muted small">{setDetail(card.date, card.pieces, card.notes)}</span>
           <span class="muted small">{editedText(card.edited)}</span>
         </button>
-        <button
-          type="button"
-          class="icon more"
-          aria-label={t('score_more_actions', card.name)}
-          onclick={() => (acting = card)}
-        >
-          <Icon name="more" />
-        </button>
+        <span class="more">
+          {#if wide.current}
+            <Dropdown
+              label={t('score_more_actions', card.name)}
+              entries={[
+                { name: t('set_edit'), run: () => send({ type: 'EditSet', set_id: card.id }) },
+                { name: t('share_set'), run: () => (sharing = card) },
+                { name: t('set_delete'), run: () => send({ type: 'DeleteSet', set_id: card.id }) },
+              ]}
+              buttonClass="icon"
+              buttonLabel={t('score_more_actions', card.name)}
+            >
+              <Icon name="more" />
+            </Dropdown>
+          {:else}
+            <button
+              type="button"
+              class="icon"
+              aria-label={t('score_more_actions', card.name)}
+              onclick={() => (acting = card)}
+            >
+              <Icon name="more" />
+            </button>
+          {/if}
+        </span>
       </li>
     {/each}
   </ul>
