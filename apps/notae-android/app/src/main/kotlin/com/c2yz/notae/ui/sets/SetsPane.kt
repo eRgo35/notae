@@ -275,7 +275,7 @@ private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: 
                         Modifier.align(Alignment.BottomStart).padding(12.dp).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(c.card).padding(horizontal = 12.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(setCounts(card.pieces, card.notes), color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        Text(setCounts(card.pieces, card.notes).split(" · ").joinToString(" · ") { it.replace(' ', '\u00A0') }, color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                     }
                 }
             }

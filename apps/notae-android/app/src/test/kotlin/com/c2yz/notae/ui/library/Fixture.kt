@@ -210,7 +210,7 @@ object Fixture {
     fun palmSunday(): Snapshot = library().copy(
         sectionKey = "set:palm",
         title = SectionTitle.Set("Niedziela Palmowa"),
-        subtitle = Subtitle.Set("2026-03-29", 9u, 0u),
+        subtitle = Subtitle.Set("2026-03-29", 8u, 1u),
         setNotes = "Msza 10:00, kantor: Anna",
         rows = palmRows,
         setEntries = palmRows.map { SetEntry.Piece(it) },
