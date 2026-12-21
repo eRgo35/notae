@@ -23,6 +23,9 @@ test('a finished scan reads as on Android', () => {
   expect(statusText({ type: 'Finished', summary: { ...summary, moved: 1, failures: 3 } })).toBe(
     'Finished: 1 moved, 3 unreadable files',
   );
+  expect(statusText({ type: 'Finished', summary: { ...summary, conflicts: 1, failures: 1 } })).toBe(
+    'Finished: 1 number conflict, 1 unreadable file',
+  );
   expect(statusText({ type: 'Finished', summary })).toBe('Finished: No changes');
   expect(statusText({ type: 'Finished', summary: { ...summary, sidecar_ignored: true } })).toBe(
     "Finished: No changes\nThe library's .notae file could not be read; scanned without it.",
@@ -66,7 +69,9 @@ test('a row status has text only when something is wrong', () => {
 });
 
 test('setup errors', () => {
-  expect(setupErrorText({ type: 'Other', detail: 'full' })).toBe('storage error: full');
+  expect(setupErrorText({ type: 'Other', detail: 'full' })).toBe(
+    'Notæ could not open your library: full',
+  );
 });
 
 test('titles and subtitles', () => {

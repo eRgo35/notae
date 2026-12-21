@@ -151,7 +151,7 @@ class WelcomeScreenTest {
     fun error_shows_the_text_of_each_storage_error_above_the_sources() {
         show(SetupScreen.Error(SetupError.Other("cannot open local index: sqlite error: file is not a database")))
 
-        val error = compose.onNodeWithText("storage error: cannot open local index: sqlite error: file is not a database")
+        val error = compose.onNodeWithText("Notæ could not open your library: cannot open local index: sqlite error: file is not a database")
         error.assertIsDisplayed()
         assertTrue(error.getBoundsInRoot().bottom <= compose.onNodeWithText("Folder on this device").getBoundsInRoot().top)
         compose.onNodeWithText("Folder on this device").performClick()

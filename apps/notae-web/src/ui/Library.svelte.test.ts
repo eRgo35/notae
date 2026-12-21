@@ -183,7 +183,7 @@ test('Export sets from the ⋮ shows how the export went, there among the sets',
   expect(status()).toBeUndefined();
   props.snapshot = { ...sets, settings: { ...sets.settings, export: { type: 'Exported' } } };
   flushSync();
-  expect(status()).toBe('Favorites and sets exported');
+  expect(status()).toBe('Sets and favorites exported');
   props.snapshot = {
     ...sets,
     settings: { ...sets.settings, export: { type: 'Failed', detail: 'disk full' } },

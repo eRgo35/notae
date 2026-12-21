@@ -970,7 +970,7 @@ internal fun PdfError(error: PdfOpenError?, modifier: Modifier = Modifier) {
     ) { Text(pdfErrorText(it), color = NotaeTheme.colors.error, fontSize = 15.sp) }
 }
 
-/** Why the PDF could not be opened, in the English it has always carried (texts.rs `viewer_error`). */
+/** Why the PDF could not be opened, in plain words (#238). */
 @Composable
 internal fun pdfErrorText(error: PdfOpenError): String = when (error) {
     PdfOpenError.InvalidContentUri -> stringResource(R.string.viewer_error_invalid_uri)

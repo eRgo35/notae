@@ -199,9 +199,10 @@ private fun summaryText(summary: ScanSummary): String {
         R.string.summary_updated to summary.updated,
         R.string.summary_moved to summary.moved,
         R.string.summary_deleted to summary.deleted,
-        R.string.summary_conflicts to summary.conflicts,
-        R.string.summary_failures to summary.failures,
-    ).filter { it.second != 0u }.map { (id, count) -> stringResource(id, count.toLong()) }
+    ).filter { it.second != 0u }.map { (id, count) -> stringResource(id, count.toLong()) } + listOf(
+        R.plurals.summary_conflicts to summary.conflicts,
+        R.plurals.summary_failures to summary.failures,
+    ).filter { it.second != 0u }.map { (id, count) -> pluralStringResource(id, count.toCount(), count.toLong()) }
     return if (parts.isEmpty()) stringResource(R.string.summary_no_changes) else parts.joinToString(", ")
 }
 

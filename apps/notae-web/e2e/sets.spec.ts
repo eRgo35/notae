@@ -126,7 +126,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   const confirm = page.getByRole('dialog');
   await expect(confirm.getByRole('heading', { name: 'Import 1 set?' })).toBeVisible();
   await confirm.getByRole('button', { name: 'Import' }).click();
-  await expect(page.getByText('Favorites and sets imported')).toBeVisible();
+  await expect(page.getByText('Sets and favorites imported')).toBeVisible();
   await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(section(page, 'Sets')).toContainText('1');
   await expect(section(page, 'Favorites')).toContainText('1');

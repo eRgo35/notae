@@ -70,11 +70,11 @@
     <string name="zip_error_no_pdfs">There are no PDFs in this ZIP.</string>
     <string name="zip_error_no_space">Not enough space to unpack it.</string>
     <string name="zip_error_unreadable">The ZIP could not be read: %1$s</string>
-    <string name="setup_error_cancelled">no library root was selected</string>
-    <string name="setup_error_not_a_directory">the selected item is not a directory</string>
-    <string name="setup_error_permission_lost">permission for the library root was lost; reauthorize to continue</string>
-    <string name="setup_error_permission_denied">the platform refused to grant the SAF permission</string>
-    <string name="setup_error_other">storage error: %1$s</string>
+    <string name="setup_error_cancelled">No folder was chosen.</string>
+    <string name="setup_error_not_a_directory">This is not a folder. Choose the folder with your PDFs.</string>
+    <string name="setup_error_permission_lost">Notæ no longer has access to your library folder. Choose it again.</string>
+    <string name="setup_error_permission_denied">Notæ did not get access to this folder. Choose it again or pick another.</string>
+    <string name="setup_error_other">Notæ could not open your library: %1$s</string>
     <!-- Library (Task 13): English copied from 0.3.0. -->
     <string name="brand_name" translatable="false">Notæ</string>
     <!-- How a screen reader reads the name: as the word, not letter by letter. -->
@@ -168,13 +168,18 @@
         <item quantity="other">This package has %d problems. Its scores still open.</item>
     </plurals>
     <string name="summary_no_changes">No changes</string>
-    <!-- Unpluralised on purpose: 0.3.0's summary read "1 failures" too. -->
     <string name="summary_added" tools:ignore="PluralsCandidate">%d added</string>
     <string name="summary_updated" tools:ignore="PluralsCandidate">%d updated</string>
     <string name="summary_moved" tools:ignore="PluralsCandidate">%d moved</string>
     <string name="summary_deleted" tools:ignore="PluralsCandidate">%d deleted</string>
-    <string name="summary_conflicts" tools:ignore="PluralsCandidate">%d number conflicts</string>
-    <string name="summary_failures" tools:ignore="PluralsCandidate">%d unreadable files</string>
+    <plurals name="summary_conflicts">
+        <item quantity="one">%d number conflict</item>
+        <item quantity="other">%d number conflicts</item>
+    </plurals>
+    <plurals name="summary_failures">
+        <item quantity="one">%d unreadable file</item>
+        <item quantity="other">%d unreadable files</item>
+    </plurals>
     <!-- Failures in the banner and the details editor: what happened, in plain words; the technical detail goes to the log. -->
     <string name="banner_choose_folder">Choose folder</string>
     <string name="banner_try_again">Try again</string>
@@ -198,9 +203,9 @@
     <string name="index_failure_schema_newer">Your library was last used by a newer version of Notæ. Update the app to open it.</string>
     <string name="index_failure_schema_incomplete">Notæ\'s list of your scores is damaged. Close and reopen the app.</string>
     <string name="index_failure_unknown_note">This score is no longer in the library.</string>
-    <string name="viewer_error_invalid_uri">external PDF access requires a SAF content URI</string>
-    <string name="viewer_error_no_viewer">no installed application can open PDFs</string>
-    <string name="viewer_error_platform">could not launch PDF viewer: %1$s</string>
+    <string name="viewer_error_invalid_uri">This PDF could not be passed to another app.</string>
+    <string name="viewer_error_no_viewer">No app on this device can open PDFs.</string>
+    <string name="viewer_error_platform">The PDF could not be opened: %1$s</string>
     <!-- Details and metadata editor (Task 14): English copied from 0.3.0. -->
     <string name="details_back">Back to library</string>
     <string name="details_position">%1$d of %2$d</string>
@@ -217,7 +222,7 @@
     <string name="details_file">File</string>
     <string name="details_versions">Versions</string>
     <string name="origin_filename">From filename</string>
-    <string name="origin_desktop">From the catalogue</string>
+    <string name="origin_desktop">From the catalog</string>
     <string name="origin_manual">Edited</string>
     <string name="status_missing">Missing from library</string>
     <string name="status_unreadable">Notæ could not read this file</string>
@@ -292,7 +297,7 @@
     <string name="settings_language_polish" translatable="false">Polski</string>
     <string name="settings_sets">Sets and favorites</string>
     <string name="settings_export">Export sets</string>
-    <string name="settings_exported">Favorites and sets exported</string>
+    <string name="settings_exported">Sets and favorites exported</string>
     <string name="settings_export_failed">Could not export sets: %1$s</string>
     <!-- Sync (0.18.0). -->
     <string name="settings_sync">Sync</string>
@@ -451,7 +456,7 @@
     <string name="just_opened">Just opened</string>
     <string name="score_label_favorite">%1$s, Favorite</string>
     <string name="score_label_just_opened">%1$s, Just opened</string>
-    <string name="settings_imported">Favorites and sets imported</string>
+    <string name="settings_imported">Sets and favorites imported</string>
     <string name="settings_import_failed">Could not import sets: %1$s</string>
     <string name="import_error_not_notae">this is not a Notæ sets file</string>
     <string name="import_error_version">this sets file is from a newer version of Notæ</string>
@@ -617,7 +622,7 @@
     <string name="tour_select_title">Select several</string>
     <string name="tour_select_body">Choose Select in the ⋮ menu, or press and hold a score, then pick more. Add the selection to a set, share it or favorite it.</string>
     <string name="tour_sets_title">Sets</string>
-    <string name="tour_sets_body">A set is a programme for a service or a concert. Add scores, notes and a date, and put them in order.</string>
+    <string name="tour_sets_body">A set is a program for a service or a concert. Add scores, notes and a date, and put them in order.</string>
     <string name="tour_reading_title">Reading</string>
     <string name="tour_reading_body">Tap the edge of a page to turn it. Use Line by line to read notation one line at a time.</string>
     <string name="tour_skip">Skip</string>

@@ -130,7 +130,7 @@ class ImportTest {
         assertEquals(listOf<Action>(Action.ImportRequested), actions)
 
         shown = settings.withImport(ImportStatus.Imported)
-        compose.onNodeWithText("Favorites and sets imported").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sets and favorites imported").performScrollTo().assertIsDisplayed()
         mapOf(
             ImportError.NotNotae to "Could not import sets: this is not a Notæ sets file",
             ImportError.UnsupportedVersion to "Could not import sets: this sets file is from a newer version of Notæ",

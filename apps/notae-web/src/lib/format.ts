@@ -16,7 +16,7 @@ import type {
 } from './core/types';
 import type { LinkStatus } from './protocol';
 import { language, t, tp } from './i18n';
-import type { StringKey } from './strings.gen';
+import type { PluralKey, StringKey } from './strings.gen';
 
 /** The banner's text. */
 export function statusText(m: StatusMessage): string {
@@ -43,17 +43,22 @@ export function statusText(m: StatusMessage): string {
   }
 }
 
-/** "3 added, 1 number conflicts", or "No changes". */
+/** "3 added, 1 number conflict", or "No changes". */
 function summaryText(summary: ScanSummary): string {
   const counts: [StringKey, number][] = [
     ['summary_added', summary.added],
     ['summary_updated', summary.updated],
     ['summary_moved', summary.moved],
     ['summary_deleted', summary.deleted],
+  ];
+  const problems: [PluralKey, number][] = [
     ['summary_conflicts', summary.conflicts],
     ['summary_failures', summary.failures],
   ];
-  const parts = counts.filter(([, count]) => count !== 0).map(([key, count]) => t(key, count));
+  const parts = [
+    ...counts.filter(([, count]) => count !== 0).map(([key, count]) => t(key, count)),
+    ...problems.filter(([, count]) => count !== 0).map(([key, count]) => tp(key, count)),
+  ];
   return parts.length === 0 ? t('summary_no_changes') : parts.join(', ');
 }
 
