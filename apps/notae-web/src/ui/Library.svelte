@@ -609,7 +609,6 @@
     {#if setId !== null}
       <SetView
         bind:this={setView}
-        {setId}
         entries={snapshot.set_entries}
         reordering={snapshot.reordering}
         {selectedId}

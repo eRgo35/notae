@@ -74,6 +74,7 @@ import com.c2yz.notae.ui.editorInfo
 import com.c2yz.notae.ui.library.FAVORITE_BADGE_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
+import com.c2yz.notae.ui.library.JUST_OPENED_ICON_TAG
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.PAGE_TAG
 import com.c2yz.notae.ui.library.REORDER_TAG
@@ -814,17 +815,17 @@ class SetsScreenTest {
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
     }
 
-    /** A card has no room for the chip beside its number, so the line under the title says it, before the composer (#234). */
+    /** A card has no room for the chip or its words, so a clock under the title marks it, before the composer (#234). */
     @Test
     @Config(qualifiers = "w673dp-h900dp-xhdpi")
-    fun just_opened_card_says_so_under_its_title() {
+    fun just_opened_card_has_a_clock_under_its_title() {
         val palm = Fixture.justOpened()
         val rows = palm.rows.map { if (it.justOpened) it.copy(composer = "Schubert") else it }
         show(palm.copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
         compose.waitForIdle()
 
         val card = compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").getUnclippedBoundsInRoot()
-        val line = compose.onNodeWithText("Just opened · Schubert", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val line = compose.onNodeWithTag(JUST_OPENED_ICON_TAG, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("$line in the lower half of $card", line.top > (card.top + card.bottom) / 2)
     }
 
@@ -852,6 +853,17 @@ class SetsScreenTest {
         val plain = compose.onNodeWithContentDescription("1. Ave Maria, Favorite").captureToImage().toPixelMap()
 
         assertEquals(plain[opened.width / 2, 2], opened[opened.width / 2, 2])
+    }
+
+    /** On a phone the chip would cut the title short, so the row has the clock under it (#234). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun just_opened_row_on_a_phone_has_the_clock() {
+        show(Fixture.justOpened())
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(JUST_OPENED_ICON_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Just opened", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** The draggable list stars a favorite, and TalkBack says it, as the grid and the plain list do (#235). */

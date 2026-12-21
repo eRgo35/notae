@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
-import type { Action, SetCard, Snapshot } from '../lib/core/types';
+import type { Action, SetCard, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
 import Library from './Library.svelte';
 
@@ -155,16 +155,21 @@ test('the narrow top bar has the ⋮ in place of the Settings button, in an open
   expect(open.names()).toContain('Settings');
 });
 
-test('an open set has a ⋮ in every layout: View, a divider, Edit set and Delete set (#228)', () => {
+test('an open set has a ⋮ in every layout: View, a divider, then Edit, Sort and Delete (#228, #242)', () => {
   for (const wide of [false, true]) {
     const { target, sent, more, names, item } = show(
       { ...section('set:set-1'), title: { type: 'Set', name: 'Advent' }, set_entries: [] },
       wide,
     );
     click(more()!);
-    expect(names(), String(wide)).toEqual(
-      wide ? ['View', 'Edit set', 'Delete set'] : ['View', 'Settings', 'Edit set', 'Delete set'],
-    );
+    expect(names(), String(wide)).toEqual([
+      'View',
+      ...(wide ? [] : ['Settings']),
+      'Edit set',
+      'Sort by number',
+      'Sort by title',
+      'Delete set',
+    ]);
     // The divider stands between the library's items and the set's, and nowhere else.
     const menu = target.querySelector('[role="menu"]')!;
     const separators = [...menu.children].filter((child) => child.tagName === 'HR');
@@ -353,4 +358,31 @@ test('Escape closes the menu even when the keyboard has not reached it', () => {
   expect(escape.defaultPrevented).toBe(true);
   expect(items()).toEqual([]);
   expect(button.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('the ⋮ of an open set sorts it, with two entries or more (#242)', () => {
+  const piece = (item_id: string): SetEntry => ({
+    type: 'Note',
+    item_id,
+    text: item_id,
+    position: 1,
+  });
+  const set = { ...section('set:set-1'), title: { type: 'Set', name: 'Advent' } } as const;
+  const one = show({ ...set, set_entries: [piece('a')] });
+  click(one.more()!);
+  expect(one.item('Sort by number').disabled).toBe(true);
+  expect(one.item('Sort by title').disabled).toBe(true);
+  void unmount(shown!);
+  shown = null;
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+  const two = show({ ...set, set_entries: [piece('a'), piece('b')] });
+  click(two.more()!);
+  click(two.item('Sort by number'));
+  click(two.more()!);
+  click(two.item('Sort by title'));
+  expect(two.sent).toEqual([
+    { type: 'SortSet', set_id: 'set-1', by: 'Number' },
+    { type: 'SortSet', set_id: 'set-1', by: 'Title' },
+  ]);
 });

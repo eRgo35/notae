@@ -101,6 +101,10 @@
     if (setId !== undefined) {
       const set_id = setId;
       list.push({ name: t('set_edit'), apart: true, run: () => send({ type: 'EditSet', set_id }) });
+      const disabled = snapshot.set_entries.length < 2;
+      const sort = (by: 'Number' | 'Title') => () => send({ type: 'SortSet', set_id, by });
+      list.push({ name: t('set_sort_number'), disabled, run: sort('Number') });
+      list.push({ name: t('set_sort_title'), disabled, run: sort('Title') });
       list.push({ name: t('set_delete'), run: () => send({ type: 'DeleteSet', set_id }) });
     }
     return list;

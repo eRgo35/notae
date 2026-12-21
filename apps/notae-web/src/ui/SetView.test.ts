@@ -20,7 +20,6 @@ function render(sent: Action[], shownEntries = entries, reordering = true): HTML
   shown = mount(SetView, {
     target,
     props: {
-      setId: 'set-1',
       entries: shownEntries,
       reordering,
       selectedId: null,
@@ -166,57 +165,6 @@ test('set_rows_reorder_by_drag: a row is dragged in place, without reorder mode'
   expect(getComputedStyle(lifted).transitionProperty).toBe('scale, box-shadow');
   grip.dispatchEvent(pointer('pointerup', 300 - height * 2));
   expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'item-Gloria', index: 0 }]);
-});
-
-test('set_menu_sort_by_number_sends_sort_set', () => {
-  const sent: Action[] = [];
-  const target = render(sent, pieces, false);
-  byText(target, 'Set options').click();
-  flushSync();
-  byText(document.body, 'Sort by number').click();
-  expect(sent).toEqual([{ type: 'SortSet', set_id: 'set-1', by: 'Number' }]);
-  byText(target, 'Set options').click();
-  flushSync();
-  byText(document.body, 'Sort by title').click();
-  expect(sent.at(-1)).toEqual({ type: 'SortSet', set_id: 'set-1', by: 'Title' });
-});
-
-test('set_menu_drops_down_from_its_button (#214)', () => {
-  const sent: Action[] = [];
-  const target = render(sent, pieces, false);
-  const more = byText(target, 'Set options');
-  expect(more.getAttribute('aria-haspopup')).toBe('menu');
-  more.click();
-  flushSync();
-  expect(target.querySelector('dialog[open]')).toBeNull();
-  const menu = target.querySelector<HTMLElement>('[role="menu"]')!;
-  expect(menu.matches(':popover-open')).toBe(true);
-  expect(menu.getAttribute('aria-label')).toBe('Set options');
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items.map((item) => item.textContent?.trim())).toEqual([
-    'Sort by number',
-    'Sort by title',
-  ]);
-  expect(document.activeElement).toBe(items[0]);
-  // Its end under the button's end, as the ⋮ is at the end of its bar.
-  const [box, at] = [more.getBoundingClientRect(), menu.getBoundingClientRect()];
-  expect(at.top).toBeGreaterThanOrEqual(box.bottom);
-  expect(Math.round(at.right)).toBe(Math.min(Math.round(box.right), window.innerWidth - 10));
-  document.activeElement!.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-  );
-  flushSync();
-  expect(target.querySelector('[role="menu"]')).toBeNull();
-  expect(document.activeElement).toBe(more);
-  expect(sent).toEqual([]);
-});
-
-test('set_menu: with fewer than two entries both sorts are off', () => {
-  const target = render([], [entries[0]!], false);
-  byText(target, 'Set options').click();
-  flushSync();
-  const items = [...target.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')];
-  expect(items.map((item) => item.disabled)).toEqual([true, true]);
 });
 
 test('a dialog fades out with what it showed (#214)', () => {

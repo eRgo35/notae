@@ -74,13 +74,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,6 +103,9 @@ internal const val GRID_TAG = "library-grid"
 internal const val LIST_TAG = "library-list"
 internal const val REORDER_TAG = "set-reorder-list"
 internal const val FAVORITE_BADGE_TAG = "favorite-badge"
+
+/** The clock on the card of the set's item opened last. */
+internal const val JUST_OPENED_ICON_TAG = "just-opened-icon"
 
 /** A card or row's page. */
 internal const val PAGE_TAG = "page"
@@ -800,7 +800,7 @@ private fun Modifier.scoreClick(
 /**
  * "number · composer" (either alone when the other is missing), or "number · Missing from library" in the error colour; in the
  * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own.
- * [justOpened] puts "Just opened" first, in blue: a card's, which has no room for the chip (#234).
+ * [justOpened] puts a blue clock first: a card's, which has no room for the chip or its words (#234); its label says them.
  */
 @Composable
 internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false, justOpened: Boolean = false) {
@@ -808,23 +808,21 @@ internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean
     // In a set the badge carries the place in the set, so the catalogue number says what it is.
     val number = row.number?.let { if (row.position != null) stringResource(R.string.details_number, it) else it }
     val text = listOfNotNull(number, if (row.missing) stringResource(R.string.score_missing) else row.composer).joinToString(" · ")
-    val opened = if (justOpened) stringResource(R.string.just_opened) else ""
-    if (text.isEmpty() && opened.isEmpty()) return
-    Text(
-        buildAnnotatedString {
-            withStyle(SpanStyle(color = c.onAccentSoft)) { append(opened) }
-            if (opened.isNotEmpty() && text.isNotEmpty()) append(" · ")
-            append(text)
-        },
-        color = when {
-            row.missing && missingInError -> c.error
-            selected -> c.onAccentSoft
-            else -> c.muted
-        },
-        fontSize = size.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (text.isEmpty() && !justOpened) return
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (justOpened) Icon(painterResource(R.drawable.ic_schedule), null, Modifier.testTag(JUST_OPENED_ICON_TAG).size(16.dp), tint = c.onAccentSoft)
+        Text(
+            text,
+            color = when {
+                row.missing && missingInError -> c.error
+                selected -> c.onAccentSoft
+                else -> c.muted
+            },
+            fontSize = size.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**

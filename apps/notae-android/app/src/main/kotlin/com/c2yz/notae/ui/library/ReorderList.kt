@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.verticalDrag
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.positionChange
@@ -32,7 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -62,10 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
@@ -86,8 +81,8 @@ private val ROW_HEIGHT = 80.dp
  *
  * Outside [reordering] every set shows this way ([DragSetRow]): a row has the handle, a small cover, the title and its
  * number, and its ⋮ ([onMore], [onNoteMore]); a tap opens the score ([onOpen]) and a long press drags the row as the
- * handle does. TalkBack moves a row with its actions instead of the arrows. A phone shows the rows on the plain
- * background and has no reorder mode; a tablet (T4) shows them in a card, with each piece's place in the set.
+ * handle does. TalkBack moves a row with its actions instead of the arrows. A phone has no reorder mode; a tablet
+ * (T4) shows each piece's place in the set.
  */
 @Composable
 internal fun ReorderList(
@@ -148,12 +143,7 @@ internal fun ReorderList(
             else -> 0f
         }
     }
-    val frame: @Composable (@Composable BoxScope.() -> Unit) -> Unit = if (phone) {
-        { content -> Box(modifier.fillMaxSize(), content = content) }
-    } else {
-        { content -> NotaeCard(modifier.fillMaxSize(), content = content) }
-    }
-    frame {
+    NotaeCard(modifier.fillMaxSize()) {
         val state = rememberLazyListState()
         // A lazy list keeps its first row by key, so a dropped first row would scroll the list after it; the drop keeps
         // the list where it is instead.
@@ -161,7 +151,7 @@ internal fun ReorderList(
             state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
         }
         LazyColumn(
-            Modifier.testTag(REORDER_TAG).fillMaxSize().then(if (phone) Modifier else Modifier.padding(8.dp)),
+            Modifier.testTag(REORDER_TAG).fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp),
             state = state,
             // A phone's floating Add button covers the foot of the list: the last rows scroll up clear of it.
             contentPadding = PaddingValues(bottom = if (phone) FAB_CLEARANCE else 0.dp),
@@ -279,11 +269,10 @@ internal fun ReorderList(
                 )
             }
         }
-        // On a phone the thumb sits in the screen's 12 dp margin beside the rows, not over their ⋮, and ends above the
-        // floating button.
+        // On a phone the thumb ends above the floating button.
         ListScrollbar(
             state,
-            Modifier.align(Alignment.TopEnd).then(if (phone) Modifier.offset(x = 12.dp).padding(bottom = FAB_CLEARANCE) else Modifier.padding(vertical = 8.dp)),
+            Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (phone) FAB_CLEARANCE else 8.dp),
         )
     }
 }
@@ -486,13 +475,14 @@ private fun DragSetRow(
                 val row = entry.row
                 PagePreview(row.thumbnail, Modifier.size(36.dp, 48.dp), radius = 4.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    val numbered = (row.position?.let { "$it. " } ?: "") + title
-                    val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
+                    val placed = (row.position?.let { "$it. " } ?: "") + title
+                    val name = if (row.favorite) stringResource(R.string.score_label_favorite, placed) else placed
                     val label = if (justOpened) stringResource(R.string.score_label_just_opened, name) else name
                     ScoreTitle(row, highlighted = false, textModifier = Modifier.semantics { contentDescription = label })
-                    ScoreSubtitle(row, 14)
+                    ScoreSubtitle(row, 14, justOpened = justOpened && !numbered)
                 }
-                if (justOpened) JustOpenedChip()
+                // A phone's row has the clock under the title instead: the chip would cut the title short (#234).
+                if (justOpened && numbered) JustOpenedChip()
                 if (row.favorite) FavoriteBadge()
                 Box {
                     MoreActions(title, { onMore(row) })

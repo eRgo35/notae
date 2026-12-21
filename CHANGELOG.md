@@ -11,13 +11,19 @@ The hand-written release notes for each version live in
 
 ### Fixed
 
-- Android: a set's grid says Just opened in blue under the piece's title instead of on a badge that was cut short on narrow cards (#234).
+- Android: a set's cards, and its rows on a phone, mark the piece just opened with a blue clock under the title instead of a badge that was cut short (#234).
 - Android: a favorite piece has its star in the draggable list of a set too, and TalkBack says it (#235).
 - Android: on a phone the date stands right under a set's one-line name (#236).
 - Android: Reconnect your library is centred on a tablet, a disabled button keeps its look, and the Edit details and Add to set dialogs have the right titles (#237).
 - Setup and PDF errors are plain sentences in English and Polish, the scan summary counts one conflict or file properly, and Polish texts use one gender for Notæ (#238).
 - Web: Settings is in the ⋮ of an open set, which has one Edit set; buttons that delete or remove are red; Add to set has its title; the / hint shows only where there is a keyboard; a set's rows have straight lines between them (#239).
 - Web: in a set on a phone the viewer shows the piece's title and all its buttons (#240).
+
+### Changed
+
+- Android: Edit details closes with Cancel only, as the other dialogs do (#241).
+- Web: an open set has one ⋮ menu, with Sort by number and Sort by title in it (#242).
+- Android: on a phone an open set's list stands on a white card, as the library does (#243).
 
 ## [0.24.0] - 2026-12-21
 

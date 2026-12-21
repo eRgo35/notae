@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -20,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,7 +27,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -43,17 +40,16 @@ import com.c2yz.notae.core.MetadataDraft
 import com.c2yz.notae.ui.components.COMPACT_WIDTH
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.EXPANDED_WIDTH
-import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.components.failureText
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
- * 0.3.0's "Score details" sheet: a card at most 600 × 620 over a scrim that ignores taps, with the title
- * and close, the intro, Title, Composer or artist, Score number and Tags, the core's error in red, then Cancel and
+ * 0.3.0's "Score details" sheet: a card at most 600 × 620 over a scrim that ignores taps, with the title,
+ * the intro, Title, Composer or artist, Score number and Tags, the core's error in red, then Cancel and
  * Save details at the bottom; it scrolls when the window is shorter. On a phone it takes the whole screen. The fields are this composable's own state, filled
- * again whenever the core sends a different draft (the record has loaded); Save sends them, Close and Cancel drop them.
+ * again whenever the core sends a different draft (the record has loaded); Save sends them, Cancel drops them.
  * The dialog takes the focus itself, as buttons cannot hold it in touch mode, so Escape cancels at once.
  */
 @Composable
@@ -100,16 +96,13 @@ fun MetadataEditor(draft: MetadataDraft, onAction: (Action) -> Unit, modifier: M
                         .padding(start = side, top = side, end = side),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(R.string.score_edit_details),
-                                Modifier.weight(1f).semantics { heading() },
-                                color = c.foreground,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            IconButton(stringResource(R.string.dismiss), painterResource(R.drawable.ic_close), cancel)
-                        }
+                        Text(
+                            stringResource(R.string.score_edit_details),
+                            Modifier.semantics { heading() },
+                            color = c.foreground,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Text(stringResource(R.string.metadata_intro), color = c.muted, fontSize = 14.sp)
                         Field(stringResource(R.string.details_title), title, { title = it }, stringResource(R.string.metadata_title_hint), WORDS)
                         Field(stringResource(R.string.metadata_composer), composer, { composer = it }, stringResource(R.string.metadata_composer_hint), WORDS)

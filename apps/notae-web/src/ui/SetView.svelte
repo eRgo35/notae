@@ -7,20 +7,17 @@
   import { t } from '../lib/i18n';
   import { glide } from '../lib/motion';
   import { dropIndex } from '../lib/reorder';
-  import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
   import NoteEditor from './NoteEditor.svelte';
   import RowItem from './RowItem.svelte';
 
   let {
-    setId,
     entries,
     reordering,
     selectedId,
     send,
   }: {
-    setId: string;
     entries: SetEntry[];
     reordering: boolean;
     selectedId: string | null;
@@ -42,7 +39,6 @@
     entries.find((entry): entry is SetEntry & { type: 'Piece' } => entry.type === 'Piece')?.row ??
       null,
   );
-  const sortSet = (by: 'Number' | 'Title') => send({ type: 'SortSet', set_id: setId, by });
 
   /**
    * The row being dragged by its handle: where it started, how far the pointer has moved, one row's pitch. Dropped,
@@ -216,18 +212,6 @@
         <Icon name="play" />{t('web_set_start')}
       </button>
     {/if}
-    <Dropdown
-      label={t('set_options')}
-      entries={[
-        { name: t('set_sort_number'), disabled: entries.length < 2, run: () => sortSet('Number') },
-        { name: t('set_sort_title'), disabled: entries.length < 2, run: () => sortSet('Title') },
-      ]}
-      buttonClass="icon"
-      buttonLabel={t('set_options')}
-      title={t('set_options')}
-    >
-      <Icon name="more" />
-    </Dropdown>
   </div>
   <ol class="rows">
     {#each entries as entry, i (key(entry, i))}

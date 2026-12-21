@@ -115,14 +115,14 @@ class MetadataEditorTest {
     }
 
     @Test
-    fun cancel_and_close_discard_the_edit() {
+    fun cancel_is_the_one_way_out_and_discards_the_edit() {
         show()
 
         compose.onNodeWithContentDescription("Score title").performTextReplacement("Something else")
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithContentDescription("Close").assertDoesNotExist()
 
-        assertEquals(listOf<Action>(Action.CancelMetadata, Action.CancelMetadata), actions)
+        assertEquals(listOf<Action>(Action.CancelMetadata), actions)
     }
 
     @Test
