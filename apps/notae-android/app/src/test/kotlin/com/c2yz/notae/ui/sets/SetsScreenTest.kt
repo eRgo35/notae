@@ -112,7 +112,7 @@ class SetsScreenTest {
         val sets = Fixture.sets()
         show(sets.copy(setCards = Fixture.stackCards(listOf(null, null, null)), layout = sets.layout.copy(libraryView = LibraryView.LIST)))
 
-        for (label in listOf("Edytowano wczoraj", "Edytowano 3 dni temu")) {
+        for (label in listOf("Edytowano wczoraj", "Edytowano 18 gru 2026")) {
             val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onAllNodesWithText(label, useUnmergedTree = true)[0].fetchSemanticsNode()
                 .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)

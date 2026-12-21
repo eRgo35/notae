@@ -177,11 +177,7 @@ export type SetCard = {
   has_drawings: boolean;
 };
 
-export type Edited =
-  | { type: 'Today' }
-  | { type: 'Yesterday' }
-  | { type: 'DaysAgo'; days: number }
-  | { type: 'On'; date: string };
+export type Edited = { type: 'Today' } | { type: 'Yesterday' } | { type: 'On'; date: string };
 
 export type Selection = {
   row: Row;

@@ -563,7 +563,7 @@ pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
         .collect()
 }
 
-/// Today, yesterday, 2 to 6 days ago, or else the day it happened. `modified` and `now` are Unix
+/// Today, yesterday, or else the day it happened. `modified` and `now` are Unix
 /// seconds; days are counted in UTC.
 #[must_use]
 pub fn edited(modified: u64, now: u64) -> Edited {
@@ -572,7 +572,6 @@ pub fn edited(modified: u64, now: u64) -> Edited {
     match days {
         0 => Edited::Today,
         1 => Edited::Yesterday,
-        2..=6 => Edited::DaysAgo(u32::try_from(days).unwrap_or(u32::MAX)),
         _ => {
             let (year, month, day) = civil_from_days(modified / DAY);
             Edited::On(format!("{year:04}-{month:02}-{day:02}"))

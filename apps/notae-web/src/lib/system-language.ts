@@ -6,7 +6,8 @@ import type { Action } from './core/types';
  * Returns the function that stops listening.
  */
 export function watchSystemLanguage(send: (action: Action) => void): () => void {
-  const report = () => send({ type: 'SetSystemLanguage', tag: navigator.languages[0] ?? navigator.language });
+  const report = () =>
+    send({ type: 'SetSystemLanguage', tag: navigator.languages[0] ?? navigator.language });
   report();
   window.addEventListener('languagechange', report);
   return () => window.removeEventListener('languagechange', report);

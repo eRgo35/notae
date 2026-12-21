@@ -3506,7 +3506,9 @@ fn section_and_tag_names_follow_the_apps_language() {
     });
     assert_eq!(shown(&harness), polish);
     // Filtering still goes by index.
-    harness.core.dispatch(Action::SelectLibrarySection { index: Some(0) });
+    harness
+        .core
+        .dispatch(Action::SelectLibrarySection { index: Some(0) });
     assert_eq!(harness.core.snapshot().library_section, Some(0));
 }
 

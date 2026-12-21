@@ -198,8 +198,6 @@ export function editedText(edited: Edited): string {
       return t('set_edited_today');
     case 'Yesterday':
       return t('set_edited_yesterday');
-    case 'DaysAgo':
-      return tp('set_edited_days', edited.days);
     case 'On':
       return t('set_edited_on', localDate(edited.date));
   }

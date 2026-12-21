@@ -412,12 +412,7 @@ pub enum Edited {
     Today,
     /// Yesterday.
     Yesterday,
-    /// Two to six days ago.
-    DaysAgo {
-        /// How many days.
-        days: u32,
-    },
-    /// A week ago or more.
+    /// Two days ago or more.
     On {
         /// ISO `YYYY-MM-DD`.
         date: String,
@@ -429,7 +424,6 @@ impl From<text::Edited> for Edited {
         match edited {
             text::Edited::Today => Self::Today,
             text::Edited::Yesterday => Self::Yesterday,
-            text::Edited::DaysAgo(days) => Self::DaysAgo { days },
             text::Edited::On(date) => Self::On { date },
         }
     }

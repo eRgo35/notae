@@ -362,11 +362,6 @@
     <string name="set_no_date">No date</string>
     <string name="set_edited_today">Edited today</string>
     <string name="set_edited_yesterday">Edited yesterday</string>
-    <!-- texts.rs `edited`: English reads "days" for every count (one day ago is "yesterday"). -->
-    <plurals name="set_edited_days">
-        <item quantity="one">Edited %d days ago</item>
-        <item quantity="other">Edited %d days ago</item>
-    </plurals>
     <string name="set_edited_on">Edited %1$s</string>
     <plurals name="set_pieces">
         <item quantity="one">%d piece</item>

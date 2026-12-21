@@ -98,7 +98,11 @@ impl Layout {
                     section.from, section.to
                 )));
             }
-            if section.name_en.as_ref().is_some_and(|n| n.trim().is_empty()) {
+            if section
+                .name_en
+                .as_ref()
+                .is_some_and(|n| n.trim().is_empty())
+            {
                 return Err(invalid(format!(
                     "the section \"{}\" has an empty name_en",
                     section.name
@@ -454,7 +458,10 @@ mod tests {
         assert_eq!(new.sections[0].name_en.as_deref(), Some("Advent"));
         assert_eq!(new.tags_en["Z katalogu"], "From the catalogue");
         let text = serde_json::to_string(&old).unwrap();
-        assert!(!text.contains("name_en") && !text.contains("tags_en"), "{text}");
+        assert!(
+            !text.contains("name_en") && !text.contains("tags_en"),
+            "{text}"
+        );
     }
 
     #[test]
