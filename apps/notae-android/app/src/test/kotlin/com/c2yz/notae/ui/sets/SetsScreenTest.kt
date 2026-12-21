@@ -836,6 +836,16 @@ class SetsScreenTest {
 
         assertEquals(plain[opened.width / 2, 2], opened[opened.width / 2, 2])
     }
+
+    /** The draggable list marks a piece's set note after its title as the grid and the plain list do (#230). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun draggable_list_marks_a_set_note() {
+        show(Fixture.palmWithSetNote())
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).assertIsDisplayed()
+    }
 }
 
 /** Polls the core, whose scan runs on its own threads. */

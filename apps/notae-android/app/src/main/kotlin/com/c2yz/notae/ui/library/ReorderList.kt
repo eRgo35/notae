@@ -374,15 +374,7 @@ private fun ReorderRow(
                 PagePreview(row.thumbnail, Modifier.size(44.dp, 58.dp), radius = 6.dp)
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     val label = (position?.let { "$it. " } ?: "") + title
-                    Text(
-                        title,
-                        Modifier.semantics { contentDescription = label },
-                        color = c.foreground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    ScoreTitle(row, highlighted = false, textModifier = Modifier.semantics { contentDescription = label })
                     ScoreSubtitle(row, 14)
                 }
             }
@@ -496,15 +488,7 @@ private fun DragSetRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     val numbered = (row.position?.let { "$it. " } ?: "") + title
                     val label = if (justOpened) stringResource(R.string.score_label_just_opened, numbered) else numbered
-                    Text(
-                        title,
-                        Modifier.semantics { contentDescription = label },
-                        color = c.foreground,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    ScoreTitle(row, highlighted = false, textModifier = Modifier.semantics { contentDescription = label })
                     ScoreSubtitle(row, 14)
                 }
                 if (justOpened) JustOpenedChip()

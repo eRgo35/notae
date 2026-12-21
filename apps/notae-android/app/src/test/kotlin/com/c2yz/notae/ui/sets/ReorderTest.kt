@@ -94,7 +94,8 @@ class ReorderTest {
 
         // Without the arrows the title takes about half the row, not the ~9 characters three buttons left it.
         val title = compose.onNodeWithText("Kyrie eleison", useUnmergedTree = true).fetchSemanticsNode()
-        val box = title.layoutInfo.parentInfo?.width ?: title.size.width
+        // The title sits in a content-wide row with its note mark; the room is the column that holds it.
+        val box = title.layoutInfo.parentInfo?.parentInfo?.width ?: title.size.width
         val list = compose.onNodeWithTag(REORDER_TAG).fetchSemanticsNode().size.width
         assertTrue("title room $box of $list px", box >= list * 0.45f)
         val layouts = mutableListOf<TextLayoutResult>()

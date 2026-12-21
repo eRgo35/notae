@@ -668,15 +668,15 @@ internal fun ScoreRow(
 
 /**
  * The card or row's title (the item's own label reads it) on up to [lines] lines, hyphenating long words when it wraps, followed inside a set by a small note
- * glyph when the piece has a set note; TalkBack reads that as "Has a set note" after the item's name.
+ * glyph when the piece has a set note; TalkBack reads that as "Has a set note" after the item's name. [textModifier] carries the title text's own semantics.
  */
 @Composable
-private fun ScoreTitle(row: ScoreRowData, highlighted: Boolean, lines: Int = 1) {
+internal fun ScoreTitle(row: ScoreRowData, highlighted: Boolean, lines: Int = 1, textModifier: Modifier = Modifier.clearAndSetSemantics { }) {
     val c = NotaeTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             row.title,
-            Modifier.weight(1f, fill = false).clearAndSetSemantics { },
+            Modifier.weight(1f, fill = false).then(textModifier),
             color = if (highlighted) c.onAccentSoft else c.foreground,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
