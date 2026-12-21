@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.23.1
+## Released: 0.24.0
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -41,7 +41,9 @@ and the web app together, with the web app on par with Android. 0.22.0
 redesigns the app on phones and tablets and brings that design to the web
 app, and 0.22.1 polishes it. 0.23.0 adds notes on bars in Line by line,
 a notation size, and One UI motion in the web app; 0.23.1 stops
-building the schola's library links and a library key into the apps. See
+building the schola's library links and a library key into the apps; 0.24.0
+shows section and type names in the app's language and makes sets
+consistent across layouts. See
 [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1

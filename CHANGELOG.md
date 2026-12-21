@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-21
+
+See [`docs/release-notes/v0.24.0.md`](docs/release-notes/v0.24.0.md).
+
 ### Added
 
 - Android and web app: section and type names follow the app's language; a library's `notae.json` can give English names (`name_en` per section, `tags_en` for types), and Polish stays the fallback (#225).
