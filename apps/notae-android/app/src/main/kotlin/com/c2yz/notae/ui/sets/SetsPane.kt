@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -455,8 +456,8 @@ internal fun ShareSetButton(setId: String, hasDrawings: Boolean, onAction: (Acti
 
 /**
  * The open set's ⋮ on a phone: Sort by number and Sort by title, which ask [onSort] to put the set in that order once
- * ([canSort] with two items; the caller asks first), Edit set, and Share ([canShare]), which opens its [ShareSetMenu] in
- * the menu's place.
+ * ([canSort] with two items; the caller asks first), Share ([canShare]), which opens its [ShareSetMenu] in the menu's
+ * place, then Edit set and Delete set (#228).
  */
 @Composable
 internal fun SetMenu(
@@ -485,7 +486,6 @@ internal fun SetMenu(
                 open = false
                 onSort(ScoreSort.TITLE)
             }, enabled = canSort)
-            MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
             MenuItem(
                 stringResource(R.string.share_set),
                 painterResource(R.drawable.ic_share),
@@ -495,6 +495,9 @@ internal fun SetMenu(
                 },
                 enabled = canShare,
             )
+            HorizontalDivider(color = c.divider)
+            MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
         }
         ShareSetMenu(setId, hasDrawings, sharing, { sharing = false }, onAction)
     }

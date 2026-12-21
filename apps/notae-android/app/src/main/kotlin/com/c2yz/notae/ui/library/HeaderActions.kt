@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,8 +73,9 @@ internal class HeaderItem(
 /**
  * The library header's row: the [leading] buttons, the [title] (at least [HEADER_TITLE_MIN] dp, then whatever is
  * left), the [trailing] buttons that fit and a ⋮ with the rest ([fitActions]). Buttons are measured at their own width;
- * the ones in ⋮ are measured but not placed. A [menu] of its own (Select, View, Sort) keeps the ⋮ there always, its
- * items first; each closes the menu ([LibraryMenuScope.close]) before it acts.
+ * the ones in ⋮ are measured but not placed. A [menu] of its own (Select, View, Sort) or a [footer] (an open set's Edit set and
+ * Delete set, #228) keeps the ⋮ there always: the actions that did not fit first, then the [menu]'s items, then the
+ * [footer]'s, a divider between groups that are not empty; each closes the menu ([LibraryMenuScope.close]) before it acts.
  */
 @Composable
 internal fun HeaderRow(
@@ -82,6 +84,7 @@ internal fun HeaderRow(
     onAction: (Action) -> Unit,
     modifier: Modifier = Modifier,
     menu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = null,
+    footer: (@Composable ColumnScope.(choose: (Action) -> Unit) -> Unit)? = null,
     title: @Composable () -> Unit,
 ) {
     val items = leading + trailing
@@ -94,12 +97,12 @@ internal fun HeaderRow(
         }
         // The title has a gap on each side; a ⋮ that is always there takes its room first.
         val room = constraints.maxWidth.toDp() - HEADER_TITLE_MIN.dp - 8.dp
-        val (shown, over) = if (menu == null) fitActions(actions, room) else fitActions(actions, room - 48.dp - 4.dp, overflowWidth = 0.dp)
+        val (shown, over) = if (menu == null && footer == null) fitActions(actions, room) else fitActions(actions, room - 48.dp - 4.dp, overflowWidth = 0.dp)
         val overflowItems = items.filter { it.key in over }
-        val overflow = if (overflowItems.isEmpty() && menu == null) {
+        val overflow = if (overflowItems.isEmpty() && menu == null && footer == null) {
             emptyList()
         } else {
-            subcompose("overflow") { HeaderOverflow(overflowItems, onAction, menu) }.map { it.measure(loose) }
+            subcompose("overflow") { HeaderOverflow(overflowItems, onAction, menu, footer) }.map { it.measure(loose) }
         }
         val before = leading.filter { it.key in shown }.flatMap { measured.getValue(it.key) }
         val after = trailing.filter { it.key in shown }.flatMap { measured.getValue(it.key) } + overflow
@@ -123,19 +126,33 @@ internal fun HeaderRow(
 }
 
 /**
- * ⋮ with the header's own [menu], then the header actions that did not fit, each with its own label and icon; a second
- * menu of the header's own (#207) shows alone.
+ * ⋮ with the header actions that did not fit, each with its own label and icon, the header's own [menu] and its
+ * [footer]; a second menu of the header's own (#207) shows alone.
  */
 @Composable
-private fun HeaderOverflow(items: List<HeaderItem>, onAction: (Action) -> Unit, menu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)?) {
+private fun HeaderOverflow(
+    items: List<HeaderItem>,
+    onAction: (Action) -> Unit,
+    menu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)?,
+    footer: (@Composable ColumnScope.(choose: (Action) -> Unit) -> Unit)?,
+) {
     LibraryMenuButton(Modifier.testTag(HEADER_OVERFLOW_TAG)) { scope ->
-        menu?.invoke(this, scope)
-        if (scope.page == null) {
-            val choose = { action: Action ->
-                scope.close()
-                onAction(action)
-            }
-            items.forEach { it.menu(this, choose) }
+        if (scope.page != null) {
+            menu?.invoke(this, scope)
+            return@LibraryMenuButton
+        }
+        val choose = { action: Action ->
+            scope.close()
+            onAction(action)
+        }
+        items.forEach { it.menu(this, choose) }
+        if (menu != null) {
+            if (items.isNotEmpty()) HorizontalDivider(color = NotaeTheme.colors.divider)
+            menu(this, scope)
+        }
+        if (footer != null) {
+            if (items.isNotEmpty() || menu != null) HorizontalDivider(color = NotaeTheme.colors.divider)
+            footer(this, choose)
         }
     }
 }

@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.compose.runtime.CompositionLocalProvider
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.ComposerEntry
 import com.c2yz.notae.core.Failure
@@ -272,6 +274,45 @@ class LibraryScreenTest {
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
         compose.onNodeWithText("View").assertIsDisplayed()
         compose.onNodeWithText("Sort").assertDoesNotExist()
+    }
+
+    /**
+     * An open set always has a ⋮ (#228), on its own and beside the list of sets: what did not fit (Share), a divider, the
+     * library's View on its own only, then Edit set and Delete set, which act as the set card's sheet does.
+     */
+    @Test
+    fun an_open_set_keeps_edit_and_delete_in_its_menu() {
+        shown = Fixture.palmSunday()
+        compose.setContent {
+            NotaeTheme {
+                shown?.let { LibraryScreen(it, { action -> actions += action }) }
+            }
+        }
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("View").assertIsDisplayed()
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
+        compose.onNodeWithText("Delete set").assertIsDisplayed()
+        compose.onNodeWithText("Edit set").performClick()
+        assertEquals(listOf<Action>(Action.EditSet("palm")), actions)
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Delete set").performClick()
+        assertEquals(Action.DeleteSet("palm"), actions.last())
+    }
+
+    @Test
+    fun a_set_beside_the_list_has_edit_and_delete_but_not_view() {
+        shown = Fixture.palmSunday()
+        compose.setContent {
+            NotaeTheme {
+                CompositionLocalProvider(LocalInDetailPane provides true) {
+                    shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                }
+            }
+        }
+        compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
+        compose.onNodeWithText("Delete set").assertIsDisplayed()
+        compose.onNodeWithText("View").assertDoesNotExist()
     }
 
     /** ⋮ › Sort (#207): the scores' sorts on All and Favorites, the sets' on Sets, the current one ticked; a choice closes it. */
