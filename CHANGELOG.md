@@ -19,7 +19,7 @@ The hand-written release notes for each version live in
 
 ### Fixed
 
-- Tablet: the Just opened piece in a set no longer looks selected (#232); set notes are marked in list rows as in the grid (#230).
+- Sets: the Just opened piece no longer looks selected, in the list and in the draggable list a phone and a tablet's side pane show (#232); set notes are marked in both lists as in the grid (#230).
 
 ## [0.23.1] - 2026-12-18
 
