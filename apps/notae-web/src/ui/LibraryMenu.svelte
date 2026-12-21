@@ -2,7 +2,8 @@
   // The ⋮ (More options) next to search (#186, #187, #207), as Samsung Notes' menu has it: plain one-line labels,
   // 52 px rows of 15 px text, about 220 px wide, its end edge 10 px from the window's and its top under the bar. On a
   // list of scores Select (picking with none picked yet), View and Sort (but on Recent, which keeps the order of
-  // opening); among the sets View, Sort and Export sets; Settings too where the window has no side panel with it.
+  // opening); among the sets View, Sort and Export sets; Settings too where the window has no side panel with it. An
+  // open set has View, then after a divider Edit set and Delete set (#228).
   // View and Sort open a second menu in its place, headed by their name, the current choice in the accent with a
   // tick; a choice closes it. The menu opens from the keyboard as from a tap: arrows move through it, Escape gives
   // the keyboard back.
@@ -18,6 +19,7 @@
     settings,
     onSelect,
     onExport,
+    setId,
   }: {
     snapshot: Snapshot;
     send: (action: Action) => void;
@@ -27,6 +29,8 @@
     onSelect?: () => void;
     /** Exports the sets; undefined away from them. */
     onExport?: () => void;
+    /** The open set, whose Edit set and Delete set end the menu; undefined away from a set. */
+    setId?: string;
   } = $props();
 
   /** Compact is the list; Normal the grid of half pages; Relaxed the grid of whole pages. */
@@ -45,7 +49,8 @@
     ['Date', 'sets_sort_date'],
   ];
 
-  type Item = { name: string; disabled?: boolean; run: () => void };
+  /** [apart]: a divider stands before it. */
+  type Item = { name: string; disabled?: boolean; apart?: boolean; run: () => void };
   type Choice = { name: string; chosen: boolean; action: Action };
   type Page = { heading: string; choices: Choice[] };
 
@@ -93,6 +98,11 @@
     if (onExport !== undefined) list.push({ name: t('settings_export'), run: onExport });
     if (settings)
       list.push({ name: t('screen_settings'), run: () => send({ type: 'OpenSettings' }) });
+    if (setId !== undefined) {
+      const set_id = setId;
+      list.push({ name: t('set_edit'), apart: true, run: () => send({ type: 'EditSet', set_id }) });
+      list.push({ name: t('set_delete'), run: () => send({ type: 'DeleteSet', set_id }) });
+    }
     return list;
   });
 
@@ -234,6 +244,7 @@
     >
       {#if page === null}
         {#each items as item (item.name)}
+          {#if item.apart}<hr />{/if}
           <button
             type="button"
             role="menuitem"
@@ -319,6 +330,12 @@
     text-align: start;
     white-space: nowrap;
     cursor: pointer;
+  }
+  hr {
+    width: 100%;
+    margin: 4px 0;
+    border: none;
+    border-top: 1px solid var(--line);
   }
   /* A second menu's name over its choices, small and muted. */
   .heading {

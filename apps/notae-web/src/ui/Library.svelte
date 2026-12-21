@@ -521,11 +521,12 @@
       <button type="button" class="icon" aria-label={t('web_library')} onclick={onLibrary}>
         <Icon name="library" />
       </button>
-      {#if setId === null && !selecting}
+      {#if setId !== null || !selecting}
         <LibraryMenu
           {snapshot}
           {send}
-          settings={!wide}
+          settings={!wide && setId === null}
+          setId={setId ?? undefined}
           onSelect={pickable ? startPicking : undefined}
           onExport={inSets
             ? () => {
@@ -534,7 +535,8 @@
               }
             : undefined}
         />
-      {:else if !wide}
+      {/if}
+      {#if (setId !== null || selecting) && !wide}
         <button
           type="button"
           class="icon"

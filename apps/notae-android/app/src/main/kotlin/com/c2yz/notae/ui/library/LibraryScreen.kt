@@ -691,9 +691,15 @@ private fun Header(
     ) {
         // Reorder mode always shows the list, and beside the list of sets a set is always rows (T4): no layout to choose.
         val ownMenu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = if (selection != null || reordering || inPane) null else { scope ->
-            LibraryMenuItems(snapshot, menu, onAction, scope)
+            // In a set the menu shares its place with icon items, so the library's items have icons there too (#228).
+            LibraryMenuItems(snapshot, menu, onAction, scope, icons = inSet)
         }
-        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu) {
+        // An open set's ⋮ ends with Edit set and Delete set, as its card's sheet does (#228).
+        val setMenu: (@Composable ColumnScope.((Action) -> Unit) -> Unit)? = if (inSet && selection == null && !reordering) { choose ->
+            MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
+        } else null
+        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu, setMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.
             Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp)) {
                 val fontSize = when {

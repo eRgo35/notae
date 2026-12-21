@@ -551,10 +551,17 @@ internal fun LibraryMenuButton(buttonModifier: Modifier = Modifier, content: @Co
 /**
  * The library's own ⋮ items, on a phone and a tablet (#186, #207), plain labels as Samsung Notes': Select, View, Sort
  * (where the view sorts: not on Recent, which keeps the order of opening, nor in a set) and on Sets Export sets. View and
- * Sort turn to their second menu ([LibraryMenuChoices]); the others close the menu as they act.
+ * Sort turn to their second menu ([LibraryMenuChoices]); the others close the menu as they act. With [icons] (the menu
+ * of an open set, which shares it with icon items, #228) each has its icon, so they read as entries, not headings.
  */
 @Composable
-internal fun ColumnScope.LibraryMenuItems(snapshot: Snapshot, menu: LibraryMenu, onAction: (Action) -> Unit, scope: LibraryMenuScope) {
+internal fun ColumnScope.LibraryMenuItems(
+    snapshot: Snapshot,
+    menu: LibraryMenu,
+    onAction: (Action) -> Unit,
+    scope: LibraryMenuScope,
+    icons: Boolean = false,
+) {
     scope.page?.let { page ->
         LibraryMenuChoices(snapshot, page, onAction, scope.close)
         return
@@ -563,15 +570,17 @@ internal fun ColumnScope.LibraryMenuItems(snapshot: Snapshot, menu: LibraryMenu,
         MenuTextItem(stringResource(R.string.selection_select), {
             scope.close()
             select()
-        }, enabled = menu.canSelect)
+        }, enabled = menu.canSelect, icon = if (icons) R.drawable.ic_check else null)
     }
-    MenuTextItem(stringResource(R.string.library_view), { scope.turnTo(LibraryMenuPage.VIEW) })
-    if (sorts(snapshot.sectionKey)) MenuTextItem(stringResource(R.string.library_sort), { scope.turnTo(LibraryMenuPage.SORT) })
+    MenuTextItem(stringResource(R.string.library_view), { scope.turnTo(LibraryMenuPage.VIEW) }, icon = if (icons) R.drawable.ic_layout_grid else null)
+    if (sorts(snapshot.sectionKey)) {
+        MenuTextItem(stringResource(R.string.library_sort), { scope.turnTo(LibraryMenuPage.SORT) }, icon = if (icons) R.drawable.ic_reorder else null)
+    }
     if (snapshot.sectionKey == "sets") {
         MenuTextItem(stringResource(R.string.settings_export), {
             scope.close()
             onAction(Action.ExportSets)
-        })
+        }, icon = if (icons) R.drawable.ic_external_link else null)
     }
 }
 
@@ -617,9 +626,13 @@ private fun LibraryMenuChoices(snapshot: Snapshot, page: LibraryMenuPage, onActi
     }
 }
 
-/** A text-only row of the library's ⋮, as Samsung Notes draws them: a 15 sp label in a 52 dp row, 22 dp in. */
+/**
+ * A text-only row of the library's ⋮, as Samsung Notes draws them: a 15 sp label in a 52 dp row, 22 dp in. With an
+ * [icon] (a menu that also holds icon rows) it is a [MenuItem].
+ */
 @Composable
-internal fun MenuTextItem(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun MenuTextItem(label: String, onClick: () -> Unit, enabled: Boolean = true, icon: Int? = null) {
+    if (icon != null) return MenuItem(label, painterResource(icon), onClick, enabled)
     val c = NotaeTheme.colors
     DropdownMenuItem(
         text = { Text(label, fontSize = 15.sp) },

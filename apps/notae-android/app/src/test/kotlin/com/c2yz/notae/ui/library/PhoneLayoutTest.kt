@@ -302,6 +302,16 @@ class PhoneLayoutTest {
         assertEquals(listOf(Action.ExportSets, Action.SetSetsSort(SetsSort.DATE)), actions)
     }
 
+    /** The open set's ⋮ also holds Edit set and Delete set (#228), as the set card's sheet does. */
+    @Test
+    fun a_set_menu_has_edit_and_delete() {
+        show(Fixture.palmSunday())
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
+        compose.onNodeWithText("Delete set").performClick()
+        assertEquals(listOf<Action>(Action.DeleteSet("palm")), actions)
+    }
+
     /** A set has its own order: no filters there, nor on Recent and Favorites. */
     @Test
     fun filters_on_the_lists_of_scores_not_in_a_set() {

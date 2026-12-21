@@ -147,8 +147,35 @@ test('the narrow top bar has the ⋮ in place of the Settings button; an open se
     title: { type: 'Set', name: 'Advent' },
     set_entries: [],
   });
-  expect(open.more()).toBeNull();
+  expect(open.more()).not.toBeNull();
   expect(open.target.querySelector('header button[aria-label="Settings"]')).not.toBeNull();
+});
+
+test('an open set has a ⋮ in every layout: View, a divider, Edit set and Delete set (#228)', () => {
+  for (const wide of [false, true]) {
+    const { target, sent, more, names, item } = show(
+      { ...section('set:set-1'), title: { type: 'Set', name: 'Advent' }, set_entries: [] },
+      wide,
+    );
+    click(more()!);
+    expect(names(), String(wide)).toEqual(['View', 'Edit set', 'Delete set']);
+    // The divider stands between the library's items and the set's, and nowhere else.
+    const menu = target.querySelector('[role="menu"]')!;
+    const separators = [...menu.children].filter((child) => child.tagName === 'HR');
+    expect(separators).toHaveLength(1);
+    expect(separators[0]!.nextElementSibling?.textContent?.trim()).toBe('Edit set');
+    click(item('Edit set'));
+    click(more()!);
+    click(item('Delete set'));
+    expect(sent).toEqual([
+      { type: 'EditSet', set_id: 'set-1' },
+      { type: 'DeleteSet', set_id: 'set-1' },
+    ]);
+    void unmount(shown!);
+    shown = null;
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  }
 });
 
 /** The open second menu's heading and its choices, the chosen one after a slash. */
