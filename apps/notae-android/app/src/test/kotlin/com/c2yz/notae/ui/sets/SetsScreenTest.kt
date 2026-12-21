@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -59,6 +60,7 @@ import com.c2yz.notae.core.RemoveItemConfirmation
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SetChoice
 import com.c2yz.notae.core.SetDialog
+import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.SetFieldError
 import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
@@ -809,6 +811,20 @@ class SetsScreenTest {
         shown = palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST))
         compose.waitForIdle()
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
+    }
+
+    /** A card has no room for the chip beside its number, so the line under the title says it, before the composer (#234). */
+    @Test
+    @Config(qualifiers = "w673dp-h900dp-xhdpi")
+    fun just_opened_card_says_so_under_its_title() {
+        val palm = Fixture.justOpened()
+        val rows = palm.rows.map { if (it.justOpened) it.copy(composer = "Schubert") else it }
+        show(palm.copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
+        compose.waitForIdle()
+
+        val card = compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").getUnclippedBoundsInRoot()
+        val line = compose.onNodeWithText("Just opened · Schubert", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$line in the lower half of $card", line.top > (card.top + card.bottom) / 2)
     }
 
     /** The set's item opened last keeps its chip but is not blue while no details show; blue is the shown score's only (#232). */

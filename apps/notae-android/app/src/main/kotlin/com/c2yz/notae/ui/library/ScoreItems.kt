@@ -74,10 +74,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -584,14 +587,11 @@ internal fun ScoreCard(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     ScoreTitle(row, highlighted, lines = 2)
-                    ScoreSubtitle(row, 14, selected = highlighted)
+                    ScoreSubtitle(row, 14, selected = highlighted, justOpened = row.justOpened)
                 }
             }
         }
-        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            row.position?.let { PositionBadge(it) }
-            if (row.justOpened) JustOpenedChip()
-        }
+        row.position?.let { PositionBadge(it, Modifier.padding(14.dp)) }
         // While selecting, the check circle takes the top corner and the star moves under it.
         checked?.let { CheckCircle(it, Modifier.align(Alignment.TopEnd).padding(14.dp)) }
         if (row.favorite) FavoriteBadge(Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = if (checked != null) 44.dp else 14.dp))
@@ -800,16 +800,22 @@ private fun Modifier.scoreClick(
 /**
  * "number · composer" (either alone when the other is missing), or "number · Missing from library" in the error colour; in the
  * accent-soft text colour on a selected item, as 0.3.0's. With neither it is left out, so the title centres on its own.
+ * [justOpened] puts "Just opened" first, in blue: a card's, which has no room for the chip (#234).
  */
 @Composable
-internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false) {
+internal fun ScoreSubtitle(row: ScoreRowData, size: Int, missingInError: Boolean = true, selected: Boolean = false, justOpened: Boolean = false) {
     val c = NotaeTheme.colors
     // In a set the badge carries the place in the set, so the catalogue number says what it is.
     val number = row.number?.let { if (row.position != null) stringResource(R.string.details_number, it) else it }
     val text = listOfNotNull(number, if (row.missing) stringResource(R.string.score_missing) else row.composer).joinToString(" · ")
-    if (text.isEmpty()) return
+    val opened = if (justOpened) stringResource(R.string.just_opened) else ""
+    if (text.isEmpty() && opened.isEmpty()) return
     Text(
-        text,
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = c.onAccentSoft)) { append(opened) }
+            if (opened.isNotEmpty() && text.isNotEmpty()) append(" · ")
+            append(text)
+        },
         color = when {
             row.missing && missingInError -> c.error
             selected -> c.onAccentSoft

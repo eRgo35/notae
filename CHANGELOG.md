@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Fixed
+
+- Android: a set's grid says Just opened in blue under the piece's title instead of on a badge that was cut short on narrow cards (#234).
+
 ## [0.24.0] - 2026-12-21
 
 See [`docs/release-notes/v0.24.0.md`](docs/release-notes/v0.24.0.md).
