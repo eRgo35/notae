@@ -1,5 +1,6 @@
 <script lang="ts">
   import { watchCompactWindow } from './lib/compact-window';
+  import { watchSystemLanguage } from './lib/system-language';
   import { flushSync, untrack } from 'svelte';
   import { runBackfill } from './lib/backfill';
   import { CoreClient, unsupported } from './lib/core/client';
@@ -77,6 +78,7 @@
   let uninstallBack: (() => void) | null = null;
   /** Stops telling the core the window's width class (#207). */
   let unwatchCompact: (() => void) | null = null;
+  let unwatchLanguage: (() => void) | null = null;
   let settingsView = $state<Settings>();
   let libraryView = $state<Library>();
   /** The generation folder under `notae-library/` the library's files are in. */
@@ -122,6 +124,7 @@
     setThumbnailReader((name) => started.readData(name));
     started.send({ type: 'syncForeground' });
     unwatchCompact = watchCompactWindow((action) => started.send({ type: 'dispatch', action }));
+    unwatchLanguage = watchSystemLanguage((action) => started.send({ type: 'dispatch', action }));
   }
 
   function stop(next: Block): void {
@@ -129,6 +132,8 @@
     uninstallBack = null;
     unwatchCompact?.();
     unwatchCompact = null;
+    unwatchLanguage?.();
+    unwatchLanguage = null;
     backfill?.abort();
     backfill = null;
     client?.stop();

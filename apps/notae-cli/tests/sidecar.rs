@@ -420,6 +420,22 @@ fn layout_from_notae_json_reaches_library_json() {
 }
 
 #[test]
+fn english_names_from_notae_json_reach_library_json() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    fs::write(
+        dir.path().join("notae.json"),
+        r#"{"sections":[{"from":1,"to":99,"name":"Adwent","name_en":"Advent"}],"tags_en":{"Z katalogu":"From the catalogue"}}"#,
+    )
+    .expect("notae.json");
+    let report = run(dir.path(), &FakeRenderer::new()).expect("run");
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let layout = load(dir.path()).layout().expect("valid").expect("present");
+    assert_eq!(layout.sections[0].name_en.as_deref(), Some("Advent"));
+    assert_eq!(layout.tags_en["Z katalogu"], "From the catalogue");
+}
+
+#[test]
 fn no_notae_json_means_no_layout() {
     let dir = tempfile::tempdir().expect("tmp");
     fixture(dir.path());

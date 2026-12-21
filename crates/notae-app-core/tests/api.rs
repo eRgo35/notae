@@ -3439,6 +3439,78 @@ fn layout_survives_a_restart_and_goes_with_the_library() {
 }
 
 #[test]
+fn section_and_tag_names_follow_the_apps_language() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let platform = library_platform(&["Ave"]);
+    let mut entry = ave_entry("Ave", None);
+    entry.number = Some(450);
+    entry.tags = vec!["Z katalogu".to_owned(), "Inne".to_owned()];
+    serve_sidecar(
+        &platform,
+        entry,
+        Some(serde_json::json!({"sections": [
+            {"from": 400, "to": 499, "name": "Wielkanoc", "name_en": "Easter"},
+            {"from": 500, "to": 599, "name": "Adwent"},
+        ], "tags_en": {"Z katalogu": "From the catalogue"}})),
+    );
+    let harness = start(dir.path(), platform);
+    open_and_scan(&harness);
+    let shown = |harness: &Harness| {
+        let snapshot = harness.core.snapshot();
+        let names: Vec<String> = snapshot
+            .library_layout
+            .expect("a layout")
+            .sections
+            .into_iter()
+            .map(|section| section.name)
+            .collect();
+        (names, snapshot.rows[0].tags.clone())
+    };
+    let polish = (
+        vec!["Wielkanoc".to_owned(), "Adwent".to_owned()],
+        vec!["Inne".to_owned(), "Z katalogu".to_owned()],
+    );
+    let english = (
+        vec!["Easter".to_owned(), "Adwent".to_owned()],
+        vec!["Inne".to_owned(), "From the catalogue".to_owned()],
+    );
+    // Nothing said about the language yet: the names as the library gives them.
+    assert_eq!(shown(&harness), polish);
+
+    harness.core.dispatch(Action::SetLanguage {
+        tag: "en".to_owned(),
+        chosen: true,
+    });
+    assert_eq!(shown(&harness), english);
+    harness.core.dispatch(Action::SetLanguage {
+        tag: "pl".to_owned(),
+        chosen: true,
+    });
+    assert_eq!(shown(&harness), polish);
+
+    // Following the system: the app reports the language it shows.
+    harness.core.dispatch(Action::SetLanguage {
+        tag: String::new(),
+        chosen: false,
+    });
+    for (system, expected) in [("en", &english), ("pl-PL", &polish), ("de", &english)] {
+        harness.core.dispatch(Action::SetSystemLanguage {
+            tag: system.to_owned(),
+        });
+        assert_eq!(&shown(&harness), expected, "{system}");
+    }
+    // A chosen language beats the system's.
+    harness.core.dispatch(Action::SetLanguage {
+        tag: "pl".to_owned(),
+        chosen: true,
+    });
+    assert_eq!(shown(&harness), polish);
+    // Filtering still goes by index.
+    harness.core.dispatch(Action::SelectLibrarySection { index: Some(0) });
+    assert_eq!(harness.core.snapshot().library_section, Some(0));
+}
+
+#[test]
 fn a_changed_layout_alone_reaches_the_snapshot() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);

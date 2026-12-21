@@ -1267,6 +1267,7 @@ impl CoreState {
             Action::SetWhitePaper { on } => log_prefs(model.set_white_paper(on)),
             Action::SetNotationSize { percent } => log_prefs(model.set_notation_size(percent)),
             Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),
+            Action::SetSystemLanguage { tag } => model.set_system_language(tag),
             Action::StylusSeen => log_prefs(model.set_stylus_seen()),
             Action::TourFinished => log_prefs(model.set_tour_shown(true)),
             Action::ShowTour => log_prefs(model.set_tour_shown(false)),

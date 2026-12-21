@@ -148,6 +148,13 @@ pub enum Action {
         /// The user picked it.
         chosen: bool,
     },
+    /// The language the system gives the app, reported at startup and whenever it changes. It
+    /// only matters while the language is `""` (follow the system): the library's section and tag
+    /// names show in English unless it is Polish. Not saved.
+    SetSystemLanguage {
+        /// A locale tag such as `en`, `pl-PL` or `de`.
+        tag: String,
+    },
     /// The viewer saw a stylus for the first time.
     StylusSeen,
     /// The first-run tour was finished or skipped; it does not show again.

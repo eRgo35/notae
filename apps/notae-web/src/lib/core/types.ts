@@ -450,6 +450,8 @@ export type Action =
   | { type: 'SetNotationSize'; percent: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
+  /** The browser's language, reported while the setting follows it; names of the library show in English unless Polish. */
+  | { type: 'SetSystemLanguage'; tag: string }
   | { type: 'StylusSeen' }
   | { type: 'TourFinished' }
   | { type: 'ShowTour' }

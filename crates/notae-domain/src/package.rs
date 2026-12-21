@@ -1,5 +1,7 @@
 //! The `.ntz` package format: the library layout and per-score page sets.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -55,6 +57,9 @@ pub struct Section {
     pub to: u32,
     /// Heading shown for the section.
     pub name: String,
+    /// The heading in English, when the app shows English; `name` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_en: Option<String>,
 }
 
 /// Library name, scrollbar step and sections, from `notae.json`.
@@ -69,6 +74,10 @@ pub struct Layout {
     /// Sections in order, without overlap.
     #[serde(default)]
     pub sections: Vec<Section>,
+    /// English names of score tags, by the tag as written in the index; a tag without one shows
+    /// as written.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tags_en: BTreeMap<String, String>,
 }
 
 impl Layout {
@@ -87,6 +96,12 @@ impl Layout {
                 return Err(invalid(format!(
                     "the section from {} to {} has no name",
                     section.from, section.to
+                )));
+            }
+            if section.name_en.as_ref().is_some_and(|n| n.trim().is_empty()) {
+                return Err(invalid(format!(
+                    "the section \"{}\" has an empty name_en",
+                    section.name
                 )));
             }
             if section.from > section.to {
@@ -366,8 +381,10 @@ mod tests {
                     from,
                     to,
                     name: "s".to_owned(),
+                    name_en: None,
                 })
                 .collect(),
+            tags_en: BTreeMap::new(),
         }
     }
 
@@ -411,6 +428,33 @@ mod tests {
                 "{blank:?}"
             );
         }
+    }
+
+    #[test]
+    fn layout_rejects_blank_english_section_names() {
+        let mut l = layout(None, &[(1, 9)]);
+        l.sections[0].name_en = Some("Advent".to_owned());
+        assert!(l.validate().is_ok());
+        for blank in ["", " \t\u{a0}"] {
+            l.sections[0].name_en = Some(blank.to_owned());
+            assert!(l.validate().is_err(), "{blank:?}");
+        }
+    }
+
+    #[test]
+    fn english_names_are_optional_when_parsing() {
+        let old: Layout =
+            serde_json::from_str(r#"{"sections":[{"from":1,"to":9,"name":"Adwent"}]}"#).unwrap();
+        assert_eq!(old.sections[0].name_en, None);
+        assert!(old.tags_en.is_empty());
+        let new: Layout = serde_json::from_str(
+            r#"{"sections":[{"from":1,"to":9,"name":"Adwent","name_en":"Advent"}],"tags_en":{"Z katalogu":"From the catalogue"}}"#,
+        )
+        .unwrap();
+        assert_eq!(new.sections[0].name_en.as_deref(), Some("Advent"));
+        assert_eq!(new.tags_en["Z katalogu"], "From the catalogue");
+        let text = serde_json::to_string(&old).unwrap();
+        assert!(!text.contains("name_en") && !text.contains("tags_en"), "{text}");
     }
 
     #[test]
