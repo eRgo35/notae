@@ -15,6 +15,8 @@ const card = (id: string, name: string): SetCard => ({
   name,
   date: null,
   count: 2,
+  pieces: 2,
+  notes: 0,
   edited: { type: 'Today' },
   previews: [],
   has_drawings: false,

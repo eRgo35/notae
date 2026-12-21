@@ -88,12 +88,6 @@
         <item quantity="many">%d utworów</item>
         <item quantity="other">%d utworów</item>
     </plurals>
-    <plurals name="set_items">
-        <item quantity="one">%d pozycja</item>
-        <item quantity="few">%d pozycje</item>
-        <item quantity="many">%d pozycji</item>
-        <item quantity="other">%d pozycji</item>
-    </plurals>
     <plurals name="library_sets">
         <item quantity="one">%d zestaw</item>
         <item quantity="few">%d zestawy</item>

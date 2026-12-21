@@ -99,11 +99,6 @@
         <item quantity="one">%d set · recently edited first</item>
         <item quantity="other">%d sets · recently edited first</item>
     </plurals>
-    <!-- A set's count badge (texts.rs `item_count`): its pieces and notes. -->
-    <plurals name="set_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
-    </plurals>
     <string name="library_hide_sidebar">Hide sidebar</string>
     <string name="library_show_sidebar">Show sidebar</string>
     <string name="library_grid_view">Switch to grid view</string>

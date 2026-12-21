@@ -125,7 +125,7 @@ private fun SetChoiceRow(choice: SetChoice, onToggle: () -> Unit) {
         MiniStack(choice.previews, choice.count == 0u, 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(choice.name, color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(setDetail(choice.date, choice.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(setDetail(choice.date, choice.pieces, choice.notes), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         CheckBox(choice.checked)
     }

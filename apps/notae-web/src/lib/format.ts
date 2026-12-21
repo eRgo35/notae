@@ -186,9 +186,15 @@ export function subtitleText(s: Subtitle): string {
   }
 }
 
-/** SetsPane.kt `setDetail`: "12 Dec 2026 · 4 items", or "No date · 4 items". */
-export function setDetail(iso: string | null, count: number): string {
-  return `${iso === null ? t('set_no_date') : localDate(iso)} · ${tp('set_items', count)}`;
+/** SetsPane.kt `setDetail`: "12 Dec 2026 · 4 pieces · 1 note", or "No date" for an empty set. */
+export function setDetail(iso: string | null, pieces: number, notes: number): string {
+  return [
+    iso === null ? t('set_no_date') : localDate(iso),
+    pieces > 0 ? tp('set_pieces', pieces) : null,
+    notes > 0 ? tp('set_notes', notes) : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
 }
 
 /** SetsPane.kt `edited`: when a set was last changed. */

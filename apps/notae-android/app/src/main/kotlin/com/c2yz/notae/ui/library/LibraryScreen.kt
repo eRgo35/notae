@@ -108,6 +108,7 @@ import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.windowWidthClass
 import com.c2yz.notae.ui.details.detailsKeyAction
+import com.c2yz.notae.ui.sets.SetActionsMenu
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
 import com.c2yz.notae.ui.sets.IncludeDrawingsItem
@@ -307,6 +308,19 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 )
             }
         }
+        val setMenu: @Composable (SetCard) -> Unit = { card ->
+            if (dropdown) {
+                SetActionsMenu(
+                    card,
+                    expanded = card.id == setMenuFor,
+                    onDismiss = { setMenuFor = null },
+                    onAction = {
+                        setMenuFor = null
+                        onAction(it)
+                    },
+                )
+            }
+        }
         val content: @Composable ColumnScope.() -> Unit = {
             Content(
                 snapshot,
@@ -317,6 +331,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                 onNoteMore = { noteMenuFor = it.itemId },
                 onSetMore = { setMenuFor = it.id },
                 menu = scoreMenu,
+                setMenu = setMenu,
                 picks = picks.ids.takeIf { selecting },
                 onPick = if (inSet) null else ({ row: com.c2yz.notae.core.Row ->
                     // Starting to pick closes the details pane, so the rail and the wider grid have its room.
@@ -459,7 +474,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
                     picks.clear()
                 }
             }
-            AnimatedOverlay(menuSet) { set ->
+            AnimatedOverlay(menuSet.takeUnless { dropdown }) { set ->
                 SetActionsSheet(
                     set,
                     onDismiss = { setMenuFor = null },
@@ -772,6 +787,7 @@ private fun ColumnScope.Content(
     onNoteMore: (SetEntry.Note) -> Unit,
     onSetMore: (SetCard) -> Unit,
     menu: @Composable (com.c2yz.notae.core.Row) -> Unit,
+    setMenu: @Composable (SetCard) -> Unit,
     picks: Set<String>?,
     onPick: ((com.c2yz.notae.core.Row) -> Unit)?,
     columns: Int?,
@@ -827,7 +843,7 @@ private fun ColumnScope.Content(
         CompositionLocalProvider(LocalScoreTaps provides taps.takeIf { tablet && picks == null }) {
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, onNew = if (phone) null else ({ onAction(Action.NewSet) }), openId = openSet, relaxed = snapshot.layout.libraryView == LibraryView.RELAXED)
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, menu = setMenu, onNew = if (phone) null else ({ onAction(Action.NewSet) }), openId = openSet, relaxed = snapshot.layout.libraryView == LibraryView.RELAXED)
                 ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore, reordering = reordering, menu = menu)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
                 ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)

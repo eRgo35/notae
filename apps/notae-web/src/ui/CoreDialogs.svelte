@@ -156,7 +156,7 @@
             />
             <span class="choice">
               <span>{choice.name}</span>
-              <span class="muted small">{setDetail(choice.date, choice.count)}</span>
+              <span class="muted small">{setDetail(choice.date, choice.pieces, choice.notes)}</span>
             </span>
           </label>
         </li>

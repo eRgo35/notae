@@ -145,6 +145,8 @@ test('the sets section lists the sets and makes a new one', () => {
     name: 'Advent',
     date: '2026-12-24',
     count: 3,
+    pieces: 3,
+    notes: 0,
     edited: { type: 'Today' } as const,
     previews: [],
     has_drawings: false,
@@ -156,7 +158,7 @@ test('the sets section lists the sets and makes a new one', () => {
     set_cards: [card],
   });
   expect(target.textContent).toContain('Advent');
-  expect(target.textContent).toContain('3 items');
+  expect(target.textContent).toContain('3 pieces');
   expect(target.textContent).toContain('Edited today');
   [...target.querySelectorAll('button')].find((b) => b.textContent?.includes('New set'))!.click();
   target.querySelector<HTMLButtonElement>('.cards .open')!.click();

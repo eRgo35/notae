@@ -409,11 +409,64 @@ class SetsScreenTest {
 
         shown = Fixture.sets().copy(layout = Fixture.sets().layout.copy(libraryView = LibraryView.LIST))
         compose.waitForIdle()
-        compose.onNodeWithText("No date · 0 items").assertIsDisplayed()
+        compose.onNodeWithText("No date").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions for Niedziela Palmowa").performClick()
         compose.onNodeWithText("Edit set").performClick()
 
         assertEquals(listOf(Action.OpenSet("palm"), Action.NewSet, Action.EditSet("palm")), actions)
+    }
+
+    /** #227: a set's date and counts read as the open set's header does: pieces and notes apart, each only when present. */
+    @Test
+    fun set_rows_count_pieces_and_notes_as_the_set_header_does() {
+        show(Fixture.stackSets(listOf("a", "b", "c")).let { it.copy(layout = it.layout.copy(libraryView = LibraryView.LIST)) })
+
+        val date = { iso: String -> formatIsoDate(iso, Locale.getDefault()) }
+        compose.onNodeWithText("${date("2026-03-29")} · 8 pieces · 1 note").assertIsDisplayed()
+        compose.onNodeWithText("${date("2026-06-20")} · 1 piece").assertIsDisplayed()
+        compose.onNodeWithText("No date · 2 notes").assertIsDisplayed()
+        compose.onNodeWithText("No date").assertIsDisplayed()
+        compose.onAllNodesWithText("items", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "pl-w1280dp-h800dp-xhdpi")
+    fun set_rows_count_pieces_and_notes_in_polish() {
+        show(Fixture.stackSets(listOf("a", "b", "c")).let { it.copy(layout = it.layout.copy(libraryView = LibraryView.LIST)) })
+
+        compose.onNodeWithText("${formatIsoDate("2026-03-29", Locale.getDefault())} · 8 utworów · 1 notatka").assertIsDisplayed()
+        compose.onNodeWithText("Bez daty · 2 notatki").assertIsDisplayed()
+    }
+
+    private fun libraryRoot() = compose.onNode(androidx.compose.ui.test.isRoot() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasContentDescription("More actions for Pusty zestaw")))
+
+    private val setSheet = androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.PaneTitle, "Set actions dialog")
+
+    /** #226: on a tablet a set's ⋮ drops a menu down at it, as a score's does; Share still leads to its choice. */
+    @Test
+    fun a_sets_more_button_opens_a_menu_on_a_tablet() {
+        show(Fixture.sets())
+
+        compose.onNodeWithContentDescription("More actions for Niedziela Palmowa").performClick()
+        compose.onNode(setSheet).assertDoesNotExist()
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
+        compose.onNodeWithText("Delete set").assertIsDisplayed()
+        compose.onNodeWithText("Share").performClick()
+        compose.onNodeWithText("Share set with notes").assertIsDisplayed()
+        compose.onNodeWithText("Share set with notes").performClick()
+        compose.onNodeWithText("Delete set").assertDoesNotExist()
+
+        assertEquals(listOf<Action>(Action.ShareSet("palm", true, false)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun a_sets_more_button_opens_the_sheet_on_a_phone() {
+        show(Fixture.sets())
+
+        compose.onNodeWithContentDescription("More actions for Niedziela Palmowa").performClick()
+        compose.onNode(setSheet).assertExists()
+        compose.onNodeWithText("Edit set").assertIsDisplayed()
     }
 
     /** Relaxed set cards draw their first three pages in the set's order, with no number on them (#210). */
@@ -426,7 +479,7 @@ class SetsScreenTest {
         compose.onAllNodesWithTag(PAGE_TAG, useUnmergedTree = true).assertCountEquals(6)
         val numbered = SemanticsMatcher("a page number") { SemanticsProperties.TestTag in it.config && it.config[SemanticsProperties.TestTag].startsWith("set-page-number") }
         compose.onAllNodes(numbered, useUnmergedTree = true).assertCountEquals(0)
-        compose.onNodeWithText("Mar 29, 2026 · 9 items", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Mar 29, 2026 · 8 pieces · 1 note", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -698,16 +751,16 @@ class SetsScreenTest {
         assertEquals(Action.OpenSearch, actions.last())
 
         compose.onNodeWithContentDescription("More actions for Pusty zestaw").performClick()
-        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        libraryRoot().performKeyInput { pressKey(Key.Escape) }
         compose.onNodeWithText("Delete set").assertDoesNotExist()
         compose.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
         assertEquals(listOf(Action.CancelSetDialog, Action.OpenSearch, Action.OpenSearch), actions)
     }
 
     private val choices = listOf(
-        SetChoice("palm", "Niedziela Palmowa", "2026-03-29", 9u, true, listOf(null, null, null)),
-        SetChoice("empty", "Pusty zestaw", null, 0u, false, emptyList()),
-        SetChoice("friday", Fixture.FRIDAY_NAME, "2026-04-03", 0u, false, emptyList()),
+        SetChoice("palm", "Niedziela Palmowa", "2026-03-29", 9u, 8u, 1u, true, listOf(null, null, null)),
+        SetChoice("empty", "Pusty zestaw", null, 0u, 0u, 0u, false, emptyList()),
+        SetChoice("friday", Fixture.FRIDAY_NAME, "2026-04-03", 0u, 0u, 0u, false, emptyList()),
     )
 
     @Test
@@ -739,7 +792,8 @@ class SetsScreenTest {
         compose.onNodeWithContentDescription("More actions for Pusty zestaw").performClick()
         compose.onNodeWithText("Delete set").assertIsDisplayed()
 
-        compose.onRoot().performKeyInput { pressKey(Key.Escape) }
+        // The menu is a popup of its own: the keys go to the library under it.
+        libraryRoot().performKeyInput { pressKey(Key.Escape) }
 
         compose.onNodeWithText("Delete set").assertDoesNotExist()
     }

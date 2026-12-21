@@ -172,6 +172,8 @@ export type SetCard = {
   name: string;
   date: string | null;
   count: number;
+  pieces: number;
+  notes: number;
   edited: Edited;
   previews: (string | null)[];
   has_drawings: boolean;
@@ -391,6 +393,8 @@ export type SetChoice = {
   name: string;
   date: string | null;
   count: number;
+  pieces: number;
+  notes: number;
   checked: boolean;
   previews: (string | null)[];
 };

@@ -132,7 +132,7 @@
           <span class="thumb" aria-hidden="true"><Thumb name={set.previews[0] ?? null} /></span>
           <span class="label">
             <span class="name">{set.name}</span>
-            <span class="muted small">{setDetail(set.date, set.count)}</span>
+            <span class="muted small">{setDetail(set.date, set.pieces, set.notes)}</span>
           </span>
         </button>
       </li>

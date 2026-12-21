@@ -386,7 +386,7 @@ private fun SetsPicture() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column {
             Line(PICTURE_SET, 18.sp, c.foreground, FontWeight.SemiBold)
-            Line(setDetail(PICTURE_SET_DATE, PICTURE_PIECES.size.toUInt()), 11.sp, c.muted)
+            Line(setDetail(PICTURE_SET_DATE, PICTURE_PIECES.size.toUInt(), 0u), 11.sp, c.muted)
         }
         PICTURE_PIECES.forEachIndexed { i, (title, detail) ->
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {

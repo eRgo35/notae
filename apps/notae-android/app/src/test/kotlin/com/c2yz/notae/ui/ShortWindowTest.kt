@@ -219,7 +219,7 @@ class ShortWindowTest {
     @Test
     fun add_to_set_shows_two_sets() {
         val ave = Fixture.rows.first { it.title == "Ave Maria" }
-        val choices = Fixture.setCards.map { SetChoice(it.id, it.name, it.date, it.count, checked = it.id == "palm", previews = it.previews) }
+        val choices = Fixture.setCards.map { SetChoice(it.id, it.name, it.date, it.count, it.pieces, it.notes, checked = it.id == "palm", previews = it.previews) }
         withOverlays(Fixture.library().copy(addToSet = AddToSetSheet(ave.noteKey, ave.title, choices)))
 
         compose.onNodeWithText("Niedziela Palmowa").assertInsideWindow(compose)
