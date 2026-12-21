@@ -323,7 +323,7 @@ class NotesTest {
         show(noted)
 
         compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
-        compose.onNodeWithText("Set note").performClick()
+        compose.onNodeWithText("Edit set note").performClick()
         compose.onNodeWithText("Note for Niedziela Palmowa").assertIsDisplayed()
         compose.assertAllClickablesLabelled()
         compose.onNodeWithContentDescription("Note").assertTextEquals(Fixture.KYRIE_SET_NOTE).performTextReplacement("Kantor zaczyna")
@@ -332,7 +332,7 @@ class NotesTest {
 
         // A piece without a set note starts empty.
         compose.onNodeWithContentDescription("More actions for Magnificat").performClick()
-        compose.onNodeWithText("Set note").performClick()
+        compose.onNodeWithText("Add set note").performClick()
         compose.onNodeWithContentDescription("Note").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
         compose.onRoot().performKeyInput { pressKey(Key.Escape) }
         compose.onNodeWithText("Save note").assertDoesNotExist()

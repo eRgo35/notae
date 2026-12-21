@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -72,7 +74,6 @@ import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.PAGE_TAG
 import com.c2yz.notae.ui.library.REORDER_TAG
-import com.c2yz.notae.ui.library.itemHighlighted
 import com.c2yz.notae.ui.library.near
 import com.c2yz.notae.ui.theme.NotaeTheme
 import java.nio.file.Files
@@ -756,14 +757,17 @@ class SetsScreenTest {
         compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertIsDisplayed()
     }
 
-    /** With a score's details beside the set, only that score is blue, as in the library; the chip stays (#220). */
+    /** The set's item opened last keeps its chip but is not blue while no details show; blue is the shown score's only (#232). */
     @Test
-    fun just_opened_is_blue_only_while_nothing_is_selected() {
-        assertTrue(itemHighlighted(selected = false, justOpened = true, anySelected = false))
-        assertFalse(itemHighlighted(selected = false, justOpened = true, anySelected = true))
-        assertTrue(itemHighlighted(selected = true, justOpened = false, anySelected = true))
-        assertTrue(itemHighlighted(selected = true, justOpened = true, anySelected = true))
-        assertFalse(itemHighlighted(selected = false, justOpened = false, anySelected = true))
+    fun just_opened_row_is_not_painted_selected() {
+        show(Fixture.justOpened().let { it.copy(layout = it.layout.copy(libraryView = LibraryView.LIST)) })
+        compose.waitForIdle()
+
+        val opened = compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").captureToImage().toPixelMap()
+        val plain = compose.onNodeWithContentDescription("1. Ave Maria, Favorite").captureToImage().toPixelMap()
+
+        // Beside the number badge a row's fill shows at its top edge: the opened row's is the plain row's.
+        assertEquals(plain[opened.width / 2, 4], opened[opened.width / 2, 4])
     }
 }
 

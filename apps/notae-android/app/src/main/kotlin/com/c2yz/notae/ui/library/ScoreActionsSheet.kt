@@ -39,9 +39,9 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * The score's ⋮ sheet (0.3.0's `LibraryScreen`'s actions sheet): handle, page, title and "number · composer", then
- * Open score, the favorite toggle, Add to set…, Score details, Edit details and, inside a set, Set note and Remove from
- * set. A piece missing from the library offers only Set note and Remove from set. Every action closes the sheet; focus starts on the
- * first. Set note opens the set note's editor, which the caller owns ([onEditSetNote]).
+ * Open score, the favorite toggle, Add to set…, Score details, Edit details and, inside a set, Add or Edit set note and Remove from
+ * set. A piece missing from the library offers only Add or Edit set note and Remove from set. Every action closes the sheet; focus starts on the
+ * first. Add or Edit set note opens the set note's editor, which the caller owns ([onEditSetNote]).
  */
 @Composable
 internal fun ScoreActionsSheet(row: ScoreRowData, openIcon: Int, onDismiss: () -> Unit, onAction: (Action) -> Unit, onEditSetNote: () -> Unit) {
@@ -113,14 +113,14 @@ private class ScoreAction(val label: String, val icon: Int, val onClick: () -> U
 
 /**
  * The ⋮'s actions in order, the same in the sheet and the menu: Open score, the favorite toggle, Add to set…, Score
- * details, Edit details and, inside a set, Set note and Remove from set; a piece missing from the library only the last two.
+ * details, Edit details and, inside a set, Add or Edit set note and Remove from set; a piece missing from the library only the last two.
  */
 @Composable
 private fun scoreActions(row: ScoreRowData, openIcon: Int, onAction: (Action) -> Unit, onEditSetNote: () -> Unit): List<ScoreAction> {
     val itemId = row.itemId
     val setActions = if (itemId != null) {
         listOf(
-            ScoreAction(stringResource(R.string.edit_set_note), R.drawable.ic_note, onEditSetNote),
+            ScoreAction(stringResource(if (row.setNote.isNullOrBlank()) R.string.add_set_note else R.string.edit_set_note), R.drawable.ic_note, onEditSetNote),
             ScoreAction(stringResource(R.string.score_remove_from_set), R.drawable.ic_delete) { onAction(Action.RemoveSetItem(itemId)) },
         )
     } else {
