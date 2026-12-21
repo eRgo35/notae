@@ -362,7 +362,7 @@ class LibraryScreenTest {
         compose.onNode(isPopup()).assertExists()
         val items = compose.onAllNodes(hasClickAction() and hasAnyAncestor(isPopup())).fetchSemanticsNodes()
             .map { node -> node.config[SemanticsProperties.Text].joinToString() }
-        assertEquals(listOf("Open score", "Add to favorites", "Add to set…", "Score details", "Edit details", "Set note", "Remove from set"), items)
+        assertEquals(listOf("Open score", "Add to favorites", "Add to set…", "Score details", "Edit details", "Add set note", "Remove from set"), items)
         compose.onNodeWithText("Score details").performClick()
 
         assertEquals(Action.SelectScore("item-2"), actions.last())
@@ -877,7 +877,7 @@ class LibraryScreenTest {
         compose.onNodeWithText("No. 999 · Missing from library").assertIsDisplayed()
         compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
         compose.onNodeWithText("Open score").assertDoesNotExist()
-        compose.onNodeWithText("Set note").performClick()
+        compose.onNodeWithText("Edit set note").performClick()
         compose.onNodeWithContentDescription("Note").assertTextEquals("Bring the copy").performTextReplacement("Copy at the desk")
         compose.onNodeWithText("Save note").performClick()
         compose.onNodeWithContentDescription("More actions for Agnus Dei").performClick()
@@ -920,6 +920,17 @@ class LibraryScreenTest {
         card = true
         compose.waitForIdle()
         assertEquals(emptyList<String>(), shown())
+    }
+
+    /** A list row marks its set note after the title as a grid card does, even where a long title is cut short (#230). */
+    @Test
+    fun a_list_row_shows_the_set_note_mark_after_a_long_title() {
+        val long = Fixture.row(0, "Ciebie Boga wysławiamy w uroczystość Zmartwychwstania Pańskiego", "Bach").copy(setNote = "Kantor")
+        compose.setContent {
+            NotaeTheme { ScoreList(listOf(SetEntry.Piece(long)), {}, {}, {}, Modifier.width(360.dp).height(400.dp)) }
+        }
+
+        compose.onNodeWithContentDescription("Has a set note", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
