@@ -9,6 +9,18 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Android and web app: section and type names follow the app's language; a library's `notae.json` can give English names (`name_en` per section, `tags_en` for types), and Polish stays the fallback (#225).
+
+### Changed
+
+- Sets: a set's ⋮ opens a menu on a tablet, as a piece's does, and a sheet on a phone (#226); set cards count "N pieces · N notes" as the open set does (#227); an open set's ⋮ always has Edit set and Delete set, in every layout (#228); a piece's ⋮ says Add set note or Edit set note (#229); edit times read Today, Yesterday or a date, not "N days ago" (#231).
+
+### Fixed
+
+- Tablet: the Just opened piece in a set no longer looks selected (#232); set notes are marked in list rows as in the grid (#230).
+
 ## [0.23.1] - 2026-12-18
 
 See [`docs/release-notes/v0.23.1.md`](docs/release-notes/v0.23.1.md).
