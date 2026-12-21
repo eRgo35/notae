@@ -99,7 +99,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await expect(page.locator('main.viewer')).toBeHidden();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'More actions for Lent' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete set' }).click();
+  await page.getByRole('menuitem', { name: 'Delete set' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('No sets yet')).toBeVisible();
 
@@ -721,7 +721,7 @@ test("Relaxed shows each set's first pages, unnumbered, in two columns (#190, #2
   const advent = page.locator('ul.cards.relaxed li').filter({ hasText: 'Advent' });
   await expect(advent.locator('.previews > .thumb')).toHaveCount(2);
   await expect(page.locator('.page-number')).toHaveCount(0);
-  await expect(advent).toContainText('2 items');
+  await expect(advent).toContainText('2 pieces');
   const empty = page.locator('ul.cards.relaxed li').filter({ hasText: 'Empty' });
   await expect(empty.locator('.thumb.empty')).toBeVisible();
   // The pages are whole: as tall as A4 to their width.
