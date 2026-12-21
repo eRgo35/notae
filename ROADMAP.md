@@ -51,16 +51,24 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.23.1
-
-2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/29)).
-
-- [x] [#221](https://github.com/eRgo35/notae/issues/221) fix(android): don't build the schola's library links into the app
-- [x] [#222](https://github.com/eRgo35/notae/issues/222) fix(link): stop sending a library key
-
 ## Next: 0.24.0
 
-0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/28)).
+0 of 8 done ([milestone](https://github.com/eRgo35/notae/milestone/28)).
+
+- [ ] [#225](https://github.com/eRgo35/notae/issues/225) Library: section and type names in the app's language
+- [ ] [#226](https://github.com/eRgo35/notae/issues/226) Sets: a set's ⋮ opens a sheet on the tablet while a piece's opens a menu
+- [ ] [#227](https://github.com/eRgo35/notae/issues/227) Sets: the set card says '5 items' and the set's header '5 pieces'
+- [ ] [#228](https://github.com/eRgo35/notae/issues/228) Set header: Edit set and Delete set missing, Share and View differ between layouts
+- [ ] [#229](https://github.com/eRgo35/notae/issues/229) Set pieces: 'Set note' in a piece's ⋮ vs 'Add set note' in details
+- [ ] [#230](https://github.com/eRgo35/notae/issues/230) Set pieces: the note mark shows in the grid but not in the list
+- [ ] [#231](https://github.com/eRgo35/notae/issues/231) Sets: 'Edited 4 days ago' next to 'Edited Dec 14, 2026'
+- [ ] [#232](https://github.com/eRgo35/notae/issues/232) Set list: the 'Just opened' row looks selected
+
+## Next: 0.25.0
+
+Web test stability
+
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
 
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
