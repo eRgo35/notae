@@ -174,7 +174,7 @@ test('the pictures are small copies of the real screens, in their words', () => 
   expect(picture().querySelectorAll('.check.on')).toHaveLength(2);
   next(dialog);
   // An open set: its name, date and numbered pieces.
-  expect(picture().textContent).toMatch(/3 items/);
+  expect(picture().textContent).toMatch(/3 pieces/);
   expect([...picture().querySelectorAll('.ordinal')].map((o) => o.textContent)).toEqual([
     '1',
     '2',

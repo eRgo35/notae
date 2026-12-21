@@ -38,7 +38,6 @@ class LocaleTest {
         val resources = RuntimeEnvironment.getApplication().resources
         fun forms(id: Int) = listOf(1, 2, 5, 22, 25).map { resources.getQuantityString(id, it, it) }
 
-        assertEquals(listOf("1 pozycja", "2 pozycje", "5 pozycji", "22 pozycje", "25 pozycji"), forms(R.plurals.set_items))
         assertEquals(listOf("1 utwór", "2 utwory", "5 utworów", "22 utwory", "25 utworów"), forms(R.plurals.library_scores))
         assertEquals(
             listOf("1 zestaw", "2 zestawy", "5 zestawów", "22 zestawy", "25 zestawów").map { "$it · ostatnio edytowane najpierw" },

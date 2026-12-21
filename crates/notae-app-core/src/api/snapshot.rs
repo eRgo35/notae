@@ -396,6 +396,10 @@ pub struct SetCard {
     pub date: Option<String>,
     /// Items, pieces and notes.
     pub count: u32,
+    /// Pieces among them.
+    pub pieces: u32,
+    /// Notes among them.
+    pub notes: u32,
     /// When the set was last edited.
     pub edited: Edited,
     /// Thumbnail paths of the set's first pieces, in set order; `None` is a blank page.
@@ -1015,6 +1019,10 @@ pub struct SetChoice {
     pub date: Option<String>,
     /// Items in the set.
     pub count: u32,
+    /// Pieces among them.
+    pub pieces: u32,
+    /// Notes among them.
+    pub notes: u32,
     /// The set holds the score.
     pub checked: bool,
     /// Thumbnail paths of the set's first pieces, as on its card; `None` is a blank page.
@@ -1177,6 +1185,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     name: card.name,
                     date: card.date,
                     count: count(card.count),
+                    pieces: count(card.pieces),
+                    notes: count(card.notes),
                     edited: card.edited.into(),
                     has_drawings,
                 }
@@ -1330,6 +1340,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     name: choice.name,
                     date: choice.date,
                     count: count(choice.count),
+                    pieces: count(choice.pieces),
+                    notes: count(choice.notes),
                     checked: choice.checked,
                 })
                 .collect(),

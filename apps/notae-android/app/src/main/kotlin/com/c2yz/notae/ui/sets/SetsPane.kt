@@ -125,6 +125,7 @@ internal fun SetsPane(
     onOpen: (SetCard) -> Unit,
     onMore: (SetCard) -> Unit,
     modifier: Modifier = Modifier,
+    menu: @Composable (SetCard) -> Unit = {},
     onNew: (() -> Unit)? = null,
     openId: String? = null,
     relaxed: Boolean = false,
@@ -143,7 +144,7 @@ internal fun SetsPane(
                 state = state,
                 contentPadding = PaddingValues(bottom = newRoom),
             ) {
-                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) } }
+                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) { menu(card) } } }
             }
             ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
         } else if (relaxed) {
@@ -166,7 +167,7 @@ internal fun SetsPane(
                         verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
                         items(cards, key = { it.id }) { card ->
-                            RelaxedSetCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem())
+                            RelaxedSetCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem()) { menu(card) }
                         }
                     }
                 }
@@ -201,7 +202,7 @@ internal fun SetsPane(
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
                         items(cards, key = { it.id }) { card ->
-                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, text))
+                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, text)) { menu(card) }
                         }
                     }
                 }
@@ -249,7 +250,7 @@ internal fun setsSortName(sort: SetsSort): String = stringResource(
 
 /** 0.3.0's `SetFolderCard`, now a [ScoreStack] on accent-soft with the count badge, then name, date and edit time. */
 @Composable
-private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, menu: @Composable () -> Unit) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -268,11 +269,13 @@ private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: 
         ) {
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.accentSoft)) {
                 ScoreStack(card.previews, card.count == 0u, Modifier.fillMaxSize().padding(vertical = 14.dp))
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(12.dp).height(28.dp).clip(RoundedCornerShape(14.dp)).background(c.card).padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(itemCount(card.count), color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (card.count > 0u) {
+                    Box(
+                        Modifier.align(Alignment.BottomStart).padding(12.dp).heightIn(min = 28.dp).clip(RoundedCornerShape(14.dp)).background(c.card).padding(horizontal = 12.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(setCounts(card.pieces, card.notes), color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                    }
                 }
             }
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -281,7 +284,11 @@ private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: 
                 Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        SetActions(card.name, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+        // The menu drops down at the ⋮ ([menu], a tablet's).
+        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
+            SetActions(card.name, onMore)
+            menu()
+        }
     }
 }
 
@@ -308,7 +315,7 @@ internal fun relaxedSetColumns(inner: Dp, gap: Dp, narrow: Boolean): Int =
  * pages; one without any, the [ScoreStack]'s note or empty page.
  */
 @Composable
-private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, menu: @Composable () -> Unit) {
     val c = NotaeTheme.colors
     val shape = RoundedCornerShape(20.dp)
     val source = remember { MutableInteractionSource() }
@@ -340,17 +347,21 @@ private fun RelaxedSetCard(card: SetCard, open: Boolean, onOpen: () -> Unit, onM
             }
             Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(setDetail(card.date, card.pieces, card.notes), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        SetActions(card.name, onMore, Modifier.align(Alignment.BottomEnd).padding(2.dp))
+        // The menu drops down at the ⋮ ([menu], a tablet's).
+        Box(Modifier.align(Alignment.BottomEnd).padding(2.dp)) {
+            SetActions(card.name, onMore)
+            menu()
+        }
     }
 }
 
 /** 0.3.0's `SetRow`: an 80 dp line with the [MiniStack], name, "date · N items", the edit time at the right and the ⋮. */
 @Composable
-private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit) {
+private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () -> Unit, menu: @Composable () -> Unit) {
     val c = NotaeTheme.colors
     val compact = windowWidthClass() == WidthClass.COMPACT
     val shape = RoundedCornerShape(18.dp)
@@ -372,7 +383,7 @@ private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () 
         MiniStack(card.previews, card.count == 0u, if (compact) 44.dp else 52.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(setDetail(card.date, card.pieces, card.notes), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // On a phone the edit time goes under the date, which leaves the name its width.
             if (compact) Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -380,7 +391,10 @@ private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () 
             // At least 160 dp so the times line up, and as wide as the words need, so they are never cut; the name gives way.
             Text(edited(card.edited), Modifier.widthIn(min = 160.dp), color = c.muted, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         }
-        SetActions(card.name, onMore)
+        Box {
+            SetActions(card.name, onMore)
+            menu()
+        }
     }
 }
 
@@ -406,7 +420,7 @@ private fun SetActions(name: String, onClick: () -> Unit, modifier: Modifier = M
 }
 
 /**
- * The set's ⋮ sheet (0.3.0's `LibraryScreen`'s actions sheet for a set): handle, [MiniStack], name and "date · N items",
+ * The set's ⋮ sheet on a phone (0.3.0's `LibraryScreen`'s actions sheet for a set): handle, [MiniStack], name and "date · N items",
  * then Edit set, Share (its [ShareSetMenu]) and Delete set. Each action closes the sheet; focus starts on Edit set.
  */
 @Composable
@@ -429,7 +443,7 @@ internal fun SetActionsSheet(card: SetCard, onDismiss: () -> Unit, onAction: (Ac
             MiniStack(card.previews, card.count == 0u, 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(card.name, color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(setDetail(card.date, card.count), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(setDetail(card.date, card.pieces, card.notes), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
@@ -441,6 +455,34 @@ internal fun SetActionsSheet(card: SetCard, onDismiss: () -> Unit, onAction: (Ac
         SheetAction(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { onAction(Action.DeleteSet(card.id)) })
     }
     LaunchedEffect(card.id) { first.requestFocus() }
+}
+
+/**
+ * The set's ⋮ on a medium or expanded window (a tablet): the sheet's actions as a menu dropped down at the ⋮, styled as
+ * the score's ([com.c2yz.notae.ui.library.ScoreActionsMenu]). Back and a tap outside close it ([onDismiss]); every action closes it too, and
+ * Share closes it for its [ShareSetMenu]. Focus starts on Edit set, as in the sheet.
+ */
+@Composable
+internal fun SetActionsMenu(card: SetCard, expanded: Boolean, onDismiss: () -> Unit, onAction: (Action) -> Unit) {
+    val c = NotaeTheme.colors
+    val first = remember { FocusRequester() }
+    var sharing by remember { mutableStateOf(false) }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = c.card,
+        border = BorderStroke(1.dp, c.divider),
+    ) {
+        Box(Modifier.focusRequester(first)) { MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { onAction(Action.EditSet(card.id)) }) }
+        MenuItem(stringResource(R.string.share_set), painterResource(R.drawable.ic_share), {
+            onDismiss()
+            sharing = true
+        })
+        MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { onAction(Action.DeleteSet(card.id)) })
+        LaunchedEffect(card.id) { first.requestFocus() }
+    }
+    ShareSetMenu(card.id, card.hasDrawings, sharing, { sharing = false }, onAction)
 }
 
 /** The open set's Share icon, with its [ShareSetMenu] under it. */
@@ -559,13 +601,17 @@ internal fun localDate(iso: String): String = formatIsoDate(iso, LocalConfigurat
 @Composable
 internal fun setDate(iso: String?): String = iso?.let { localDate(it) } ?: stringResource(R.string.set_no_date)
 
-/** "3 items": the pieces and notes a set holds (texts.rs `item_count`). */
+/** "9 pieces · 1 note": the non-zero counts, each only when present, as the set's header reads them (texts.rs `set_subtitle`). */
 @Composable
-internal fun itemCount(count: UInt): String = pluralStringResource(R.plurals.set_items, count.toCount(), count.toLong())
+internal fun setCounts(pieces: UInt, notes: UInt): String = listOfNotNull(
+    pieces.takeIf { it > 0u }?.let { pluralStringResource(R.plurals.set_pieces, it.toCount(), it.toLong()) },
+    notes.takeIf { it > 0u }?.let { pluralStringResource(R.plurals.set_notes, it.toCount(), it.toLong()) },
+).joinToString(" · ")
 
-/** "29 Mar 2026 · 9 items", or "No date · 0 items", as on set rows, the set sheet and the checklist. */
+/** "29 Mar 2026 · 9 pieces · 1 note", or "No date" for an empty set, as on set rows, the set sheet and the checklist. */
 @Composable
-internal fun setDetail(iso: String?, count: UInt): String = "${setDate(iso)} · ${itemCount(count)}"
+internal fun setDetail(iso: String?, pieces: UInt, notes: UInt): String =
+    listOf(setDate(iso), setCounts(pieces, notes)).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** "Edited today", "Edited yesterday", "Edited 3 days ago" or "Edited 29 Mar 2026" (texts.rs `edited`). */
 @Composable

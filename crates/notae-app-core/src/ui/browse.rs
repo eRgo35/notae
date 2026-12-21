@@ -530,6 +530,10 @@ pub struct SetCard {
     pub date: Option<String>,
     /// How many items (pieces and notes) the set holds.
     pub count: usize,
+    /// How many of them are pieces, counting each copy of a repeated piece.
+    pub pieces: usize,
+    /// How many of them are text notes.
+    pub notes: usize,
     /// When the set was last edited, relative to now.
     pub edited: Edited,
     /// Content keys of the set's first pieces (notes skipped, repeats kept), for the card's stack.
@@ -544,21 +548,26 @@ const CARD_PREVIEWS: usize = 3;
 pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
     sets.sets_by(sort)
         .into_iter()
-        .map(|set| SetCard {
-            id: set.id.clone(),
-            name: set.name.clone(),
-            date: set.date.clone(),
-            count: set.items.len(),
-            edited: edited(set.modified, now),
-            preview_keys: set
-                .items
-                .iter()
-                .filter_map(|item| match &item.kind {
-                    ItemKind::Piece(piece) => Some(piece.key.clone()),
-                    ItemKind::Note { .. } => None,
-                })
-                .take(CARD_PREVIEWS)
-                .collect(),
+        .map(|set| {
+            let subtitle = set_subtitle(set);
+            SetCard {
+                id: set.id.clone(),
+                name: set.name.clone(),
+                date: set.date.clone(),
+                count: set.items.len(),
+                pieces: subtitle.pieces,
+                notes: subtitle.notes,
+                edited: edited(set.modified, now),
+                preview_keys: set
+                    .items
+                    .iter()
+                    .filter_map(|item| match &item.kind {
+                        ItemKind::Piece(piece) => Some(piece.key.clone()),
+                        ItemKind::Note { .. } => None,
+                    })
+                    .take(CARD_PREVIEWS)
+                    .collect(),
+            }
         })
         .collect()
 }

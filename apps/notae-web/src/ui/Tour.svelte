@@ -183,7 +183,7 @@
           {:else if card.id === 'sets'}
             <span class="heading">
               <b>{SET}</b>
-              <small>{setDetail(SET_DATE, PIECES.length)}</small>
+              <small>{setDetail(SET_DATE, PIECES.length, 0)}</small>
             </span>
             {#each PIECES as [title, detail], i (title)}
               <div class="piece">

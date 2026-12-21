@@ -56,10 +56,21 @@ test('Add to set toggles a set and makes a new one', () => {
     add_to_set: {
       note_key: 'k',
       title: 'Kyrie',
-      choices: [{ id: 'a', name: 'Advent', date: null, count: 2, checked: true, previews: [] }],
+      choices: [
+        {
+          id: 'a',
+          name: 'Advent',
+          date: null,
+          count: 3,
+          pieces: 2,
+          notes: 1,
+          checked: true,
+          previews: [],
+        },
+      ],
     },
   });
-  expect(document.body.textContent).toContain('No date · 2 items');
+  expect(document.body.textContent).toContain('No date · 2 pieces · 1 note');
   document.querySelector<HTMLInputElement>('dialog[open] input[type=checkbox]')!.click();
   button('New set').click();
   expect(sent).toEqual([

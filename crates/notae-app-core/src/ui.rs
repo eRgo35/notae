@@ -98,6 +98,10 @@ pub struct SetChoice {
     pub date: Option<String>,
     /// How many items (pieces and notes) the set holds.
     pub count: usize,
+    /// How many of them are pieces.
+    pub pieces: usize,
+    /// How many of them are text notes.
+    pub notes: usize,
     /// Whether the set holds the piece the checklist is open for.
     pub checked: bool,
     /// Content keys of the set's first pieces, as on its card.
@@ -1216,6 +1220,8 @@ impl UiModel {
                 name: card.name.clone(),
                 date: card.date.clone(),
                 count: card.count,
+                pieces: card.pieces,
+                notes: card.notes,
                 checked: containing.iter().any(|id| card.id == id.as_str()),
                 preview_keys: card.preview_keys.clone(),
             })
