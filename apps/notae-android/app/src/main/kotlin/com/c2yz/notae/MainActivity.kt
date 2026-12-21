@@ -31,6 +31,7 @@ import com.c2yz.notae.core.Screen
 import com.c2yz.notae.core.SyncError
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.nav.ReportCompactWindow
+import com.c2yz.notae.platform.ReportSystemLanguage
 import com.c2yz.notae.nav.windowDetailsAsSheet
 import com.c2yz.notae.platform.PdfPageSource
 import com.c2yz.notae.platform.displayName
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val snapshot by model.snapshot.collectAsState()
             ReportCompactWindow(model::dispatch)
+            ReportSystemLanguage(model::dispatch)
             val zipImport by model.zipImport.collectAsState()
             val link by model.link.collectAsState()
             // A phone, a phone on its side and a tablet under the two panes show the selection as the details sheet; one

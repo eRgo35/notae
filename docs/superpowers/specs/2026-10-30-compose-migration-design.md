@@ -137,7 +137,7 @@ Every text that Rust builds with `pick()` today becomes a typed field, and Kotli
 
 - section titles
 - the set subtitle: date, pieces count, notes count
-- "Edited …": today, yesterday, n days ago, or on a date
+- "Edited …": today, yesterday, or on a date
 - "Missing from library"
 - operation and status messages
 - "X of Y"

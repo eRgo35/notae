@@ -250,7 +250,7 @@ Each line is one action and what should happen. Section and screen names are the
 ### Sets list (Sets section)
 
 - [x] Open Sets → the title "Sets", the subtitle "N sets · recently edited first", a **New set** button in the header and the sets as folder cards (grid) or rows (list), most recently edited first.
-- [x] A grid card shows the folder with its count badge ("N items"), the name, the date ("29 Mar 2026" or "No date") and "Edited today", "Edited yesterday", "Edited N days ago" or "Edited <date>"; a list row shows the same on two lines with the edit time at the right.
+- [x] A grid card shows the folder with its count badge ("N items"), the name, the date ("29 Mar 2026" or "No date") and "Edited today", "Edited yesterday" or "Edited <date>"; a list row shows the same on two lines with the edit time at the right.
 - [x] Tap a set → the set opens (see "Inside a set").
 - [x] Tap **New set** → the set dialog opens empty.
 - [x] Tap the ⋮ on a set → the set sheet opens with the folder icon, the name, "date · N items", **Edit set** and **Delete set**.

@@ -295,11 +295,13 @@ fn christmas() -> Layout {
         from,
         to,
         name: name.to_owned(),
+        name_en: None,
     };
     Layout {
         name: None,
         scrollbar_step: None,
         sections: vec![section(100, 199, "Adwent"), section(300, 399, "Kolędy")],
+        tags_en: Default::default(),
     }
 }
 
@@ -371,11 +373,13 @@ fn hymnal() -> Layout {
         from,
         to,
         name: name.to_owned(),
+        name_en: None,
     };
     Layout {
         name: None,
         scrollbar_step: None,
         sections: vec![section(1, 100, "Pieśni"), section(101, 200, "Psalmy")],
+        tags_en: Default::default(),
     }
 }
 
@@ -822,9 +826,15 @@ fn edited_buckets_by_day() {
     let now = NOV_1_2026 + 30 * DAY + 12 * 3600;
     assert_eq!(edited(now - 3600, now), Edited::Today);
     assert_eq!(edited(now - DAY, now), Edited::Yesterday);
-    assert_eq!(edited(now - 3 * DAY, now), Edited::DaysAgo(3));
-    // Within a week the age is counted in days; from the seventh day on, the date is shown.
-    assert_eq!(edited(now - 6 * DAY, now), Edited::DaysAgo(6));
+    // From two days ago on, the date is shown: never "N days ago".
+    assert_eq!(
+        edited(now - 3 * DAY, now),
+        Edited::On("2026-11-28".to_owned())
+    );
+    assert_eq!(
+        edited(now - 2 * DAY, now),
+        Edited::On("2026-11-29".to_owned())
+    );
     assert_eq!(
         edited(now - 7 * DAY, now),
         Edited::On("2026-11-24".to_owned())

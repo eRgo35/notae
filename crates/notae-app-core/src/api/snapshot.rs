@@ -412,12 +412,7 @@ pub enum Edited {
     Today,
     /// Yesterday.
     Yesterday,
-    /// Two to six days ago.
-    DaysAgo {
-        /// How many days.
-        days: u32,
-    },
-    /// A week ago or more.
+    /// Two days ago or more.
     On {
         /// ISO `YYYY-MM-DD`.
         date: String,
@@ -429,7 +424,6 @@ impl From<text::Edited> for Edited {
         match edited {
             text::Edited::Today => Self::Today,
             text::Edited::Yesterday => Self::Yesterday,
-            text::Edited::DaysAgo(days) => Self::DaysAgo { days },
             text::Edited::On(date) => Self::On { date },
         }
     }
@@ -892,8 +886,9 @@ pub struct LibraryLayout {
     pub sections: Vec<LibrarySection>,
 }
 
-impl From<&Layout> for LibraryLayout {
-    fn from(layout: &Layout) -> Self {
+impl LibraryLayout {
+    /// The layout with its section names in English where it gives one, when `english`.
+    fn new(layout: &Layout, english: bool) -> Self {
         Self {
             scrollbar_step: layout.scrollbar_step.unwrap_or(DEFAULT_SCROLLBAR_STEP),
             sections: layout
@@ -902,7 +897,10 @@ impl From<&Layout> for LibraryLayout {
                 .map(|section| LibrarySection {
                     from: section.from,
                     to: section.to,
-                    name: section.name.clone(),
+                    name: match &section.name_en {
+                        Some(name) if english => name.clone(),
+                        _ => section.name.clone(),
+                    },
                 })
                 .collect(),
         }
@@ -1281,7 +1279,9 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             white_paper: prefs.white_paper,
             notation_size: prefs.notation_size,
         },
-        library_layout: model.library_layout().map(Into::into),
+        library_layout: model
+            .library_layout()
+            .map(|layout| LibraryLayout::new(layout, model.names_in_english())),
         library_section: model.library_section(),
         filter_sections: model.filter_sections(),
         filter_composers: model
@@ -1467,6 +1467,20 @@ impl<'a> RowLookup<'a> {
             .and_then(|cache| cache.locator_unchecked(key))
     }
 
+    /// The tags in the app's language: the layout's English name where it gives one.
+    fn tags(&self, tags: Vec<String>) -> Vec<String> {
+        let Some(layout) = self
+            .model
+            .library_layout()
+            .filter(|_| self.model.names_in_english())
+        else {
+            return tags;
+        };
+        tags.into_iter()
+            .map(|tag| layout.tags_en.get(&tag).cloned().unwrap_or(tag))
+            .collect()
+    }
+
     fn row(&self, row: SearchRow) -> Row {
         let model = self.model;
         let thumbnail = self.thumbnail_for(&row.note_key, row.missing);
@@ -1488,7 +1502,7 @@ impl<'a> RowLookup<'a> {
             number: row.id,
             title: row.title,
             composer: row.composer_or_artist,
-            tags: row.tags,
+            tags: self.tags(row.tags),
             status: row.status,
             text_pending: row.text_pending,
             relative_path: row.relative_path,

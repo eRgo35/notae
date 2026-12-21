@@ -46,9 +46,7 @@ pub enum Edited {
     Today,
     /// Yesterday.
     Yesterday,
-    /// Two to six days ago.
-    DaysAgo(u32),
-    /// A week ago or more, on this ISO `YYYY-MM-DD` date.
+    /// Two days ago or more, on this ISO `YYYY-MM-DD` date.
     On(String),
 }
 

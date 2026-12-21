@@ -177,11 +177,7 @@ export type SetCard = {
   has_drawings: boolean;
 };
 
-export type Edited =
-  | { type: 'Today' }
-  | { type: 'Yesterday' }
-  | { type: 'DaysAgo'; days: number }
-  | { type: 'On'; date: string };
+export type Edited = { type: 'Today' } | { type: 'Yesterday' } | { type: 'On'; date: string };
 
 export type Selection = {
   row: Row;
@@ -450,6 +446,8 @@ export type Action =
   | { type: 'SetNotationSize'; percent: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
+  /** The browser's language, reported while the setting follows it; names of the library show in English unless Polish. */
+  | { type: 'SetSystemLanguage'; tag: string }
   | { type: 'StylusSeen' }
   | { type: 'TourFinished' }
   | { type: 'ShowTour' }

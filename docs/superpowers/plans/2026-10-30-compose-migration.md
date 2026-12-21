@@ -130,7 +130,7 @@
 - Produces, in `text.rs`:
   - `pub enum SectionTitle { All, Recent, Favorites, Sets, Composer(String), Set(String) }`
   - `pub struct SetSubtitle { pub date: Option<String> /* ISO */, pub pieces: usize, pub notes: usize }`
-  - `pub enum Edited { Today, Yesterday, DaysAgo(u32), On(String /* ISO */) }`
+  - `pub enum Edited { Today, Yesterday, On(String /* ISO */) }`
   - `pub enum RowStatus { Ready, TextPending, MissingFromLibrary, Unreadable, InvalidPdf }`
   - `pub enum StatusMessage { … }`, one variant per message the core builds today, with its numbers as fields
   - `pub struct PositionOf { pub position: usize, pub total: usize }`

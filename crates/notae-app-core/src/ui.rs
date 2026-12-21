@@ -167,6 +167,8 @@ pub struct UiModel {
     indexed_count: usize,
     /// The layout of the open library, if it has one.
     library_layout: Option<Layout>,
+    /// The language tag the system gives the app; empty until the app reports it. Not saved.
+    system_language: String,
     latest_rescan: Option<RescanSummary>,
     /// Why the scan under way started by itself, so it confirms only a change; `None` when the
     /// user started it.
@@ -236,6 +238,7 @@ impl UiModel {
             library_keys: HashSet::new(),
             indexed_count: 0,
             library_layout: None,
+            system_language: String::new(),
             latest_rescan: None,
             automatic_scan: None,
             metadata_editor: None,
@@ -2058,6 +2061,27 @@ impl UiModel {
             self.ui_prefs.settings_modified = unix_now_ms();
         }
         self.save_ui_prefs()
+    }
+
+    /// Takes the language the system gives the app, for [`Self::names_in_english`]. Not saved.
+    pub fn set_system_language(&mut self, tag: String) {
+        self.system_language = tag;
+    }
+
+    /// Whether the library's section and tag names show in English: the chosen language, else the
+    /// system's, which is English unless Polish. Until the app reports the system's, Polish, the
+    /// language the library is written in.
+    #[must_use]
+    pub fn names_in_english(&self) -> bool {
+        match crate::ui_prefs::LanguageChoice::from_tag(&self.ui_prefs.language) {
+            crate::ui_prefs::LanguageChoice::English => true,
+            crate::ui_prefs::LanguageChoice::Polish => false,
+            crate::ui_prefs::LanguageChoice::System => {
+                !self.system_language.is_empty()
+                    && crate::ui_prefs::LanguageChoice::from_tag(&self.system_language)
+                        != crate::ui_prefs::LanguageChoice::Polish
+            }
+        }
     }
 
     /// Remembers that a stylus touched the viewer.

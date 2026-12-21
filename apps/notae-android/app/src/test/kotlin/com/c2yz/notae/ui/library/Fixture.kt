@@ -166,8 +166,8 @@ object Fixture {
     fun stackCards(pages: List<String?>): List<SetCard> = listOf(
         SetCard("palm", "Niedziela Palmowa", "2026-03-29", 9u, Edited.Today, pages.take(3), hasDrawings = false),
         SetCard("wedding", "Ślub Anny i Piotra", "2026-06-20", 1u, Edited.Yesterday, pages.take(1), hasDrawings = false),
-        SetCard("advent", "Roraty", "2026-12-01", 2u, Edited.DaysAgo(3u), listOf(pages[1], null), hasDrawings = false),
-        SetCard("retreat", "Rekolekcje - teksty", null, 2u, Edited.DaysAgo(5u), emptyList(), hasDrawings = false),
+        SetCard("advent", "Roraty", "2026-12-01", 2u, Edited.On("2026-12-18"), listOf(pages[1], null), hasDrawings = false),
+        SetCard("retreat", "Rekolekcje - teksty", null, 2u, Edited.On("2026-12-16"), emptyList(), hasDrawings = false),
         SetCard("empty", "Pusty zestaw", null, 0u, Edited.On("2026-02-14"), emptyList(), hasDrawings = false),
     )
 

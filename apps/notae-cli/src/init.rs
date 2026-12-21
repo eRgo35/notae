@@ -35,6 +35,7 @@ pub fn init(folder: &Path) -> Result<Report, ToolError> {
         name,
         scrollbar_step: Some(10),
         sections: Vec::new(),
+        tags_en: Default::default(),
     };
     let mut json =
         serde_json::to_string_pretty(&layout).map_err(|e| ToolError::new(LAYOUT_NAME, e))?;

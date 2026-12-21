@@ -567,12 +567,11 @@ internal fun itemCount(count: UInt): String = pluralStringResource(R.plurals.set
 @Composable
 internal fun setDetail(iso: String?, count: UInt): String = "${setDate(iso)} · ${itemCount(count)}"
 
-/** "Edited today", "Edited yesterday", "Edited 3 days ago" or "Edited 29 Mar 2026" (texts.rs `edited`). */
+/** "Edited today", "Edited yesterday" or "Edited 29 Mar 2026" (texts.rs `edited`). */
 @Composable
 internal fun edited(edited: Edited): String = when (edited) {
     Edited.Today -> stringResource(R.string.set_edited_today)
     Edited.Yesterday -> stringResource(R.string.set_edited_yesterday)
-    is Edited.DaysAgo -> pluralStringResource(R.plurals.set_edited_days, edited.days.toCount(), edited.days.toLong())
     is Edited.On -> stringResource(R.string.set_edited_on, localDate(edited.date))
 }
 
