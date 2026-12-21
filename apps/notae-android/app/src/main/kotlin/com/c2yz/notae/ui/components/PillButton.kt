@@ -58,7 +58,7 @@ fun PillButton(
     val c = NotaeTheme.colors
     val ink by animateColorAsState(if (!enabled) c.muted else if (primary) c.onAccent else c.foreground, NotaeMotion.short(), label = "pill ink")
     val background by animateColorAsState(
-        if (!enabled) c.field else if (primary) c.accent else if (tonal) c.field else c.field.copy(alpha = 0f),
+        if (!enabled && primary) c.field else if (primary) c.accent else if (tonal) c.field else c.field.copy(alpha = 0f),
         NotaeMotion.short(),
         label = "pill fill",
     )

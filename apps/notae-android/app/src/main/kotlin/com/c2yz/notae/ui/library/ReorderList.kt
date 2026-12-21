@@ -487,11 +487,13 @@ private fun DragSetRow(
                 PagePreview(row.thumbnail, Modifier.size(36.dp, 48.dp), radius = 4.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     val numbered = (row.position?.let { "$it. " } ?: "") + title
-                    val label = if (justOpened) stringResource(R.string.score_label_just_opened, numbered) else numbered
+                    val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
+                    val label = if (justOpened) stringResource(R.string.score_label_just_opened, name) else name
                     ScoreTitle(row, highlighted = false, textModifier = Modifier.semantics { contentDescription = label })
                     ScoreSubtitle(row, 14)
                 }
                 if (justOpened) JustOpenedChip()
+                if (row.favorite) FavoriteBadge()
                 Box {
                     MoreActions(title, { onMore(row) })
                     menu(row)

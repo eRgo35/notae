@@ -128,14 +128,15 @@ private fun Welcome(
         // A tablet puts "Already use Notae?" beside the source cards (#164, T7); a phone keeps one column, and so does a
         // window under 720 dp, where two columns would wrap the cards' titles.
         val columns = tablet && maxWidth >= 720.dp && already
+        val centred = columns || (tablet && recovery != null)
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // Two columns stand in the middle of the window, as the board shows them.
-                .heightIn(min = if (columns) maxHeight else 0.dp)
+                // Two columns stand in the middle of the window, as the board shows them, and so does a tablet's reconnect (#237).
+                .heightIn(min = if (centred) maxHeight else 0.dp)
                 .padding(start = margin, end = margin, top = top, bottom = 24.dp),
-            verticalArrangement = if (columns) Arrangement.Center else Arrangement.Top,
+            verticalArrangement = if (centred) Arrangement.Center else Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = if (columns) 1040.dp else 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

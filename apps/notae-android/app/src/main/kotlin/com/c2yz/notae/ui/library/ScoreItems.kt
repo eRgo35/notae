@@ -861,7 +861,7 @@ internal fun PagePreview(thumbnail: String?, modifier: Modifier = Modifier, radi
 
 /** 0.3.0's `FavoriteBadge`: a 16 dp accent star on a 24 dp card-coloured circle. */
 @Composable
-private fun FavoriteBadge(modifier: Modifier = Modifier) {
+internal fun FavoriteBadge(modifier: Modifier = Modifier) {
     val c = NotaeTheme.colors
     Box(modifier.testTag(FAVORITE_BADGE_TAG).size(24.dp).clip(CircleShape).background(c.card), Alignment.Center) {
         Icon(painterResource(R.drawable.ic_star_filled), null, Modifier.size(16.dp), tint = c.accent)

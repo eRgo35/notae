@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -279,10 +280,19 @@ private fun SetFolderCard(card: SetCard, open: Boolean, nameLines: Int, onOpen: 
                     }
                 }
             }
-            Column(Modifier.padding(start = 4.dp, end = 44.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = nameLines, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
-                Text(setDate(card.date), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The date goes right under a short name; an invisible name of [nameLines] holds the same height on every card,
+            // as on a score card (#236).
+            Box(Modifier.padding(start = 4.dp, end = 44.dp)) {
+                Column(Modifier.alpha(0f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, minLines = nameLines)
+                    Text("", fontSize = 14.sp)
+                    Text("", fontSize = 13.sp)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(card.name, Modifier.clearAndSetSemantics { }, color = if (open) c.onAccentSoft else c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
+                    Text(setDate(card.date), color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(edited(card.edited), color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         // The menu drops down at the ⋮ ([menu], a tablet's).

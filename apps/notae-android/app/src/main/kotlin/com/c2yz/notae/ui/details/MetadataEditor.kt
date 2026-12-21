@@ -102,7 +102,7 @@ fun MetadataEditor(draft: MetadataDraft, onAction: (Action) -> Unit, modifier: M
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                stringResource(R.string.score_details),
+                                stringResource(R.string.score_edit_details),
                                 Modifier.weight(1f).semantics { heading() },
                                 color = c.foreground,
                                 fontSize = 24.sp,

@@ -71,6 +71,7 @@ import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.editorInfo
+import com.c2yz.notae.ui.library.FAVORITE_BADGE_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.LibraryScreen
@@ -262,7 +263,7 @@ class SetsScreenTest {
         val ave = Fixture.rows.first { it.title == "Ave Maria" }
         show(Fixture.library().copy(addToSet = AddToSetSheet(ave.noteKey, ave.title, choices)))
 
-        compose.onNode(hasText("Add to set…") and isHeading).assertIsDisplayed()
+        compose.onNode(hasText("Add to set") and isHeading).assertIsDisplayed()
         compose.onNodeWithText("Niedziela Palmowa").assertIsOn()
         compose.onNodeWithText("Pusty zestaw").assertIsOff()
         compose.onNodeWithText(Fixture.FRIDAY_NAME).assertIsOff()
@@ -305,7 +306,7 @@ class SetsScreenTest {
 
             assertEquals(listOf(Action.ToggleAddPickerPiece(ave.noteKey), Action.ToggleAddPickerPiece(ave.noteKey)), actions)
             assertEquals(listOf(original), core.snapshot().rows.map { it.itemId })
-            compose.onNodeWithText("0 added at the end of the set").assertIsDisplayed()
+            compose.onNodeWithText("added at the end of the set", substring = true).assertDoesNotExist()
             compose.onNodeWithContentDescription("Add Ave Maria to set").assertIsDisplayed()
         } finally {
             core.close()
@@ -848,9 +849,35 @@ class SetsScreenTest {
         compose.waitForIdle()
 
         val opened = compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").captureToImage().toPixelMap()
-        val plain = compose.onNodeWithContentDescription("1. Ave Maria").captureToImage().toPixelMap()
+        val plain = compose.onNodeWithContentDescription("1. Ave Maria, Favorite").captureToImage().toPixelMap()
 
         assertEquals(plain[opened.width / 2, 2], opened[opened.width / 2, 2])
+    }
+
+    /** The draggable list stars a favorite, and TalkBack says it, as the grid and the plain list do (#235). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun draggable_list_stars_a_favorite() {
+        show(Fixture.palmSunday())
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("1. Ave Maria, Favorite").assertIsDisplayed()
+        compose.onAllNodesWithTag(FAVORITE_BADGE_TAG, useUnmergedTree = true)[0].assertIsDisplayed()
+        compose.onNodeWithContentDescription("2. Kyrie eleison").assertIsDisplayed()
+    }
+
+    /** On a phone's two-line cards a one-line name has its date right under it, and the cards stay level (#236). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_short_set_name_has_its_date_right_under_it() {
+        val sets = Fixture.sets()
+        show(sets.copy(setCards = sets.setCards.map { if (it.name == "Pusty zestaw") it.copy(name = "Roraty") else it }))
+        compose.waitForIdle()
+
+        // The two cards of the first row: a name of two lines, then one of one line.
+        val long = compose.onNodeWithText("Mar 29, 2026", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val short = compose.onNodeWithText("No date", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$short a line above $long", long.top - short.top > 12.dp)
     }
 
     /** The draggable list marks a piece's set note after its title as the grid and the plain list do (#230). */

@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -223,7 +225,7 @@ class SelectionTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithText("Niedziela Palmowa").performClick()
         compose.mainClock.advanceTimeBy(48)
-        compose.onNodeWithText("Add to set…", useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Add to set") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading), useUnmergedTree = true).assertExists()
         compose.onAllNodesWithText("0 selected", useUnmergedTree = true).assertCountEquals(0)
         compose.mainClock.autoAdvance = true
     }

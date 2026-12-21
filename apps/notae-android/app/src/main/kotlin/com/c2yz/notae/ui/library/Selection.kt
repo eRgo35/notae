@@ -285,7 +285,7 @@ internal fun AddScoresToSetSheet(sets: List<SetCard>, count: Int, onDismiss: () 
         ActionSheet(stringResource(R.string.add_to_set_dialog), onDismiss, Modifier.closeOnEscape(onDismiss)) {
             SheetHandle()
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(R.string.score_add_to_set), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.selection_add_to_set), Modifier.semantics { heading() }, color = c.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(selectionTitle(count), color = c.muted, fontSize = 14.sp, maxLines = 1)
             }
             LazyColumn(Modifier.heightIn(max = listHeight)) {

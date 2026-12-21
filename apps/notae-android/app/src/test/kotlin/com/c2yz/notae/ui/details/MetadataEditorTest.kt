@@ -111,7 +111,7 @@ class MetadataEditorTest {
     fun the_title_is_a_heading() {
         show()
 
-        compose.onNodeWithText("Score details").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        compose.onNodeWithText("Edit details").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
     }
 
     @Test
