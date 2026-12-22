@@ -52,11 +52,11 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.25.0
+## Next: 0.24.2
 
-Web test stability
+Web fixes: lost presses on a score and on Open score
 
-6 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+6 of 6 done ([milestone](https://github.com/eRgo35/notae/milestone/32)).
 
 - [x] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [x] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
@@ -64,17 +64,24 @@ Web test stability
 - [x] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
 - [x] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
 - [x] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
+
+## Next: 0.25.0
+
+Web test stability
+
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+
 - [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 
 ## Later
 
 Planned, with no version yet.
 
-1 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+3 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
+- [x] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
+- [x] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 - [x] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
-- [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
-- [ ] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 
 <!-- roadmap:end -->
 
