@@ -52,33 +52,19 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.24.1
-
-Fixes after 0.24.0
-
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/31)).
-
-- [ ] [#234](https://github.com/eRgo35/notae/issues/234) Sets: the 'Just opened' badge is cut short on narrow grid cards
-- [ ] [#235](https://github.com/eRgo35/notae/issues/235) Set list: the favorite star is missing in the draggable list
-- [ ] [#236](https://github.com/eRgo35/notae/issues/236) Set cards on a phone: a gap between a one-line name and its date
-- [ ] [#237](https://github.com/eRgo35/notae/issues/237) Small UI slips on Android: disabled buttons, dialog titles, the reconnect screen
-- [ ] [#238](https://github.com/eRgo35/notae/issues/238) Wording: raw errors in English, plurals and mixed genders
-- [ ] [#239](https://github.com/eRgo35/notae/issues/239) Web: slips in an open set, dialogs and Settings
-- [ ] [#240](https://github.com/eRgo35/notae/issues/240) Web: in a set on a phone the viewer's bar loses the title and cuts off its last button
-- [ ] [#241](https://github.com/eRgo35/notae/issues/241) Edit details: only Cancel, no ✕
-- [ ] [#242](https://github.com/eRgo35/notae/issues/242) Web: one ⋮ in an open set, with the sorting in it
-- [ ] [#243](https://github.com/eRgo35/notae/issues/243) Phone: an open set's list on a white card
-
 ## Next: 0.25.0
 
 Web test stability
 
-0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+0 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
 
 - [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
 - [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
 - [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
 - [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
+- [ ] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
+- [ ] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
+- [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 
 ## Later
 
