@@ -66,6 +66,7 @@ import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.core.SyncPhase
+import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.ui.components.AnimatedOverlay
 import com.c2yz.notae.ui.components.AnimatedPresence
 import com.c2yz.notae.ui.components.BackClaims
@@ -427,7 +428,10 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     // One content key for every score: Previous and Next swap the score in place instead of sliding a new screen in.
     is Route.Viewer -> NavEntry(key, contentKey = VIEWER_CONTENT_KEY) {
         val (snapshot, onAction) = shownFor(key, shown)
-        snapshot.viewer?.let { ScreenFrame(motion) { ViewerScreen(it, onAction, layout = snapshot.layout) } }
+        // Closed, the score leaves the snapshot at once: the last one is kept while the screen slides out (#248).
+        val last = remember { arrayOfNulls<Viewer>(1) }
+        snapshot.viewer?.let { last[0] = it }
+        last[0]?.let { ScreenFrame(motion) { ViewerScreen(it, onAction, layout = snapshot.layout) } }
     }
     // backStackFor puts only routes on the stack.
     else -> placeholder(key, R.string.screen_loading)

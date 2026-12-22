@@ -66,6 +66,7 @@ import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.nav.screenContent
 import com.c2yz.notae.platform.LibraryTextReader
 import com.c2yz.notae.platform.PageRange
 import com.c2yz.notae.platform.PageSource
@@ -343,13 +344,13 @@ fun ViewerScreen(
     LaunchedEffect(viewer.overlaySetOnly) {
         if (viewer.overlaySetOnly) pendingSetOnly = false
         val old = session ?: return@LaunchedEffect
-        session = DrawSession(viewer.overlay, noteKey).also { it.tool = old.tool }
+        session = drawSession(viewer.overlay, noteKey, layout, old.tool)
     }
     // Lines not yet saved go where they were drawn before the switch moves the marks; drawing goes on from them.
     val saveBeforeSwitch = {
         session?.let { drawn ->
             save(drawn)
-            session = DrawSession(drawn.overlay(), noteKey).also { it.tool = drawn.tool }
+            session = drawSession(drawn.overlay(), noteKey, layout, drawn.tool)
         }
     }
     // On, the item takes the marks on screen, the unsaved ones too; off, after a confirmation, its own are deleted.
@@ -468,6 +469,8 @@ fun ViewerScreen(
     Column(
         Modifier
             .fillMaxSize()
+            // The bar slides with the pages, as one sheet over the screen below (#248).
+            .screenContent(c.background)
             .background(c.background)
             .onFocusChanged { screenFocused = it.hasFocus }
             .onPreviewKeyEvent { event ->
@@ -573,7 +576,7 @@ fun ViewerScreen(
                             if (linesShown) showCue(drawOnPdf)
                             if (linesOn) linesChosen = false
                             showDrawings = true
-                            session = DrawSession(viewer.overlay, viewer.row.noteKey)
+                            session = drawSession(viewer.overlay, viewer.row.noteKey, layout)
                         }
                     },
                     selected = session != null,
@@ -586,7 +589,17 @@ fun ViewerScreen(
             }
         }
         val drawing = session
-        if (drawing != null && !compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing, setOnly = viewer.overlaySetOnly.takeIf { itemId != null }, onSetOnly = switchSetOnly)
+        val drawBar = @Composable { drawn: DrawSession ->
+            DrawToolBar(
+                drawn,
+                onColor = { tool, color -> onAction(Action.SetDrawColor(tool, color)) },
+                onClearPage = { clearing = true },
+                onDone = finishDrawing,
+                setOnly = viewer.overlaySetOnly.takeIf { itemId != null },
+                onSetOnly = switchSetOnly,
+            )
+        }
+        if (drawing != null && !compact) drawBar(drawing)
         if (viewer.contentChanged) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -688,7 +701,7 @@ fun ViewerScreen(
                 }
             }
         }
-        if (drawing != null && compact) DrawToolBar(drawing, windowWidthClass() != WidthClass.EXPANDED, { clearing = true }, finishDrawing, setOnly = viewer.overlaySetOnly.takeIf { itemId != null }, onSetOnly = switchSetOnly)
+        if (drawing != null && compact) drawBar(drawing)
     }
         if (clearing) {
             ConfirmDrawingDialog(stringResource(R.string.draw_clear_question), stringResource(R.string.draw_clear), { clearing = false }) {
@@ -886,3 +899,11 @@ private fun SetCue(text: String) {
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** A session over [overlay] with [tool], and the colours last chosen ([layout]). */
+private fun drawSession(overlay: Overlay?, contentKey: String, layout: LayoutPrefs?, tool: DrawTool = DrawTool.PEN) =
+    DrawSession(overlay, contentKey).also {
+        it.tool = tool
+        it.penColor = layout?.penColor ?: DEFAULT_PEN_COLOR
+        it.highlighterColor = layout?.highlighterColor ?: DEFAULT_HIGHLIGHTER_COLOR
+    }

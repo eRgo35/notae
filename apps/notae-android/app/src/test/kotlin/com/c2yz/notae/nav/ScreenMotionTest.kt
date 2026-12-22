@@ -1063,6 +1063,29 @@ class ScreenMotionTest {
         // A phone's details are a sheet over the library, not a screen (spec goal 11; DetailsSheetTest).
     }
 
+    /** A score comes in from the end over the library as any deeper screen, and Back slides it out whole (#248). */
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun phone_score_slides_in_and_back_out() {
+        val library = Fixture.library()
+        val viewing = library.copy(viewer = Fixture.viewer())
+        val score = hasContentDescription("Back")
+        show(library)
+
+        halfway(viewing)
+        val coming = bounds(score).single()
+        finish()
+        val atRest = bounds(score).single()
+        assertTrue("the score comes in from the end: $coming -> $atRest", coming.left > atRest.left + 100f)
+
+        afterBack = library
+        pressBack(HALFWAY_STEPS)
+        val leaving = bounds(score).single()
+        finish()
+        assertTrue("the score leaves to the end: $atRest -> $leaving", leaving.left > atRest.left + 100f)
+        assertTrue("the score is gone", bounds(score).isEmpty())
+    }
+
     /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")

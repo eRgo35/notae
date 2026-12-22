@@ -6,7 +6,7 @@
 //! [`NotaeCore::dispatch`]: super::NotaeCore::dispatch
 
 use crate::api::snapshot::SearchScope;
-use crate::overlays::Overlay;
+use crate::overlays::{Overlay, Tool};
 use crate::ui_prefs::{
     LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
     ViewerScale,
@@ -139,6 +139,13 @@ pub enum Action {
     SetNotationSize {
         /// Percent of the printed size.
         percent: u16,
+    },
+    /// A colour chosen on the drawing toolbar: new lines of `tool` are drawn in it.
+    SetDrawColor {
+        /// Pen or highlighter.
+        tool: Tool,
+        /// ARGB colour.
+        color: u32,
     },
     /// The language: picked in Settings (`chosen`), or reported by the app at startup as the one
     /// it already uses (not `chosen`, so it is not a change to sync).

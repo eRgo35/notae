@@ -953,6 +953,10 @@ pub struct LayoutPrefs {
     pub white_paper: bool,
     /// How big the line-by-line view draws its notes, in percent of their printed size.
     pub notation_size: u16,
+    /// The pen's ARGB colour, the last one chosen.
+    pub pen_color: u32,
+    /// The highlighter's ARGB colour, the last one chosen.
+    pub highlighter_color: u32,
 }
 
 /// The new or edit set dialog. The fields are what it opened with, or what the last rejected
@@ -1288,6 +1292,8 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             native_notation: prefs.native_notation,
             white_paper: prefs.white_paper,
             notation_size: prefs.notation_size,
+            pen_color: prefs.pen_color,
+            highlighter_color: prefs.highlighter_color,
         },
         library_layout: model
             .library_layout()

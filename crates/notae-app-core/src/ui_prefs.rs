@@ -365,6 +365,10 @@ pub struct UiPrefs {
     /// take the widest drawing that shows them at least this big. This device's own choice, not
     /// synced; one of [`NOTATION_SIZES`].
     pub notation_size: u16,
+    /// The drawing pen's ARGB colour, the last one chosen on this device.
+    pub pen_color: u32,
+    /// The highlighter's ARGB colour, the last one chosen on this device.
+    pub highlighter_color: u32,
     /// The app's language as a [`LanguageChoice::tag`]: `""` (follow the system), `en` or `pl`.
     pub language: String,
     /// When the user last changed a synced setting (Open scores in, the version, native notation,
@@ -398,6 +402,8 @@ impl Default for UiPrefs {
             native_notation: false,
             white_paper: false,
             notation_size: DEFAULT_NOTATION_SIZE,
+            pen_color: DEFAULT_PEN_COLOR,
+            highlighter_color: DEFAULT_HIGHLIGHTER_COLOR,
             language: String::new(),
             settings_modified: 0,
             last_export: 0,
@@ -411,6 +417,12 @@ pub const NOTATION_SIZES: std::ops::RangeInclusive<u16> = 10..=500;
 /// The notation size until one is chosen: LilyPond's lyrics, 11 pt in print, then come out at
 /// about 16 dp, the app's body text, so the music sits with the app's own text rather than over it.
 pub const DEFAULT_NOTATION_SIZE: u16 = 65;
+
+/// The pen's colour until another is chosen: black.
+const DEFAULT_PEN_COLOR: u32 = 0xFF00_0000;
+
+/// The highlighter's colour until another is chosen: translucent yellow.
+const DEFAULT_HIGHLIGHTER_COLOR: u32 = 0x66FF_EB3B;
 
 fn parse_bool(value: &str) -> Option<bool> {
     match value {
@@ -517,6 +529,16 @@ impl UiPrefs {
                         prefs.notation_size = percent;
                     }
                 }
+                "pen_color" => {
+                    if let Ok(color) = value.parse::<u32>() {
+                        prefs.pen_color = color;
+                    }
+                }
+                "highlighter_color" => {
+                    if let Ok(color) = value.parse::<u32>() {
+                        prefs.highlighter_color = color;
+                    }
+                }
                 "language" => {
                     LanguageChoice::from_tag(value)
                         .tag()
@@ -547,7 +569,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nnotation_size={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
+            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nnotation_size={}\npen_color={}\nhighlighter_color={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
             self.library_view.key(),
             self.library_view_chosen,
             self.score_sort.key(),
@@ -573,6 +595,8 @@ impl UiPrefs {
             self.native_notation,
             self.white_paper,
             self.notation_size,
+            self.pen_color,
+            self.highlighter_color,
             self.language,
             self.settings_modified,
             self.last_export,

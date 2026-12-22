@@ -2050,6 +2050,27 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Sets the ARGB colour `tool` draws in, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_draw_color(
+        &mut self,
+        tool: crate::overlays::Tool,
+        color: u32,
+    ) -> std::io::Result<()> {
+        let kept = match tool {
+            crate::overlays::Tool::Pen => &mut self.ui_prefs.pen_color,
+            crate::overlays::Tool::Highlighter => &mut self.ui_prefs.highlighter_color,
+        };
+        if *kept == color {
+            return Ok(());
+        }
+        *kept = color;
+        self.save_ui_prefs()
+    }
+
     /// Sets the app's language from a locale tag (an unsupported one follows the system), and
     /// persists a change. `chosen` is true when the user picked it, which counts as a change to
     /// sync; false when the app reports the language it already uses.

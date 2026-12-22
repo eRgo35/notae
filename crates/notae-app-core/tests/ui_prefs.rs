@@ -557,6 +557,21 @@ fn notation_size_round_trips_and_is_65_percent_by_default() {
 }
 
 #[test]
+fn draw_colors_round_trip_and_are_black_and_yellow_by_default() {
+    let blue = UiPrefs {
+        pen_color: 0xFF1E_5FD8,
+        highlighter_color: 0x668B_E28F,
+        ..UiPrefs::default()
+    };
+    assert_eq!(UiPrefs::from_text(&blue.to_text()), blue);
+    for text in ["", "pen_color=red\nhighlighter_color=\n"] {
+        let prefs = UiPrefs::from_text(text);
+        assert_eq!(prefs.pen_color, 0xFF00_0000, "{text:?}");
+        assert_eq!(prefs.highlighter_color, 0x66FF_EB3B, "{text:?}");
+    }
+}
+
+#[test]
 fn white_paper_round_trips_and_is_off_by_default() {
     let on = UiPrefs {
         white_paper: true,

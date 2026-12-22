@@ -18,7 +18,8 @@
   // pages and Line by line; a turn slides the new pages in (W4). A drawing with a bar map has notes on its bars
   // (#215): Note, then a tap on a bar, or holding a bar, writes one in a sheet; each has a numbered marker over its
   // bar, and Notes · N lists them, in a pane beside the lines on a wide window and in a sheet on a narrow one.
-  import { untrack } from 'svelte';
+  import { flushSync, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import type {
     Action,
@@ -37,6 +38,8 @@
   import {
     DrawSession,
     drawTarget,
+    penColor,
+    rgbOf,
     saveAction,
     type DrawTarget,
     type DrawTool,
@@ -60,6 +63,7 @@
     tooWide,
     versionPages,
   } from '../lib/viewer-math';
+  import DrawColors from './DrawColors.svelte';
   import DrawLayer from './DrawLayer.svelte';
   import Icon from './Icon.svelte';
   import LinePages from './LinePages.svelte';
@@ -470,7 +474,6 @@
   /** The drawing tools in the toolbar's order. */
   const TOOLS: [DrawTool, StringKey, 'draw' | 'highlighter' | 'eraser' | 'text'][] = [
     ['pen', 'draw_pen', 'draw'],
-    ['red_pen', 'draw_red_pen', 'draw'],
     ['highlighter', 'draw_highlighter', 'highlighter'],
     ['eraser', 'draw_eraser', 'eraser'],
     ['text', 'draw_text', 'text'],
@@ -525,6 +528,58 @@
     void drawn;
     return drawing?.draw.tool ?? 'pen';
   });
+  /** The pens' colours now; the layout's until the session has its own. */
+  const colors = $derived.by(() => {
+    void drawn;
+    return {
+      pen: drawing?.draw.penColor ?? layout.pen_color,
+      highlighter: drawing?.draw.highlighterColor ?? layout.highlighter_color,
+    };
+  });
+  /** The colours stand in the bar from here (DrawToolBar.kt's COLORS_WIDTH); under it the chosen pen opens them. */
+  const colorsInBar = new MediaQuery('min-width: 760px');
+  let palette = $state<HTMLElement>();
+  let paletteMore = $state(false);
+  /** The palette was open as the press on its button began, which closes it. */
+  let paletteWasOpen = false;
+
+  function openPalette(button: HTMLElement, more: boolean): void {
+    if (palette === undefined) return;
+    paletteMore = more;
+    flushSync();
+    palette.showPopover();
+    const box = button.getBoundingClientRect();
+    const left = Math.min(box.left, window.innerWidth - palette.offsetWidth - 8);
+    palette.style.left = `${Math.max(8, left)}px`;
+    palette.style.top = `${box.bottom + 4}px`;
+  }
+
+  /** Escape closes the open palette only, not the score under it. */
+  function closePalette(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !palette?.matches(':popover-open')) return;
+    event.preventDefault();
+    palette.hidePopover();
+  }
+
+  /** The chosen pen's colour from now on, here and on the next score. */
+  function chooseColor(rgb: number): void {
+    const highlighter = tool === 'highlighter';
+    const color = penColor(rgb, highlighter);
+    change((draw) => {
+      if (highlighter) draw.highlighterColor = color;
+      else draw.penColor = color;
+    });
+    send({ type: 'SetDrawColor', tool: highlighter ? 'highlighter' : 'pen', color });
+    if (palette?.matches(':popover-open')) palette.hidePopover();
+  }
+
+  /** A session over [overlay] in the colours last chosen. */
+  function newSession(overlay: Overlay | null): DrawSession {
+    const draw = new DrawSession(overlay, viewer.row.note_key);
+    draw.penColor = colors.pen;
+    draw.highlighterColor = colors.highlighter;
+    return draw;
+  }
   const layered = $derived(drawing !== null || (showDrawings && (saved?.pages.length ?? 0) > 0));
 
   /**
@@ -553,7 +608,7 @@
       linesOn = false;
     }
     showDrawings = true;
-    const draw = new DrawSession(saved, viewer.row.note_key);
+    const draw = newSession(saved);
     drawing = {
       draw,
       target: drawTarget(viewer, viewer.overlay_set_only),
@@ -567,13 +622,13 @@
    */
   function setSetOnly(on: boolean): void {
     const { set_id } = viewer;
-    const { item_id, note_key } = viewer.row;
+    const { item_id } = viewer.row;
     if (drawing === null || set_id === null || item_id === null) return;
     save(drawing);
     send({ type: 'SetOverlaySetOnly', set_id, item_id, set_only: on });
     if (on) {
       // Each place has its own undo: the item starts from the score's marks, which the core copies.
-      const draw = new DrawSession(drawing.draw.committed(), note_key);
+      const draw = newSession(drawing.draw.committed());
       const target = drawTarget(viewer, true);
       drawing = { draw, target, saved: draw.committed() };
       sent = { target: JSON.stringify(target), overlay: draw.committed() };
@@ -895,7 +950,12 @@
   );
 </script>
 
-<svelte:window bind:innerWidth bind:innerHeight onkeydown={keyDown} />
+<svelte:window
+  bind:innerWidth
+  bind:innerHeight
+  onkeydown={keyDown}
+  onkeydowncapture={closePalette}
+/>
 <svelte:document onclick={rootTapped} />
 
 {#snippet layer(index: number, size: { w: number; h: number })}
@@ -1065,14 +1125,44 @@
         <button
           type="button"
           class="icon"
-          class:red={name === 'red_pen'}
           aria-label={t(label)}
           aria-pressed={tool === name}
-          onclick={() => change((draw) => (draw.tool = name))}
+          onpointerdown={() => (paletteWasOpen = palette?.matches(':popover-open') ?? false)}
+          onclick={(event) => {
+            const pen = name === 'pen' || name === 'highlighter';
+            if (tool !== name) change((draw) => (draw.tool = name));
+            else if (pen && !colorsInBar.current && !paletteWasOpen)
+              openPalette(event.currentTarget, false);
+          }}
         >
           <Icon name={icon} />
+          {#if name === 'pen' || name === 'highlighter'}
+            <span
+              class="ink"
+              style:background="#{rgbOf(colors[name]).toString(16).padStart(6, '0')}"
+            ></span>
+          {/if}
         </button>
       {/each}
+      {#if colorsInBar.current && (tool === 'pen' || tool === 'highlighter')}
+        <DrawColors
+          highlighter={tool === 'highlighter'}
+          color={colors[tool]}
+          onChoose={chooseColor}
+          onMore={(event) => openPalette(event.currentTarget as HTMLElement, true)}
+        />
+      {/if}
+      <div class="palette" popover="auto" bind:this={palette}>
+        {#if tool === 'pen' || tool === 'highlighter'}
+          <DrawColors
+            highlighter={tool === 'highlighter'}
+            color={colors[tool]}
+            more={paletteMore}
+            onChoose={chooseColor}
+            onMore={() => (paletteMore = true)}
+          />
+        {/if}
+      </div>
       <span class="gap"></span>
       <button
         type="button"
@@ -1119,7 +1209,13 @@
           />
         </label>
       {/if}
-      <button type="button" class="primary" onclick={finishDrawing}>{t('draw_done')}</button>
+      {#if colorsInBar.current}
+        <button type="button" class="primary" onclick={finishDrawing}>{t('draw_done')}</button>
+      {:else}
+        <button type="button" class="icon done" aria-label={t('draw_done')} onclick={finishDrawing}>
+          <Icon name="check" />
+        </button>
+      {/if}
     </div>
   {/if}
   {#if bars !== null && drawing === null}
@@ -1654,8 +1750,48 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .tools .red {
-    color: #d32f2f;
+  .tools .icon {
+    position: relative;
+  }
+  .tools .done {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  /* A phone: the eight buttons in one row, a little narrower where 48 px do not fit, and In this set only under them. */
+  @media (max-width: 759px) {
+    .tools {
+      gap: 0;
+      padding-inline: 3px;
+    }
+    .tools > .icon {
+      width: min(48px, calc((100vw - 6px) / 8));
+    }
+    .tools .switch {
+      order: 1;
+      width: 100%;
+    }
+  }
+  /* The pen's colour, under its icon. */
+  .ink {
+    position: absolute;
+    inset: auto 15px 5px;
+    height: 4px;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px var(--line);
+    forced-color-adjust: none;
+  }
+  .palette {
+    margin: 0;
+    inset: auto;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--surface);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
+  }
+  .palette:popover-open {
+    transform-origin: top left;
+    animation: menu-in var(--motion-quick) var(--ease-emphasized);
   }
   .tools .primary {
     align-self: auto;

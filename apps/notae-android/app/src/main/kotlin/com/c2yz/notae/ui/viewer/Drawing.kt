@@ -16,23 +16,13 @@ import kotlin.math.hypot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,7 +38,6 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -64,14 +53,12 @@ import com.c2yz.notae.R
 import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.NotaeDialog
-import com.c2yz.notae.ui.components.NotaeSwitch
-import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.sets.closeOnEscape
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The drawing tools. */
-enum class DrawTool { PEN_BLACK, PEN_RED, HIGHLIGHTER, ERASER, TEXT }
+enum class DrawTool { PEN, HIGHLIGHTER, ERASER, TEXT }
 
 /** Where a touch in the viewer goes. */
 enum class TouchRoute { DRAW, ERASE, MOVE_PAGE }
@@ -80,9 +67,12 @@ private const val PEN_WIDTH = 0.003f
 private const val HIGHLIGHTER_WIDTH = 0.02f
 private const val ERASER_RADIUS = 0.01f
 private const val TEXT_SIZE = 0.025f
-private const val BLACK = 0xFF000000u
-private const val RED = 0xFFD32F2Fu
-private const val YELLOW = 0x66FFEB3Bu
+
+/** The pen's colour until another is chosen: black. */
+internal const val DEFAULT_PEN_COLOR = 0xFF000000u
+
+/** The highlighter's colour until another is chosen: translucent yellow. */
+internal const val DEFAULT_HIGHLIGHTER_COLOR = 0x66FFEB3Bu
 
 /**
  * Where a touch goes: outside drawing mode it moves the page; in it the pen draws and its eraser end erases. A finger
@@ -105,12 +95,14 @@ fun pageFraction(point: Offset, box: Rect): Offset =
     Offset((point.x - box.left) / box.width.coerceAtLeast(1f), (point.y - box.top) / box.height.coerceAtLeast(1f))
 
 /**
- * One drawing session on a score's marks, or a set item's own: the chosen tool, the stroke being drawn, and undo/redo over every
+ * One drawing session on a score's marks, or a set item's own: the chosen tool and the pens' ARGB colours, the stroke being drawn, and undo/redo over every
  * change. Each change makes a new immutable [Overlay]; [overlay] is the current one, which the viewer saves when the
  * session [changed].
  */
 class DrawSession(initial: Overlay?, private val contentKey: String) {
-    var tool by mutableStateOf(DrawTool.PEN_BLACK)
+    var tool by mutableStateOf(DrawTool.PEN)
+    var penColor by mutableStateOf(DEFAULT_PEN_COLOR)
+    var highlighterColor by mutableStateOf(DEFAULT_HIGHLIGHTER_COLOR)
 
     private val history = mutableListOf(initial?.copy(contentKey = contentKey) ?: Overlay(contentKey, emptyList()))
     private var index by mutableIntStateOf(0)
@@ -199,11 +191,7 @@ class DrawSession(initial: Overlay?, private val contentKey: String) {
 
     private fun strokeTool() = if (tool == DrawTool.HIGHLIGHTER) Tool.HIGHLIGHTER else Tool.PEN
 
-    private fun strokeColor() = when (tool) {
-        DrawTool.PEN_RED -> RED
-        DrawTool.HIGHLIGHTER -> YELLOW
-        else -> BLACK
-    }
+    private fun strokeColor() = if (tool == DrawTool.HIGHLIGHTER) highlighterColor else penColor
 
     private fun strokeWidth() = if (tool == DrawTool.HIGHLIGHTER) HIGHLIGHTER_WIDTH else PEN_WIDTH
 }
@@ -378,69 +366,6 @@ private fun DrawScope.drawStroke(stroke: Stroke) {
         Color(stroke.color.toInt()),
         style = DrawStroke(stroke.width * size.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
-}
-
-/**
- * The drawing tools: Pen, Red pen, Highlighter, Eraser and Text (the chosen one filled), which scroll sideways when they
- * do not fit, then Undo, Redo, Clear page, the "In this set only" switch when [setOnly] is given (a set item), and Done
- * (always in view). [compact] puts the actions on a row of their own: any window narrower than EXPANDED.
- */
-@Composable
-fun DrawToolBar(
-    session: DrawSession,
-    compact: Boolean,
-    onClearPage: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-    setOnly: Boolean? = null,
-    onSetOnly: (Boolean) -> Unit = {},
-) {
-    val tools = @Composable { toolsModifier: Modifier ->
-        Row(toolsModifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((tool, label) in listOf(
-                DrawTool.PEN_BLACK to R.string.draw_pen,
-                DrawTool.PEN_RED to R.string.draw_red_pen,
-                DrawTool.HIGHLIGHTER to R.string.draw_highlighter,
-                DrawTool.ERASER to R.string.draw_eraser,
-                DrawTool.TEXT to R.string.draw_text,
-            )) {
-                PillButton(stringResource(label), { session.tool = tool }, primary = session.tool == tool, tonal = session.tool != tool)
-            }
-        }
-    }
-    // Done stays in view; Undo, Redo and Clear page scroll before it when they do not fit.
-    val actions = @Composable { actionsModifier: Modifier ->
-        Row(actionsModifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton(stringResource(R.string.draw_undo), session::undo, enabled = session.canUndo)
-                PillButton(stringResource(R.string.draw_redo), session::redo, enabled = session.canRedo)
-                PillButton(stringResource(R.string.draw_clear_page), onClearPage)
-                setOnly?.let { on ->
-                    Row(
-                        Modifier.toggleable(on, role = Role.Switch, onValueChange = onSetOnly).heightIn(min = 48.dp).padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.draw_set_only), color = NotaeTheme.colors.foreground, fontSize = 15.sp, maxLines = 1)
-                        NotaeSwitch(on)
-                    }
-                }
-            }
-            PillButton(stringResource(R.string.draw_done), onDone, primary = true)
-        }
-    }
-    val row = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-    if (compact) {
-        Column(modifier) {
-            tools(row)
-            Row(row, horizontalArrangement = Arrangement.End) { actions(Modifier) }
-        }
-    } else {
-        Row(modifier.then(row), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            tools(Modifier.weight(1f))
-            actions(Modifier)
-        }
-    }
 }
 
 /** "Add text": a field, Cancel and Add (disabled while blank). */

@@ -2,8 +2,9 @@
 // drawing session with undo and redo over every change. Coordinates and widths are fractions of the page (0–1), so
 // they survive zoom and another window size, and an overlay drawn on Android shows the same here.
 import type { Action, Overlay, PageOverlay, Stroke, Viewer } from './core/types';
+import type { StringKey } from './strings.gen';
 
-export type DrawTool = 'pen' | 'red_pen' | 'highlighter' | 'eraser' | 'text';
+export type DrawTool = 'pen' | 'highlighter' | 'eraser' | 'text';
 
 export type TouchRoute = 'draw' | 'erase' | 'move_page';
 
@@ -12,8 +13,53 @@ const HIGHLIGHTER_WIDTH = 0.02;
 const ERASER_RADIUS = 0.01;
 export const TEXT_SIZE = 0.025;
 const BLACK = 0xff000000;
-const RED = 0xffd32f2f;
 const YELLOW = 0x66ffeb3b;
+/** A highlighter colour's opacity (0x66): the notes show through it. */
+const TRANSLUCENT = 0x66000000;
+const OPAQUE = 0xff000000;
+
+/** The pen's six colours, by name (DrawToolBar.kt). */
+export const PEN_COLORS: [number, StringKey][] = [
+  [0x000000, 'draw_color_black'],
+  [0xd32f2f, 'draw_color_red'],
+  [0x1e5fd8, 'draw_color_blue'],
+  [0x2e8b45, 'draw_color_green'],
+  [0xef7d00, 'draw_color_orange'],
+  [0x7b3fc4, 'draw_color_purple'],
+];
+
+/** The highlighter's six colours, by name. */
+export const HIGHLIGHTER_COLORS: [number, StringKey][] = [
+  [0xffeb3b, 'draw_color_yellow'],
+  [0x8be28f, 'draw_color_green'],
+  [0x8ccbff, 'draw_color_blue'],
+  [0xff9ec7, 'draw_color_pink'],
+  [0xffc078, 'draw_color_orange'],
+  [0xcdb0ff, 'draw_color_purple'],
+];
+
+/** "More colors", for the pen and the highlighter: rows of six. */
+// prettier-ignore
+export const DRAW_COLORS = [
+  0x000000, 0x4a4a4f, 0x8a8a90, 0xc4c4c9, 0x7a4a21, 0xb07a45,
+  0x7f1717, 0xd32f2f, 0xf0625d, 0xff9ec7, 0xd81b7a, 0x8e1457,
+  0xa84300, 0xef7d00, 0xffb04d, 0xffd400, 0xa08a00, 0x5c5200,
+  0x14532d, 0x2e8b45, 0x63c26f, 0x00897b, 0x4db6ac, 0x0b4f4a,
+  0x0d2f7a, 0x1e5fd8, 0x6aa5ff, 0x0288b8, 0x7b3fc4, 0xb48cf0,
+];
+
+/** An ARGB colour without its opacity. */
+export const rgbOf = (color: number): number => color % 0x1000000;
+
+/** [rgb] as the ARGB colour a pen draws in, translucent for the [highlighter]. */
+export const penColor = (rgb: number, highlighter: boolean): number =>
+  rgb + (highlighter ? TRANSLUCENT : OPAQUE);
+
+/** [rgb]'s name: a string and the number it takes, "Color 5" when it has no name of its own. */
+export function colorName(rgb: number): [StringKey, number] {
+  const named = [...PEN_COLORS, ...HIGHLIGHTER_COLORS].find(([color]) => color === rgb);
+  return [named?.[1] ?? 'draw_color_number', DRAW_COLORS.indexOf(rgb) + 1];
+}
 
 /**
  * Drawing.kt `routeTouch`: outside drawing mode a pointer moves the page; in it a pen draws and its eraser end erases.
@@ -98,6 +144,9 @@ const same = (a: Overlay, b: Overlay) => JSON.stringify(a) === JSON.stringify(b)
  */
 export class DrawSession {
   tool: DrawTool = 'pen';
+  /** The pens' ARGB colours. */
+  penColor = BLACK;
+  highlighterColor = YELLOW;
   /** The line being drawn and its page; not yet in the history. */
   active: { page: number; stroke: Stroke } | null = null;
   #history: Overlay[];
@@ -153,7 +202,7 @@ export class DrawSession {
           page,
           stroke: {
             tool: this.tool === 'highlighter' ? 'highlighter' : 'pen',
-            color: this.tool === 'red_pen' ? RED : this.tool === 'highlighter' ? YELLOW : BLACK,
+            color: this.tool === 'highlighter' ? this.highlighterColor : this.penColor,
             width: this.tool === 'highlighter' ? HIGHLIGHTER_WIDTH : PEN_WIDTH,
             points: [x, y],
           },

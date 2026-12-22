@@ -37,12 +37,13 @@ test('a pen line goes into the page it was drawn on, and undo and redo walk the 
   expect(session.overlay().pages).toHaveLength(1);
 });
 
-test('the highlighter and the red pen draw their own lines', () => {
+test('the highlighter and the pen draw in their own colours', () => {
   const session = new DrawSession(null, 'key');
   session.tool = 'highlighter';
   session.begin(0, 0.5, 0.5);
   session.end();
-  session.tool = 'red_pen';
+  session.tool = 'pen';
+  session.penColor = 0xffd32f2f;
   session.begin(0, 0.5, 0.5);
   session.end();
   const [highlight, red] = session.overlay().pages[0]!.strokes;

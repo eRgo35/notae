@@ -249,7 +249,7 @@ class LineByLineTest {
         compose.onNodeWithContentDescription("Draw").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertDoesNotExist()
-        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNode(drawingDone).assertIsDisplayed()
 
         layout = layout.copy(viewerVersion = VersionChoice.Named("Cyfrowa"))
         compose.waitForIdle()
@@ -386,7 +386,7 @@ class LineByLineTest {
         }
         compose.waitForIdle()
         assertPdf(1)
-        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNode(drawingDone).assertIsDisplayed()
     }
 
     @Test
@@ -792,7 +792,7 @@ class LineByLineTest {
         compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
         compose.waitForIdle()
         assertPdf(1)
-        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNode(drawingDone).assertIsDisplayed()
         compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
         menu()
         switch.assertIsOff()
@@ -804,12 +804,12 @@ class LineByLineTest {
         show(Fixture.viewer().withNotes())
         toggle()
         assertLines()
-        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNode(drawingDone).assertDoesNotExist()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()
         compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
         compose.waitForIdle()
         assertPdf(1)
-        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNode(drawingDone).assertIsDisplayed()
         compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
     }
 
@@ -825,7 +825,7 @@ class LineByLineTest {
             compose.waitForIdle()
             val cue = compose.onNodeWithText("Drawing is on the PDF, so it is shown").captureToImage().toPixelMap()
             assertColour("dark=$scheme", raised, cue[cue.width / 2, 2])
-            compose.onNodeWithText("Done").performClick()
+            compose.onNode(drawingDone).performClick()
             compose.mainClock.advanceTimeBy(3000)
         }
     }
@@ -841,7 +841,7 @@ class LineByLineTest {
 
         assertLines()
         assertEquals(2, actions.filterIsInstance<Action.SaveScoreOverlay>().single().overlay.pages.single().strokes.size)
-        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNode(drawingDone).assertDoesNotExist()
         compose.onNodeWithContentDescription("Hide drawings").assertDoesNotExist()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()
 

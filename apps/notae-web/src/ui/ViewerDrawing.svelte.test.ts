@@ -180,6 +180,53 @@ test('each finished change is saved at once, so a page that goes away keeps it',
   expect(actions).toHaveLength(4);
 });
 
+test('the chosen pen opens its colours on a phone, and draws in the one chosen (#247)', async () => {
+  await page.viewport(390, 844);
+  show();
+  await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
+  button('Draw').click();
+  flushSync();
+  await vi.waitFor(() => expect(layer()).not.toBeNull());
+  const open = () => document.querySelector('.palette:popover-open');
+  // One tap only changes the tool.
+  button('Highlighter').click();
+  flushSync();
+  expect(open()).toBeNull();
+  button('Pen').click();
+  flushSync();
+  button('Pen').click();
+  flushSync();
+  expect(open()).not.toBeNull();
+  button('More colors').click();
+  flushSync();
+  button('Color 22').click();
+  flushSync();
+  expect(open()).toBeNull();
+  expect(actions).toEqual([{ type: 'SetDrawColor', tool: 'pen', color: 0xff00897b }]);
+  drag('mouse');
+  const save = actions.at(-1) as Action & { type: 'SaveScoreOverlay' };
+  expect(save.overlay.pages[0]!.strokes[0]).toMatchObject({ tool: 'pen', color: 0xff00897b });
+});
+
+test('a wide window has the colours in the bar', async () => {
+  await page.viewport(1280, 800);
+  show();
+  await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
+  button('Draw').click();
+  flushSync();
+  await vi.waitFor(() => expect(layer()).not.toBeNull());
+  expect(button('Black').getAttribute('aria-pressed')).toBe('true');
+  button('Highlighter').click();
+  flushSync();
+  button('Pink').click();
+  flushSync();
+  expect(button('Pink').getAttribute('aria-pressed')).toBe('true');
+  expect(actions).toEqual([{ type: 'SetDrawColor', tool: 'highlighter', color: 0x66ff9ec7 }]);
+  button('Eraser').click();
+  flushSync();
+  expect(document.querySelector('.tools > .colors')).toBeNull();
+});
+
 test('drawing again before the core answers starts from what was saved', async () => {
   const props = show();
   await vi.waitFor(() => expect(document.querySelector('[role=img]')).not.toBeNull());
