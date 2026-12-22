@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.24.3] - 2026-12-22
+
+See [`docs/release-notes/v0.24.3.md`](docs/release-notes/v0.24.3.md).
+
 ### Changed
 
 - The drawing toolbar is one row of icons, and the pen and the highlighter have colors: six at hand and thirty under +, the last one of each kept. The red pen is now the pen's red. On an Android phone a second tap on the chosen pen opens its colors, and Clear page and In this set only are in the ⋮ (Redo too under 384 dp) (#247).
