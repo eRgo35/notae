@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "notae-app-core"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "notae-domain",
  "notae-index",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "notae-cli"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "clap",
  "csv",
@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "notae-domain"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "notae-index"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "notae-domain",
  "rusqlite",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "notae-sync"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "chacha20poly1305",
  "getrandom",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "notae-sync-server"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "notae-sync",
  "rusqlite",
@@ -758,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "notae-web"
-version = "0.24.1"
+version = "0.24.2"
 dependencies = [
  "console_error_panic_hook",
  "notae-app-core",

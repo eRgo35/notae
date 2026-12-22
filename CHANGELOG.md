@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-22
+
+See [`docs/release-notes/v0.24.2.md`](docs/release-notes/v0.24.2.md).
+
 ### Fixed
 
 - Web: a tap on a score opens its details also while its cover comes in (#244).
