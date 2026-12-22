@@ -396,18 +396,21 @@ const EMPHASIZED = 'cubic-bezier(0.22, 0.25, 0, 1)';
  * animationFrames() can step it: a closing pane or dialog is gone once its way out ends.
  */
 async function caughtLeaving(page: Page, selector: string, trigger: () => Promise<void>) {
+  // A dialog's copy is new and leaves by CSS; a pane is animated by script, held as it is asked to.
+  if (selector === 'dialog.leaving') return caughtOpening(page, selector, trigger);
   await page.evaluate((sel) => {
     const w = window as unknown as { caught: Promise<void> };
     w.caught = new Promise((resolve) => {
-      const look = () => {
-        const el = document.querySelector(sel);
-        const animations = el?.getAnimations() ?? [];
-        if (animations.some((a) => a.effect?.getComputedTiming().direction === 'reverse')) {
-          for (const animation of animations) animation.pause();
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (this: Element, frames, options) {
+        const animation = animate.call(this, frames, options);
+        if (this.matches(sel) && typeof options === 'object' && options.direction === 'reverse') {
+          Element.prototype.animate = animate;
+          animation.pause();
           resolve();
-        } else requestAnimationFrame(look);
+        }
+        return animation;
       };
-      look();
     });
   }, selector);
   await trigger();
@@ -416,21 +419,20 @@ async function caughtLeaving(page: Page, selector: string, trigger: () => Promis
 
 /** Runs [trigger] and holds still the way in [selector]'s element starts with, so animationFrames() can step it. */
 async function caughtOpening(page: Page, selector: string, trigger: () => Promise<void>) {
-  await page.evaluate((sel) => {
-    const w = window as unknown as { caught: Promise<void> };
-    w.caught = new Promise((resolve) => {
-      const look = () => {
-        const animations = document.querySelector(sel)?.getAnimations() ?? [];
-        if (animations.length > 0) {
-          for (const animation of animations) animation.pause();
-          resolve();
-        } else requestAnimationFrame(look);
-      };
-      look();
-    });
-  }, selector);
+  // Paused from its first frame: on a busy machine a way in of 150 ms can be over before a script looks.
+  const hold = await page.addStyleTag({
+    content: `${selector} { animation-play-state: paused !important; }`,
+  });
   await trigger();
-  await page.evaluate(() => (window as unknown as { caught: Promise<void> }).caught);
+  await page.waitForFunction(
+    (sel) => (document.querySelector(sel)?.getAnimations() ?? []).length > 0,
+    selector,
+  );
+  // Paused by script it stays held once the style is gone.
+  await page.evaluate((sel) => {
+    for (const animation of document.querySelector(sel)!.getAnimations()) animation.pause();
+  }, selector);
+  await hold.evaluate((style) => (style as Element).remove());
 }
 
 for (const width of [1280, 390]) {
@@ -580,7 +582,7 @@ test.describe('the details pane (W1, #214)', () => {
 
   test('it slides in from the right edge, whole, without a fade', async ({ page }) => {
     await imported(page);
-    await page.locator('.groups li').first().click();
+    await caughtOpening(page, 'aside.pane', () => page.locator('.groups li').first().click());
     const { seen, durations, easings } = await animationFrames(
       page,
       'aside.pane',
@@ -638,8 +640,9 @@ test.describe('the details pane (W1, #214)', () => {
     );
     await page.locator('.groups li').nth(1).click();
     await expect(pane).toHaveCount(1);
+    // Held where its way out starts, the pane is in place already: its style goes once the core has the new score.
+    await expect.poll(() => pane.evaluate((el) => el.getAttribute('style') ?? '')).toBe('');
     await expect.poll(async () => (await pane.boundingBox())?.x).toBe(rest.x);
-    expect(await pane.evaluate((el) => el.getAttribute('style'))).toBeFalsy();
     await page.getByRole('button', { name: 'Open score' }).click();
     await expect(page.locator('main.viewer')).toBeVisible();
   });
@@ -659,7 +662,10 @@ test.describe('the details pane (W1, #214)', () => {
         return animation;
       };
     });
-    await page.getByRole('button', { name: /Veni Emmanuel/ }).click();
+    const chosen = page.getByRole('button', { name: /Veni Emmanuel/ });
+    await chosen.click();
+    // The core has the new score, and Gaudete is still drawn.
+    await expect(chosen).toHaveAttribute('aria-current', 'true');
     await expect(page.getByRole('heading', { name: 'Gaudete' })).toBeVisible();
     await page.getByRole('button', { name: 'Open score' }).click();
     await expect(page.locator('main.viewer h1')).toHaveText('Veni Emmanuel');
@@ -807,7 +813,9 @@ test.describe('menus and dialogs (W1, #214)', () => {
 
   test('a dialog fades and scales in where it stands', async ({ page }) => {
     await imported(page);
-    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await caughtOpening(page, 'dialog[open]', () =>
+      page.getByRole('button', { name: 'Library', exact: true }).click(),
+    );
     const { seen, durations, easings } = await animationFrames(
       page,
       'dialog[open]',
@@ -865,7 +873,9 @@ test.describe('menus and dialogs (W1, #214)', () => {
     await keepTour(page);
     await imported(page);
     const tour = page.getByRole('dialog');
-    await tour.getByRole('button', { name: 'Next' }).click();
+    await caughtOpening(page, 'dialog.tour .card', () =>
+      tour.getByRole('button', { name: 'Next' }).click(),
+    );
     await expect(tour).toHaveAccessibleName('Select several');
     const { seen, durations } = await animationFrames(
       page,
@@ -1043,15 +1053,19 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
   test('the pane, a menu and a dialog only fade', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await imported(page);
-    await page.locator('.groups li').first().click();
+    await caughtOpening(page, 'aside.pane', () => page.locator('.groups li').first().click());
     const pane = await animationFrames(page, 'aside.pane', [0, 60, 120]);
     for (const frame of pane.seen) expect(frame.x).toBe(pane.seen.at(-1)!.x);
     expect(pane.seen[0]!.opacity).toBe(0);
-    await page.getByRole('button', { name: 'More options' }).click();
+    await caughtOpening(page, '[role=menu]', () =>
+      page.getByRole('button', { name: 'More options' }).click(),
+    );
     const menu = await animationFrames(page, '[role=menu]', [0, 60, 120]);
     for (const frame of menu.seen) expect(frame.width).toBe(menu.seen.at(-1)!.width);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Library', exact: true }).click();
+    await caughtOpening(page, 'dialog[open]', () =>
+      page.getByRole('button', { name: 'Library', exact: true }).click(),
+    );
     const dialog = await animationFrames(page, 'dialog[open]', [0, 60, 120]);
     for (const frame of dialog.seen) expect(frame.width).toBe(dialog.seen.at(-1)!.width);
     expect(dialog.seen[0]!.opacity).toBe(0);
