@@ -348,6 +348,9 @@ export type LayoutPrefs = {
   white_paper: boolean;
   /** How big the line-by-line view draws its notes, in percent of their printed size. */
   notation_size: number;
+  /** The pens' ARGB colours, the last ones chosen. */
+  pen_color: number;
+  highlighter_color: number;
 };
 
 export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
@@ -448,6 +451,7 @@ export type Action =
   | { type: 'SetNativeNotation'; on: boolean }
   | { type: 'SetWhitePaper'; on: boolean }
   | { type: 'SetNotationSize'; percent: number }
+  | { type: 'SetDrawColor'; tool: Stroke['tool']; color: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */
   | { type: 'SetLanguage'; tag: string; chosen: boolean }
   /** The browser's language, reported while the setting follows it; names of the library show in English unless Polish. */

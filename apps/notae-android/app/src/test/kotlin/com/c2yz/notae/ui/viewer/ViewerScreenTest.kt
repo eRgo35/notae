@@ -608,7 +608,7 @@ class ViewerScreenTest {
         compose.onNodeWithContentDescription("Draw").performClick()
         compose.onNodeWithTag("page-4").performTouchInput { swipe(Offset(width * 0.3f, height * 0.5f), Offset(width * 0.6f, height * 0.55f)) }
         compose.waitForIdle()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val pages = actions.filterIsInstance<Action.SaveScoreOverlay>().single().overlay.pages
         assertEquals("the hidden page keeps its drawing", listOf(3u to 1, 4u to 2), pages.map { it.page to it.strokes.size })

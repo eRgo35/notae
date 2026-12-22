@@ -3360,6 +3360,30 @@ fn set_notation_size_persists_within_its_range() {
 }
 
 #[test]
+fn set_draw_color_keeps_one_per_tool_over_a_restart() {
+    use notae_app_core::overlays::Tool;
+
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    harness.core.dispatch(Action::SetDrawColor {
+        tool: Tool::Pen,
+        color: 0xFF1E_5FD8,
+    });
+    harness.core.dispatch(Action::SetDrawColor {
+        tool: Tool::Highlighter,
+        color: 0x668B_E28F,
+    });
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    let layout = harness.core.snapshot().layout;
+    assert_eq!(layout.pen_color, 0xFF1E_5FD8);
+    assert_eq!(layout.highlighter_color, 0x668B_E28F);
+}
+
+#[test]
 fn set_white_paper_persists() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave"]));

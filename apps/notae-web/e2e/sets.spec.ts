@@ -729,3 +729,32 @@ test("Relaxed shows each set's first pages, unnumbered, in two columns (#190, #2
   expect(box.height / box.width).toBeCloseTo(1.41, 1);
   expect(await setColumns(page)).toBe(2);
 });
+
+test('Escape closes the palette and not the score, and the pen keeps its colour over a reload (#247)', async ({
+  page,
+}) => {
+  await imported(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const draw = async () => {
+    await page.locator('.groups li button').first().click();
+    await button('Open score').click();
+    await button('Draw').click();
+  };
+  await draw();
+  await button('More colors').click();
+  await expect(button('Color 22')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button('Color 22')).toBeHidden();
+  await button('Blue').click();
+  await expect(button('Blue')).toHaveAttribute('aria-pressed', 'true');
+  await button('Done').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main.viewer')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.groups li')).toHaveCount(12);
+  if (await button('Open score').isHidden())
+    await page.locator('.groups li button').first().click();
+  await button('Open score').click();
+  await button('Draw').click();
+  await expect(button('Blue')).toHaveAttribute('aria-pressed', 'true');
+});

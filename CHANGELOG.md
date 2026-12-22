@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- The drawing toolbar is one row of icons, and the pen and the highlighter have colors: six at hand and thirty under +, the last one of each kept. The red pen is now the pen's red. On an Android phone a second tap on the chosen pen opens its colors, and Clear page and In this set only are in the ⋮ (Redo too under 384 dp) (#247).
+
 ### Fixed
 
 - Android: a score slides in when it opens, and out when Back closes it, as the other screens do (#248).

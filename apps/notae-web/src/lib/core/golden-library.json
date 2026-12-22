@@ -31,10 +31,12 @@
   "import_confirmation": null,
   "language": "",
   "layout": {
+    "highlighter_color": 1728047931,
     "library_view": "Grid",
     "native_notation": false,
     "notation_size": 65,
     "open_scores_in": "Notae",
+    "pen_color": 4278190080,
     "score_sort": "Number",
     "sets_sort": "Edited",
     "sidebar_collapsed_landscape": false,

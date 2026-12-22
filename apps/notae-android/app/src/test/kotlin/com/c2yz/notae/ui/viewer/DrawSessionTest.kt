@@ -38,7 +38,7 @@ class DrawSessionTest {
         assertEquals("aa", session.overlay().contentKey)
         assertTrue(session.changed)
 
-        session.tool = DrawTool.PEN_RED
+        session.penColor = 0xFFD32F2Fu
         session.line(0, 0.5f to 0.5f, 0.6f to 0.6f)
         assertEquals(0xFFD32F2Fu, strokes(session)[1].color)
         session.tool = DrawTool.HIGHLIGHTER

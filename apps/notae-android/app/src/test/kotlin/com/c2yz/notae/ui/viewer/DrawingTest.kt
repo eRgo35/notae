@@ -15,6 +15,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,6 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+/** Done on the drawing toolbar: a ✓, or the word where a wide window has room for it. */
+internal val drawingDone = hasText("Done") or hasContentDescription("Done")
 
 /** Drawing in the viewer: the tools, where touches go, and saving on the score or, "In this set only", on the set item. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,6 +81,14 @@ class DrawingTest {
         listOf(PageOverlay(0u, listOf(Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))), emptyList())),
     )
 
+    /** The "In this set only" switch, in the ⋮ on this window. */
+    private fun setOnly(): SemanticsNodeInteraction {
+        if (compose.onAllNodesWithText("In this set only").fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithContentDescription("More options").performClick()
+        }
+        return compose.onNodeWithText("In this set only")
+    }
+
     /** A line across the middle of page 1. */
     private fun drawLine() {
         compose.onNodeWithTag("page-0").performTouchInput { swipe(Offset(width * 0.3f, height * 0.5f), Offset(width * 0.6f, height * 0.55f)) }
@@ -90,7 +109,7 @@ class DrawingTest {
         show(Fixture.viewer())
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val save = scoreSaves().single()
         assertEquals(Fixture.rows[0].noteKey, save.noteKey)
@@ -103,7 +122,7 @@ class DrawingTest {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val save = scoreSaves().single()
         assertEquals(Fixture.rows[0].noteKey, save.noteKey)
@@ -116,7 +135,7 @@ class DrawingTest {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("In this set only").assertIsOff().performClick()
+        setOnly().assertIsOff().performClick()
 
         val copy = actions.filterIsInstance<Action.SaveOverlay>().single()
         assertEquals("palm", copy.setId)
@@ -125,9 +144,9 @@ class DrawingTest {
         // The core answers: the item's own marks, set-only.
         shown = inSet(copy.overlay, setOnly = true)
         compose.waitForIdle()
-        compose.onNodeWithText("In this set only").assertIsOn()
+        setOnly().assertIsOn()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val saves = actions.filterIsInstance<Action.SaveOverlay>()
         assertEquals("later lines go to the item", 2, saves.size)
@@ -141,7 +160,7 @@ class DrawingTest {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("In this set only").assertIsOff().performClick()
+        setOnly().assertIsOff().performClick()
 
         val first = actions.indexOfFirst { it is Action.SaveScoreOverlay }
         assertTrue("the line drawn on the score is saved on the score: $actions", first >= 0)
@@ -152,7 +171,7 @@ class DrawingTest {
         shown = inSet(actions.filterIsInstance<Action.SaveOverlay>().single().overlay, setOnly = true)
         compose.waitForIdle()
         drawLine()
-        compose.onNodeWithText("In this set only").assertIsOn().performClick()
+        setOnly().assertIsOn().performClick()
         compose.onNodeWithText("Use score marks").performClick()
         compose.waitForIdle()
 
@@ -168,9 +187,9 @@ class DrawingTest {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("In this set only").assertIsOff().performClick()
+        setOnly().assertIsOff().performClick()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         assertEquals("only the line drawn before the switch: $actions", 1, scoreSaves().size)
         val saves = actions.filterIsInstance<Action.SaveOverlay>()
@@ -182,14 +201,14 @@ class DrawingTest {
     fun set_only_switch_off_confirms_then_clears_item() {
         show(inSet(drawn, setOnly = true))
         compose.onNodeWithContentDescription("Draw").performClick()
-        compose.onNodeWithText("In this set only").assertIsOn().performClick()
+        setOnly().assertIsOn().performClick()
         compose.onNodeWithText("Use the score's marks here? This set's own marks are removed.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         assertTrue("nothing on Cancel: $actions", actions.none { it is Action.SetOverlaySetOnly })
-        compose.onNodeWithText("In this set only").assertIsOn()
+        setOnly().assertIsOn()
 
-        compose.onNodeWithText("In this set only").performClick()
+        setOnly().performClick()
         compose.onNodeWithText("Use score marks").performClick()
         compose.waitForIdle()
 
@@ -197,10 +216,10 @@ class DrawingTest {
         // The core answers with the score's marks; drawing goes on over them.
         shown = inSet(null)
         compose.waitForIdle()
-        compose.onNodeWithText("In this set only").assertIsOff()
+        setOnly().assertIsOff()
         compose.onNodeWithTag("drawings-0").assertDoesNotExist()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
         assertEquals(1, scoreSaves().single().overlay.pages.single().strokes.size)
         assertTrue(actions.none { it is Action.SaveOverlay })
     }
@@ -209,7 +228,9 @@ class DrawingTest {
     fun switch_hidden_outside_sets() {
         show(Fixture.viewer())
         compose.onNodeWithContentDescription("Draw").performClick()
-        compose.onNodeWithText("Done").assertIsDisplayed()
+        compose.onNode(drawingDone).assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Clear page").assertIsDisplayed()
         compose.onNodeWithText("In this set only").assertDoesNotExist()
     }
 
@@ -218,7 +239,7 @@ class DrawingTest {
         show(inSet())
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val save = scoreSaves().single()
         assertEquals(Fixture.rows[0].noteKey, save.noteKey)
@@ -232,9 +253,82 @@ class DrawingTest {
         show(inSet(), stylusSeen = true)
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         assertTrue("a finger never draws: $actions", scoreSaves().isEmpty())
+    }
+
+    /** On a phone the chosen pen, tapped again, opens its colours (#247). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_phone_opens_the_colors_from_the_chosen_pen() {
+        show(inSet())
+        compose.onNodeWithContentDescription("Draw").performClick()
+        compose.onNodeWithContentDescription("Red").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pen").assertIsSelected().performClick()
+        compose.onNodeWithContentDescription("Red").performClick()
+        compose.onNodeWithContentDescription("Red").assertDoesNotExist()
+        drawLine()
+        // Chosen first, then opened: one tap only changes the tool.
+        compose.onNodeWithContentDescription("Highlighter").performClick()
+        compose.onNodeWithContentDescription("Pink").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Highlighter").performClick()
+        compose.onNodeWithContentDescription("More colors").performClick()
+        compose.onNodeWithContentDescription("Color 22").performClick()
+        drawLine()
+        compose.onNode(drawingDone).performClick()
+
+        val strokes = scoreSaves().single().overlay.pages.single().strokes
+        assertEquals(listOf(0xFFD32F2Fu, 0x6600897Bu), strokes.map { it.color })
+        assertEquals(
+            listOf(Action.SetDrawColor(Tool.PEN, 0xFFD32F2Fu), Action.SetDrawColor(Tool.HIGHLIGHTER, 0x6600897Bu)),
+            actions.filterIsInstance<Action.SetDrawColor>(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun a_phone_has_every_button_in_one_row() = assertRow(384.dp, "Pen", "Highlighter", "Eraser", "Text", "Undo", "Redo", "More options", "Done")
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_narrow_phone_has_redo_in_the_menu() {
+        assertRow(360.dp, "Pen", "Highlighter", "Eraser", "Text", "Undo", "More options", "Done")
+        compose.onNodeWithContentDescription("Redo").assertDoesNotExist()
+        drawLine()
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Redo").performClick()
+        compose.onNode(drawingDone).performClick()
+        assertEquals(1, scoreSaves().single().overlay.pages.single().strokes.size)
+    }
+
+    private fun assertRow(window: Dp, vararg buttons: String) {
+        show(inSet())
+        compose.onNodeWithContentDescription("Draw").performClick()
+        val lefts = buttons.map {
+            val bounds = compose.onNodeWithContentDescription(it).getBoundsInRoot()
+            assertTrue("$it: $bounds", bounds.left >= 0.dp && bounds.right <= window && bounds.right - bounds.left >= 47.5.dp)
+            bounds.left
+        }
+        assertEquals("one row, in order", lefts.sorted(), lefts)
+    }
+
+    /** A tablet has the chosen pen's colours in the bar, upright too. */
+    @Test
+    fun a_tablet_has_the_colors_in_the_bar() {
+        show(inSet())
+        compose.onNodeWithContentDescription("Draw").performClick()
+        compose.onNodeWithContentDescription("Black").assertIsSelected()
+        compose.onNodeWithContentDescription("Blue").performClick()
+        compose.onNodeWithContentDescription("Blue").assertIsSelected()
+        val done = compose.onNode(drawingDone).getBoundsInRoot()
+        assertTrue("Done fits beside the colours: $done", done.right <= 800.dp && done.right - done.left >= 48.dp)
+        drawLine()
+        compose.onNodeWithContentDescription("Eraser").performClick()
+        compose.onNodeWithContentDescription("Blue").assertDoesNotExist()
+        compose.onNode(drawingDone).performClick()
+        assertEquals(0xFF1E5FD8u, scoreSaves().single().overlay.pages.single().strokes.single().color)
     }
 
     @Test
@@ -242,8 +336,8 @@ class DrawingTest {
         show(inSet())
         compose.onNodeWithContentDescription("Draw").performClick()
         drawLine()
-        compose.onNodeWithText("Undo").performClick()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.onNode(drawingDone).performClick()
 
         assertTrue(scoreSaves().isEmpty())
     }
@@ -252,10 +346,11 @@ class DrawingTest {
     fun clear_page_asks_first() {
         show(inSet(drawn))
         compose.onNodeWithContentDescription("Draw").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Clear page").performClick()
         compose.onNodeWithText("Clear this page's drawings?").assertIsDisplayed()
         compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val save = scoreSaves().single()
         assertTrue("the page is cleared", save.overlay.pages.isEmpty())
@@ -272,7 +367,7 @@ class DrawingTest {
         compose.waitForIdle()
         val after = compose.onNodeWithTag("page-0").fetchSemanticsNode().size.width
         assertTrue("the page grew: $before → $after", after > before)
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
         assertTrue("a pinch draws nothing: $actions", scoreSaves().isEmpty())
     }
 
@@ -364,7 +459,7 @@ class DrawingTest {
             { o -> motion(MotionEvent.ACTION_MOVE, o, pen to Offset(300f, 340f)) },
             { o -> motion(MotionEvent.ACTION_UP, o, pen to Offset(300f, 340f)) },
         )
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         assertTrue("the first pen touch is reported", Action.StylusSeen in actions)
         assertEquals(1, scoreSaves().single().overlay.pages.single().strokes.size)
@@ -385,7 +480,7 @@ class DrawingTest {
             { o -> motion(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), o, palm to rest, pen to Offset(300f, 340f)) },
             { o -> motion(MotionEvent.ACTION_UP, o, palm to rest) },
         )
-        compose.onNodeWithText("Done").performClick()
+        compose.onNode(drawingDone).performClick()
 
         val stroke = scoreSaves().single().overlay.pages.single().strokes.single()
         assertTrue("the pen line, not the palm: ${stroke.points}", stroke.points.chunked(2).all { (_, y) -> y < 0.5f })
