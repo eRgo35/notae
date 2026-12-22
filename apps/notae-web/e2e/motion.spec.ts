@@ -402,12 +402,17 @@ async function caughtLeaving(page: Page, selector: string, trigger: () => Promis
     const w = window as unknown as { caught: Promise<void> };
     w.caught = new Promise((resolve) => {
       const animate = Element.prototype.animate;
+      let held = false;
       Element.prototype.animate = function (this: Element, frames, options) {
         const animation = animate.call(this, frames, options);
         if (this.matches(sel) && typeof options === 'object' && options.direction === 'reverse') {
-          Element.prototype.animate = animate;
+          held = true;
           animation.pause();
           resolve();
+        } else if (held && this.matches(sel)) {
+          // Svelte's own empty animation comes next, and takes the pane away once it and the wait after it end.
+          Element.prototype.animate = animate;
+          animation.pause();
         }
         return animation;
       };

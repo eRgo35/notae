@@ -13,14 +13,17 @@ const desktopIgnore = ['perf.spec.ts', 'devices.spec.ts'];
 
 export default defineConfig({
   testDir: 'e2e',
-  // One retry: a test that passes on its retry is reported as flaky, not failed, so a single timing miss on a busy
-  // machine does not stop a release tag (scripts/pre-push-gates.sh). A test that fails twice still fails.
-  retries: 1,
+  // No retries: a flaky test fails the gate, and is a wrong test or a real race (#198). Only sync.spec.ts has one (#246).
+  retries: 0,
+  // The waits are for a state, not a time: on a slow machine the first load (the WASM module, the import, the tour) takes
+  // longer than the default 5 s (#173, #196).
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   // No service worker: its precache and cache-first answers would race the tests that reload. pwa.spec.ts allows it.
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     serviceWorkers: 'block',
-    // A failed or retried test keeps its trace and a screenshot in test-results/ (#173).
+    // A failed test keeps its trace and a screenshot in test-results/ (#173).
     trace: 'retain-on-first-failure',
     screenshot: 'only-on-failure',
   },

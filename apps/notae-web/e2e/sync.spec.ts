@@ -1,6 +1,9 @@
 // Sync between two browsers through apps/notae-sync-server, which playwright.config.ts starts on port 8788.
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Page, tourSkipped } from './fixtures';
 import { SAMPLES_PATH } from './samples';
+
+// The one file with a retry: with two browsers a test, WebKit still misses now and then (#246).
+test.describe.configure({ retries: 1 });
 
 const SERVER = 'http://127.0.0.1:8788';
 /** A valid code whose chain no test makes: the all-zero seed. */
@@ -10,10 +13,9 @@ async function imported(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   // The scan's end, not its first "0 scores": on a busy machine it takes more than expect's 5 s (#167).
-  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.locator('.groups li')).toHaveCount(12);
+  // Not the Finished message: it goes by itself, on a slow machine while the tour is still over it.
+  await expect(page.locator('.groups li')).toHaveCount(12, { timeout: 30_000 });
+  await tourSkipped(page);
 }
 
 const section = (page: Page, name: string) =>
