@@ -56,25 +56,25 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Web test stability
 
-0 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+6 of 7 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
 
-- [ ] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
-- [ ] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
-- [ ] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
-- [ ] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
-- [ ] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
-- [ ] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
+- [x] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
+- [x] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
+- [x] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
+- [x] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
+- [x] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
+- [x] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
 - [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 
 ## Later
 
 Planned, with no version yet.
 
-0 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+1 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
+- [x] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
 - [ ] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [ ] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
-- [ ] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
 
 <!-- roadmap:end -->
 
