@@ -65,6 +65,15 @@ Web fixes: lost presses on a score and on Open score
 - [x] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
 - [x] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
 
+## Next: 0.24.3
+
+Drawing toolbar with icons and colors; closing a score slides
+
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/33)).
+
+- [ ] [#247](https://github.com/eRgo35/notae/issues/247) Drawing toolbar: icons instead of words, and more colors
+- [ ] [#248](https://github.com/eRgo35/notae/issues/248) Closing a score with Back shows no motion
+
 ## Next: 0.25.0
 
 Web test stability
