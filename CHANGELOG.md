@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-22
+
+See [`docs/release-notes/v0.24.1.md`](docs/release-notes/v0.24.1.md).
+
 ### Fixed
 
 - Android: a set's cards, and its rows on a phone, mark the piece just opened with a blue clock under the title instead of a badge that was cut short (#234).
