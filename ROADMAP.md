@@ -53,27 +53,14 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.24.2
-
-Web fixes: lost presses on a score and on Open score
-
-6 of 6 done ([milestone](https://github.com/eRgo35/notae/milestone/32)).
-
-- [x] [#193](https://github.com/eRgo35/notae/issues/193) test(web): WebKit viewer.spec 'closing the score leaves the library where it was' is still flaky
-- [x] [#196](https://github.com/eRgo35/notae/issues/196) test(web): Firefox viewer.spec 'keys and taps on the outer thirds turn the pages' is flaky
-- [x] [#197](https://github.com/eRgo35/notae/issues/197) test(web): perf.spec 'nolongtaskover200msonfilterdetailssettings' is flaky
-- [x] [#198](https://github.com/eRgo35/notae/issues/198) test(web): go back to no Playwright retries once the flaky tests are fixed
-- [x] [#244](https://github.com/eRgo35/notae/issues/244) Web: a tap on a score is lost when its cover comes in under the finger
-- [x] [#245](https://github.com/eRgo35/notae/issues/245) Web: Open score does nothing when the page count comes in during the press
-
 ## Next: 0.24.3
 
 Drawing toolbar with icons and colors; closing a score slides
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/33)).
+2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/33)).
 
-- [ ] [#247](https://github.com/eRgo35/notae/issues/247) Drawing toolbar: icons instead of words, and more colors
-- [ ] [#248](https://github.com/eRgo35/notae/issues/248) Closing a score with Back shows no motion
+- [x] [#247](https://github.com/eRgo35/notae/issues/247) Drawing toolbar: icons instead of words, and more colors
+- [x] [#248](https://github.com/eRgo35/notae/issues/248) Closing a score with Back shows no motion
 
 ## Next: 0.25.0
 
