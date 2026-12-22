@@ -56,18 +56,18 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Fixes after 0.24.0
 
-0 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/31)).
+10 of 10 done ([milestone](https://github.com/eRgo35/notae/milestone/31)).
 
-- [ ] [#234](https://github.com/eRgo35/notae/issues/234) Sets: the 'Just opened' badge is cut short on narrow grid cards
-- [ ] [#235](https://github.com/eRgo35/notae/issues/235) Set list: the favorite star is missing in the draggable list
-- [ ] [#236](https://github.com/eRgo35/notae/issues/236) Set cards on a phone: a gap between a one-line name and its date
-- [ ] [#237](https://github.com/eRgo35/notae/issues/237) Small UI slips on Android: disabled buttons, dialog titles, the reconnect screen
-- [ ] [#238](https://github.com/eRgo35/notae/issues/238) Wording: raw errors in English, plurals and mixed genders
-- [ ] [#239](https://github.com/eRgo35/notae/issues/239) Web: slips in an open set, dialogs and Settings
-- [ ] [#240](https://github.com/eRgo35/notae/issues/240) Web: in a set on a phone the viewer's bar loses the title and cuts off its last button
-- [ ] [#241](https://github.com/eRgo35/notae/issues/241) Edit details: only Cancel, no ✕
-- [ ] [#242](https://github.com/eRgo35/notae/issues/242) Web: one ⋮ in an open set, with the sorting in it
-- [ ] [#243](https://github.com/eRgo35/notae/issues/243) Phone: an open set's list on a white card
+- [x] [#234](https://github.com/eRgo35/notae/issues/234) Sets: the 'Just opened' badge is cut short on narrow grid cards
+- [x] [#235](https://github.com/eRgo35/notae/issues/235) Set list: the favorite star is missing in the draggable list
+- [x] [#236](https://github.com/eRgo35/notae/issues/236) Set cards on a phone: a gap between a one-line name and its date
+- [x] [#237](https://github.com/eRgo35/notae/issues/237) Small UI slips on Android: disabled buttons, dialog titles, the reconnect screen
+- [x] [#238](https://github.com/eRgo35/notae/issues/238) Wording: raw errors in English, plurals and mixed genders
+- [x] [#239](https://github.com/eRgo35/notae/issues/239) Web: slips in an open set, dialogs and Settings
+- [x] [#240](https://github.com/eRgo35/notae/issues/240) Web: in a set on a phone the viewer's bar loses the title and cuts off its last button
+- [x] [#241](https://github.com/eRgo35/notae/issues/241) Edit details: only Cancel, no ✕
+- [x] [#242](https://github.com/eRgo35/notae/issues/242) Web: one ⋮ in an open set, with the sorting in it
+- [x] [#243](https://github.com/eRgo35/notae/issues/243) Phone: an open set's list on a white card
 
 ## Next: 0.25.0
 
