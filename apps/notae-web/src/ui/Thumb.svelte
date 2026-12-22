@@ -123,6 +123,8 @@
     object-fit: cover;
     object-position: top;
     opacity: 0;
+    /* A press belongs to the tile under it: one begun on a picture that is then put in anew would send no click (#244). */
+    pointer-events: none;
   }
   img:global(.decoded) {
     opacity: 1;

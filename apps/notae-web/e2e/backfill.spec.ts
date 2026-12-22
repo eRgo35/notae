@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Page, tourSkipped } from './fixtures';
 import { SAMPLES, SAMPLES_PATH, withoutLast } from './samples';
 
 // scripts/zip-server.mjs, started by playwright.config.ts; it wants the e2e build's key.
@@ -50,6 +50,7 @@ test('text from the PDF is searchable after back-fill', async ({ page }) => {
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
 
+  await tourSkipped(page);
   await page.keyboard.press('ControlOrMeta+k');
   // Only in the second verse of Veni Emmanuel, below the music.
   await page.getByRole('searchbox').fill('sapientia');

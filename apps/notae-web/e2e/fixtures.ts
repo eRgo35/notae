@@ -8,6 +8,7 @@
 // (a locator handler); a test of the tour itself takes the handler away with `keepTour`. A page that skipped it more
 // than once fails the test: once finished, the tour must not come back.
 import {
+  expect,
   test as base,
   type BrowserContext,
   type BrowserContextOptions,
@@ -25,10 +26,14 @@ const tour = (page: Page) => page.locator('dialog.tour');
 /** Each page's handler that skips the tour, once registered. */
 const skipping = new WeakMap<Page, Promise<void>>();
 
+/** How many times each page skipped the tour. */
+const skipped = new WeakMap<Page, number>();
+
 /** Skips the tour in every page of [context] when it comes; the returned check fails a page that skipped it twice. */
 function skipTour(context: BrowserContext): () => void {
-  const skipped = new Map<Page, number>();
+  const pages: Page[] = [];
   context.on('page', (page) => {
+    pages.push(page);
     skipping.set(
       page,
       page.addLocatorHandler(tour(page), async () => {
@@ -38,9 +43,23 @@ function skipTour(context: BrowserContext): () => void {
     );
   });
   return () => {
-    for (const [page, times] of skipped)
+    for (const page of pages) {
+      const times = skipped.get(page) ?? 0;
       if (times > 1) throw new Error(`The tour came ${times} times in ${page.url()}, not once`);
+    }
   };
+}
+
+/**
+ * Waits until the tour has come over the library in [page] and was skipped. It comes a moment after the scores, and takes
+ * the keys pressed then: a test that presses one first thing after an import waits for this.
+ */
+export async function tourSkipped(page: Page): Promise<void> {
+  // The assertion runs the handler, which a poll of the count alone would not.
+  await expect(async () => {
+    await expect(page.locator('body')).toBeVisible();
+    expect(skipped.get(page) ?? 0).toBe(1);
+  }).toPass();
 }
 
 /** Lets the tour stay in [page], for a test of it. */

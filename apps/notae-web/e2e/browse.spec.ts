@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Page, tourSkipped } from './fixtures';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
 import { SAMPLES_PATH, withLibraryData } from './samples';
@@ -130,7 +130,6 @@ for (const [width, height] of [
   test(`the wide library at ${width}×${height}: / searches, a tap shows the pane, Escape closes it`, async ({
     page,
   }, info) => {
-    test.fixme(info.project.name === 'webkit', 'flaky on slow runners, #173');
     await page.setViewportSize({ width, height });
     const zip = info.outputPath('lines.zip');
     const fake = (title: string) => ({
@@ -149,6 +148,7 @@ for (const [width, height] of [
     await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
     const items = page.getByRole('listitem');
     await expect(items).toHaveCount(3);
+    await tourSkipped(page);
 
     // slash_focuses_search: / opens the one search with the keyboard in its field; in the field it is typed.
     await page.keyboard.press('/');
@@ -286,4 +286,21 @@ test('scores that change order glide to their new places', async ({ page }, info
     )
     .toBeGreaterThan(0);
   await expect(page.getByRole('listitem').first()).toContainText('Alpha');
+});
+
+test('a tap opens the details though the cover comes in under it (#244)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('listitem')).toHaveCount(12);
+  await tourSkipped(page);
+  const cover = page.locator('[data-selection-id]').first().locator('img.decoded');
+  await expect(cover).toBeVisible();
+  const box = (await cover.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // The picture is put in anew, as a cover drawn just then is.
+  await cover.evaluate((image) => image.replaceWith(image.cloneNode()));
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
 });

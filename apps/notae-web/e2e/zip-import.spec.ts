@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, test, tourSkipped } from './fixtures';
 import { writeFileSync } from 'node:fs';
 import { makeZip } from '../src/worker/zip-test-helpers';
 import { NO_LIBRARY_DATA, SAMPLES, SAMPLES_PATH, withLibraryData, withoutLast } from './samples';
@@ -79,6 +79,7 @@ test('a ZIP chosen from a score opened from Search asks before it replaces', asy
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
+  await tourSkipped(page);
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('silent');
   await page.getByRole('button', { name: 'Silent Night' }).click();
@@ -102,7 +103,8 @@ test('an .ntz without library data says so, and its scores open', async ({ page 
   await expect(page.getByText(NO_LIBRARY_DATA)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByText(NO_LIBRARY_DATA)).toBeHidden();
+  // Gone once its copy has faded out (closeDialog()).
+  await expect(page.getByText(NO_LIBRARY_DATA)).toHaveCount(0);
   await expect(page.getByRole('listitem')).toHaveCount(12);
 });
 

@@ -85,6 +85,23 @@
 
   /** How wide the page is drawn, in CSS pixels. */
   const PAGE_WIDTH = 240;
+  /**
+   * Once the press under way on the body, if any, has ended and clicked: the row that pages through the score comes in
+   * above Open score, and moved it away from under the press, which then opened nothing (#245).
+   */
+  let pressEnded: Promise<unknown> = Promise.resolve();
+  function pressStart(): void {
+    pressEnded = new Promise((resolve) => {
+      const ended = () => {
+        window.removeEventListener('pointerup', ended);
+        window.removeEventListener('pointercancel', ended);
+        setTimeout(resolve);
+      };
+      window.addEventListener('pointerup', ended);
+      window.addEventListener('pointercancel', ended);
+    });
+  }
+
   /** How many pages the score has, once its PDF was read. */
   let pages = $state<number | null>(null);
   /** The page shown, from 0; the first is the thumbnail, drawn already. */
@@ -111,7 +128,9 @@
     openScore(folder, path).then(
       (pdf) => {
         pageCounts.set(`${folder}/${path}`, pdf.numPages);
-        if (live) pages = pdf.numPages;
+        void pressEnded.then(() => {
+          if (live) pages = pdf.numPages;
+        });
         void pdf.loadingTask.destroy().catch(() => {});
       },
       // A score that does not open keeps its first page alone.
@@ -245,7 +264,7 @@
       {/if}
     </span>
   </div>
-  <div class="body" bind:this={body}>
+  <div class="body" bind:this={body} onpointerdowncapture={pressStart}>
     <div class="preview">
       <!-- A double click on the page opens the score, as on its tile. -->
       <div class="page" style:width="{PAGE_WIDTH}px" ondblclick={open} role="presentation">

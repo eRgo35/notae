@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Page, tourSkipped } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
 // The only tests with the service worker (playwright.config.ts blocks it).
@@ -67,6 +67,7 @@ test('no request leaves the origin', async ({ page, baseURL }) => {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
+  await tourSkipped(page);
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('silent');
   await expect(page.getByRole('listitem')).toHaveCount(1);

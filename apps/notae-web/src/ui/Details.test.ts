@@ -1,14 +1,23 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { afterEach, expect, test } from 'vitest';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, Row, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
+import { openScore } from '../lib/pdf';
 import Details from './Details.svelte';
+
+vi.mock('../lib/pdf', { spy: true });
 
 const snapshot = golden as Snapshot;
 let shown: ReturnType<typeof mount> | null = null;
 
-function render(sent: Action[], row: Row, setName: string | null = null): HTMLElement {
+function render(
+  sent: Action[],
+  row: Row,
+  setName: string | null = null,
+  dir: string | null = null,
+): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(Details, {
@@ -17,6 +26,7 @@ function render(sent: Action[], row: Row, setName: string | null = null): HTMLEl
       selection: { row, previous: null, next: null, position: null },
       send: (action: Action) => sent.push(action),
       setName,
+      dir,
     },
   });
   return target;
@@ -71,4 +81,21 @@ test('in a set, the piece has its set note and Remove from set', () => {
   expect(document.body.textContent).toContain('Note for Advent');
   button('Remove from set').click();
   expect(sent).toEqual([{ type: 'RemoveSetItem', item_id: 'i1' }]);
+});
+
+test('Open score stays under a press while the page count comes in (#245)', async () => {
+  let counted: (pdf: PDFDocumentProxy) => void = () => {};
+  vi.mocked(openScore).mockReturnValueOnce(new Promise((resolve) => (counted = resolve)));
+  render([], snapshot.rows[0]!, null, 'pressed');
+  flushSync();
+  const open = button('Open score');
+  open.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  counted({
+    numPages: 10,
+    loadingTask: { destroy: async () => {} },
+  } as unknown as PDFDocumentProxy);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(document.body.textContent).not.toContain('Page 1 of 10');
+  open.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Page 1 of 10'));
 });
