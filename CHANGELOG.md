@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Fixed
+
+- Android: a score slides in when it opens, and out when Back closes it, as the other screens do (#248).
+
 ## [0.24.2] - 2026-12-22
 
 See [`docs/release-notes/v0.24.2.md`](docs/release-notes/v0.24.2.md).

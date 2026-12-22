@@ -66,6 +66,7 @@ import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotes
 import com.c2yz.notae.core.ViewerPages
 import com.c2yz.notae.core.ViewerScale
+import com.c2yz.notae.nav.screenContent
 import com.c2yz.notae.platform.LibraryTextReader
 import com.c2yz.notae.platform.PageRange
 import com.c2yz.notae.platform.PageSource
@@ -468,6 +469,8 @@ fun ViewerScreen(
     Column(
         Modifier
             .fillMaxSize()
+            // The bar slides with the pages, as one sheet over the screen below (#248).
+            .screenContent(c.background)
             .background(c.background)
             .onFocusChanged { screenFocused = it.hasFocus }
             .onPreviewKeyEvent { event ->
