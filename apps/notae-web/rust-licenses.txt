@@ -781,7 +781,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 
 Used by:
-- getrandom 0.4.3: https://github.com/rust-random/getrandom
+- getrandom 0.4.4: https://github.com/rust-random/getrandom
 
 Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
@@ -1295,7 +1295,7 @@ MIT License
 
 Used by:
 - sqlite-wasm-rs 0.6.3: https://github.com/Spxg/sqlite-wasm-rs
-- sqlite-wasm-vfs 0.3.0: https://github.com/Spxg/sqlite-wasm-rs
+- sqlite-wasm-vfs 0.3.1: https://github.com/Spxg/sqlite-wasm-rs
 
 MIT License
 

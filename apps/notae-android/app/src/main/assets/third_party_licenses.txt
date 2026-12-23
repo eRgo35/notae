@@ -739,7 +739,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 
 Used by:
-- getrandom 0.4.3: https://github.com/rust-random/getrandom
+- getrandom 0.4.4: https://github.com/rust-random/getrandom
 
 Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
