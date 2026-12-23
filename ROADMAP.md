@@ -53,22 +53,17 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.24.3
-
-Drawing toolbar with icons and colors; closing a score slides
-
-2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/33)).
-
-- [x] [#247](https://github.com/eRgo35/notae/issues/247) Drawing toolbar: icons instead of words, and more colors
-- [x] [#248](https://github.com/eRgo35/notae/issues/248) Closing a score with Back shows no motion
-
 ## Next: 0.25.0
 
 Web test stability
 
-0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
 
 - [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
+- [ ] [#249](https://github.com/eRgo35/notae/issues/249) Long set on a phone: the list does not follow a dragged piece, and the handle moves pieces by accident
+- [ ] [#250](https://github.com/eRgo35/notae/issues/250) Add pieces to a set: a new search does not go back to the first result
+- [ ] [#251](https://github.com/eRgo35/notae/issues/251) Settings: a default notation size for Line by line
+- [ ] [#252](https://github.com/eRgo35/notae/issues/252) Set in the viewer: scroll on into the next piece instead of switching
 
 ## Later
 
