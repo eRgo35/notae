@@ -22,6 +22,14 @@ The hand-written release notes for each version live in
 - Android: a piece held at the edge of a long set scrolls the list, and no row flickers over the first one after a drop (#249).
 - Android: a new search in Add pieces shows its first result (#250).
 
+## [0.24.4] - 2026-12-24
+
+See [`docs/release-notes/v0.24.4.md`](docs/release-notes/v0.24.4.md).
+
+### Changed
+
+- Dependencies: zip 9.10.0, getrandom 0.4.4 and sqlite-wasm-vfs 0.3.1.
+
 ## [0.24.3] - 2026-12-22
 
 See [`docs/release-notes/v0.24.3.md`](docs/release-notes/v0.24.3.md).
