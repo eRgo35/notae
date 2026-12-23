@@ -1,5 +1,10 @@
 package com.c2yz.notae.ui.library
 
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -74,14 +79,17 @@ import kotlin.math.roundToInt
 
 private val ROW_HEIGHT = 80.dp
 
+/** How fast a row held a whole row past the list's edge scrolls it. */
+private const val EDGE_ROWS_PER_SECOND = 10f
+
 /**
  * A set in reorder mode (favorites spec §5.4): the list layout whatever the grid/list choice, one 80 dp row per piece
  * or text note (tinted) with a drag handle, up, down and remove. Up and down are the dependable path for TalkBack and keyboards; the handle
  * drags a row by whole rows and sends one [Action.MoveSetItemTo] when it is dropped.
  *
  * Outside [reordering] every set shows this way ([DragSetRow]): a row has the handle, a small cover, the title and its
- * number, and its ⋮ ([onMore], [onNoteMore]); a tap opens the score ([onOpen]) and a long press drags the row as the
- * handle does. TalkBack moves a row with its actions instead of the arrows. A phone has no reorder mode; a tablet
+ * number, and its ⋮ ([onMore], [onNoteMore]); a tap opens the score ([onOpen]) and only a long press drags the row, by
+ * its handle too, so a scroll never moves a piece. A row held past the list's edge scrolls it. TalkBack moves a row with its actions instead of the arrows. A phone has no reorder mode; a tablet
  * (T4) shows each piece's place in the set.
  */
 @Composable
@@ -143,8 +151,40 @@ internal fun ReorderList(
             else -> 0f
         }
     }
+    val state = rememberLazyListState()
+    // Where the dragged row was on screen when it was picked up, and how far the finger has moved since.
+    var grabbedAt by remember { mutableFloatStateOf(0f) }
+    var travel by remember { mutableFloatStateOf(0f) }
+    var edgeScroll by remember { mutableStateOf<Job?>(null) }
+    /** How far the row in the hand is past the list's top (negative) or bottom edge, the way the finger took it. */
+    fun pastEdge(): Float {
+        if (dragging == null) return 0f
+        val info = state.layoutInfo
+        val top = grabbedAt + travel - info.viewportStartOffset
+        // Half a row may lie in the room a phone keeps clear for its floating button: the finger is still above it.
+        val below = grabbedAt + travel + rowPx - (info.viewportEndOffset - (info.afterContentPadding - rowPx / 2).coerceAtLeast(0f))
+        return if (travel < 0f && top < 0f) top else if (travel > 0f && below > 0f) below else 0f
+    }
+    /** While the row is held past an edge the list scrolls under it, faster further out, until it ends. */
+    fun scrollAtEdge() {
+        if (edgeScroll?.isActive == true || pastEdge() == 0f) return
+        edgeScroll = scope.launch {
+            var last = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val past = pastEdge()
+                if (past == 0f) break
+                val wanted = (past / rowPx).coerceIn(-1f, 1f) * EDGE_ROWS_PER_SECOND * rowPx * (now - last) / 1_000_000_000f
+                last = now
+                val scrolled = state.scrollBy(wanted)
+                // The row stays under the finger, so it passes the rows the list brings in.
+                if (dragging != null) offset += scrolled
+                if (scrolled == 0f) break
+            }
+        }
+    }
+    val moving = dragging != null || settling != null
     NotaeCard(modifier.fillMaxSize()) {
-        val state = rememberLazyListState()
         // A lazy list keeps its first row by key, so a dropped first row would scroll the list after it; the drop keeps
         // the list where it is instead.
         if (settling != null && order != orderAtDrop) {
@@ -167,17 +207,27 @@ internal fun ReorderList(
                     if (landed) shift.snapTo(0f) else shift.animateTo(roomFor, NotaeMotion.medium())
                 }
                 val lifted = dragged || settling == key
+                // The list may scroll the moving row's own place away: it stays composed, and so does its gesture.
+                val pinnable = LocalPinnableContainer.current
+                DisposableEffect(lifted, pinnable) {
+                    val pin = if (lifted) pinnable?.pin() else null
+                    onDispose { pin?.release() }
+                }
                 // The drag, from the handle at once or from the row after a long press.
                 val start = {
                     glide?.cancel()
                     settling = null
                     dragging = key
                     offset = 0f
+                    travel = 0f
+                    grabbedAt = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.offset?.toFloat() ?: 0f
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
                 val move = { amount: Float ->
                     val rows = (offset / rowPx).roundToInt()
                     offset += amount
+                    travel += amount
+                    scrollAtEdge()
                     if ((offset / rowPx).roundToInt() != rows) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                 }
                 val end = {
@@ -237,7 +287,9 @@ internal fun ReorderList(
                 // The row under the finger, or held after its drop, places itself; the others glide to their places.
                 // The frame the order arrives on, every row already shows where it lands: none glides there again.
                 val placed = Modifier
-                    .animateItem(placementSpec = if (lifted || landed) null else NotaeMotion.medium())
+                    // Not while a row moves: the rows make room themselves, and it would hold a row the new order puts above
+                    // the window at the top edge, over the first one.
+                    .then(if (moving) Modifier else Modifier.animateItem(placementSpec = NotaeMotion.medium()))
                     .zIndex(if (lifted) 1f else 0f)
                     .graphicsLayer {
                         translationY = when {
@@ -247,9 +299,10 @@ internal fun ReorderList(
                             landed -> 0f
                             else -> shift.value
                         }
+                        if (lifted) translationY += state.pinnedBy(index) * rowPx
                     }
                 if (pressRows) {
-                    DragSetRow(entry, index == 0, index == entries.lastIndex, onAction, handle, longPress, onOpen, onMore, onNoteMore, dragged, numbered = !phone, menu = menu, modifier = placed)
+                    DragSetRow(entry, index == 0, index == entries.lastIndex, onAction, longPress, onOpen, onMore, onNoteMore, dragged, numbered = !phone, menu = menu, modifier = placed)
                     return@itemsIndexed
                 }
                 ReorderRow(
@@ -275,6 +328,17 @@ internal fun ReorderList(
             Modifier.align(Alignment.TopEnd).padding(top = 8.dp, bottom = if (phone) FAB_CLEARANCE else 8.dp),
         )
     }
+}
+
+/**
+ * How many rows off its true place the list puts the row at [index]: a row kept composed while its place is scrolled
+ * away is laid out right beside the ones in view.
+ */
+private fun LazyListState.pinnedBy(index: Int): Int {
+    val visible = layoutInfo.visibleItemsInfo
+    val first = visible.firstOrNull()?.index ?: return 0
+    val last = visible.last().index
+    return if (index < first) index - (first - 1) else if (index > last) index - (last + 1) else 0
 }
 
 private enum class Arrow { UP, DOWN }
@@ -402,8 +466,7 @@ private fun ReorderRow(
 
 /**
  * A set's row: the handle, on a tablet the item's place in the set ([numbered]), a small cover (or a note's glyph), the
- * title and its number (or the note's text), and the ⋮. A piece opens on a tap; a long press anywhere on the row drags it ([longPress]), and the handle drags it at
- * once. TalkBack moves the row up and down with its actions. The score just opened is on accent-soft with its chip, so
+ * title and its number (or the note's text), and the ⋮. A piece opens on a tap; a long press anywhere on the row, its handle too, drags it ([longPress]). TalkBack moves the row up and down with its actions. The score just opened is on accent-soft with its chip, so
  * the place in the set is easy to find again.
  */
 @Composable
@@ -412,7 +475,6 @@ private fun DragSetRow(
     first: Boolean,
     last: Boolean,
     onAction: (Action) -> Unit,
-    handle: Modifier.() -> Modifier,
     longPress: Modifier.() -> Modifier,
     onOpen: (com.c2yz.notae.core.Row) -> Unit,
     onMore: (com.c2yz.notae.core.Row) -> Unit,
@@ -461,7 +523,7 @@ private fun DragSetRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val drag = stringResource(R.string.set_drag, title)
-        Box(Modifier.handle().size(48.dp).semantics { contentDescription = drag }, Alignment.Center) {
+        Box(Modifier.size(48.dp).semantics { contentDescription = drag }, Alignment.Center) {
             Icon(painterResource(R.drawable.ic_grip_vertical), null, Modifier.size(24.dp), tint = c.muted)
         }
         if (numbered) {

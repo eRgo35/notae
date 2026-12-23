@@ -126,7 +126,8 @@ class ReorderTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    // Tall enough that two rows down is still inside the list, which scrolls past its edge.
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun phone_set_view_reorders_by_long_press_drag() {
         show(Fixture.palmSunday())
         val row = with(density) { 80.dp.toPx() }
@@ -169,6 +170,123 @@ class ReorderTest {
         kyrie.performTouchInput { up() }
 
         assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+    }
+
+    /** Fourteen pieces on a phone, more than it shows at once; the core's answer to a drop arrives at once. */
+    private fun showLongSet() {
+        fun snapshot(rows: List<com.c2yz.notae.core.Row>): Snapshot {
+            val numbered = rows.mapIndexed { index, row -> row.copy(position = (index + 1).toUInt()) }
+            return Fixture.palmSunday().copy(rows = numbered, setEntries = numbered.map { SetEntry.Piece(it) })
+        }
+        var rows = (1..14).map { Fixture.palmRows[1].copy(title = "Piece $it", selectionId = "item-$it", itemId = "item-$it") }
+        show(snapshot(rows)) { action ->
+            actions += action
+            if (action is Action.MoveSetItemTo) {
+                val moving = rows.first { it.itemId == action.itemId }
+                rows = (rows - moving).toMutableList().apply { add(action.index.toInt(), moving) }
+                shown = snapshot(rows)
+            }
+        }
+    }
+
+    private fun topOf(title: String) = compose.onNodeWithContentDescription("Drag to reorder $title").getBoundsInRoot().top.value
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_drop_in_a_scrolled_long_set_leaves_the_list_where_it_was() {
+        showLongSet()
+        compose.onNodeWithTag(REORDER_TAG).performScrollToIndex(5)
+        val row = with(density) { 80.dp.toPx() }
+        val (six, seven, eight) = listOf(topOf("Piece 6"), topOf("Piece 7"), topOf("Piece 8"))
+
+        compose.onNodeWithContentDescription("Drag to reorder Piece 6").performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row))
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-6", 7u)), actions)
+        assertEquals(listOf(six, seven, eight), listOf(topOf("Piece 7"), topOf("Piece 8"), topOf("Piece 6")))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_row_held_past_the_edge_scrolls_a_long_set_to_its_end_and_back() {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 1")
+
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row * 5))
+        }
+        compose.waitForIdle()
+        // The list scrolled to its end under the finger, and the row is still in the hand.
+        compose.onNodeWithContentDescription("Drag to reorder Piece 14").assertExists()
+        assertEquals(emptyList<Action>(), actions)
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-1", 13u)), actions)
+        assertEquals(80f, topOf("Piece 1") - topOf("Piece 14"), 1f)
+
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, -row))
+            moveBy(Offset(0f, -row * 7))
+        }
+        compose.waitForIdle()
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(Action.MoveSetItemTo("item-1", 0u), actions.last())
+        assertEquals(80f, topOf("Piece 2") - topOf("Piece 1"), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_the_drop_moves_off_the_top_does_not_linger_there() {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 1")
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row))
+            moveBy(Offset(0f, row * 5))
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        handle.performTouchInput { up() }
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+
+        // The new order is in while the dropped row still glides: Piece 9 went up out of view and is not held at the edge.
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-1", 13u)), actions)
+        compose.onNodeWithContentDescription("Drag to reorder Piece 10").assertExists()
+        compose.onNodeWithContentDescription("Drag to reorder Piece 9").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_swipe_from_the_handle_scrolls_the_set_and_moves_nothing() {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+
+        compose.onNodeWithContentDescription("Drag to reorder Piece 4").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -row))
+            moveBy(Offset(0f, -row))
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(emptyList<Action>(), actions)
+        // Scrolled: the first piece is out of view.
+        compose.onNodeWithContentDescription("Drag to reorder Piece 1").assertDoesNotExist()
     }
 
     @Test

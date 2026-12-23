@@ -1021,10 +1021,11 @@ class ScreenMotionTest {
         val row = magnificat() - bounds(hasContentDescription("Drag to reorder Kyrie eleison")).single().top
         val atRest = magnificat()
 
-        // Kyrie eleison dragged down past Magnificat and the second Ave Maria: both glide up one row.
+        // Kyrie eleison, held until it lifts, dragged down past Magnificat and the second Ave Maria: both glide up one row.
         film("set-row-drag-phone") {
             handle.performTouchInput {
                 down(center)
+                advanceEventTime(1_000)
                 moveBy(Offset(0f, row))
                 moveBy(Offset(0f, row * 1.4f))
             }
