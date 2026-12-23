@@ -174,6 +174,11 @@ pub enum Action {
     ViewerPrevious,
     /// The viewer's "Next piece" in a set.
     ViewerNext,
+    /// The viewer scrolled to another piece of its set.
+    ViewerShow {
+        /// The set item now on screen.
+        item_id: String,
+    },
     /// The viewer's "Scores now open in Notae" hint was dismissed.
     ViewerHintSeen,
     /// Drawing ended, or the viewer moved on or closed, with changed drawings on a set item.

@@ -776,17 +776,15 @@ impl UiModel {
         }
     }
 
-    /// The drawings the viewer shows, and whether they are the set item's own ("In this set
+    /// The drawings the viewer shows on `row`, its score or one near it, and whether they are the set item's own ("In this set
     /// only"): the item's own, else its score's; outside a set, the score's. An item file that
     /// cannot be read shows nothing and stays set-only, so a save never goes to the score.
     #[must_use]
-    pub fn viewer_overlay(&self) -> (Option<Overlay>, bool) {
-        let (Some(state), Some(store)) = (self.viewer.as_ref(), self.overlays.as_ref()) else {
+    pub fn viewer_overlay(&self, row: &SearchRow) -> (Option<Overlay>, bool) {
+        let Some(store) = self.overlays.as_ref() else {
             return (None, false);
         };
-        if let (Some(set_id), Some(item_id)) =
-            (state.set_id.as_deref(), state.row.item_id.as_deref())
-        {
+        if let (Some(set_id), Some(item_id)) = (self.viewer_set_id(), row.item_id.as_deref()) {
             if let Some(own) = store.get(set_id, item_id) {
                 return (Some(own), true);
             }
@@ -795,10 +793,7 @@ impl UiModel {
                 return (None, true);
             }
         }
-        let marks = self
-            .viewer_row()
-            .and_then(|row| store.get_score(&row.note_key));
-        (marks, false)
+        (store.get_score(&row.note_key), false)
     }
 
     /// Removes an item from a set, with its drawings.
@@ -1090,6 +1085,35 @@ impl UiModel {
     pub fn viewer_place(&self) -> Option<viewer::SetPlace> {
         let item_id = self.viewer.as_ref()?.row.item_id.clone()?;
         viewer::place(&self.open_set_entries(), &item_id)
+    }
+
+    /// The pieces of the set around the viewer's, itself included, [`viewer::NEAR`] each way, in
+    /// the set's order; empty outside a set.
+    #[must_use]
+    pub fn viewer_near(&self) -> Vec<(SearchRow, viewer::SetPlace)> {
+        let Some(item_id) = self
+            .viewer
+            .as_ref()
+            .and_then(|state| state.row.item_id.as_deref())
+        else {
+            return Vec::new();
+        };
+        viewer::near(&self.open_set_entries(), item_id)
+    }
+
+    /// The viewer scrolled to the set's piece `item_id`; one not in its set changes nothing.
+    pub fn viewer_show(&mut self, item_id: &str) {
+        let Some(state) = &self.viewer else {
+            return;
+        };
+        if state.set_id.is_none() || state.row.item_id.as_deref() == Some(item_id) {
+            return;
+        }
+        let Some(row) = self.set_entry_row(item_id).filter(|row| !row.missing) else {
+            return;
+        };
+        let set_id = self.viewer_set_id().map(str::to_owned);
+        self.show_in_viewer(row, set_id);
     }
 
     /// Previous or Next piece: replaces the viewer's score, so Back still closes the viewer.

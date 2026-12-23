@@ -20,6 +20,7 @@ use crate::text::{self, Failure, RowStatus};
 use crate::thumbnails::ThumbnailCache;
 use crate::ui::browse;
 use crate::ui::search::{SearchRow, split_snippet};
+use crate::ui::viewer::SetPlace;
 use crate::ui::{OperationBanner, PickerRow, StartupPresentation, StorageStateKindView, UiModel};
 use crate::ui_prefs::{
     LibraryView, OpenScoresIn, ScoreSort, SetsSort, VersionChoice, ViewerLayout, ViewerPages,
@@ -64,6 +65,9 @@ pub struct Snapshot {
     pub details_over_search: bool,
     /// Notae's viewer, drawn over everything else while it is open.
     pub viewer: Option<Viewer>,
+    /// The pieces of the set around the viewer's, itself included, two each way, in the set's
+    /// order, so that the app can scroll on into them; empty outside a set.
+    pub viewer_near: Vec<Viewer>,
     /// The search field and scope.
     pub search: SearchBox,
     /// The operation banner.
@@ -1148,6 +1152,51 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
     });
     let status = model.status();
     let prefs = model.ui_prefs();
+    let viewer_of = |row: SearchRow, place: Option<SetPlace>, uri: String| {
+        let (overlay, overlay_set_only) = model.viewer_overlay(&row);
+        let modern_from_page = row.modern_from_page;
+        let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
+        let notes = row
+            .notation
+            .as_ref()
+            .map(|notation| viewer_notes(&row.note_key, notation));
+        let bar_notes = model
+            .bar_notes()
+            .of(&row.note_key)
+            .into_iter()
+            .map(|note| ViewerBarNote {
+                bar: note.bar,
+                text: note.text.clone(),
+                modified: note.modified,
+            })
+            .collect();
+        let row = lookup.row(row);
+        Viewer {
+            uri,
+            set_id: model.viewer_set_id().map(str::to_owned),
+            set_name: model
+                .viewer_set_id()
+                .and_then(|id| model.sets().get(id))
+                .map(|set| set.name.clone()),
+            has_previous: place.as_ref().is_some_and(|place| place.previous.is_some()),
+            has_next: place.as_ref().is_some_and(|place| place.next.is_some()),
+            set_position: place.map(|place| PositionOf {
+                position: count(place.position),
+                total: count(place.total),
+            }),
+            show_hint: model.viewer_hint_due(),
+            content_changed: overlay
+                .as_ref()
+                .is_some_and(|overlay| overlay.content_key != row.note_key),
+            overlay,
+            overlay_set_only,
+            row,
+            modern_from_page,
+            versions,
+            notes,
+            bar_notes,
+        }
+    };
     Snapshot {
         revision: extras.revision,
         screen: screen(model),
@@ -1197,52 +1246,17 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
         viewer: model
             .viewer_row()
             .zip(model.library_root_handle())
-            .map(|(row, uri)| {
-                let place = model.viewer_place();
-                let (overlay, overlay_set_only) = model.viewer_overlay();
-                let modern_from_page = row.modern_from_page;
-                let versions = viewer_versions(row.versions.as_deref(), row.page_sets.as_ref());
-                let notes = row
-                    .notation
-                    .as_ref()
-                    .map(|notation| viewer_notes(&row.note_key, notation));
-                let bar_notes = model
-                    .bar_notes()
-                    .of(&row.note_key)
+            .map(|(row, uri)| viewer_of(row, model.viewer_place(), uri)),
+        viewer_near: model
+            .library_root_handle()
+            .map(|uri| {
+                model
+                    .viewer_near()
                     .into_iter()
-                    .map(|note| ViewerBarNote {
-                        bar: note.bar,
-                        text: note.text.clone(),
-                        modified: note.modified,
-                    })
-                    .collect();
-                let row = lookup.row(row);
-                Viewer {
-                    uri,
-                    set_id: model.viewer_set_id().map(str::to_owned),
-                    set_name: model
-                        .viewer_set_id()
-                        .and_then(|id| model.sets().get(id))
-                        .map(|set| set.name.clone()),
-                    has_previous: place.as_ref().is_some_and(|place| place.previous.is_some()),
-                    has_next: place.as_ref().is_some_and(|place| place.next.is_some()),
-                    set_position: place.map(|place| PositionOf {
-                        position: count(place.position),
-                        total: count(place.total),
-                    }),
-                    show_hint: model.viewer_hint_due(),
-                    content_changed: overlay
-                        .as_ref()
-                        .is_some_and(|overlay| overlay.content_key != row.note_key),
-                    overlay,
-                    overlay_set_only,
-                    row,
-                    modern_from_page,
-                    versions,
-                    notes,
-                    bar_notes,
-                }
-            }),
+                    .map(|(row, place)| viewer_of(row, Some(place), uri.clone()))
+                    .collect()
+            })
+            .unwrap_or_default(),
         selection: model.selected_row().map(|row| {
             let neighbours = model.preview_neighbours();
             Selection {

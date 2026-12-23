@@ -42,12 +42,43 @@ pub fn place(entries: &[SetEntry], item_id: &str) -> Option<SetPlace> {
     let index = pieces
         .iter()
         .position(|row| row.item_id.as_deref() == Some(item_id))?;
-    Some(SetPlace {
+    Some(place_at(&pieces, index))
+}
+
+/// The place of the piece at `index`, which is in `pieces`.
+fn place_at(pieces: &[&SearchRow], index: usize) -> SetPlace {
+    SetPlace {
         previous: index
             .checked_sub(1)
             .and_then(|before| pieces.get(before).map(|row| (*row).clone())),
         next: pieces.get(index + 1).map(|row| (*row).clone()),
         position: index + 1,
         total: pieces.len(),
-    })
+    }
+}
+
+/// How many pieces each way of the viewer's the app gets, to scroll on into them.
+pub const NEAR: usize = 2;
+
+/// The pieces around `item_id` in the set and their places, [`NEAR`] each way, itself included.
+#[must_use]
+pub fn near(entries: &[SetEntry], item_id: &str) -> Vec<(SearchRow, SetPlace)> {
+    let pieces: Vec<&SearchRow> = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            SetEntry::Piece(row) if !row.missing || row.item_id.as_deref() == Some(item_id) => {
+                Some(row)
+            }
+            _ => None,
+        })
+        .collect();
+    let Some(at) = pieces
+        .iter()
+        .position(|row| row.item_id.as_deref() == Some(item_id))
+    else {
+        return Vec::new();
+    };
+    (at.saturating_sub(NEAR)..pieces.len().min(at + NEAR + 1))
+        .map(|index| (pieces[index].clone(), place_at(&pieces, index)))
+        .collect()
 }

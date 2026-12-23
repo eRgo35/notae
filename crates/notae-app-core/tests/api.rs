@@ -2491,6 +2491,47 @@ fn back_closes_the_viewer_first() {
 }
 
 #[test]
+fn the_viewer_gets_the_pieces_near_it_and_follows_a_scroll_into_one() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(
+        dir.path(),
+        library_platform(&["Ave Maria", "Barka", "Credo", "Dona"]),
+    );
+    let rows = set_with_a_note_and_a_missing_piece(&harness);
+    open(&harness, &rows[0]);
+    let near = |harness: &Harness| {
+        harness
+            .core
+            .snapshot()
+            .viewer_near
+            .into_iter()
+            .map(|viewer| {
+                let place = viewer.set_position.expect("place");
+                (viewer.row.title, place.position)
+            })
+            .collect::<Vec<_>>()
+    };
+    let all = [("Ave Maria", 1), ("Barka", 2), ("Dona", 3)]
+        .map(|(title, place)| (title.to_owned(), place));
+    assert_eq!(
+        near(&harness),
+        all,
+        "without the note and the missing piece"
+    );
+
+    let item_id = rows[1].item_id.clone().expect("item");
+    harness.core.dispatch(Action::ViewerShow { item_id });
+    let shown = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(shown.row.title, "Barka");
+    assert_eq!(near(&harness), all);
+    harness.core.dispatch(Action::ViewerShow {
+        item_id: "none".to_owned(),
+    });
+    let kept = harness.core.snapshot().viewer.expect("viewer");
+    assert_eq!(kept.row.title, "Barka", "an unknown piece changes nothing");
+}
+
+#[test]
 fn next_skips_notes_and_missing_pieces() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(

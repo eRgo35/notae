@@ -1277,6 +1277,7 @@ impl CoreState {
             }
             Action::ViewerPrevious => model.viewer_step(false),
             Action::ViewerNext => model.viewer_step(true),
+            Action::ViewerShow { item_id } => model.viewer_show(&item_id),
             Action::ViewerHintSeen => log_prefs(model.viewer_hint_seen()),
             Action::SaveOverlay {
                 set_id,

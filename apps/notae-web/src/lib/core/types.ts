@@ -18,6 +18,7 @@ export type Snapshot = {
   selection: Selection | null;
   details_over_search: boolean;
   viewer: Viewer | null;
+  viewer_near: Viewer[];
   search: SearchBox;
   banner: Banner;
   rescan_enabled: boolean;
@@ -462,6 +463,7 @@ export type Action =
   | { type: 'CloseViewer' }
   | { type: 'ViewerPrevious' }
   | { type: 'ViewerNext' }
+  | { type: 'ViewerShow'; item_id: string }
   | { type: 'ViewerHintSeen' }
   | { type: 'SaveOverlay'; set_id: string; item_id: string; overlay: Overlay }
   | { type: 'SaveScoreOverlay'; note_key: string; overlay: Overlay }
@@ -562,6 +564,7 @@ export const SNAPSHOT_KEYS = [
   'selection',
   'details_over_search',
   'viewer',
+  'viewer_near',
   'search',
   'banner',
   'rescan_enabled',
