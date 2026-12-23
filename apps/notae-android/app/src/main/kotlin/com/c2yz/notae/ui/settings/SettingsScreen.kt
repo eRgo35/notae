@@ -115,7 +115,10 @@ import com.c2yz.notae.ui.setup.ZipImportDialog
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
+import com.c2yz.notae.ui.viewer.NotationSizeRow
+import com.c2yz.notae.ui.viewer.NotationStepper
 import com.c2yz.notae.ui.viewer.VIEWER_PERCENTS
+import com.c2yz.notae.ui.viewer.notationStep
 
 /** The build's version name and git identity, for the About page. */
 data class AboutInfo(val version: String, val build: String)
@@ -532,7 +535,8 @@ private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, chosen: Boolean?, onCli
 
 /**
  * Opening scores: Notae / Line by line / Other app (Notae's viewer without or with native notation, or the system's
- * PDF app), White page, and the viewer's Default scale, which keeps the viewer's layout and pages.
+ * PDF app), White page, the viewer's Default scale, which keeps the viewer's layout and pages, and the Notation size of Line by
+ * line.
  */
 @Composable
 private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit, sizeWith: List<String>) {
@@ -564,6 +568,14 @@ private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit, s
                 onAction(Action.SetViewerLook(layout.viewerLayout, layout.viewerPages, scales[it]))
             }
         }
+        RowDivider()
+        // The size every score opens at line by line, as the viewer's View menu sets it.
+        val size = layout.notationSize.toInt()
+        NotationSizeRow(
+            NotationStepper(size, notationStep(size, larger = false), notationStep(size, larger = true)),
+            { onAction(Action.SetNotationSize(it.toUShort())) },
+            start = ROW_INSET,
+        )
     }
 }
 

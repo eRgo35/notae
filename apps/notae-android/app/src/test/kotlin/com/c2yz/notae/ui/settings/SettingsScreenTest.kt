@@ -65,6 +65,7 @@ import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
+import com.c2yz.notae.ui.viewer.notationStep
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -220,6 +221,23 @@ class SettingsScreenTest {
         compose.onNode(hasText("White page") and isToggleable()).assertIsOn().performClick()
 
         assertEquals(listOf<Action>(Action.SetWhitePaper(true), Action.SetWhitePaper(false)), actions)
+    }
+
+    @Test
+    fun notation_size_steps_the_line_by_line_default() {
+        show(settings().withLayout { it.copy(notationSize = 65u) })
+        open("Opening scores")
+
+        compose.onNodeWithText("Notation size").assertIsDisplayed()
+        compose.onNodeWithText("65%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Larger notation").performClick()
+        val larger = notationStep(65, larger = true)!!.toUShort()
+        assertEquals(listOf<Action>(Action.SetNotationSize(larger)), actions)
+        shown = settings().withLayout { it.copy(notationSize = larger) }
+        compose.waitForIdle()
+        compose.onNodeWithText("$larger%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Smaller notation").performClick()
+        assertEquals(Action.SetNotationSize(65u), actions.last())
     }
 
     @Test

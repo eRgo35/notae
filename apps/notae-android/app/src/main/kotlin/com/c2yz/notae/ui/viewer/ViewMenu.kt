@@ -352,10 +352,10 @@ private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** "Notation size" with − and + round buttons around the percentage, as One UI's text size stepper. */
 @Composable
-private fun NotationSizeRow(stepper: NotationStepper, onSize: (Int) -> Unit) {
+internal fun NotationSizeRow(stepper: NotationStepper, onSize: (Int) -> Unit, start: Dp = 16.dp) {
     val c = NotaeTheme.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = start, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.viewer_view_notation_size), Modifier.weight(1f), color = c.foreground, fontSize = 16.sp)

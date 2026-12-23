@@ -9,6 +9,19 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Android: Settings, Opening scores has the Notation size every score opens at line by line (#251).
+
+### Changed
+
+- Android: a piece in a set moves only after a long press, by its handle too, so a scroll no longer moves one by accident (#249).
+
+### Fixed
+
+- Android: a piece held at the edge of a long set scrolls the list, and no row flickers over the first one after a drop (#249).
+- Android: a new search in Add pieces shows its first result (#250).
+
 ## [0.24.3] - 2026-12-22
 
 See [`docs/release-notes/v0.24.3.md`](docs/release-notes/v0.24.3.md).
