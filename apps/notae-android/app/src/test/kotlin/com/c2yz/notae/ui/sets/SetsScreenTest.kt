@@ -275,6 +275,28 @@ class SetsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_new_picker_search_shows_its_first_result() {
+        fun row(n: Int) = PickerRow(noteKey = "key-$n", title = "Piece $n", number = "$n", composer = null, thumbnail = null, inSet = false, added = false)
+        val all = (1..40).map(::row)
+        fun picker(query: String, rows: List<PickerRow>) = Fixture.palmSunday().copy(addPicker = AddPicker(query, rows, 0u))
+        show(picker("", all))
+        compose.onNodeWithTag(PICKER_LIST_TAG).performScrollToIndex(20)
+        compose.onNodeWithText("Piece 21").assertIsDisplayed()
+
+        // The row that was on top is still among the results, so the list would stay at it.
+        shown = picker("p", all.filterIndexed { index, _ -> index % 2 == 0 })
+        compose.waitForIdle()
+        compose.onNodeWithText("Piece 1").assertIsDisplayed()
+
+        // Adding a piece is not a new search: the list stays.
+        compose.onNodeWithTag(PICKER_LIST_TAG).performScrollToIndex(10)
+        shown = picker("p", all.filterIndexed { index, _ -> index % 2 == 0 }.map { if (it.noteKey == "key-21") it.copy(added = true) else it })
+        compose.waitForIdle()
+        compose.onNodeWithText("Piece 21").assertIsDisplayed()
+    }
+
+    @Test
     fun picker_untoggle_removes_only_session_item() {
         val dir = Files.createTempDirectory("notae-picker").toFile()
         val core = testCore(dir.path, Scores(listOf("Ave Maria", "Barka")), NoListener)

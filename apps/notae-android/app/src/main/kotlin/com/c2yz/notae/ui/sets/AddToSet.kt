@@ -1,5 +1,6 @@
 package com.c2yz.notae.ui.sets
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.c2yz.notae.ui.library.NOTE_LINES
 
 import androidx.compose.foundation.BorderStroke
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -172,6 +174,8 @@ private fun NewSetRow(onClick: () -> Unit) {
     }
 }
 
+internal const val PICKER_LIST_TAG = "add-picker-list"
+
 /**
  * 0.3.0's `AddPiecesDialog` with its two tabs. **Pieces**: its own search field, the library's rows or the hits
  * with an add/added button each, or "No scores here", then "N added at the end of the set" and Done. A tap outside
@@ -231,7 +235,16 @@ internal fun AddPickerDialog(picker: AddPicker, onAction: (Action) -> Unit) {
                     if (picker.rows.isEmpty()) {
                         Text(stringResource(R.string.library_empty_composer), Modifier.align(Alignment.Center), color = c.muted, fontSize = 15.sp)
                     } else {
-                        LazyColumn(Modifier.fillMaxSize()) {
+                        // A new search, and the results that answer it a moment later, start at the first one: the list
+                        // would otherwise stay at the row that was on top.
+                        val list = rememberLazyListState()
+                        val results = picker.query to picker.rows.map { it.noteKey }
+                        var last by remember { mutableStateOf(results) }
+                        if (last != results) {
+                            list.requestScrollToItem(0)
+                            last = results
+                        }
+                        LazyColumn(Modifier.testTag(PICKER_LIST_TAG).fillMaxSize(), state = list) {
                             items(picker.rows, key = { it.noteKey }) { row ->
                                 Box(Modifier.animateItem()) { PickerEntry(row) { onAction(Action.ToggleAddPickerPiece(row.noteKey)) } }
                             }
