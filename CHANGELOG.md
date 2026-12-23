@@ -15,6 +15,7 @@ The hand-written release notes for each version live in
 
 ### Changed
 
+- Android: a set read line by line, or with its pages scrolled, is one column: scrolling goes on into the next piece, under a rule with its place in the set, and a tap at the edge only scrolls. A piece without lines shows its pages there. Turned pages stay as they were (#252).
 - Android: a piece in a set moves only after a long press, by its handle too, so a scroll no longer moves one by accident (#249).
 
 ### Fixed

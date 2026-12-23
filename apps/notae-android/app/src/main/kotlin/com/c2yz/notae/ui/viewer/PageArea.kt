@@ -67,6 +67,12 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.platform.PageSource
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -134,15 +140,7 @@ fun PageArea(
     overlay: @Composable (pageIndex: Int) -> Unit = {},
 ) {
     val rows = remember(source, look.twoPages) { rowsFor(source.pageCount, look.twoPages) }
-    DisposableEffect(keys) {
-        keys.shown = true
-        onDispose {
-            keys.shown = false
-            keys.answer = { false }
-        }
-    }
-    LaunchedEffect(Unit) { keys.focus.requestFocus() }
-    val focused = modifier.focusRequester(keys.focus).focusable().onKeyEvent(keys::handle)
+    val focused = modifier.answering(keys)
     val reading by rememberUpdatedState(page)
     val report by rememberUpdatedState(onPage)
     val shown = remember(rows) { { first: Int -> if (reading !in rows[rowOf(first, rows)]) report(first) } }
@@ -159,6 +157,20 @@ fun PageArea(
             PagedRows(source, rows, look, rowOf(page, rows), shown, onToggleBars, { beyond(it) }, focused, zoom, keys, overlay)
         }
     }
+}
+
+/** The pages that [keys] move, focused as they come. */
+@Composable
+internal fun Modifier.answering(keys: PageKeys): Modifier {
+    DisposableEffect(keys) {
+        keys.shown = true
+        onDispose {
+            keys.shown = false
+            keys.answer = { false }
+        }
+    }
+    LaunchedEffect(Unit) { keys.focus.requestFocus() }
+    return focusRequester(keys.focus).focusable().onKeyEvent(keys::handle)
 }
 
 /** 1 for Space, -1 for Shift+Space. */
@@ -432,11 +444,54 @@ private fun ScrolledRows(
     overlay: @Composable (pageIndex: Int) -> Unit,
 ) {
     val list = remember(rows) { LazyListState(initialRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0))) }
-    val scope = rememberCoroutineScope()
     val report by rememberUpdatedState(onPage)
-    // At the end of the score the last row may be too short to reach the top: then it is the row being read.
-    val shownRow = { if (!list.canScrollForward && list.canScrollBackward) rows.lastIndex else list.firstVisibleItemIndex }
-    LaunchedEffect(list) { snapshotFlow { shownRow() }.collect { row -> rows.getOrNull(row)?.let { report(it.first) } } }
+    LaunchedEffect(list) { snapshotFlow { list.shownRow(rows.lastIndex) }.collect { row -> rows.getOrNull(row)?.let { report(it.first) } } }
+    ScrolledParts(listOf(SheetPart("", source, rows, look, overlay = overlay)), list, onToggleBars, onBeyond, modifier, zoom, keys)
+}
+
+/** The row being read: at the end the last one, up to [last], which may be too short to reach the top. */
+private fun LazyListState.shownRow(last: Int): Int = if (!canScrollForward && canScrollBackward) last else firstVisibleItemIndex
+
+/**
+ * A score in a scrolled column: the [rows] of [source]'s pages in [look], under [heading], each page with its [overlay];
+ * or, when it could not be opened, only the [message]. [key] tells it from the column's other parts.
+ */
+internal class SheetPart(
+    val key: String,
+    val source: PageSource?,
+    val rows: List<IntRange>,
+    val look: ViewLook,
+    val heading: (@Composable () -> Unit)? = null,
+    val message: String? = null,
+    val overlay: @Composable (pageIndex: Int) -> Unit = {},
+) {
+    /** Its items in the column: its rows, or one for the message. */
+    val size: Int get() = rows.size.coerceAtLeast(1)
+
+    fun itemKey(row: Int): String = "$key:${rows.getOrNull(row)?.first ?: 0}"
+}
+
+/** The key of the [SheetPart] the column's item [itemKey] is of. */
+internal fun partKey(itemKey: Any): String = itemKey.toString().substringBeforeLast(':')
+
+/** [parts] one under another in one column, which [list] scrolls and every part zooms with. */
+@Composable
+internal fun ScrolledParts(
+    parts: List<SheetPart>,
+    list: LazyListState,
+    onToggleBars: () -> Unit,
+    onBeyond: (Int) -> Unit,
+    modifier: Modifier,
+    zoom: PageZoom,
+    keys: PageKeys,
+) {
+    // Each item's part and its row there.
+    val items = parts.flatMapIndexed { at, part -> List(part.size) { at to it } }
+    val last by rememberUpdatedState(items.lastIndex)
+    val anyLines = parts.any { it.look.lines }
+    val whitePaper = parts.any { it.look.whitePaper }
+    val scope = rememberCoroutineScope()
+    val shownRow = { list.shownRow(last) }
     // Turns under way, and the row they go to: a quick next turn goes on from it. Meanwhile the list leaves touches to
     // the taps, as the pager does.
     var turning by remember(list) { mutableIntStateOf(0) }
@@ -474,7 +529,7 @@ private fun ScrolledRows(
             // Back from part way down a row goes to that row's top first.
             if (by < 0 && first == list.firstVisibleItemIndex && list.firstVisibleItemScrollOffset > 0) first + 1 else first
         }
-        val next = (from + by).coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+        val next = (from + by).coerceIn(0, last.coerceAtLeast(0))
         if (turning > 0 && next == from) onBeyond(by)
         target = next
         turning++
@@ -486,7 +541,9 @@ private fun ScrolledRows(
             }
         }
     }
-    val turn = if (look.lines) scrollWindow else turnRow
+    val turn = if (anyLines) scrollWindow else turnRow
+    // The taps stay while the column goes on into other pieces.
+    val tapped by rememberUpdatedState(turn)
     val step = with(LocalDensity.current) { KEY_STEP.toPx() }
     SideEffect {
         keys.answer = answer@{ event ->
@@ -500,36 +557,49 @@ private fun ScrolledRows(
                 Key.Spacebar -> scrollWindow(event.spaceWay())
                 Key.MoveHome -> scope.launch { list.scrollToItem(0) }
                 // An offset past the end stops at it, so a last row taller than the window shows its bottom.
-                Key.MoveEnd -> scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0), Int.MAX_VALUE) }
+                Key.MoveEnd -> scope.launch { list.scrollToItem(last.coerceAtLeast(0), Int.MAX_VALUE) }
                 else -> return@answer false
             }
             true
         }
     }
     val dpi = screenDpi()
-    val spacing = if (look.lines) 0.dp else PAGE_GAP
+    val spacing = if (anyLines) 0.dp else PAGE_GAP
     val gap = with(LocalDensity.current) { spacing.toPx() }
     val linesMax = with(LocalDensity.current) { LINES_MAX_WIDTH.toPx() }
     val pxPerDp = LocalDensity.current.density
     val ink = NotaeTheme.colors.foreground
-    val tint = remember(look.lines, look.whitePaper, ink) { if (look.lines && !look.whitePaper) inkFilter(ink) else null }
-    BoxWithConstraints(modifier.fillMaxSize().then(if (look.whitePaper) Modifier.background(Color.White) else Modifier)) {
+    val inked = remember(ink) { inkFilter(ink) }
+    BoxWithConstraints(modifier.fillMaxSize().then(if (whitePaper) Modifier.background(Color.White) else Modifier)) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
-        val linesWidth = if (look.lineDp > 0f) look.lineDp * pxPerDp else minOf(area.width, linesMax)
-        val fitted = if (look.lines) Size(linesWidth, Float.POSITIVE_INFINITY) else area
-        val sizes = remember(rows, look, fitted, gap, dpi) { RowSizes(source, rows, look, fitted, gap, dpi) }
-        val widest = sizes.base.maxOfOrNull { it.width } ?: 0f
+        val sizes = parts.map { part ->
+            key(part.key) {
+                remember(part.source, part.rows, part.look, area, gap, dpi, linesMax) {
+                    part.source?.let { source ->
+                        // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
+                        val linesWidth = if (part.look.lineDp > 0f) part.look.lineDp * pxPerDp else minOf(area.width, linesMax)
+                        val fitted = if (part.look.lines) Size(linesWidth, Float.POSITIVE_INFINITY) else area
+                        RowSizes(source, part.rows, part.look, fitted, gap, dpi)
+                    }
+                }
+            }
+        }
         // A page of lines wider than the window loses its blank sides first, so the notes stay centred without a pan.
-        val cut = (widest - area.width).coerceIn(0f, 2 * look.blankDp * pxPerDp)
+        val widest = parts.indices.maxOfOrNull { at ->
+            val width = sizes[at]?.base?.maxOfOrNull { it.width } ?: 0f
+            width - (width - area.width).coerceIn(0f, 2 * parts[at].look.blankDp * pxPerDp)
+        } ?: 0f
+        val sizesOf = { index: Int -> items.getOrNull(index)?.let { (at, row) -> sizes[at]?.let { it to row } } }
         // Rows are centred in the content, as wide as the widest row or the area. Across, it is panned by zoom.offset.x.
-        val contentWidth = { factor: Float -> maxOf(area.width, (widest - cut) * factor) }
+        val contentWidth = { factor: Float -> maxOf(area.width, widest * factor) }
         val across = { clampPan(zoom.offset.x, contentWidth(zoom.factor), area.width) }
-        LaunchedEffect(sizes) { snapshotFlow { sizes.percent(list.firstVisibleItemIndex, zoom.factor) }.collect { zoom.percent = it } }
+        LaunchedEffect(sizes) {
+            snapshotFlow { sizesOf(list.firstVisibleItemIndex)?.let { (size, row) -> size.percent(row, zoom.factor) } }.collect { percent -> percent?.let { zoom.percent = it } }
+        }
         val onPinch = remember(list, sizes) {
             { centroid: Offset, change: Float, pan: Offset ->
                 val old = zoom.factor
-                val new = (old * change).coerceIn(sizes.bounds(list.firstVisibleItemIndex))
+                val new = (old * change).coerceIn(sizesOf(list.firstVisibleItemIndex)?.let { (size, row) -> size.bounds(row) } ?: old..old)
                 val k = new / old
                 // The point under the fingers before the move, from the content's centre line, grows by k and stays put.
                 val fromCentre = centroid.x - pan.x - (contentWidth(old) / 2f - across())
@@ -552,7 +622,7 @@ private fun ScrolledRows(
                 .fillMaxSize()
                 .clipToBounds()
                 .pinchZoom(onPinch)
-                .pageTaps(turn, onToggleBars) { zoom.reset() }
+                .pageTaps({ tapped(it) }, onToggleBars) { zoom.reset() }
                 .scrollable(panAcross, Orientation.Horizontal),
         ) {
             LazyColumn(
@@ -568,25 +638,40 @@ private fun ScrolledRows(
                 verticalArrangement = Arrangement.spacedBy(spacing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                items(rows.size, key = { rows[it].first }) { index ->
-                    val row = rows[index]
-                    val aspects = row.map(source::pageAspect)
-                    val base = sizes.of(index)
-                    val fitBoxes = pageBoxes(aspects, base, gap)
-                    Box(
-                        Modifier.layout { measurable, _ ->
-                            val size = base * zoom.factor
-                            val width = size.width.roundToInt()
-                            val height = size.height.roundToInt()
-                            val placeable = measurable.measure(Constraints.fixed(width, height))
-                            layout(width, height) { placeable.place(0, 0) }
-                        },
-                    ) {
-                        aspects.indices.forEach { at ->
-                            PageBox(source, row.first + at, renderWidth(fitBoxes[at].width, zoomed, aspects[at], area.width), overlay, look.lines, tint) {
-                                pageBoxes(aspects, base * zoom.factor, gap * zoom.factor)[at]
+                items(items.size, key = { items[it].let { (at, row) -> parts[at].itemKey(row) } }) { index ->
+                    val (at, rowAt) = items[index]
+                    val part = parts[at]
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (rowAt == 0) part.heading?.invoke()
+                        val source = part.source
+                        val size = sizes[at]
+                        if (source == null || size == null) {
+                            part.message?.let { Text(it, Modifier.padding(24.dp), color = NotaeTheme.colors.error, fontSize = 15.sp) }
+                            return@Column
+                        }
+                        val row = part.rows.getOrNull(rowAt) ?: return@Column
+                        val lines = part.look.lines
+                        val aspects = row.map(source::pageAspect)
+                        val base = size.of(rowAt)
+                        val fitBoxes = pageBoxes(aspects, base, gap)
+                        Box(
+                            Modifier.layout { measurable, _ ->
+                                val scaled = base * zoom.factor
+                                val width = scaled.width.roundToInt()
+                                val height = scaled.height.roundToInt()
+                                val placeable = measurable.measure(Constraints.fixed(width, height))
+                                layout(width, height) { placeable.place(0, 0) }
+                            },
+                        ) {
+                            aspects.indices.forEach { page ->
+                                val tint = inked.takeIf { lines && !part.look.whitePaper }
+                                PageBox(source, row.first + page, renderWidth(fitBoxes[page].width, zoomed, aspects[page], area.width), part.overlay, lines, tint) {
+                                    pageBoxes(aspects, base * zoom.factor, gap * zoom.factor)[page]
+                                }
                             }
                         }
+                        // Among lines, which have no gaps, a score's pages keep theirs.
+                        if (anyLines && !lines) Spacer(Modifier.height(PAGE_GAP))
                     }
                 }
             }

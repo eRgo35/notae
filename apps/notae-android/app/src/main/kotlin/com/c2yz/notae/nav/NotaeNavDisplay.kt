@@ -429,9 +429,9 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
     is Route.Viewer -> NavEntry(key, contentKey = VIEWER_CONTENT_KEY) {
         val (snapshot, onAction) = shownFor(key, shown)
         // Closed, the score leaves the snapshot at once: the last one is kept while the screen slides out (#248).
-        val last = remember { arrayOfNulls<Viewer>(1) }
-        snapshot.viewer?.let { last[0] = it }
-        last[0]?.let { ScreenFrame(motion) { ViewerScreen(it, onAction, layout = snapshot.layout) } }
+        val last = remember { arrayOfNulls<Pair<Viewer, List<Viewer>>>(1) }
+        snapshot.viewer?.let { last[0] = it to snapshot.viewerNear }
+        last[0]?.let { (viewer, near) -> ScreenFrame(motion) { ViewerScreen(viewer, onAction, layout = snapshot.layout, near = near) } }
     }
     // backStackFor puts only routes on the stack.
     else -> placeholder(key, R.string.screen_loading)

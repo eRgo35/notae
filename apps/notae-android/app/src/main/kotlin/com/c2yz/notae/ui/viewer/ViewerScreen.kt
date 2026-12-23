@@ -128,6 +128,10 @@ import kotlinx.coroutines.withContext
  * A drawing with a bar map ([LineFile.bars], read with [readFile]) takes notes on bars ([BarNotesLayer]): Note arms one
  * tap on a bar, a long press on a bar does the same, and Notes · N lists them (a panel beside the lines on a wide window,
  * else a sheet). On a phone the two buttons sit in a bar under the lines. Without a bar map nothing of this shows.
+ *
+ * With [near], the pieces of the set around this one, a set read line by line or with its pages scrolled is one column
+ * ([SetColumn]): scrolling goes on into the next piece, and the core hears which one is on screen. Turned pages, and
+ * a score outside a set, stay as above.
  */
 @Composable
 fun ViewerScreen(
@@ -135,6 +139,7 @@ fun ViewerScreen(
     onAction: (Action) -> Unit,
     openPages: PageSourceFactory? = null,
     layout: LayoutPrefs? = null,
+    near: List<Viewer> = emptyList(),
     readFile: LibraryTextReader? = null,
 ) {
     val stylusSeen = layout?.stylusSeen ?: false
@@ -165,7 +170,9 @@ fun ViewerScreen(
         onDispose { view.keepScreenOn = false }
     }
     // The piece on screen: the set item (a set may hold the same score twice), else the score.
-    val piece = viewer.row.itemId ?: viewer.row.noteKey
+    val piece = viewer.piece
+    // What stays while the viewer goes through a set: the set, or without one (or alone in it) the piece.
+    val kept = viewer.setId?.takeIf { near.size > 1 } ?: piece
     val configuration = LocalConfiguration.current
     val look = resolveLook(
         stored.first,
@@ -179,15 +186,24 @@ fun ViewerScreen(
     // whole score and All pages; a version without them shows its pages. Not offered before the PDF opened, so a PDF that
     // cannot be opened says so. On by the setting unless the piece has hand drawings, which belong to the PDF; the View
     // menu's switch and Draw decide for the piece on screen.
-    val hasLines = viewer.notes?.byVersion.orEmpty().isNotEmpty()
-    val handDrawn = viewer.overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
+    val hasLines = viewer.hasLines
+    val handDrawn = viewer.handDrawn
     val nativeNotation = layout?.nativeNotation ?: false
     // White background is paper-white notes in the dark theme; the light theme's background is already light, so there it
     // is neither offered nor applied.
     val darkTheme = NotaeTheme.dark
     val whitePaper = darkTheme && layout?.whitePaper == true
-    var linesChosen by rememberSaveable(piece) { mutableStateOf<Boolean?>(null) }
-    val linesOn = linesChosen ?: (nativeNotation && !handDrawn)
+    // In a set the switch is for all of it, and Draw for the piece alone.
+    var setLines by rememberSaveable(kept) { mutableStateOf<Boolean?>(null) }
+    var pieceLines by rememberSaveable(kept) { mutableStateOf(emptyMap<String, Boolean>()) }
+    val linesFor = { of: Viewer -> pieceLines[of.piece] ?: ((setLines ?: nativeNotation) && !of.handDrawn) }
+    val linesOn = linesFor(viewer)
+    // A set scrolls as one column when it is read line by line, once a piece near has lines, or its pages are scrolled.
+    var anyLines by rememberSaveable(kept) { mutableStateOf(false) }
+    if (!anyLines && near.any { it.hasLines }) anyLines = true
+    val linesColumn = near.size > 1 && anyLines && setLines ?: nativeNotation
+    val column = near.size > 1 && (linesColumn || look.scroll)
+    val columnState = rememberSaveable(kept, saver = SetColumnState.Saver) { SetColumnState() }
     // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
     var tooWideFiles by remember(piece) { mutableStateOf(emptySet<String>()) }
     val linesFiles = viewer.notes?.takeIf { source != null }?.byVersion?.getOrNull(if (range != null) version ?: 0 else 0).orEmpty()
@@ -195,7 +211,7 @@ fun ViewerScreen(
     // The notes' size, as a part of their printed size: the stored notation size, then as pinched; a pinch past another
     // width's drawing takes it. The drawing is the widest whose lines fit the window less its side margins at that size.
     val notationSize = layout?.notationSize?.toInt() ?: DEFAULT_NOTATION_SIZE
-    var linesZoom by rememberSaveable(piece, notationSize) { mutableFloatStateOf(notationSize / 100f) }
+    var linesZoom by rememberSaveable(kept, notationSize) { mutableFloatStateOf(notationSize / 100f) }
     val windowDp = configuration.screenWidthDp.toFloat()
     val roomDp = lineRoomDp(windowDp)
     val linesFile = pickLineFile(linesFiles, roomDp, linesZoom)
@@ -229,7 +245,7 @@ fun ViewerScreen(
     val parts = viewer.versions to viewer.modernFromPage
     var page by rememberSaveable(piece, choice.takeIf { viewer.versions.isNotEmpty() || viewer.modernFromPage != null }, parts) { mutableIntStateOf(0) }
     var bars by remember { mutableStateOf(true) }
-    val zoom = remember(piece, choice) { PageZoom() }
+    val zoom = remember(kept, choice) { PageZoom() }
     var viewMenu by remember { mutableStateOf(false) }
     var notes by remember(piece) { mutableStateOf(false) }
     // Drawing: the session while drawing mode is on, saved when it ends, on Previous/Next and on leaving.
@@ -265,8 +281,10 @@ fun ViewerScreen(
     }
     val keptOnPdf = stringResource(R.string.viewer_lines_has_drawings)
     LaunchedEffect(piece) {
+        // In a column the rule over the piece says it.
+        if (column) return@LaunchedEffect
         arrival?.let(showCue)
-        if (nativeNotation && hasLines && handDrawn && linesChosen == null) {
+        if (nativeNotation && hasLines && handDrawn && setLines == null && piece !in pieceLines) {
             // After the piece's cue has faded.
             if (arrival != null) delay(CUE_MILLIS + CUE_GAP_MILLIS)
             showCue(keptOnPdf)
@@ -293,7 +311,7 @@ fun ViewerScreen(
                 linesDrawn = file
             }
         }) {
-            linesChosen = false
+            pieceLines = pieceLines + (piece to false)
             showCue(linesFailed)
         }
     }
@@ -372,9 +390,20 @@ fun ViewerScreen(
     DisposableEffect(piece) {
         onDispose { save(session) }
     }
+    // The piece before or after, from the one a turn under way goes to.
+    val stepColumn = { by: Int ->
+        val from = near.indexOfFirst { it.piece == (columnState.target?.first ?: piece) }
+        near.getOrNull(from + by)?.takeIf { from >= 0 }?.let { columnState.goTo(it.piece) }
+    }
+    val step = { by: Int ->
+        finishDrawing()
+        if (column) stepColumn(by) else onAction(if (by > 0) Action.ViewerNext else Action.ViewerPrevious)
+        Unit
+    }
     val turnBeyond: (Int) -> Unit = { by ->
         when {
             setId == null -> Unit
+            column && (if (by > 0) viewer.hasNext else viewer.hasPrevious) -> step(by)
             by > 0 && viewer.hasNext -> {
                 finishDrawing()
                 onAction(Action.ViewerNext)
@@ -398,8 +427,9 @@ fun ViewerScreen(
     var editing by remember(piece) { mutableStateOf<ViewerNote?>(null) }
     // Notes on bars: shown over a drawing with a bar map. Note arms one tap; the bar whose note is being written; the list.
     val barTools = lines != null && barMap != null && session == null
-    var noteArmed by remember(piece) { mutableStateOf(false) }
-    var barEditing by remember(piece) { mutableStateOf<Int?>(null) }
+    var noteArmed by remember(kept) { mutableStateOf(false) }
+    // The score and its bar: in a column a bar of another piece on screen can be the one.
+    var barEditing by remember(kept) { mutableStateOf<Pair<String, Int>?>(null) }
     var barListOpen by remember(piece) { mutableStateOf(false) }
     val barList = barListOpen && barTools
     // Each jump to a bar's line lays the lines out again from that line.
@@ -421,23 +451,17 @@ fun ViewerScreen(
     ClaimBack(notes || editing != null || session != null || barEditing != null || barList)
     val compact = windowWidthClass() == WidthClass.COMPACT
     val wide = windowWidthClass() == WidthClass.EXPANDED
-    val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages)
+    val rows = rowsFor(shown?.pageCount ?: 0, look.twoPages && !linesColumn)
     // Lines are not pages, so they are not counted.
     val pageCount = shown?.takeIf { lines == null }?.let { stringResource(R.string.viewer_page_of, page + 1, it.pageCount) }
     // With versions the bar names the one on screen, or All pages, before the page count.
     val versionName = if (range == null) null else version?.let { labels[it] } ?: stringResource(R.string.viewer_version_all)
     // Previous and Next piece: in the top bar, or on a phone in a bar of their own under the pages.
     val previousButton = @Composable {
-        IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), {
-            finishDrawing()
-            onAction(Action.ViewerPrevious)
-        }, enabled = viewer.hasPrevious)
+        IconButton(stringResource(R.string.viewer_previous_piece), painterResource(R.drawable.ic_chevron_left), { step(-1) }, enabled = viewer.hasPrevious)
     }
     val nextButton = @Composable {
-        IconButton(stringResource(R.string.viewer_next_piece), painterResource(R.drawable.ic_chevron_right), {
-            finishDrawing()
-            onAction(Action.ViewerNext)
-        }, enabled = viewer.hasNext)
+        IconButton(stringResource(R.string.viewer_next_piece), painterResource(R.drawable.ic_chevron_right), { step(1) }, enabled = viewer.hasNext)
     }
     val pieceButtons = @Composable {
         previousButton()
@@ -453,6 +477,7 @@ fun ViewerScreen(
     }
     val goToBar = { bar: Int ->
         barMap?.placeOf(bar)?.let {
+            if (column) columnState.goTo(piece, it.line)
             line = it.line
             jumps++
         }
@@ -545,7 +570,8 @@ fun ViewerScreen(
                         linesOn.takeIf { linesPath != null },
                         { on ->
                             finishDrawing()
-                            linesChosen = on
+                            if (near.size > 1) setLines = on
+                            pieceLines = mapOf(piece to on)
                         },
                         whitePaper.takeIf { darkTheme },
                         { onAction(Action.SetWhitePaper(it)) },
@@ -574,7 +600,7 @@ fun ViewerScreen(
                         } else {
                             // Drawings are on the PDF's pages.
                             if (linesShown) showCue(drawOnPdf)
-                            if (linesOn) linesChosen = false
+                            if (linesOn) pieceLines = pieceLines + (piece to false)
                             showDrawings = true
                             session = drawSession(viewer.overlay, viewer.row.noteKey, layout)
                         }
@@ -612,10 +638,63 @@ fun ViewerScreen(
         }
         Row(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            error?.let { Text(stringResource(R.string.viewer_cannot_open, it), Modifier.padding(24.dp), color = c.error, fontSize = 15.sp) }
+            error?.takeUnless { column }?.let { Text(stringResource(R.string.viewer_cannot_open, it), Modifier.padding(24.dp), color = c.error, fontSize = 15.sp) }
             val sheet = lines
+            val stylusTouched = {
+                if (!stylusSeen && !stylusReported) {
+                    stylusReported = true
+                    onAction(Action.StylusSeen)
+                }
+            }
+            val barNotes = @Composable { of: Viewer, index: Int, map: BarMap ->
+                val score = of.row.noteKey
+                BarNotesLayer(
+                    index,
+                    map,
+                    of.barNotes,
+                    noteArmed,
+                    { bar ->
+                        noteArmed = false
+                        barEditing = score to bar
+                    },
+                    { bar -> barEditing = score to bar },
+                    { bar -> onAction(Action.DeleteBarNote(score, bar.toUInt())) },
+                )
+            }
             // A new part is a new set of pages: the pager starts afresh rather than reading the old part's rows.
-            if (sheet != null) {
+            if (column) {
+                key(kept, choice) {
+                    SetColumn(
+                        columnState,
+                        near,
+                        piece,
+                        only = piece.takeIf { session != null },
+                        look = ColumnLook(look, linesFor, choice, linesZoom, windowDp, whitePaper),
+                        wholeWidth = linesColumn,
+                        open = open,
+                        readText = readText,
+                        onLinesFailed = { of ->
+                            pieceLines = pieceLines + (of.piece to false)
+                            showCue(linesFailed)
+                        },
+                        onShow = { shownPiece -> if (shownPiece != piece && session == null) onAction(Action.ViewerShow(shownPiece)) },
+                        onPage = { page = it },
+                        onBeyond = turnBeyond,
+                        onToggleBars = { bars = !bars },
+                        modifier = Modifier.fillMaxSize(),
+                        zoom = zoom,
+                        keys = pageKeys,
+                    ) { of, sheetOf, index ->
+                        val map = sheetOf.bars
+                        if (sheetOf.file == null) {
+                            val drawn = session?.takeIf { of.piece == piece }
+                            PageDrawings(sheetOf.pdfIndex(index), drawn?.overlay() ?: of.overlay, drawn, showDrawings, stylusSeen || stylusReported, stylusTouched) { textRequest = it }
+                        } else if (map != null && session == null) {
+                            barNotes(of, index, map)
+                        }
+                    }
+                }
+            } else if (sheet != null) {
                 val drawn = linesDrawn
                 val pageDp = drawn?.let { linePageDp(it, sheet.pageWidthPoints(0), windowDp, linesZoom) }
                 val blankDp = drawn?.let { lineBlankDp(it, windowDp, linesZoom) } ?: 0f
@@ -623,20 +702,7 @@ fun ViewerScreen(
                 val map = barMap?.takeIf { barTools }
                 key(sheet, jumps) {
                     PageArea(sheet, linesLook, line, { line = it }, { bars = !bars }, Modifier.fillMaxSize(), zoom, turnBeyond, pageKeys) { index ->
-                        if (map != null) {
-                            BarNotesLayer(
-                                index,
-                                map,
-                                viewer.barNotes,
-                                noteArmed,
-                                { bar ->
-                                    noteArmed = false
-                                    barEditing = bar
-                                },
-                                { bar -> barEditing = bar },
-                                { bar -> onAction(Action.DeleteBarNote(noteKey, bar.toUInt())) },
-                            )
-                        }
+                        if (map != null) barNotes(viewer, index, map)
                     }
                 }
             } else shown?.takeUnless { openAtEnd }?.let { pages ->
@@ -658,12 +724,7 @@ fun ViewerScreen(
                             session,
                             showDrawings,
                             stylusSeen || stylusReported,
-                            {
-                                if (!stylusSeen && !stylusReported) {
-                                    stylusReported = true
-                                    onAction(Action.StylusSeen)
-                                }
-                            },
+                            stylusTouched,
                             { textRequest = it },
                         )
                     }
@@ -740,11 +801,11 @@ fun ViewerScreen(
         AnimatedOverlay(if (barList && barEditing == null && !wide) viewer.barNotes else null) {
             NotesSheet(stringResource(R.string.bar_notes_title), { barListOpen = false }) { BarNotesList(it, goToBar) }
         }
-        AnimatedOverlay(barEditing) { bar ->
-            val note = viewer.barNotes.firstOrNull { it.bar.toInt() == bar }
+        AnimatedOverlay(barEditing) { (score, bar) ->
+            val note = (near.firstOrNull { it.row.noteKey == score } ?: viewer).barNotes.firstOrNull { it.bar.toInt() == bar }
             BarNoteEditor(bar, note?.text.orEmpty(), note != null, { barEditing = null }) { text ->
                 barEditing = null
-                onAction(Action.SaveBarNote(noteKey, bar.toUInt(), text))
+                onAction(Action.SaveBarNote(score, bar.toUInt(), text))
             }
         }
         AnimatedOverlay(editing) { note ->

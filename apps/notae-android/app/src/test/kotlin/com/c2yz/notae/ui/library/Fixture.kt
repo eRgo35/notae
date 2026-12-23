@@ -276,6 +276,7 @@ object Fixture {
         selection = null,
         detailsOverSearch = false,
         viewer = null,
+        viewerNear = emptyList(),
         search = SearchBox("", SearchScope.EVERYTHING),
         banner = Banner(message = null, busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = false),
         rescanEnabled = true,
