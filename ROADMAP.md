@@ -55,25 +55,24 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.26.0
+## Next: 0.26.1
 
-Steadier set ordering, taps on the sides, scales from 25%
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/35)).
 
-2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/34)).
-
-- [x] [#253](https://github.com/eRgo35/notae/issues/253) Set on a phone: a piece held at the last place on screen sends the list to its end
-- [x] [#254](https://github.com/eRgo35/notae/issues/254) Viewer: a setting to turn off taps on the sides, narrower sides on a phone, scales down to 25%
+- [ ] [#255](https://github.com/eRgo35/notae/issues/255) Set on a phone: a piece picked up half cut off by the list's edge sends the list away
+- [ ] [#256](https://github.com/eRgo35/notae/issues/256) notae build --notation: LilyPond 2.27 cannot draw a score with book parts, and refuses verse numbers from MusicXML
 
 ## Later
 
 Planned, with no version yet.
 
-3 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+3 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [x] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [x] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 - [x] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
 - [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
+- [ ] [#257](https://github.com/eRgo35/notae/issues/257) Web: the list moves up when the scan's banner goes by itself, so a click can land on another row
 
 <!-- roadmap:end -->
 
