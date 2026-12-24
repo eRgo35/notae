@@ -61,9 +61,9 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 The scan message floats; steadier web sync tests
 
-0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/36)).
+1 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/36)).
 
-- [ ] [#257](https://github.com/eRgo35/notae/issues/257) Web: the list moves up when the scan's banner goes by itself, so a click can land on another row
+- [x] [#257](https://github.com/eRgo35/notae/issues/257) Web: the list moves up when the scan's banner goes by itself, so a click can land on another row
 
 ## Later
 
