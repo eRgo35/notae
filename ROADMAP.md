@@ -58,10 +58,10 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.26.1
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/35)).
+2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/35)).
 
-- [ ] [#255](https://github.com/eRgo35/notae/issues/255) Set on a phone: a piece picked up half cut off by the list's edge sends the list away
-- [ ] [#256](https://github.com/eRgo35/notae/issues/256) notae build --notation: LilyPond 2.27 cannot draw a score with book parts, and refuses verse numbers from MusicXML
+- [x] [#255](https://github.com/eRgo35/notae/issues/255) Set on a phone: a piece picked up half cut off by the list's edge sends the list away
+- [x] [#256](https://github.com/eRgo35/notae/issues/256) notae build --notation: LilyPond 2.27 cannot draw a score with book parts, and refuses verse numbers from MusicXML
 
 ## Later
 
