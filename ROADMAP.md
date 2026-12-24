@@ -55,16 +55,14 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.25.0
+## Next: 0.26.0
 
-Web test stability
+Steadier set ordering, taps on the sides, scales from 25%
 
-4 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/34)).
 
-- [x] [#249](https://github.com/eRgo35/notae/issues/249) Long set on a phone: the list does not follow a dragged piece, and the handle moves pieces by accident
-- [x] [#250](https://github.com/eRgo35/notae/issues/250) Add pieces to a set: a new search does not go back to the first result
-- [x] [#251](https://github.com/eRgo35/notae/issues/251) Settings: a default notation size for Line by line
-- [x] [#252](https://github.com/eRgo35/notae/issues/252) Set in the viewer: scroll on into the next piece instead of switching
+- [ ] [#253](https://github.com/eRgo35/notae/issues/253) Set on a phone: a piece held at the last place on screen sends the list to its end
+- [ ] [#254](https://github.com/eRgo35/notae/issues/254) Viewer: a setting to turn off taps on the sides, narrower sides on a phone, scales down to 25%
 
 ## Later
 
