@@ -59,10 +59,10 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Steadier set ordering, taps on the sides, scales from 25%
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/34)).
+2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/34)).
 
-- [ ] [#253](https://github.com/eRgo35/notae/issues/253) Set on a phone: a piece held at the last place on screen sends the list to its end
-- [ ] [#254](https://github.com/eRgo35/notae/issues/254) Viewer: a setting to turn off taps on the sides, narrower sides on a phone, scales down to 25%
+- [x] [#253](https://github.com/eRgo35/notae/issues/253) Set on a phone: a piece held at the last place on screen sends the list to its end
+- [x] [#254](https://github.com/eRgo35/notae/issues/254) Viewer: a setting to turn off taps on the sides, narrower sides on a phone, scales down to 25%
 
 ## Later
 
