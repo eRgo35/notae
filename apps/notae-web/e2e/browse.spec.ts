@@ -232,8 +232,7 @@ test('back from a score opened near the top keeps the place, and no score glides
   await expect(page.getByText('Page 1 of 5')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 200));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
-  // The place is where the score is on the screen, not the scroll: the import's banner above the scores may go while
-  // the score is open, and the library comes back that much shorter (#194, as #185).
+  // The place is where the score is on the screen, not the scroll (#194, as #185).
   const tile = page.locator('.groups [data-selection-id]').filter({ hasText: 'Lines' });
   const top = () => tile.evaluate((element) => Math.round(element.getBoundingClientRect().top));
   const place = await top();

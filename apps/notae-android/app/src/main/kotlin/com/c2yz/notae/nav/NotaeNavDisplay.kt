@@ -87,6 +87,7 @@ import com.c2yz.notae.ui.search.SearchScreen
 import com.c2yz.notae.ui.sets.SetOverlays
 import com.c2yz.notae.ui.sets.overlayOpen
 import com.c2yz.notae.ui.settings.AboutInfo
+import com.c2yz.notae.ui.components.FloatingBanner
 import com.c2yz.notae.ui.settings.ImportConfirmationDialog
 import com.c2yz.notae.ui.settings.LicensesScreen
 import com.c2yz.notae.ui.settings.SettingsScreen
@@ -135,7 +136,7 @@ fun NotaeNavDisplay(
         // library pane behind an editor while it is typed in.
         val twoPane = !asSheet
         val strategy = remember(twoPane) { ListDetailSceneStrategy(twoPane) }
-        // The details beside a list leave the banner and the PDF error to the list's pane, which shows them once.
+        // The details beside a list leave the PDF error to the list's pane, which shows them once.
         val besideList = twoPane && isListRoute(backStack.getOrNull(backStack.size - 2))
         // Navigation 3 remembers the entries until the back stack changes, so they read the newest snapshot from
         // here instead of keeping the one they were built with (a banner, a star or new rows change no key).
@@ -179,6 +180,7 @@ fun NotaeNavDisplay(
                 ((backStack.size == 1 && rootBackHandled(snapshot, systemSendsHome)) || overlayOpen(snapshot) || snapshot.reordering || backStack.last() == Route.Search),
             onBackCompleted = onBack,
         )
+        Box(Modifier.fillMaxSize().then(under)) { FloatingBanner(snapshot, onAction) }
         // Snapshot fields, not navigation entries: drawn over whichever screen opened it, and gone when it closes.
         CompositionLocalProvider(LocalBackProgress provides remember(backState) { backProgress(backState) }) {
             Box(under) {

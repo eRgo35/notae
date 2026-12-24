@@ -109,7 +109,6 @@ import com.c2yz.notae.ui.components.DialogButtons
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.NotaeDialog
-import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.backProgress
@@ -146,7 +145,7 @@ internal const val SLIM_RAIL_TAG = "slimRail"
 /**
  * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
  * the scores scroll, the toolbar (Back to sets inside a set, Search, and ⋮: Settings, or the set's own menu inside a set),
- * the filter row on All scores and a composer's scores, the banner and the scores; the sections in a bottom bar, or
+ * the filter row on All scores and a composer's scores, and the scores; the sections in a bottom bar, or
  * Done at the bottom while reordering; New set or Add as a floating button.
  */
 @Composable
@@ -184,7 +183,6 @@ internal fun CompactLibrary(
                     if (selection == null && !inSet && filtersApply(snapshot.sectionKey)) {
                         Box(Modifier.screenBar("filters")) { FilterRow(snapshot, { onComposerSheet(true) }, { filterSheet = it }) }
                     }
-                    OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                     PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
                     content()
                     Spacer(Modifier.height(PANE_FOOT - 12.dp))

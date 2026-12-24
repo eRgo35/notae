@@ -27,7 +27,6 @@
   import { glide, paneBack, paneOut, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
-  import Banner from './Banner.svelte';
   import Details from './Details.svelte';
   import FilterRow from './FilterRow.svelte';
   import Icon from './Icon.svelte';
@@ -605,7 +604,6 @@
         {/if}
       </div>
     {/if}
-    <Banner banner={snapshot.banner} {send} />
     {#if setId !== null}
       <SetView
         bind:this={setView}

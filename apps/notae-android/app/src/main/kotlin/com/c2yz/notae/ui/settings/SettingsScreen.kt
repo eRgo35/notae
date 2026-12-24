@@ -86,7 +86,6 @@ import com.c2yz.notae.core.SyncInfo
 import com.c2yz.notae.core.SyncPhase
 import com.c2yz.notae.core.ViewerScale
 import com.c2yz.notae.nav.screenBackground
-import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.nav.screenContent
 import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.platform.appLanguage
@@ -99,7 +98,6 @@ import com.c2yz.notae.ui.components.TWO_PANE_WIDTH
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.ModalSurface
 import com.c2yz.notae.ui.components.NotaeSwitch
-import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.SegmentedControl
 import com.c2yz.notae.ui.components.WidthClass
@@ -124,7 +122,7 @@ import com.c2yz.notae.ui.viewer.notationStep
 data class AboutInfo(val version: String, val build: String)
 
 /**
- * Settings in One UI's way: back and the page's title, the operation banner, then the page's cards in a list (at most
+ * Settings in One UI's way: back and the page's title, then the page's cards in a list (at most
  * 720 dp, centred, 12 dp from the window's edges on a phone, its scrollbar in that margin). The main page is the list
  * of entries with their values ([listItems]): Library and Sync (with its switch); Opening scores, Library view and
  * Language; Backup; About Notae. Each entry opens its page ([SettingsPage], Kotlin's own): Back, the back arrow and
@@ -245,7 +243,6 @@ fun SettingsScreen(
                         IconButton(stringResource(R.string.settings_sync_about), painterResource(R.drawable.ic_info), { syncInfo = !syncInfo }, selected = syncInfo)
                     }
                 }
-                OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner").padding(horizontal = margin))
                 Box(Modifier.weight(1f).fillMaxWidth().screenContent(c.background)) {
                     val mainState = rememberLazyListState()
                     AnimatedContent(
@@ -337,7 +334,6 @@ private fun TwoPanes(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner").padding(start = 20.dp, end = 12.dp, bottom = 8.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val state = rememberLazyListState()
                 LazyColumn(

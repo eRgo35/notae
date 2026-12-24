@@ -370,13 +370,6 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun the_banner_shows_here_too() {
-        show(settings().copy(banner = Fixture.running))
-
-        compose.onNodeWithText("Scanning library…").assertIsDisplayed()
-    }
-
-    @Test
     fun the_back_arrow_closes_settings_from_the_main_page() {
         show(settings())
 

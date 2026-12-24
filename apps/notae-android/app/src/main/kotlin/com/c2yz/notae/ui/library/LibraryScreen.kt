@@ -100,7 +100,6 @@ import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.ui.components.EXPANDED_WIDTH
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
-import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.toCount
@@ -162,7 +161,7 @@ private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp
 
 /**
  * The library: the side menu or the rail ([sidebarShown]), the large title with its header actions, the filter row on
- * All scores and a composer's scores, the operation banner, the PDF launch error, and the scores as a grid or a list, the
+ * All scores and a composer's scores, the PDF launch error, and the scores as a grid or a list, the
  * sets as folder cards or rows, or the section's empty state. Inside a set the header gains Back to sets, the set's
  * subtitle and notes, and Add. The ⋮ sheets are the screen's own state, as in 0.3.0; Back and Escape close them first.
  * A phone's window gets [CompactLibrary] and every wider one [LargeLibrary] around the same content.
@@ -491,7 +490,7 @@ fun LibraryScreen(snapshot: Snapshot, onAction: (Action) -> Unit, modifier: Modi
 /**
  * The library on every window wider than a phone's (T1, T9): the rail, or on a tablet the side menu with the sections'
  * counts ([sidebar]) that folds into it ([foldable]); then the large title, the filter row on All scores and a
- * composer's scores, the banner and the scores, with the selection's actions at the foot while selecting. The menu
+ * composer's scores, and the scores, with the selection's actions at the foot while selecting. The menu
  * widens out of the rail and folds back into it ([NavMenu]), ☰ and the sections keeping their place, and the rest
  * narrows and widens with it, its start on the menu's edge at every frame, so nothing is cut or drawn twice (#201). Its
  * grid takes its new columns once, as the change starts.
@@ -579,7 +578,6 @@ private fun LargeLibrary(
             }
             // Beside the list of sets, the list shows them once.
             if (!inPane) {
-                OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
                 PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
             }
             content()
@@ -959,7 +957,7 @@ internal fun libraryCaption(snapshot: Snapshot): String {
     return listOfNotNull(subtitleText(snapshot.subtitle), section).joinToString(" · ")
 }
 
-/** The PDF launch error under the banner, opening and closing in place as the banner does. */
+/** The PDF launch error, opening and closing in place. */
 @Composable
 internal fun PdfError(error: PdfOpenError?, modifier: Modifier = Modifier) {
     AnimatedPresence(

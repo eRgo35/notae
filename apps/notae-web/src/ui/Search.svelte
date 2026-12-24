@@ -5,7 +5,6 @@
   import type { Action, Row, SearchScope, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
-  import Banner from './Banner.svelte';
   import Details from './Details.svelte';
   import Icon from './Icon.svelte';
 
@@ -74,7 +73,6 @@
       </button>
     {/if}
   </div>
-  <Banner banner={snapshot.banner} {send} />
   <div class="chips">
     {#each SCOPES as [scope, label] (scope)}
       <button

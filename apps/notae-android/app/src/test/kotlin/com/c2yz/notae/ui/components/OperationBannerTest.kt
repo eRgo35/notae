@@ -5,9 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.c2yz.notae.core.Action
@@ -15,8 +19,12 @@ import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.IndexFailure
 import com.c2yz.notae.core.ScanSummary
+import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
+import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.assertAllClickablesLabelled
+import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -163,6 +171,32 @@ class OperationBannerTest {
         3u to "Zakończono: dodano: 120\nTa paczka ma 3 problemy. Utwory nadal się otwierają.",
         5u to "Zakończono: dodano: 120\nTa paczka ma 5 problemów. Utwory nadal się otwierają.",
     )
+
+    /** The banner comes and goes over the screen: nothing under it moves, so a tap lands where it was aimed (#257). */
+    private fun nothingMoves(snapshot: Snapshot, anchor: SemanticsMatcher) {
+        var banner by mutableStateOf(finished(0u))
+        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot.copy(banner = banner), {}, {}) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Finished: 120 added").assertIsDisplayed()
+        val with = compose.onAllNodes(anchor, useUnmergedTree = true).onFirst().getBoundsInRoot()
+        banner = Banner(null, busy = false, failed = false, fraction = null, cancelEnabled = false, acknowledgeEnabled = false)
+        compose.waitForIdle()
+        compose.onNodeWithText("Finished: 120 added").assertDoesNotExist()
+        assertEquals(with, compose.onAllNodes(anchor, useUnmergedTree = true).onFirst().getBoundsInRoot())
+    }
+
+    @Test
+    fun the_library_stays_still_under_the_banner() = nothingMoves(Fixture.library(), hasContentDescription("Agnus Dei"))
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun a_phones_library_stays_still_under_the_banner() = nothingMoves(Fixture.library(), hasContentDescription("Agnus Dei"))
+
+    @Test
+    fun settings_stay_still_under_the_banner() = nothingMoves(Fixture.library().copy(screen = Screen.Settings), hasText("Language"))
+
+    @Test
+    fun search_stays_still_under_the_banner() = nothingMoves(Fixture.library().copy(screen = Screen.Search), hasText("Lyrics"))
 
     private fun failed(failure: Failure) =
         Banner(StatusMessage.Failed(failure), busy = false, failed = true, fraction = null, cancelEnabled = false, acknowledgeEnabled = true)

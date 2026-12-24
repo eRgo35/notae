@@ -2,7 +2,6 @@ package com.c2yz.notae.ui.search
 
 import androidx.compose.foundation.layout.widthIn
 import com.c2yz.notae.nav.screenBackground
-import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.nav.screenFade
 import com.c2yz.notae.nav.screenContent
 import androidx.compose.foundation.layout.Box
@@ -77,7 +76,6 @@ import com.c2yz.notae.ui.components.COMPACT_WIDTH
 import com.c2yz.notae.ui.components.Chip
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
-import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.SearchField
 import com.c2yz.notae.ui.components.scrollWithEndFade
 import com.c2yz.notae.ui.library.ListScrollbar
@@ -87,7 +85,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
 
 /**
  * 0.3.0's `SearchScreen`, the app's one search: back, the search field (focused, with the keyboard, on open) and the
- * microphone when a speech recognizer exists ([voiceAvailable]); the operation banner; the scope chips; then the
+ * microphone when a speech recognizer exists ([voiceAvailable]); the scope chips; then the
  * results, "No scores found", or the empty prompt. Every edit and chip goes to the core, which runs the search;
  * a result opens its details over search, and Back from them returns to it as it was left, scrolled where it was.
  * Escape closes search, as Back does. Search takes the focus only [onTop], not while a back gesture from a result's
@@ -148,7 +146,6 @@ fun SearchScreen(
                     IconButton(stringResource(R.string.search_voice), painterResource(R.drawable.ic_mic), { onAction(Action.VoiceSearch) })
                 }
             }
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
             // On a phone the chips start at the edge, under Back, instead of lining up with the field.
             ScopeChips(snapshot.search.scope, onAction, indent = if (compact) 0.dp else 56.dp, Modifier.screenFade())
             Results(snapshot, onAction, keys)

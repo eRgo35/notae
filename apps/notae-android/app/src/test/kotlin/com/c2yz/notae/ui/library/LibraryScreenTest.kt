@@ -105,7 +105,7 @@ class LibraryScreenTest {
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme {
-                shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                shown?.let { WithBanner(it, { action -> actions += action }) }
             }
         }
         checkTargets(density)
@@ -285,7 +285,7 @@ class LibraryScreenTest {
         shown = Fixture.palmSunday()
         compose.setContent {
             NotaeTheme {
-                shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                shown?.let { WithBanner(it, { action -> actions += action }) }
             }
         }
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
@@ -305,7 +305,7 @@ class LibraryScreenTest {
         compose.setContent {
             NotaeTheme {
                 CompositionLocalProvider(LocalInDetailPane provides true) {
-                    shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                    shown?.let { WithBanner(it, { action -> actions += action }) }
                 }
             }
         }
@@ -1101,7 +1101,7 @@ class LibraryScreenTest {
         RuntimeEnvironment.setQualifiers(if (landscape) "+w1280dp-h800dp-xhdpi" else "+w800dp-h1280dp-xhdpi")
         shown = snapshot
         compose.setContent {
-            NotaeTheme(dark = dark) { shown?.let { LibraryScreen(it, { action -> actions += action }) } }
+            NotaeTheme(dark = dark) { shown?.let { WithBanner(it, { action -> actions += action }) } }
         }
         before()
         compose.waitForIdle()

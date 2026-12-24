@@ -13,6 +13,7 @@
   import { closeDialog, screenChange, type ScreenMotion } from './lib/motion';
   import { keepData } from './lib/storage';
   import { acquireTab, type Guard } from './lib/tab-guard';
+  import Banner from './ui/Banner.svelte';
   import Blocked from './ui/Blocked.svelte';
   import CoreDialogs from './ui/CoreDialogs.svelte';
   import Library, { keptLibrary } from './ui/Library.svelte';
@@ -763,6 +764,7 @@
 
 {#if block === null && snapshot !== null && snapshot.viewer === null}
   {#if snapshot.screen.type === 'Library' || snapshot.screen.type === 'Search' || snapshot.screen.type === 'Settings'}
+    <Banner banner={snapshot.banner} send={dispatch} />
     <CoreDialogs {snapshot} send={dispatch} />
   {/if}
 {/if}
