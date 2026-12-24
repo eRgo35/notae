@@ -564,7 +564,7 @@ const NAMES: [&str; 20] = [
 const COMMANDS: &str = r"
     pointAndClickOff header layout context score new with set unset override once omit undo
     tweak offset etc consists change Score PianoStaff Staff Voice
-    markup mark textMark textEndMark lyricmode lyricsto chordmode drummode figuremode notemode
+    markup mark textMark textEndMark stanza lyricmode lyricsto chordmode drummode figuremode notemode
     abs-fontsize bold box center-column char circle coda column combine concat dynamic ellipse
     eyeglasses finger fontsize fret-diagram harp-pedal huge italic large larger line musicglyph
     normal-text normalsize null number overtie parenthesize raise rhythm segno small smaller
@@ -643,6 +643,7 @@ mod tests {
             "\\version \"2.26.1\"\nc",
             "dolce = #(make-dynamic-script \"dolce\")\nc4-\\dolce d^\\dolce",
             "Cresc = #(make-music 'CrescendoEvent 'span-direction START\n                                     'span-type 'text)\n",
+            "\\stanza \"1.\" \\PartPOneVoiceOneLyricsOne",
             "\\PartPOneVoiceOne \\accRegHMM \\arpeggioXX \\with-color \"#123456\"",
         ] {
             assert_eq!(check_converted(text), Ok(()), "{text}");

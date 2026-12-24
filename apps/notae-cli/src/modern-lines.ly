@@ -190,7 +190,7 @@ break = {}
 %% Lays the book out with lines `line-width` millimetres wide, and returns how many millimetres
 %% wide the music is with all that sticks out of it, such as the names of the voices on the left.
 #(define (notae-lay-out book line-width scale)
-  ;; A `\bookpart` has a paper of its own.
+  ;; A `\bookpart` can have a paper of its own; since LilyPond 2.27 one without it gives #f.
   (for-each
     (lambda (paper)
       ;; The paper fits the line, or LilyPond takes the line from the paper's margins.
@@ -199,7 +199,7 @@ break = {}
       (ly:output-def-set-variable! paper 'right-margin 10)
       (ly:output-def-set-variable! paper 'line-width line-width)
       (ly:output-def-set-variable! paper 'indent 0))
-    (cons (ly:book-paper book) (map ly:book-paper (ly:book-book-parts book))))
+    (filter ly:output-def? (cons (ly:book-paper book) (map ly:book-paper (ly:book-book-parts book)))))
   (set! notae-lines '())
   (print-book-with-defaults-as-systems book)
   (let ((music (filter (lambda (line) (not (cadddr line))) notae-lines)))

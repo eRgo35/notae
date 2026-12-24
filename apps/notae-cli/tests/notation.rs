@@ -1338,6 +1338,25 @@ fn a_real_score_that_keeps_its_own_breaks_still_fits_every_width() {
     }
 }
 
+/// Needs LilyPond and poppler: `cargo test -p notae-cli -- --ignored`.
+#[test]
+#[ignore = "runs LilyPond"]
+fn a_real_score_in_parts_without_a_paper_of_their_own_is_drawn() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let part = format!("\\bookpart {{ {{ {} }} }}\n", "c'4 d' e' f' ".repeat(20));
+    let score = format!("\\version \"2.24.0\"\n{part}{part}");
+    write(dir.path(), &[("sources/1.ly", &score)]);
+    let source = dir.path().join("sources/1.ly");
+    let out = dir.path().join("modern.pdf");
+    Programs.lilypond(&source, 60, &out).expect("draws");
+    let widths = widths(&out);
+    assert!(widths.len() > 3, "{widths:?}");
+    assert!(
+        widths.iter().all(|w| (w * 25.4 / 72.0 - 67.0).abs() < 1.0),
+        "{widths:?}"
+    );
+}
+
 const MELODY: &str = include_str!("fixtures/musicxml/melody.musicxml");
 const PIANO: &str = include_str!("fixtures/musicxml/piano.musicxml");
 
