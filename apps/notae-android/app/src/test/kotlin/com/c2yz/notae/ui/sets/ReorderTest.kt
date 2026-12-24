@@ -360,6 +360,34 @@ class ReorderTest {
         assertEquals(emptyList<Action>(), actions)
     }
 
+    /** A drop right after the row passed others: the order arrives while they still make room, and cut their glide to a jump. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_still_making_room_when_the_order_arrives_glides_on() {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        val start = topOf("Piece 3")
+        compose.mainClock.autoAdvance = false
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 2")
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row * 2))
+        }
+        // Piece 3 has only begun to move up when the row is let go, and the core answers at once.
+        compose.mainClock.advanceTimeByFrame()
+        handle.performTouchInput { up() }
+        var last = topOf("Piece 3")
+        val steps = List(30) {
+            compose.mainClock.advanceTimeByFrame()
+            val now = topOf("Piece 3")
+            (last - now).also { last = now }
+        }
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+        assertEquals(start - 80f, last, 1f)
+        assertTrue("Piece 3 moves up frame by frame, not in a jump: $steps", steps.all { it in -0.5f..30f })
+    }
+
     @Test
     @Config(qualifiers = "w411dp-h914dp-420dpi")
     fun a_row_the_drop_moves_off_the_top_does_not_linger_there() {
