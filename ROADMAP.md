@@ -60,20 +60,21 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 The scan message floats; steadier web sync tests
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/36)).
+0 of 1 done ([milestone](https://github.com/eRgo35/notae/milestone/36)).
 
-- [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 - [ ] [#257](https://github.com/eRgo35/notae/issues/257) Web: the list moves up when the scan's banner goes by itself, so a click can land on another row
 
 ## Later
 
 Planned, with no version yet.
 
-3 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+3 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [x] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [x] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 - [x] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
+- [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
+- [ ] [#258](https://github.com/eRgo35/notae/issues/258) Flaky in WebKit: a press on Favorites right after picking ends does nothing
 
 <!-- roadmap:end -->
 
