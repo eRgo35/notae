@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.25.0
+## Released: 0.26.0
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -46,8 +46,9 @@ shows section and type names in the app's language and makes sets
 consistent across layouts, 0.24.1 fixes what a UI review of both apps
 found, 0.24.2 fixes two lost presses in the web app, 0.24.3 has a
 drawing toolbar with icons and colors, and 0.24.4 updates dependencies.
-0.25.0 scrolls a set as one column and makes long sets easier to order. See
-[`CHANGELOG.md`](CHANGELOG.md).
+0.25.0 scrolls a set as one column and makes long sets easier to order, and
+0.26.0 can turn off the taps on the sides of a score and scales down to 25%.
+See [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1
 ([`docs/android-release.md`](docs/android-release.md)).

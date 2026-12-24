@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-24
+
+See [`docs/release-notes/v0.26.0.md`](docs/release-notes/v0.26.0.md).
+
 ### Added
 
 - Settings, Opening scores has Tap the sides to turn: off, a tap there no longer turns or scrolls a score (#254).
