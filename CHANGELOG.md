@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-24
+
+See [`docs/release-notes/v0.25.0.md`](docs/release-notes/v0.25.0.md).
+
 ### Added
 
 - Android: Settings, Opening scores has the Notation size every score opens at line by line (#251).
