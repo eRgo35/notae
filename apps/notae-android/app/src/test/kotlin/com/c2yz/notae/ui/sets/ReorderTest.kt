@@ -247,6 +247,70 @@ class ReorderTest {
         assertEquals(80f, topOf("Piece 2") - topOf("Piece 1"), 1f)
     }
 
+    /** Picks Piece 3 up and holds it so its bottom is [past] rows below the list's; returns the topmost piece after [millis]. */
+    private fun holdPastTheEnd(past: Float, millis: Long): Int {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        // The list ends 8 dp above its box.
+        val list = compose.onNodeWithTag(REORDER_TAG).fetchSemanticsNode().boundsInRoot.deflate(with(density) { 8.dp.toPx() })
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 3")
+        val bottom = handle.fetchSemanticsNode().boundsInRoot.center.y + row / 2
+        compose.mainClock.autoAdvance = false
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, list.bottom - bottom))
+            moveBy(Offset(0f, row * past))
+        }
+        compose.mainClock.advanceTimeBy(millis)
+        return (1..14).first { it != 3 && compose.onAllNodesWithContentDescription("Drag to reorder Piece $it").fetchSemanticsNodes().any { node -> node.boundsInRoot.bottom > list.top } }
+    }
+
+    /** #253: a piece put on the last place on screen sent the whole list to its end. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_held_on_the_last_place_on_screen_does_not_scroll_the_list() {
+        assertEquals(1, holdPastTheEnd(past = 0.35f, millis = 2_000))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_held_past_the_edge_scrolls_slowly_enough_to_stop_at_a_place() {
+        val top = holdPastTheEnd(past = 0.8f, millis = 1_000)
+        assertTrue("Piece $top is on top after a second", top in 2..5)
+    }
+
+    /** #253: with the finger well past the list the row in the hand went out of view. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_held_far_past_the_edge_stays_in_view_at_it() {
+        holdPastTheEnd(past = 3f, millis = 500)
+        val list = compose.onNodeWithTag(REORDER_TAG).fetchSemanticsNode().boundsInRoot
+        val held = compose.onNodeWithContentDescription("Drag to reorder Piece 3").fetchSemanticsNode().boundsInRoot
+        assertEquals("the whole row shows", with(density) { 80.dp.toPx() }, held.height, 1f)
+        assertTrue("$held in $list", held.bottom <= list.bottom)
+    }
+
+    /** At every frame of a long scroll down to the end and back up to the top. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_held_row_stays_at_the_edge_all_the_way() {
+        holdPastTheEnd(past = 1f, millis = 100)
+        val row = with(density) { 80.dp.toPx() }
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 3")
+        fun heights() = List(200) {
+            compose.mainClock.advanceTimeByFrame()
+            handle.fetchSemanticsNode().boundsInRoot.height
+        }
+        val down = heights()
+        compose.onNodeWithContentDescription("Drag to reorder Piece 14").assertExists()
+        handle.performTouchInput { moveBy(Offset(0f, -row * 14)) }
+        val up = heights()
+        compose.onNodeWithContentDescription("Drag to reorder Piece 1").assertExists()
+        assertEquals(row, down.min(), 1f)
+        assertEquals(row, up.min(), 1f)
+    }
+
     @Test
     @Config(qualifiers = "w411dp-h914dp-420dpi")
     fun a_row_the_drop_moves_off_the_top_does_not_linger_there() {
