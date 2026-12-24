@@ -59,12 +59,12 @@ The Gradle build (`apps/notae-android/app/build.gradle.kts`) signs the release b
 
 1. On `main`, bump `[workspace.package] version` in the root `Cargo.toml` and the `version = "…"` of every internal path dependency in the crates' `Cargo.toml` files, then regenerate the lockfile (`cargo update --workspace`). The Gradle build reads `versionName` from that version and derives `versionCode` as `(1 << 24) | major << 16 | minor << 8 | patch` (`apps/notae-android/buildSrc/src/main/kotlin/VersionCode.kt`, the formula every release has used), so the code rises with every semantic-version increase. Version 0.2.2 is `16777730`, 0.5.0 is `16778496`.
 2. Check the version's milestone (`vX.Y.Z`): every issue in it is closed, and any that is not is moved to the next version's milestone (create it if needed; `docs/agents/issue-tracker.md`). Update the released-versions paragraph of `ROADMAP.md`; its planned part follows the milestones by itself. Add `docs/release-notes/vX.Y.Z.md`. It becomes the hand-written section of the GitHub Release; GitHub's generated notes are appended after it. State what was and was not verified on a physical device. From 0.21.0 the notes have a "Web app" section that describes the web changes of that release (the web app is released with the Android app, so it no longer says it is updated separately).
-3. Commit (`chore(release): vX.Y.Z`) and push `main`. GitHub runs no gates.
-4. Tag that commit and push the tag. The pre-push hook (`scripts/pre-push-gates.sh`) runs `scripts/check.sh full` here first and stops the push if a gate fails:
+3. Commit (`chore(release): vX.Y.Z`). GitHub runs no gates.
+4. Tag that commit and push `main` and the tag together, so that neither goes alone. The pre-push hook (`scripts/pre-push-gates.sh`) runs `scripts/check.sh full` here first and stops the push if a gate fails:
 
    ```sh
    git tag -a vX.Y.Z -m "Notae vX.Y.Z"
-   git push origin vX.Y.Z
+   git push --atomic origin main vX.Y.Z
    ```
 
 5. `release.yml` then:
