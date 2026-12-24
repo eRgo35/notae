@@ -9,6 +9,15 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-24
+
+See [`docs/release-notes/v0.26.1.md`](docs/release-notes/v0.26.1.md).
+
+### Fixed
+
+- Android: a piece picked up where the list's edge cuts it off no longer sends a long set to its end, and pieces still making room at a drop glide on instead of jumping (#255).
+- `notae build --notation` draws scores with book parts, and MusicXML scores with verse numbers, with LilyPond 2.27 (#256).
+
 ## [0.26.0] - 2026-12-24
 
 See [`docs/release-notes/v0.26.0.md`](docs/release-notes/v0.26.0.md).
