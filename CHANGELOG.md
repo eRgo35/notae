@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- Android and web: the message about a scan floats at the bottom of the screen, over the page, so nothing moves under a finger or the pointer when it comes or goes (#257).
+
 ## [0.26.1] - 2026-12-24
 
 See [`docs/release-notes/v0.26.1.md`](docs/release-notes/v0.26.1.md).

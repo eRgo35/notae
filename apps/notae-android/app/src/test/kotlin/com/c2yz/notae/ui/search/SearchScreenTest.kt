@@ -237,13 +237,6 @@ class SearchScreenTest {
         compose.onNodeWithText("Try another word, or switch the scope above.").assertIsDisplayed()
     }
 
-    @Test
-    fun the_banner_shows_here_too() {
-        show(search("lyrics", results).copy(banner = Fixture.running))
-
-        compose.onNodeWithText("Scanning library…").assertIsDisplayed()
-    }
-
     private fun hintedField() {
         compose.setContent {
             val keyboard = Configuration(LocalConfiguration.current).apply {

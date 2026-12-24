@@ -84,7 +84,7 @@ class PhoneLayoutTest {
         compose.setContent {
             density = LocalDensity.current
             NotaeTheme(dark = dark) {
-                shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                shown?.let { WithBanner(it, { action -> actions += action }) }
             }
         }
         compose.assertAllClickablesLabelled()
@@ -427,7 +427,7 @@ class PhoneLayoutTest {
         shown = snapshot
         compose.setContent {
             NotaeTheme(dark = this.dark) {
-                shown?.let { LibraryScreen(it, { action -> actions += action }) }
+                shown?.let { WithBanner(it, { action -> actions += action }) }
             }
         }
         before()
@@ -533,7 +533,7 @@ class PhoneLayoutTest {
     private fun shareShot(dark: Boolean) {
         this.dark = dark
         shown = Fixture.palmSunday()
-        compose.setContent { NotaeTheme(dark = this.dark) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
+        compose.setContent { NotaeTheme(dark = this.dark) { shown?.let { WithBanner(it, { action -> actions += action }) } } }
         compose.onNodeWithContentDescription("Set options").performClick()
         compose.onNodeWithText("Share").performClick()
         compose.waitForIdle()

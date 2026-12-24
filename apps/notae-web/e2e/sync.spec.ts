@@ -2,9 +2,6 @@
 import { expect, test, type Page, tourSkipped } from './fixtures';
 import { SAMPLES_PATH } from './samples';
 
-// The one file with a retry: with two browsers a test, WebKit still misses now and then (#246).
-test.describe.configure({ retries: 1 });
-
 const SERVER = 'http://127.0.0.1:8788';
 /** A valid code whose chain no test makes: the all-zero seed. */
 const OTHER_CODE = `${'abandon '.repeat(23)}art`;
@@ -140,7 +137,8 @@ test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext }) =>
     .locator('canvas')
     .evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
 
-  // B's camera sees A's screen.
+  // B's camera sees A's screen. The picture stands in for the video: in headless WebKit about 1 in 40 canvas streams
+  // (captureStream) never shows a frame in its video, whatever the page does (#246).
   await b.evaluate(async (url) => {
     const image = new Image();
     image.src = url;
@@ -149,15 +147,20 @@ test('a_scanned_code_joins_once_confirmed', async ({ page: a, otherContext }) =>
     canvas.width = 640;
     canvas.height = 480;
     const context = canvas.getContext('2d')!;
-    const draw = () => {
-      context.fillStyle = '#999999';
-      context.fillRect(0, 0, 640, 480);
-      context.drawImage(image, 140, 60, 360, 360);
-    };
-    draw();
-    setInterval(draw, 50);
+    context.fillStyle = '#999999';
+    context.fillRect(0, 0, 640, 480);
+    context.drawImage(image, 140, 60, 360, 360);
     // On the prototype: WebKit may collect navigator.mediaDevices' wrapper, and a property set on it goes too (#175).
-    MediaDevices.prototype.getUserMedia = async () => canvas.captureStream(20);
+    MediaDevices.prototype.getUserMedia = async () => new MediaStream();
+    Object.defineProperties(HTMLVideoElement.prototype, {
+      play: { value: async () => {} },
+      videoWidth: { value: 640 },
+      videoHeight: { value: 480 },
+    });
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage as (...args: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (source: unknown, ...at: unknown[]) {
+      drawImage.call(this, source instanceof HTMLVideoElement ? canvas : source, ...at);
+    };
   }, picture);
   await openSettings(b);
   await button(b, 'Scan QR code').click();

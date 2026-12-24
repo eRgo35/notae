@@ -1,6 +1,7 @@
 <script lang="ts">
   // What the library is doing or has done: the phase text, Cancel or Dismiss, and while busy a bar
-  // filled to the fraction, or moving when the total is unknown. Nothing without a message.
+  // filled to the fraction, or moving when the total is unknown. Nothing without a message. It floats over the foot of
+  // the screen, so nothing under it moves when it comes and goes: a click never lands on another score (#257).
   import type { Action, Banner, Failure } from '../lib/core/types';
   import { statusText } from '../lib/format';
   import { t } from '../lib/i18n';
@@ -32,7 +33,7 @@
 </script>
 
 {#if banner.message !== null}
-  <section class="banner">
+  <section class="banner" class:busy={banner.busy}>
     <p class="message" class:error={banner.failed} role={banner.failed ? 'alert' : 'status'}>
       {text}
     </p>
@@ -61,16 +62,42 @@
 
 <style>
   .banner {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(var(--space-l) + env(safe-area-inset-bottom));
+    z-index: 1;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: min(32rem, 100% - 2 * var(--space-m));
+    margin-inline: auto;
+    animation: screen-fade-in var(--motion-medium) linear;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-s) var(--space-m);
     padding: var(--space-s) var(--space-s) var(--space-s) var(--space-m);
     border-radius: var(--radius);
+    /* The line keeps its edge in dark, where a shadow does not show. */
+    border: 1px solid var(--line);
     background: var(--surface);
+    box-shadow: 0 4px 18px rgb(0 0 0 / 0.18);
+  }
+  /* The bar keeps its length while the count beside it grows. */
+  .busy {
+    width: 100%;
+  }
+  /* Above the selection's bar and the new version's message. */
+  :global(body:has(.library.selecting, section.update)) .banner {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  /* A narrow window: above the bottom bar too. */
+  @media (max-width: 959.98px) {
+    .banner {
+      bottom: calc(88px + env(safe-area-inset-bottom));
+    }
   }
   .message {
-    flex: 1 1 10rem;
+    flex: 0 1 auto;
     white-space: pre-line;
   }
   .actions {

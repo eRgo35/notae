@@ -35,7 +35,6 @@ afterEach(() => {
 test('renders every row of the golden snapshot', () => {
   const target = render([]);
   expect(target.querySelectorAll('.groups li')).toHaveLength(snapshot.rows.length);
-  expect(target.textContent).toContain('Finished: 2 added');
 });
 
 test('a row tap selects it', () => {

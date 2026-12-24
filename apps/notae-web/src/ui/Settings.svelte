@@ -9,7 +9,6 @@
   import { t } from '../lib/i18n';
   import type { StringKey } from '../lib/strings.gen';
   import { keepData, needsInstall, storageState, type StorageState } from '../lib/storage';
-  import Banner from './Banner.svelte';
   import Icon from './Icon.svelte';
   import SettingsPages, {
     LANGUAGES,
@@ -170,7 +169,6 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <main class="settings" class:wide tabindex="-1" bind:this={region} onkeydown={keyDown}>
-  <div class="banner"><Banner banner={snapshot.banner} {send} /></div>
   {#if page === null || wide}
     <nav class="list" aria-labelledby="settings-title" bind:this={list}>
       <header class="bar">
@@ -258,12 +256,6 @@
     margin: 0;
     padding: 0;
     gap: 0;
-  }
-  .banner:empty {
-    display: none;
-  }
-  .wide .banner {
-    grid-column: 1 / -1;
   }
   h1 {
     margin: 0;

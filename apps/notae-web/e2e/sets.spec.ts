@@ -173,9 +173,6 @@ async function openInSet(page: Page): Promise<void> {
     .click();
   // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
   await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
-  // The scan's banner goes by itself some seconds on, and the row moves up with it: gone before the row is clicked,
-  // or the click lands below it (as in #195).
-  await expect(page.locator('section.banner')).toHaveCount(0);
   await page
     .getByRole('button', { name: /Gaudete/ })
     .first()
@@ -298,9 +295,6 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
 /** The set Order with the notes One, Two and Three, in reorder mode. */
 async function orderSet(page: Page): Promise<void> {
   await imported(page);
-  // The scan's banner goes by itself some seconds on, and the rows move up with it: gone before they are measured (#195).
-  await page.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(page.locator('section.banner')).toHaveCount(0);
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: 'New set' }).click();
   const dialog = page.getByRole('dialog');
@@ -465,9 +459,6 @@ const tile = (page: Page, title: RegExp) =>
 
 test('a long press picks scores, which go to a set together', async ({ page }) => {
   await imported(page);
-  // The scan's banner goes by itself some seconds on and the scores move up with it: gone before the press (#195).
-  await page.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(page.locator('section.banner')).toHaveCount(0);
   await newSet(page, 'Advent');
 
   // Held 500 ms: picking starts, and the click that ends the press does not show the details.

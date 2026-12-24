@@ -1,5 +1,9 @@
 package com.c2yz.notae.ui.library
 
+import com.c2yz.notae.ui.components.FloatingBanner
+import com.c2yz.notae.core.Action
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.ComposerEntry
 import com.c2yz.notae.core.Edited
@@ -314,4 +318,11 @@ object Fixture {
             lastError = null,
         ),
     )
+}
+
+/** The library with the banner over it, as the app draws it. */
+@Composable
+internal fun WithBanner(snapshot: Snapshot, onAction: (Action) -> Unit) = Box {
+    LibraryScreen(snapshot, onAction)
+    FloatingBanner(snapshot, onAction)
 }

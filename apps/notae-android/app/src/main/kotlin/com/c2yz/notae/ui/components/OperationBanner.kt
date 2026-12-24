@@ -2,10 +2,8 @@ package com.c2yz.notae.ui.components
 
 import android.util.Log
 import com.c2yz.notae.ui.theme.NotaeMotion
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,8 +12,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -55,12 +57,35 @@ import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.Failure
 import com.c2yz.notae.core.IndexFailure
 import com.c2yz.notae.core.ScanSummary
+import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.platform.animationsEnabled
+import com.c2yz.notae.ui.library.FAB_CLEARANCE
+import com.c2yz.notae.ui.library.SET_PREFIX
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.theme.Tokens
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** How far over the foot of the screen the banner floats: clear of a phone's bottom bar and of the selection's actions. */
+private val BANNER_FOOT = 88.dp
+
+/**
+ * The [OperationBanner] over the foot of the library, Search, Settings and the details: nothing under it moves when it
+ * comes or goes, so a tap lands where it was aimed (#257). On a phone's sets it stays above the floating button too.
+ */
+@Composable
+fun BoxScope.FloatingBanner(snapshot: Snapshot, onAction: (Action) -> Unit) {
+    val here = snapshot.viewer == null && (snapshot.screen == Screen.Library || snapshot.screen == Screen.Search || snapshot.screen == Screen.Settings)
+    val button = windowWidthClass() == WidthClass.COMPACT && snapshot.screen == Screen.Library &&
+        (snapshot.sectionKey == "sets" || snapshot.sectionKey.startsWith(SET_PREFIX))
+    OperationBanner(
+        if (here) snapshot.banner else snapshot.banner.copy(message = null),
+        onAction,
+        Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = BANNER_FOOT + if (button) FAB_CLEARANCE else 0.dp),
+    )
+}
 
 /**
  * 0.3.0's `OperationBanner` (library, Search and Settings): the phase text with a glyph, Cancel or Dismiss
@@ -69,12 +94,11 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun OperationBanner(banner: Banner, onAction: (Action) -> Unit, modifier: Modifier = Modifier) {
-    // It opens and closes in place, so the content below it moves instead of jumping.
     AnimatedPresence(
         banner.takeIf { it.message != null },
-        expandVertically(NotaeMotion.medium()) + fadeIn(NotaeMotion.medium()),
-        shrinkVertically(NotaeMotion.medium()) + fadeOut(NotaeMotion.short()),
-        modifier.fillMaxWidth(),
+        fadeIn(NotaeMotion.medium()),
+        fadeOut(NotaeMotion.short()),
+        modifier,
     ) { BannerCard(it, onAction) }
 }
 
@@ -83,9 +107,14 @@ private fun BannerCard(banner: Banner, onAction: (Action) -> Unit) {
     val message = banner.message ?: return
     val c = NotaeTheme.colors
     val text = statusText(message)
-    NotaeCard(Modifier.fillMaxWidth()) {
+    // As wide as its text and buttons; while busy a fixed width, so it does not change with the count.
+    val width = Modifier.widthIn(max = 640.dp).then(if (banner.busy) Modifier.fillMaxWidth() else Modifier)
+    val shape = RoundedCornerShape(26.dp)
+    // The line keeps its edge in dark, where a shadow does not show and the cards under it have its color.
+    NotaeCard(width.shadow(8.dp, shape).border(1.dp, c.divider, shape)) {
         Column(Modifier.padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TextThenButtons(
+                if (banner.busy) Modifier.fillMaxWidth() else Modifier,
                 text = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         val glyph = if (banner.busy) R.drawable.ic_scan else if (banner.failed) R.drawable.ic_warning else R.drawable.ic_check
@@ -115,16 +144,17 @@ private fun BannerCard(banner: Banner, onAction: (Action) -> Unit) {
  * keeps at least half the width; otherwise (a phone, large text) the buttons go under the text, at the end.
  */
 @Composable
-private fun TextThenButtons(text: @Composable () -> Unit, buttons: @Composable () -> Unit) {
+private fun TextThenButtons(modifier: Modifier, text: @Composable () -> Unit, buttons: @Composable () -> Unit) {
     val buttonRow = @Composable {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(12.dp)) { buttons() }
     }
-    Layout(listOf(text, buttonRow)) { (texts, buttonRows), constraints ->
+    Layout(listOf(text, buttonRow), modifier) { (texts, buttonRows), constraints ->
         val textPart = texts.single()
         val buttonPart = buttonRows.single()
-        val width = constraints.maxWidth
         val gap = 12.dp.roundToPx()
         val buttonsWidth = buttonPart.maxIntrinsicWidth(Constraints.Infinity)
+        val onOneLine = textPart.maxIntrinsicWidth(Constraints.Infinity) + if (buttonsWidth == 0) 0 else gap + buttonsWidth
+        val width = onOneLine.coerceIn(constraints.minWidth, constraints.maxWidth)
         val beside = if (buttonsWidth == 0) width else (width - buttonsWidth - gap).coerceAtLeast(0)
         if (beside >= textPart.maxIntrinsicWidth(Constraints.Infinity) || beside * 2 >= width) {
             val t = textPart.measure(Constraints.fixedWidth(beside))

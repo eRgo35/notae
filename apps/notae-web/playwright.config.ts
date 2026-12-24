@@ -13,7 +13,7 @@ const desktopIgnore = ['perf.spec.ts', 'devices.spec.ts'];
 
 export default defineConfig({
   testDir: 'e2e',
-  // No retries: a flaky test fails the gate, and is a wrong test or a real race (#198). Only sync.spec.ts has one (#246).
+  // No retries: a flaky test fails the gate, and is a wrong test or a real race (#198).
   retries: 0,
   // The waits are for a state, not a time: on a slow machine the first load (the WASM module, the import, the tour) takes
   // longer than the default 5 s (#173, #196).

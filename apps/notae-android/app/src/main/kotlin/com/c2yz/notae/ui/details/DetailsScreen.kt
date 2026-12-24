@@ -85,7 +85,6 @@ import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
-import com.c2yz.notae.ui.components.OperationBanner
 import com.c2yz.notae.ui.components.PillButton
 import com.c2yz.notae.ui.library.PagePreview
 import com.c2yz.notae.ui.library.NoteEditor
@@ -126,8 +125,8 @@ typealias DetailsPages = suspend (relativePath: String) -> PageSource
 /**
  * 0.3.0's `ScoreDetails`: the detail pane beside the library or a set from two panes ([besideList], #160), with the
  * score's page paging through it ([pages]) and the info beside it, and full screen over Search or Settings. Under two
- * panes the details are a sheet instead ([DetailsSheetOverlay]). Alone, the operation
- * banner and the PDF launch error stay above the card; beside a list, the list's pane shows them. The header has back,
+ * panes the details are a sheet instead ([DetailsSheetOverlay]). Alone, the PDF
+ * launch error stays above the card; beside a list, the list's pane shows it. The header has back,
  * "X of Y", the star, previous and next. The body scrolls and puts the page beside the headline and the info card when
  * the card is at least 720 dp wide; under that, it stacks them centred. Neighbours and the position are the core's
  * ([Selection]): each is a selection id, so every copy of a repeated piece in a set is its own step. The screen takes
@@ -179,7 +178,7 @@ fun DetailsScreen(
     }
 }
 
-/** The details on a tablet, alone or beside a list: the banner and PDF error when alone, then the header and body in a card. */
+/** The details on a tablet, alone or beside a list: the PDF error when alone, then the header and body in a card. */
 @Composable
 private fun WideDetails(
     snapshot: Snapshot,
@@ -203,7 +202,6 @@ private fun WideDetails(
         verticalArrangement = collapsingGaps(12.dp),
     ) {
         if (!besideList) {
-            OperationBanner(snapshot.banner, onAction, Modifier.screenBar("banner"))
             PdfError(snapshot.pdfOpenError, Modifier.screenBar("pdfError"))
         }
         // The card, its header with it, is the details' content: it slides as the pane beside a list does.
