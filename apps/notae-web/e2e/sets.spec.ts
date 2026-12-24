@@ -173,6 +173,9 @@ async function openInSet(page: Page): Promise<void> {
     .click();
   // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
   await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
+  // The scan's banner goes by itself some seconds on, and the row moves up with it: gone before the row is clicked,
+  // or the click lands below it (as in #195).
+  await expect(page.locator('section.banner')).toHaveCount(0);
   await page
     .getByRole('button', { name: /Gaudete/ })
     .first()
