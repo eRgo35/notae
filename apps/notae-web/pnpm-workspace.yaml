@@ -1,4 +1,4 @@
 overrides:
   # workbox-build 7.4.1 asks for glob 11, whose minimatch 10 has two known holes; glob 11 finds no files with a fixed one.
   # Go back to its own once a newer workbox-build asks for glob 13 or later.
-  "workbox-build>glob": "^15.0.10"
+  'workbox-build>glob': '^15.0.10'
