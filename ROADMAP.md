@@ -58,9 +58,8 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 Web test stability
 
-0 of 5 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
+0 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/30)).
 
-- [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 - [ ] [#249](https://github.com/eRgo35/notae/issues/249) Long set on a phone: the list does not follow a dragged piece, and the handle moves pieces by accident
 - [ ] [#250](https://github.com/eRgo35/notae/issues/250) Add pieces to a set: a new search does not go back to the first result
 - [ ] [#251](https://github.com/eRgo35/notae/issues/251) Settings: a default notation size for Line by line
@@ -70,11 +69,12 @@ Web test stability
 
 Planned, with no version yet.
 
-3 of 3 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
+3 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/18)).
 
 - [x] [#78](https://github.com/eRgo35/notae/issues/78) Library link: QR code and passphrase
 - [x] [#124](https://github.com/eRgo35/notae/issues/124) Web version: the three looks and a non-blocking first scan
 - [x] [#173](https://github.com/eRgo35/notae/issues/173) test(web): WebKit browse.spec 'the wide library … / searches, a tap shows the pane, Escape closes it' is flaky on slow runners
+- [ ] [#246](https://github.com/eRgo35/notae/issues/246) test(web): the sync tests still miss now and then in WebKit
 
 <!-- roadmap:end -->
 
