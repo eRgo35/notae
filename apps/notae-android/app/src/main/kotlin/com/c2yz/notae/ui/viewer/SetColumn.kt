@@ -200,7 +200,11 @@ internal fun SetColumn(
         }
         before[0] = sizes
     }
-    remember(look.linesZoom, look.pages, wholeWidth) { zoom.reset() }
+    // A new layout or notation size starts at its own scale from its first frame.
+    remember(look.linesZoom, look.pages, wholeWidth) {
+        zoom.reset()
+        look
+    }
     // A piece opened or gone to is the one read until the column is scrolled, however short it is.
     var held by remember { mutableStateOf<String?>(current) }
     var going by remember { mutableStateOf(false) }
