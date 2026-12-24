@@ -91,6 +91,11 @@ private val LINES_MAX_WIDTH = 900.dp
 /** The part of the window a turn scrolls lines of music by; the rest stays, so a line cut at the edge shows whole. */
 private const val LINES_TURN = 0.85f
 
+/** The share of a window each side takes for a tap that turns: less on a phone, where a thumb rests there. */
+private const val EDGE = 1 / 3f
+private const val COMPACT_EDGE = 1 / 6f
+private val COMPACT_WIDTH = 600.dp
+
 /** What an arrow key up or down scrolls pages one under another, or lines, by. */
 private val KEY_STEP = 40.dp
 
@@ -102,6 +107,9 @@ class PageKeys {
     internal val focus = FocusRequester()
     internal var answer: (KeyEvent) -> Boolean = { false }
     internal var shown = false
+
+    /** A tap on either side turns; off, a tap anywhere is one in the middle. */
+    var edgeTaps = true
 
     /** Moves the pages for a key pressed, as they would with the focus; false for a key that is not theirs. */
     fun handle(event: KeyEvent): Boolean = event.type == KeyEventType.KeyDown && answer(event)
@@ -115,8 +123,8 @@ class PageKeys {
 /**
  * The score's pages in [look]: turned a row at a time (one page or a pair) or, when [ViewLook.scroll], one row under
  * another. [page] is the page being read and [onPage] reports a new one: the first of a row turned to, while the row on
- * screen holding [page] keeps it. A tap on the outer third of either side turns as the finger lifts, animated; a tap in
- * the middle third calls [onToggleBars]. Turned a row at a time, the arrow keys, Page Up/Down and Space (with Shift,
+ * screen holding [page] keeps it. A tap on the outer third of either side (a sixth on a phone, nowhere without
+ * [PageKeys.edgeTaps]) turns as the finger lifts, animated; a tap in the middle calls [onToggleBars]. Turned a row at a time, the arrow keys, Page Up/Down and Space (with Shift,
  * back) turn and Home and End go to the first and last rows; one under another, Up and Down scroll [KEY_STEP], Page
  * Up/Down and Space most of a window, Home and End to either end, and Left and Right turn. [keys] answers them. Two
  * fingers zoom anywhere ([pinchZoom]) on top of the chosen scale, from half the fit to four times the printed size, and
@@ -181,10 +189,13 @@ private fun KeyEvent.spaceWay(): Int = if (isShiftPressed) -1 else 1
  * follows, and a second tap in the middle [onDoubleTap]. A second tap outside it toggles the bars for the first and
  * turns. A tap another handler consumed (a drag, a pinch, a stroke) does nothing.
  */
-private fun Modifier.pageTaps(turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
+private fun Modifier.pageTaps(keys: PageKeys, turn: (Int) -> Unit, onToggleBars: () -> Unit, onDoubleTap: () -> Unit): Modifier =
     pointerInput(Unit) {
-        // -1 or 1 on the outer thirds, 0 in the middle.
-        val side = { x: Float -> if (x < size.width / 3f) -1 else if (x > size.width * 2f / 3f) 1 else 0 }
+        // -1 or 1 on the sides, 0 in the middle.
+        val side = { x: Float ->
+            val edge = size.width * if (size.width < COMPACT_WIDTH.toPx()) COMPACT_EDGE else EDGE
+            if (!keys.edgeTaps) 0 else if (x < edge) -1 else if (x > size.width - edge) 1 else 0
+        }
         awaitEachGesture {
             awaitFirstDown()
             val up = waitForUpOrCancellation() ?: return@awaitEachGesture
@@ -361,7 +372,7 @@ private fun PagedRows(
                     }
                 }, onBeyond)
                 .pinchZoom(onPinch)
-                .pageTaps(turn, onToggleBars) { zoom.reset() }
+                .pageTaps(keys, turn, onToggleBars) { zoom.reset() }
                 .then(
                     if (overflowX || overflowY) {
                         Modifier.pointerInput(sizes) {
@@ -622,7 +633,7 @@ internal fun ScrolledParts(
                 .fillMaxSize()
                 .clipToBounds()
                 .pinchZoom(onPinch)
-                .pageTaps({ tapped(it) }, onToggleBars) { zoom.reset() }
+                .pageTaps(keys, { tapped(it) }, onToggleBars) { zoom.reset() }
                 .scrollable(panAcross, Orientation.Horizontal),
         ) {
             LazyColumn(

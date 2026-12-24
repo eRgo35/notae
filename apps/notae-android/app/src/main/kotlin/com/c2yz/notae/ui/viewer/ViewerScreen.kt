@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -487,6 +488,7 @@ fun ViewerScreen(
     // Space, a field its text). The dialogs and the notes sheet lie outside, so their keys never reach the pages. Once
     // the focus leaves this screen with none of them open (a dialog closed), it goes back to the pages.
     val pageKeys = remember { PageKeys() }
+    SideEffect { pageKeys.edgeTaps = layout?.edgeTaps != false }
     var screenFocused by remember { mutableStateOf(false) }
     val overlayOpen = viewMenu || clearing || leavingSetOnly || textRequest != null || editing != null || (notes && !wide) ||
         barEditing != null || (barList && !wide)

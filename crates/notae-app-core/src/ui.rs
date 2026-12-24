@@ -2058,6 +2058,19 @@ impl UiModel {
         self.save_ui_prefs()
     }
 
+    /// Sets whether a tap on either side of the viewer turns the pages, and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_edge_taps(&mut self, on: bool) -> std::io::Result<()> {
+        if self.ui_prefs.edge_taps == on {
+            return Ok(());
+        }
+        self.ui_prefs.edge_taps = on;
+        self.save_ui_prefs()
+    }
+
     /// Sets how big the line-by-line view draws its notes, in percent of their printed size, and
     /// persists a change; a size outside [`crate::ui_prefs::NOTATION_SIZES`] is ignored.
     ///

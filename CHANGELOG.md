@@ -9,6 +9,19 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Settings, Opening scores has Tap the sides to turn: off, a tap there no longer turns or scrolls a score (#254).
+- The scale and the notation size go down to 25% (#254).
+
+### Changed
+
+- On a phone the sides that turn or scroll a score at a tap are half as wide (#254).
+
+### Fixed
+
+- Android: a piece held on the last place on screen no longer sends a long set to its end; past the edge the list scrolls slowly enough to stop at a place (#253).
+
 ## [0.25.0] - 2026-12-24
 
 See [`docs/release-notes/v0.25.0.md`](docs/release-notes/v0.25.0.md).

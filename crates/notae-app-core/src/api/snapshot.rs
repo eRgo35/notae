@@ -955,6 +955,8 @@ pub struct LayoutPrefs {
     pub native_notation: bool,
     /// The line-by-line view is black on white paper rather than in the app's colours.
     pub white_paper: bool,
+    /// A tap on either side of the viewer turns or scrolls the pages.
+    pub edge_taps: bool,
     /// How big the line-by-line view draws its notes, in percent of their printed size.
     pub notation_size: u16,
     /// The pen's ARGB colour, the last one chosen.
@@ -1305,6 +1307,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             viewer_version: prefs.viewer_version.clone(),
             native_notation: prefs.native_notation,
             white_paper: prefs.white_paper,
+            edge_taps: prefs.edge_taps,
             notation_size: prefs.notation_size,
             pen_color: prefs.pen_color,
             highlighter_color: prefs.highlighter_color,

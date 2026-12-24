@@ -535,7 +535,7 @@ private fun SyncRow(sync: SyncInfo, turnOff: () -> Unit, chosen: Boolean?, onCli
 
 /**
  * Opening scores: Notae / Line by line / Other app (Notae's viewer without or with native notation, or the system's
- * PDF app), White page, the viewer's Default scale, which keeps the viewer's layout and pages, and the Notation size of Line by
+ * PDF app), White page, Tap the sides to turn, the viewer's Default scale, which keeps the viewer's layout and pages, and the Notation size of Line by
  * line.
  */
 @Composable
@@ -559,6 +559,10 @@ private fun OpeningScoresCard(layout: LayoutPrefs, onAction: (Action) -> Unit, s
         )
         SwitchRow(stringResource(R.string.settings_white_page), layout.whitePaper, stringResource(R.string.settings_white_page_hint)) {
             onAction(Action.SetWhitePaper(it))
+        }
+        RowDivider()
+        SwitchRow(stringResource(R.string.settings_edge_taps), layout.edgeTaps, stringResource(R.string.settings_edge_taps_hint)) {
+            onAction(Action.SetEdgeTaps(it))
         }
         RowDivider()
         val scales = listOf(ViewerScale.Auto, ViewerScale.FitPage, ViewerScale.FitWidth, ViewerScale.FitHeight) + VIEWER_PERCENTS.map { ViewerScale.Percent(it.toUShort()) }

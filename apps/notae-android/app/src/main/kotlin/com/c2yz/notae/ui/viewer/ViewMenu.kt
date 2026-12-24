@@ -83,7 +83,7 @@ import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The percentages the View menu offers. */
-internal val VIEWER_PERCENTS = listOf(50, 75, 100, 125, 150, 200)
+internal val VIEWER_PERCENTS = listOf(25, 50, 75, 100, 125, 150, 200)
 
 /** The View menu's notation size: the [percent] the notes show at, and the size a step [smaller] or [larger] sets; null at an end. */
 data class NotationStepper(val percent: Int, val smaller: Int?, val larger: Int?)

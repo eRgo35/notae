@@ -1265,6 +1265,7 @@ impl CoreState {
             }
             Action::SetNativeNotation { on } => log_prefs(model.set_native_notation(on)),
             Action::SetWhitePaper { on } => log_prefs(model.set_white_paper(on)),
+            Action::SetEdgeTaps { on } => log_prefs(model.set_edge_taps(on)),
             Action::SetNotationSize { percent } => log_prefs(model.set_notation_size(percent)),
             Action::SetDrawColor { tool, color } => log_prefs(model.set_draw_color(tool, color)),
             Action::SetLanguage { tag, chosen } => log_prefs(model.set_language(&tag, chosen)),

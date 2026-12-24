@@ -154,6 +154,26 @@ class SetColumnTest {
     }
 
     @Test
+    fun onAPhoneOnlyANarrowStripAtEachSideScrolls() {
+        show(List(2) { piece(it + 1, 2) })
+        compose.onRoot().performTouchInput { click(Offset(width * 0.78f, height * 0.5f)) }
+        settle()
+        compose.onNodeWithContentDescription("Line 1 of 6").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Draw").assertDoesNotExist()
+        tapOn()
+        assertTrue("the strip scrolls", !exists("Line 1 of 6"))
+    }
+
+    @Test
+    fun withTheSidesOffATapThereOnlyHidesTheBars() {
+        layout = layout.copy(edgeTaps = false)
+        show(List(2) { piece(it + 1, 2) })
+        tapOn()
+        compose.onNodeWithContentDescription("Line 1 of 6").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Draw").assertDoesNotExist()
+    }
+
+    @Test
     fun aPieceWithoutLinesShowsItsPagesAsWideAsTheScreen() {
         show(listOf(piece(1, 3), piece(2, 3, lines = false), piece(3, 3)))
         dragTo("Page 1 of 3")

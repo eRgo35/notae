@@ -572,6 +572,19 @@ fn draw_colors_round_trip_and_are_black_and_yellow_by_default() {
 }
 
 #[test]
+fn edge_taps_round_trip_and_are_on_by_default() {
+    let off = UiPrefs {
+        edge_taps: false,
+        ..UiPrefs::default()
+    };
+    assert!(off.to_text().contains("edge_taps=false\n"));
+    assert_eq!(UiPrefs::from_text(&off.to_text()), off);
+    for text in ["", "edge_taps=maybe\n", "edge_taps=true\n"] {
+        assert!(UiPrefs::from_text(text).edge_taps, "{text:?}");
+    }
+}
+
+#[test]
 fn white_paper_round_trips_and_is_off_by_default() {
     let on = UiPrefs {
         white_paper: true,

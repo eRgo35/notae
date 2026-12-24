@@ -3425,6 +3425,24 @@ fn set_draw_color_keeps_one_per_tool_over_a_restart() {
 }
 
 #[test]
+fn set_edge_taps_persists() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let harness = start(dir.path(), library_platform(&["Ave"]));
+    open_and_scan(&harness);
+    assert!(harness.core.snapshot().layout.edge_taps, "on at first");
+    harness.core.dispatch(Action::SetEdgeTaps { on: false });
+    assert!(!harness.core.snapshot().layout.edge_taps);
+    let platform = Arc::clone(&harness.platform);
+    drop(harness);
+    let harness = start(dir.path(), platform);
+    harness.listener.wait_for("the library", is_library);
+    assert!(
+        !harness.core.snapshot().layout.edge_taps,
+        "the choice survives a restart"
+    );
+}
+
+#[test]
 fn set_white_paper_persists() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let harness = start(dir.path(), library_platform(&["Ave"]));

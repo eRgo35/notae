@@ -226,7 +226,7 @@ test('on a phone the notes grow to fill the width, only blank past the edges (#2
     const scales = NOTATION_SIZES.map((size) => shown(px, size / 100).scale);
     scales.forEach((at, i) => expect(at).toBeLessThanOrEqual((NOTATION_SIZES[i]! / 100) * 1.1001));
     // Each size up to 95 % is larger than the one before.
-    for (let i = 1; i < 5; i++) expect(scales[i]!).toBeGreaterThan(scales[i - 1]! + 0.02);
+    for (let i = 1; i < 8; i++) expect(scales[i]!).toBeGreaterThan(scales[i - 1]! + 0.02);
   }
   expect(shown(800, 0.65).scale).toBeCloseTo(0.65);
 });
@@ -255,7 +255,7 @@ test('the size steps about a fifth at a time and stops at the ends', () => {
 test('stepping up on a tablet takes narrower drawings; an old library steps through its four', () => {
   const room = lineRoom(1280);
   expect(NOTATION_SIZES.map((p) => lineWidthFile(six, room, p / 100)?.width_mm)).toEqual([
-    270, 270, 270, 165, 165, 165, 110, 110,
+    270, 270, 270, 270, 270, 270, 165, 165, 165, 110, 110,
   ]);
   expect([65, 95, 140].map((p) => lineWidthFile(fourOld, room, p / 100)?.width_mm)).toEqual([
     270, 180, 120,

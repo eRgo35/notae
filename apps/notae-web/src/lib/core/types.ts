@@ -347,6 +347,8 @@ export type LayoutPrefs = {
   viewer_version: VersionChoice | null;
   native_notation: boolean;
   white_paper: boolean;
+  /** A tap on either side of the viewer turns or scrolls the pages. */
+  edge_taps: boolean;
   /** How big the line-by-line view draws its notes, in percent of their printed size. */
   notation_size: number;
   /** The pens' ARGB colours, the last ones chosen. */
@@ -451,6 +453,7 @@ export type Action =
   | { type: 'SetViewerVersion'; choice: VersionChoice }
   | { type: 'SetNativeNotation'; on: boolean }
   | { type: 'SetWhitePaper'; on: boolean }
+  | { type: 'SetEdgeTaps'; on: boolean }
   | { type: 'SetNotationSize'; percent: number }
   | { type: 'SetDrawColor'; tool: Stroke['tool']; color: number }
   /** `chosen`: the user picked it (a change to sync); otherwise the app reports what it uses. */

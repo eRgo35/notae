@@ -134,6 +134,12 @@ pub enum Action {
         /// On or off.
         on: bool,
     },
+    /// The Settings switch "Tap the sides to turn": a tap on either side of the viewer turns or
+    /// scrolls the pages.
+    SetEdgeTaps {
+        /// On or off.
+        on: bool,
+    },
     /// The View menu's "Notation size" stepper: the line-by-line view's notes at about `percent`
     /// of their printed size. Outside 10–500 it is ignored.
     SetNotationSize {

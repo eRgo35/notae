@@ -361,6 +361,9 @@ pub struct UiPrefs {
     /// The line-by-line view is black on white paper rather than in the app's colours. This device's
     /// own choice, not synced.
     pub white_paper: bool,
+    /// A tap on either side of the viewer turns or scrolls the pages. This device's own choice, not
+    /// synced.
+    pub edge_taps: bool,
     /// How big the line-by-line view draws its notes, in percent of their printed size: the apps
     /// take the widest drawing that shows them at least this big. This device's own choice, not
     /// synced; one of [`NOTATION_SIZES`].
@@ -401,6 +404,7 @@ impl Default for UiPrefs {
             viewer_version: None,
             native_notation: false,
             white_paper: false,
+            edge_taps: true,
             notation_size: DEFAULT_NOTATION_SIZE,
             pen_color: DEFAULT_PEN_COLOR,
             highlighter_color: DEFAULT_HIGHLIGHTER_COLOR,
@@ -520,6 +524,11 @@ impl UiPrefs {
                         prefs.white_paper = on;
                     }
                 }
+                "edge_taps" => {
+                    if let Some(on) = parse_bool(value) {
+                        prefs.edge_taps = on;
+                    }
+                }
                 "notation_size" => {
                     if let Some(percent) = value
                         .parse::<u16>()
@@ -569,7 +578,7 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nnotation_size={}\npen_color={}\nhighlighter_color={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
+            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nedge_taps={}\nnotation_size={}\npen_color={}\nhighlighter_color={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
             self.library_view.key(),
             self.library_view_chosen,
             self.score_sort.key(),
@@ -594,6 +603,7 @@ impl UiPrefs {
                 .unwrap_or_default(),
             self.native_notation,
             self.white_paper,
+            self.edge_taps,
             self.notation_size,
             self.pen_color,
             self.highlighter_color,

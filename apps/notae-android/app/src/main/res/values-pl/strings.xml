@@ -586,6 +586,8 @@
     <string name="settings_opening_scores">Otwieranie nut</string>
     <string name="settings_open_line_by_line">Widok nut</string>
     <string name="settings_open_other_app">Inna aplikacja</string>
+    <string name="settings_edge_taps">Przewijanie dotknięciem</string>
+    <string name="settings_edge_taps_hint">Dotknięcie lewej lub prawej strony nut przewraca albo przewija strony</string>
     <string name="settings_white_page">Biała strona</string>
     <string name="settings_white_page_hint">W\u00a0trybie ciemnym widok nut czarno na białym</string>
     <string name="settings_default_scale">Domyślna skala</string>

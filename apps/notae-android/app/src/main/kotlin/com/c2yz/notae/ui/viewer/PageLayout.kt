@@ -66,7 +66,7 @@ const val COMPACT_LINE_MARGIN_DP = 8f
  * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger. The core
  * starts at 65 %: LilyPond's 11 pt lyrics then come out at 16 dp, the app's body text.
  */
-val NOTATION_SIZES = listOf(45, 55, 65, 80, 95, 115, 140, 170)
+val NOTATION_SIZES = listOf(25, 30, 37, 45, 55, 65, 80, 95, 115, 140, 170)
 
 /** The notation size, in percent, until the core gives one: as the core's own default. */
 const val DEFAULT_NOTATION_SIZE = 65

@@ -744,8 +744,8 @@ test('Notation size steps the notes a fifth at a time, only line by line, and st
   stepper('Smaller notation')!.click();
   expect(actions.at(-1)).toEqual({ type: 'SetNotationSize', percent: 55 });
   expect(document.querySelector('dialog[open]')).not.toBeNull();
-  props.layout = layoutOf({ notation_size: 45 });
-  await vi.waitFor(() => expect(sizeValue()).toBe('45%'));
+  props.layout = layoutOf({ notation_size: 25 });
+  await vi.waitFor(() => expect(sizeValue()).toBe('25%'));
   expect(stepper('Smaller notation')!.disabled).toBe(true);
   expect(stepper('Larger notation')!.disabled).toBe(false);
   // 170 % does not fit even the narrowest drawing in the room: it is shrunk, so nothing grows further.
@@ -1050,6 +1050,25 @@ test('#168: a tap while the screen changes still turns the page', async () => {
   } finally {
     done();
   }
+});
+
+test('with the setting off a tap on the side turns nothing', async () => {
+  const props = show(viewerOf(PDF_ONLY), layoutOf({ edge_taps: false }));
+  await onPage(1);
+  const { area, y } = middleOf();
+  const tap = () =>
+    document
+      .elementFromPoint(area.right - 10, y)!
+      .dispatchEvent(
+        new MouseEvent('click', { clientX: area.right - 10, clientY: y, detail: 1, bubbles: true }),
+      );
+  tap();
+  await settled();
+  await onPage(1);
+  props.layout = layoutOf();
+  await settled();
+  tap();
+  await onPage(2);
 });
 
 test('#168: a root tap with no screen change, or a second click of a double, does nothing', async () => {

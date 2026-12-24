@@ -151,7 +151,7 @@ const COMPACT_LINE_MARGIN = 8;
  * The notation sizes the View menu steps through, in percent of the printed size, each about a fifth bigger
  * (PageLayout.kt's `NOTATION_SIZES`).
  */
-export const NOTATION_SIZES = [45, 55, 65, 80, 95, 115, 140, 170];
+export const NOTATION_SIZES = [25, 30, 37, 45, 55, 65, 80, 95, 115, 140, 170];
 
 /** The notation size until the core gives one: LilyPond's 11 pt lyrics then come out at 16 px, the app's body text. */
 export const DEFAULT_NOTATION_SIZE = 65;

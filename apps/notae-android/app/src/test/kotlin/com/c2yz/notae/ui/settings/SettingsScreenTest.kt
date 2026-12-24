@@ -224,6 +224,16 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun tapping_the_sides_can_be_turned_off() {
+        show(settings())
+        open("Opening scores")
+
+        compose.onNode(hasText("Tap the sides to turn") and isToggleable()).assertIsOn().performClick()
+
+        assertEquals(listOf<Action>(Action.SetEdgeTaps(false)), actions)
+    }
+
+    @Test
     fun notation_size_steps_the_line_by_line_default() {
         show(settings().withLayout { it.copy(notationSize = 65u) })
         open("Opening scores")
@@ -266,7 +276,7 @@ class SettingsScreenTest {
         open("Opening scores")
 
         compose.onNodeWithText("Automatic").performClick()
-        for (option in listOf("Fit page", "Fit width", "Fit height", "50%", "75%", "100%", "125%", "150%", "200%")) {
+        for (option in listOf("Fit page", "Fit width", "Fit height", "25%", "50%", "75%", "100%", "125%", "150%", "200%")) {
             compose.onNodeWithText(option).assertExists()
         }
     }

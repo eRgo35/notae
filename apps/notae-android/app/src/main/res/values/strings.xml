@@ -584,6 +584,8 @@
     <string name="settings_opening_scores">Opening scores</string>
     <string name="settings_open_line_by_line">Line by line</string>
     <string name="settings_open_other_app">Other app</string>
+    <string name="settings_edge_taps">Tap the sides to turn</string>
+    <string name="settings_edge_taps_hint">A tap on the left or right side of a score turns or scrolls it</string>
     <string name="settings_white_page">White page</string>
     <string name="settings_white_page_hint">In dark mode, line-by-line music black on white</string>
     <string name="settings_default_scale">Default scale</string>

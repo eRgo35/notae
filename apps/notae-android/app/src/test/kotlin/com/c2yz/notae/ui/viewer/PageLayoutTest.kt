@@ -235,7 +235,7 @@ class PageLayoutTest {
             val scales = NOTATION_SIZES.map { shown(window, it / 100f).second }
             NOTATION_SIZES.zip(scales) { size, at -> assertTrue("$window dp, $size %: $at", at <= size / 100f * 1.1f + 0.001f) }
             // Each size up to 95 % is larger than the one before; from there the narrowest drawing fills the width.
-            scales.take(5).zipWithNext { small, big -> assertTrue("$window dp: $small, $big", big > small + 0.02f) }
+            scales.take(8).zipWithNext { small, big -> assertTrue("$window dp: $small, $big", big > small + 0.02f) }
         }
         assertEquals("a tablet keeps the size", 0.65f, shown(800f, 0.65f).second, 0.001f)
     }
@@ -264,7 +264,7 @@ class PageLayoutTest {
     fun stepping_up_on_a_tablet_takes_narrower_drawings() {
         val room = lineRoomDp(1280f)
         val picked = NOTATION_SIZES.map { pickLineFile(six, room, it / 100f)?.widthMm }
-        assertEquals(listOf(270u, 270u, 270u, 165u, 165u, 165u, 110u, 110u), picked)
+        assertEquals(listOf(270u, 270u, 270u, 270u, 270u, 270u, 165u, 165u, 165u, 110u, 110u), picked)
         // An old library of four widths still steps through what it has.
         val four = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/modern-$it.pdf", null) }
         assertEquals(listOf(270u, 180u, 120u), listOf(65, 95, 140).map { pickLineFile(four, room, it / 100f)?.widthMm })

@@ -334,6 +334,9 @@ test('opening_scores_segmented_sends_actions', async () => {
   const white = target.querySelector<HTMLInputElement>('.page input[role=switch]')!;
   expect(white.labels?.[0]?.textContent).toContain('White page');
   white.click();
+  const taps = target.querySelectorAll<HTMLInputElement>('.page input[role=switch]')[1]!;
+  expect(taps.labels?.[0]?.textContent).toContain('Tap the sides to turn');
+  taps.click();
   expect(sent).toEqual([
     { type: 'SetOpenScoresIn', choice: 'Notae' },
     { type: 'SetNativeNotation', on: true },
@@ -341,6 +344,7 @@ test('opening_scores_segmented_sends_actions', async () => {
     { type: 'SetOpenScoresIn', choice: 'Notae' },
     { type: 'SetNativeNotation', on: false },
     { type: 'SetWhitePaper', on: !snapshot.layout.white_paper },
+    { type: 'SetEdgeTaps', on: false },
   ]);
 });
 

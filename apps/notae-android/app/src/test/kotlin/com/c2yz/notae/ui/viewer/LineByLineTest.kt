@@ -646,7 +646,7 @@ class LineByLineTest {
         assertEquals(".notae/notation/abc/chant-270.pdf", opened.last().first)
 
         // At the ends.
-        layout = layout.copy(notationSize = 45u)
+        layout = layout.copy(notationSize = 25u)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Smaller notation").assertIsNotEnabled()
         layout = layout.copy(notationSize = 170u)

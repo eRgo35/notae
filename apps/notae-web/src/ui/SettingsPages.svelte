@@ -326,6 +326,18 @@
         onchange={(event) => send({ type: 'SetWhitePaper', on: event.currentTarget.checked })}
       />
     </label>
+    <label class="row choice">
+      <span class="grow">
+        <span class="name">{t('settings_edge_taps')}</span>
+        <span class="muted">{t('settings_edge_taps_hint')}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={snapshot.layout.edge_taps}
+        onchange={(event) => send({ type: 'SetEdgeTaps', on: event.currentTarget.checked })}
+      />
+    </label>
   </div>
 {:else if page === 'view'}
   <div class="card">

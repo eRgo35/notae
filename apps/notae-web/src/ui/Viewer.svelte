@@ -91,7 +91,7 @@
   /** The space between pages, in CSS pixels. */
   const GAP = 8;
   /** The View menu's percentages, as on Android. */
-  const PERCENTS = [50, 75, 100, 125, 150, 200];
+  const PERCENTS = [25, 50, 75, 100, 125, 150, 200];
 
   /** What an arrow key scrolls by, in CSS pixels, and Space, as a part of the window: as browsers do. */
   const ARROW_STEP = 40;
@@ -777,11 +777,15 @@
     list.scrollTop = (list.children[at] as HTMLElement | undefined)?.offsetTop ?? 0;
   }
 
-  /** A tap at [x] across the pages' area turns on its outer thirds; none before the pages are in. */
+  /**
+   * A tap at [x] across the pages' area turns on its outer thirds, or sixths on a phone; none before the pages are in,
+   * nor with the setting off.
+   */
   function tapAt(x: number, width: number): void {
-    if (drawing !== null || !loaded || rows.length === 0) return;
-    if (x < width / 3) turn(-1);
-    else if (x > (width * 2) / 3) turn(1);
+    if (drawing !== null || !loaded || rows.length === 0 || !layout.edge_taps) return;
+    const edge = width / (width < 600 ? 6 : 3);
+    if (x < edge) turn(-1);
+    else if (x > width - edge) turn(1);
   }
 
   function tapped(event: MouseEvent): void {
