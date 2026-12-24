@@ -164,12 +164,19 @@ internal fun ReorderList(
     // How far the list has scrolled under it.
     var scrolledBy by remember { mutableFloatStateOf(0f) }
     var edgeScroll by remember { mutableStateOf<Job?>(null) }
+    /** The highest and lowest the row in the hand shows: the list's edges, or where it was if an edge cut it off when it was picked up. */
+    fun reach(): ClosedFloatingPointRange<Float> {
+        val info = state.layoutInfo
+        val bottom = maxOf(info.viewportStartOffset.toFloat(), info.viewportEndOffset - rowPx)
+        return minOf(info.viewportStartOffset.toFloat(), grabbedAt)..maxOf(bottom, grabbedAt)
+    }
     /** How fast the row in the hand scrolls the list, in rows a second: up (negative) or down past an edge, the way the finger took it. */
     fun edgeSpeed(): Float {
         if (dragging == null) return 0f
-        val info = state.layoutInfo
-        val above = info.viewportStartOffset - (grabbedAt + travel)
-        val below = grabbedAt + travel + rowPx - info.viewportEndOffset
+        // Past where the row is held, not past the edge: a row picked up cut off by an edge is already past that (#253).
+        val reach = reach()
+        val above = reach.start - (grabbedAt + travel)
+        val below = grabbedAt + travel - reach.endInclusive
         val way = if (travel < 0f) -1f else 1f
         val out = (if (travel < 0f) above else below) / rowPx - EDGE_SLACK
         if (out <= 0f) return 0f
@@ -177,10 +184,8 @@ internal fun ReorderList(
     }
     /** Puts the row under the finger, or at the edge of the list the finger is past, so it never leaves the screen. */
     fun follow() {
-        val info = state.layoutInfo
-        val bottom = maxOf(info.viewportStartOffset.toFloat(), info.viewportEndOffset - rowPx)
         // A row picked up half out of view stays where it was.
-        val top = (grabbedAt + travel).coerceIn(minOf(info.viewportStartOffset.toFloat(), grabbedAt), maxOf(bottom, grabbedAt))
+        val top = (grabbedAt + travel).coerceIn(reach())
         offset = top - grabbedAt + scrolledBy
     }
     /** While the row is held past an edge the list scrolls under it, faster further out, until it ends. */
@@ -220,12 +225,21 @@ internal fun ReorderList(
             itemsIndexed(entries, key = { _, entry -> entry.key() }) { index, entry ->
                 val key = entry.key()
                 val dragged = dragging == key
-                // Glides into the room it makes; snaps when the new order arrives, which puts the row there itself.
+                // Glides into the room it makes. The new order puts the row there itself: what is left of the glide then
+                // goes on from where the row is, instead of being cut to a jump.
                 val roomFor = room(index)
                 // A row scrolled into view mid-drag starts where it belongs.
                 val shift = remember { Animatable(roomFor) }
+                // The room the row was making when the order arrived, which its new place has taken up.
+                var made by remember { mutableFloatStateOf(roomFor) }
                 LaunchedEffect(roomFor, landed) {
-                    if (landed) shift.snapTo(0f) else shift.animateTo(roomFor, NotaeMotion.medium())
+                    if (landed) {
+                        shift.snapTo(shift.value - made)
+                        made = 0f
+                    } else {
+                        made = roomFor
+                    }
+                    shift.animateTo(roomFor, NotaeMotion.medium())
                 }
                 val lifted = dragged || settling == key
                 // The list may scroll the moving row's own place away: it stays composed, and so does its gesture.
@@ -307,7 +321,7 @@ internal fun ReorderList(
                     }
                 }
                 // The row under the finger, or held after its drop, places itself; the others glide to their places.
-                // The frame the order arrives on, every row already shows where it lands: none glides there again.
+                // The frame the order arrives on, every row shows where it was: one that had made its room does not move again.
                 val placed = Modifier
                     // Not while a row moves: the rows make room themselves, and it would hold a row the new order puts above
                     // the window at the top edge, over the first one.
@@ -324,7 +338,7 @@ internal fun ReorderList(
                                     // Placed on its new slot once the order arrives, it glides on from where it is.
                                     settling == key && landed -> offset - dropTarget
                                     dragging == key || settling == key -> grabbedAt + offset - scrolledBy - laidAt
-                                    landed -> 0f
+                                    landed -> shift.value - made
                                     else -> shift.value
                                 }
                             }

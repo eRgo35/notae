@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -309,6 +310,82 @@ class ReorderTest {
         compose.onNodeWithContentDescription("Drag to reorder Piece 1").assertExists()
         assertEquals(row, down.min(), 1f)
         assertEquals(row, up.min(), 1f)
+    }
+
+    /**
+     * Scrolls the long set so that a piece shows only a third of itself at the list's foot (or head, [atHead]), picks it
+     * up there, moves the finger one pixel the way of that edge and holds it for two seconds; returns how far the list
+     * scrolled meanwhile, in pixels.
+     */
+    private fun holdARowCutOffAtTheEdge(atHead: Boolean): Float {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        val node = compose.onNodeWithTag(REORDER_TAG)
+        fun scrollBy(pixels: Float) = node.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, pixels) }
+        fun topOfPiece5() = compose.onNodeWithContentDescription("Drag to reorder Piece 5").fetchSemanticsNode().positionInRoot.y
+        // Folds the large title and scrolls the list a couple of rows on.
+        scrollBy(row * 5)
+        // The list ends 8 dp inside its box.
+        val list = node.fetchSemanticsNode().boundsInRoot.deflate(with(density) { 8.dp.toPx() })
+        // The first row at or under the place that shows a third of it, brought up to that place.
+        val place = if (atHead) list.top - row * 2 / 3 else list.bottom - row / 3
+        val under = topOfPiece5() - place
+        scrollBy(under - kotlin.math.floor(under / row) * row)
+        val before = topOfPiece5()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput {
+            down(Offset(list.center.x, if (atHead) list.top + row / 6 else list.bottom - row / 6))
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, if (atHead) -1f else 1f))
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        val scrolled = before - topOfPiece5()
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(1_000)
+        return scrolled
+    }
+
+    /** #253 again: a piece picked up where the list's foot cuts it off sent the list to its end under a still finger. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_picked_up_cut_off_at_the_foot_does_not_scroll_the_list() {
+        assertEquals(0f, holdARowCutOffAtTheEdge(atHead = false), 1f)
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_picked_up_cut_off_at_the_head_does_not_scroll_the_list() {
+        assertEquals(0f, holdARowCutOffAtTheEdge(atHead = true), 1f)
+        assertEquals(emptyList<Action>(), actions)
+    }
+
+    /** A drop right after the row passed others: the order arrives while they still make room, and cut their glide to a jump. */
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-420dpi")
+    fun a_row_still_making_room_when_the_order_arrives_glides_on() {
+        showLongSet()
+        val row = with(density) { 80.dp.toPx() }
+        val start = topOf("Piece 3")
+        compose.mainClock.autoAdvance = false
+        val handle = compose.onNodeWithContentDescription("Drag to reorder Piece 2")
+        handle.performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            moveBy(Offset(0f, row * 2))
+        }
+        // Piece 3 has only begun to move up when the row is let go, and the core answers at once.
+        compose.mainClock.advanceTimeByFrame()
+        handle.performTouchInput { up() }
+        var last = topOf("Piece 3")
+        val steps = List(30) {
+            compose.mainClock.advanceTimeByFrame()
+            val now = topOf("Piece 3")
+            (last - now).also { last = now }
+        }
+        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
+        assertEquals(start - 80f, last, 1f)
+        assertTrue("Piece 3 moves up frame by frame, not in a jump: $steps", steps.all { it in -0.5f..30f })
     }
 
     @Test
