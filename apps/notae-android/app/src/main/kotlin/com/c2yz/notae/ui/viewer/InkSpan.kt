@@ -17,16 +17,24 @@ private const val PAPER_LUMINANCE = 0.8f
 /** The blank kept above and below the ink, as part of the page's height: 3 mm of A4. */
 private const val INK_MARGIN = 0.01f
 
+/** Pages taller than this many widths are shown whole: a PDF may claim any size, and the bitmap must fit in memory. */
+private const val MOST_ASPECT = 10f
+
 private val WHOLE_PAGE = 0f..1f
 
 /** The part of page [index]'s height from its first ink to its last; all of it when it is blank or cannot be drawn. */
-internal suspend fun inkSpan(source: PageSource, index: Int): ClosedFloatingPointRange<Float> = try {
-    val page = source.render(index, INK_WIDTH_PX)
-    withContext(Dispatchers.Default) { inkSpan(page) }
-} catch (failure: CancellationException) {
-    throw failure
-} catch (_: Exception) {
-    WHOLE_PAGE
+internal suspend fun inkSpan(source: PageSource, index: Int): ClosedFloatingPointRange<Float> {
+    if (source.pageAspect(index) !in 0f..MOST_ASPECT) return WHOLE_PAGE
+    return try {
+        val page = source.render(index, INK_WIDTH_PX)
+        withContext(Dispatchers.Default) { inkSpan(page) }
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (_: Exception) {
+        WHOLE_PAGE
+    } catch (_: OutOfMemoryError) {
+        WHOLE_PAGE
+    }
 }
 
 private fun inkSpan(page: ImageBitmap): ClosedFloatingPointRange<Float> {
