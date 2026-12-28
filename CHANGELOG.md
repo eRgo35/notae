@@ -9,6 +9,14 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-12-28
+
+See [`docs/release-notes/v0.26.3.md`](docs/release-notes/v0.26.3.md).
+
+### Fixed
+
+- Android: in a set read Line by line, a piece without lines shows its pages without the blank above and below the text, so the next verse or piece follows right after.
+
 ## [0.26.2] - 2026-12-24
 
 See [`docs/release-notes/v0.26.2.md`](docs/release-notes/v0.26.2.md).
