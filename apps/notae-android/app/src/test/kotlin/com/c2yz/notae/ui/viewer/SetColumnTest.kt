@@ -25,7 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LineFile
+import com.c2yz.notae.core.Overlay
+import com.c2yz.notae.core.PageOverlay
 import com.c2yz.notae.core.PositionOf
+import com.c2yz.notae.core.Stroke
+import com.c2yz.notae.core.Tool
 import com.c2yz.notae.core.Viewer
 import com.c2yz.notae.core.ViewerLayout
 import com.c2yz.notae.core.ViewerNotes
@@ -57,6 +61,7 @@ class SetColumnTest {
     private var at by mutableStateOf(0)
     private var layout by mutableStateOf(Fixture.layout.copy(nativeNotation = true))
     private var broken: String? = null
+    private var ink: ClosedFloatingPointRange<Float>? = null
 
     private fun piece(k: Int, of: Int, lines: Boolean = true) = Fixture.viewer(Fixture.rows[k - 1].copy(itemId = "item-$k"), setId = "palm").copy(
         hasPrevious = k > 1,
@@ -85,7 +90,7 @@ class SetColumnTest {
                     { _, path ->
                         if (path == broken) throw FileNotFoundException("gone")
                         val k = Regex("notation/(\\d)").find(path)?.groupValues?.get(1)?.toInt()
-                        val source = if (k != null) FakeLines(5 + k) else FakePages(set.indexOfFirst { it.row.relativePath == path } + 2)
+                        val source = if (k != null) FakeLines(5 + k) else FakePages(set.indexOfFirst { it.row.relativePath == path } + 2, ink = ink)
                         source.also { sources += path to it }
                     },
                     layout,
@@ -180,6 +185,31 @@ class SetColumnTest {
         assertEquals(400f, compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot().width.value, 1f)
         dragTo("Line 2 of 8")
         assertNoSteps()
+    }
+
+    @Test
+    fun amongLinesTheBlankEndsOfAPageAreCutOff() {
+        ink = 0.1f..0.4f
+        show(listOf(piece(1, 3), piece(2, 3, lines = false), piece(3, 3)))
+        dragTo("Page 2 of 3")
+        val first = compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithContentDescription("Page 2 of 3").getUnclippedBoundsInRoot()
+        val height = first.bottom - first.top
+        val gap = (second.top + height * 0.1f) - (first.top + height * 0.4f)
+        assertTrue("$gap between the pages' notes", gap.value in 0f..40f)
+    }
+
+    @Test
+    fun aPageDrawnOnKeepsItsBlankEnds() {
+        ink = 0.1f..0.4f
+        val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.9f, 0.9f, 0.9f))
+        val drawn = piece(2, 3, lines = false).copy(overlay = Overlay(Fixture.rows[1].noteKey, listOf(PageOverlay(0u, listOf(stroke), emptyList()))))
+        show(listOf(piece(1, 3), drawn, piece(3, 3)))
+        dragTo("Page 1 of 3")
+        repeat(20) { if (!exists("Page 2 of 3")) drag(0.6f, 0.5f) }
+        val first = compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot()
+        val second = compose.onNodeWithContentDescription("Page 2 of 3").getUnclippedBoundsInRoot()
+        assertTrue("the whole page", second.top >= first.bottom)
     }
 
     @Test

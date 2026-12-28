@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
@@ -90,7 +91,14 @@ internal class SetColumnState(piece: String? = null, row: Int = 0, rows: Int = 0
 }
 
 /** A piece's files, open: its pages, or its lines drawn for [file] with their bar map; or why they could not be. */
-internal class OpenSheet(val pages: PageSource?, val file: LineFile?, val bars: BarMap?, val error: String?) {
+internal class OpenSheet(
+    val pages: PageSource?,
+    val file: LineFile?,
+    val bars: BarMap?,
+    val error: String?,
+    /** The part of each page's height to show, or null for whole pages. */
+    val spans: List<ClosedFloatingPointRange<Float>>? = null,
+) {
     /** The index in the PDF of the page [index] shown. */
     fun pdfIndex(index: Int): Int = (pages as? PageRange)?.pdfIndex(index) ?: index
 }
@@ -136,7 +144,7 @@ internal fun SetColumn(
     val sheets = remember { mutableStateMapOf<String, OpenSheet>() }
     for (piece in pieces) {
         key(piece.piece) {
-            val sheet = rememberSheet(piece, look, open, readText) { onLinesFailed(piece) }
+            val sheet = rememberSheet(piece, look, wholeWidth && !piece.handDrawn, open, readText) { onLinesFailed(piece) }
             SideEffect { if (sheet != null && sheets[piece.piece] !== sheet) sheets[piece.piece] = sheet }
             DisposableEffect(Unit) { onDispose { sheets.remove(piece.piece) } }
         }
@@ -175,6 +183,7 @@ internal fun SetColumn(
             sheetLook,
             heading = place?.takeIf { it.position > 1u }?.let { { PieceRule(it.position.toInt(), it.total.toInt(), piece.row.title) } },
             message = sheet.error?.let { stringResource(R.string.viewer_cannot_open, it) },
+            spans = sheet.spans.takeIf { only == null },
         ) { index -> overlay(piece, sheet, index) }
     }
     val live by rememberUpdatedState(parts)
@@ -286,11 +295,11 @@ private fun PieceRule(position: Int, total: Int, title: String) {
 
 /**
  * [viewer]'s files for a column in [look], closed as it leaves: the lines drawn for the window's width when they are on
- * and it has some, else its pages in the version shown. Null until they are open; an open one stays while another drawing
- * opens.
+ * and it has some, else its pages in the version shown, with [trim] without their blank ends. Null until they are open; an
+ * open one stays while another drawing opens.
  */
 @Composable
-private fun rememberSheet(viewer: Viewer, look: ColumnLook, open: PageSourceFactory, readText: LibraryTextReader, onLinesFailed: () -> Unit): OpenSheet? {
+private fun rememberSheet(viewer: Viewer, look: ColumnLook, trim: Boolean, open: PageSourceFactory, readText: LibraryTextReader, onLinesFailed: () -> Unit): OpenSheet? {
     val score = viewer.row.noteKey
     var pdf by remember(score) { mutableStateOf<PageSource?>(null) }
     var error by remember(score) { mutableStateOf<String?>(null) }
@@ -316,6 +325,10 @@ private fun rememberSheet(viewer: Viewer, look: ColumnLook, open: PageSourceFact
         }) { onLinesFailed() }
     }
     val drawn = lines
+    val trimmed = pages?.takeIf { trim && wanted == null }
+    val spans by produceState<Pair<PageSource, List<ClosedFloatingPointRange<Float>>>?>(null, trimmed) {
+        value = trimmed?.let { source -> source to List(source.pageCount) { inkSpan(source, it) } }
+    }
     var bars by remember(score) { mutableStateOf<Pair<String, BarMap>?>(null) }
     LaunchedEffect(drawn?.file) {
         val path = drawn?.file?.bars ?: return@LaunchedEffect
@@ -331,6 +344,7 @@ private fun rememberSheet(viewer: Viewer, look: ColumnLook, open: PageSourceFact
     return when {
         failed != null -> remember(failed) { OpenSheet(null, null, null, failed) }
         wanted != null && drawn != null -> remember(drawn, bars) { OpenSheet(drawn.pages, drawn.file, bars?.takeIf { it.first == drawn.file?.bars }?.second, null) }
+        wanted == null && trimmed != null -> spans?.takeIf { it.first === trimmed }?.let { remember(it) { OpenSheet(trimmed, null, null, null, it.second) } }
         wanted == null && pages != null -> remember(pages) { OpenSheet(pages, null, null, null) }
         else -> null
     }

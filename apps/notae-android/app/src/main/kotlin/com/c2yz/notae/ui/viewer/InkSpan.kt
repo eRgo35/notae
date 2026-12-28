@@ -1,0 +1,38 @@
+package com.c2yz.notae.ui.viewer
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import com.c2yz.notae.platform.PageSource
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** How wide a page is drawn to look for its ink: enough for a line of text to show. */
+private const val INK_WIDTH_PX = 240
+
+/** Darker than this is ink; lighter is paper. */
+private const val PAPER_LUMINANCE = 0.8f
+
+/** The blank kept above and below the ink, as part of the page's height: 3 mm of A4. */
+private const val INK_MARGIN = 0.01f
+
+private val WHOLE_PAGE = 0f..1f
+
+/** The part of page [index]'s height from its first ink to its last; all of it when it is blank or cannot be drawn. */
+internal suspend fun inkSpan(source: PageSource, index: Int): ClosedFloatingPointRange<Float> = try {
+    val page = source.render(index, INK_WIDTH_PX)
+    withContext(Dispatchers.Default) { inkSpan(page) }
+} catch (failure: CancellationException) {
+    throw failure
+} catch (_: Exception) {
+    WHOLE_PAGE
+}
+
+private fun inkSpan(page: ImageBitmap): ClosedFloatingPointRange<Float> {
+    val pixels = page.toPixelMap()
+    val inked = { y: Int -> (0 until pixels.width).any { x -> pixels[x, y].luminance() < PAPER_LUMINANCE } }
+    val first = (0 until pixels.height).firstOrNull(inked) ?: return WHOLE_PAGE
+    val last = (pixels.height - 1 downTo first).first(inked)
+    return (first.toFloat() / pixels.height - INK_MARGIN).coerceAtLeast(0f)..((last + 1f) / pixels.height + INK_MARGIN).coerceAtMost(1f)
+}

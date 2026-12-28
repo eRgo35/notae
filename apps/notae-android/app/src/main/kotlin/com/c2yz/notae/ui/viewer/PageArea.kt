@@ -465,7 +465,8 @@ private fun LazyListState.shownRow(last: Int): Int = if (!canScrollForward && ca
 
 /**
  * A score in a scrolled column: the [rows] of [source]'s pages in [look], under [heading], each page with its [overlay];
- * or, when it could not be opened, only the [message]. [key] tells it from the column's other parts.
+ * or, when it could not be opened, only the [message]. [spans] is the part of each page's height shown, null for all of it.
+ * [key] tells it from the column's other parts.
  */
 internal class SheetPart(
     val key: String,
@@ -474,6 +475,7 @@ internal class SheetPart(
     val look: ViewLook,
     val heading: (@Composable () -> Unit)? = null,
     val message: String? = null,
+    val spans: List<ClosedFloatingPointRange<Float>>? = null,
     val overlay: @Composable (pageIndex: Int) -> Unit = {},
 ) {
     /** Its items in the column: its rows, or one for the message. */
@@ -665,13 +667,16 @@ internal fun ScrolledParts(
                         val aspects = row.map(source::pageAspect)
                         val base = size.of(rowAt)
                         val fitBoxes = pageBoxes(aspects, base, gap)
+                        val span = part.spans?.getOrNull(row.first)?.takeIf { row.first == row.last }
                         Box(
-                            Modifier.layout { measurable, _ ->
+                            (if (span != null) Modifier.clipToBounds() else Modifier).layout { measurable, _ ->
                                 val scaled = base * zoom.factor
                                 val width = scaled.width.roundToInt()
                                 val height = scaled.height.roundToInt()
                                 val placeable = measurable.measure(Constraints.fixed(width, height))
-                                layout(width, height) { placeable.place(0, 0) }
+                                val top = (height * (span?.start ?: 0f)).roundToInt()
+                                val bottom = (height * (span?.endInclusive ?: 1f)).roundToInt()
+                                layout(width, bottom - top) { placeable.place(0, -top) }
                             },
                         ) {
                             aspects.indices.forEach { page ->
