@@ -41,7 +41,7 @@ test('a set gets pieces and a note, and the scores a star and a note', async ({ 
 
   // The piece's set note, in its details.
   await page
-    .getByRole('button', { name: /Veni Emmanuel/ })
+    .getByRole('button', { name: /^More actions for Veni Emmanuel/ })
     .first()
     .click();
   const details = page.getByRole('region', { name: 'Score details' });
@@ -51,6 +51,8 @@ test('a set gets pieces and a note, and the scores a star and a note', async ({ 
   await expect(details.getByText('cantor only')).toBeVisible();
   await details.getByRole('button', { name: 'Add to favorites' }).click();
   await expect(details.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
 
   await section(page, 'Favorites').click();
   await expect(page.locator('.groups li')).toHaveCount(1);
@@ -62,11 +64,9 @@ test('a set gets pieces and a note, and the scores a star and a note', async ({ 
 test('an opened score is in Recent', async ({ page }) => {
   await imported(page);
   await expect(section(page, 'Recent')).toContainText('0');
-  await page.getByRole('button', { name: /Gaudete/ }).click();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
   await expect(page.locator('canvas').first()).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: 'Back to library' }).click();
   await section(page, 'Recent').click();
   await expect(page.locator('.groups li')).toHaveCount(1);
   await expect(page.locator('.groups li')).toContainText('Gaudete');
@@ -79,7 +79,7 @@ test('sets and favourites go out in the export file and come back in', async ({ 
   await page.getByRole('dialog').getByLabel('Name').fill('Lent');
   await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
   await section(page, 'All').click();
-  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: /^More actions for Gaudete/ }).click();
   await page.getByRole('button', { name: 'Add to favorites' }).click();
   await page.keyboard.press('Escape');
 
@@ -138,18 +138,19 @@ test('a set without a way to share files is downloaded as a .notae-set file', as
     Object.defineProperty(navigator, 'canShare', { value: undefined });
   });
   await imported(page);
-  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: /^More actions for Gaudete/ }).click();
   await page.getByRole('button', { name: 'Add to set…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'New set' }).click();
   await page.getByRole('dialog').getByLabel('Name').fill('Christmas');
   await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('Escape');
   await section(page, 'Sets').click();
   await page
     .getByRole('button', { name: /Christmas/ })
     .first()
     .click();
-  await expect(page.locator('ol.rows li')).toContainText(['Gaudete']);
+  await expect(page.locator('ol.grid li')).toContainText(['Gaudete']);
 
   await page.getByRole('button', { name: 'Share' }).click();
   const downloaded = page.waitForEvent('download');
@@ -160,11 +161,12 @@ test('a set without a way to share files is downloaded as a .notae-set file', as
 /** Opens Gaudete as the piece of a new set. */
 async function openInSet(page: Page): Promise<void> {
   await imported(page);
-  await page.getByRole('button', { name: /Gaudete/ }).click();
+  await page.getByRole('button', { name: /^More actions for Gaudete/ }).click();
   await page.getByRole('button', { name: 'Add to set…' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'New set' }).click();
   await page.getByRole('dialog').getByLabel('Name').fill('Easter');
   await page.getByRole('dialog').getByRole('button', { name: 'Save set' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.keyboard.press('Escape');
   await section(page, 'Sets').click();
   await page
@@ -173,11 +175,7 @@ async function openInSet(page: Page): Promise<void> {
     .click();
   // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
   await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
-  await page
-    .getByRole('button', { name: /Gaudete/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
 }
 
 /**
@@ -212,11 +210,7 @@ test('a drawing on a set piece is kept', async ({ page }) => {
   await saved(page);
 
   await page.reload();
-  await page
-    .getByRole('button', { name: /Gaudete/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Hide drawings' })).toBeVisible();
 });
@@ -228,11 +222,7 @@ test('a drawing is kept when the page reloads in drawing mode', async ({ page })
 
   await saved(page);
   await page.reload();
-  await page
-    .getByRole('button', { name: /Gaudete/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(1);
 });
 
@@ -242,9 +232,7 @@ async function openFromLibrary(page: Page): Promise<void> {
   await expect(page.locator('main.viewer')).toBeHidden();
   await section(page, 'All').click();
   await expect(page.getByRole('heading', { name: 'All scores' })).toBeVisible();
-  await page.getByRole('button', { name: /Gaudete/ }).click();
-  await expect(page.getByRole('region', { name: 'Score details' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
 }
 
 test('a mark made in a set is on the score; In this set only keeps the set its own', async ({
@@ -276,11 +264,7 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
   // The set's own rows: until the core's snapshot opens it, the list shown before is still there to click.
   await expect(page.getByRole('heading', { name: 'Easter' })).toBeVisible();
   // The row, not its drag handle (B5).
-  await page
-    .getByRole('button', { name: /Gaudete/ })
-    .first()
-    .click();
-  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.locator('[data-selection-id]', { hasText: 'Gaudete' }).click();
   await expect(page.locator('svg.layer polyline')).toHaveCount(2);
   await page.getByRole('button', { name: 'Draw', exact: true }).click();
   await page.getByRole('switch', { name: 'In this set only' }).check();
@@ -367,7 +351,7 @@ test('a set is reordered by dragging a row by its handle, and the order is kept'
   await page.reload();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /Order/ }).first().click();
-  await expect(page.locator('ol.rows li')).toContainText(['Two', 'Three', 'One']);
+  await expect(page.locator('ol.grid li')).toContainText(['Two', 'Three', 'One']);
 });
 
 test('the rows a dragged row passes glide out of its way, and nothing moves twice at the drop (#188)', async ({
@@ -495,7 +479,7 @@ test('a long press picks scores, which go to a set together', async ({ page }) =
     .getByRole('button', { name: /Advent/ })
     .first()
     .click();
-  await expect(page.locator('ol.rows li')).toHaveCount(2);
+  await expect(page.locator('ol.grid li')).toHaveCount(2);
 });
 
 test('the picked scores are downloaded as PDFs where files cannot be shared', async ({ page }) => {
@@ -536,7 +520,7 @@ test('sets are sorted from the ⋮, a set by its options, and Start opens its fi
   await page.getByRole('dialog').getByRole('button', { name: /Zeta/ }).click();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /Zeta/ }).first().click();
-  const rows = page.locator('ol.rows li');
+  const rows = page.locator('ol.grid li');
   await expect(rows).toHaveCount(2);
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('menuitem', { name: 'Sort by title' }).click();
@@ -547,7 +531,7 @@ test('sets are sorted from the ⋮, a set by its options, and Start opens its fi
   await expect(page.locator('canvas').first()).toBeVisible();
 });
 
-test('a set row is dragged in place by its handle', async ({ page }) => {
+test('while reordering, a set row is dragged by its handle', async ({ page }) => {
   await imported(page);
   await newSet(page, 'Drag');
   for (const title of [/Veni Emmanuel/, /Gaudete/])
@@ -558,9 +542,11 @@ test('a set row is dragged in place by its handle', async ({ page }) => {
   await page.getByRole('button', { name: /^Drag/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Drag', level: 1 })).toBeVisible();
   await screenSettled(page);
-  const rows = page.locator('ol.rows li');
+  await expect(page.locator('ol.grid li')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Reorder' }).click();
+  const rows = page.locator('ol.reorder li');
   await expect(rows).toHaveCount(2);
-  const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
+  const firstTitle = (await rows.first().locator('.label').textContent())!.trim();
   const handle = rows.first().locator('.handle');
   const box = (await handle.boundingBox())!;
   const pitch = (await rows.first().boundingBox())!.height;
@@ -578,7 +564,7 @@ test('the keyboard alone starts picking from the details, and gets back to the s
 }) => {
   await imported(page);
   const gaudete = tile(page, /Gaudete/);
-  await gaudete.focus();
+  await page.getByRole('button', { name: /^More actions for Gaudete/ }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Score details' })).toBeVisible();
   // Tab to the details' Select.
@@ -651,9 +637,10 @@ test('Escape during a set row drag ends the drag and stays in the set', async ({
   await page.getByRole('button', { name: /^Hold/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
   await screenSettled(page);
-  const rows = page.locator('ol.rows li');
+  await page.getByRole('button', { name: 'Reorder' }).click();
+  const rows = page.locator('ol.reorder li');
   await expect(rows).toHaveCount(2);
-  const firstTitle = (await rows.first().locator('.title').textContent())!.trim();
+  const firstTitle = (await rows.first().locator('.label').textContent())!.trim();
   const box = (await rows.first().locator('.handle').boundingBox())!;
   const pitch = (await rows.first().boundingBox())!.height;
   const x = box.x + box.width / 2;
@@ -730,7 +717,7 @@ test('Escape closes the palette and not the score, and the pen keeps its colour 
   await imported(page);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const draw = async () => {
-    await page.locator('.groups li button').first().click();
+    await page.locator('.groups li .more').first().click();
     await button('Open score').click();
     await button('Draw').click();
   };
@@ -746,8 +733,7 @@ test('Escape closes the palette and not the score, and the pen keeps its colour 
   await expect(page.locator('main.viewer')).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.groups li')).toHaveCount(12);
-  if (await button('Open score').isHidden())
-    await page.locator('.groups li button').first().click();
+  if (await button('Open score').isHidden()) await page.locator('.groups li .more').first().click();
   await button('Open score').click();
   await button('Draw').click();
   await expect(button('Blue')).toHaveAttribute('aria-pressed', 'true');

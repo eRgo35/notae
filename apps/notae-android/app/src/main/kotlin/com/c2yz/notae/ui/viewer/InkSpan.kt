@@ -20,6 +20,9 @@ private const val INK_MARGIN = 0.01f
 /** Pages taller than this many widths are shown whole: a PDF may claim any size, and the bitmap must fit in memory. */
 private const val MOST_ASPECT = 10f
 
+/** A longer PDF keeps its pages whole in a column: finding the ink draws every page before the first one shows. */
+internal const val MOST_TRIMMED = 20
+
 private val WHOLE_PAGE = 0f..1f
 
 /** The part of page [index]'s height from its first ink to its last; all of it when it is blank or cannot be drawn. */

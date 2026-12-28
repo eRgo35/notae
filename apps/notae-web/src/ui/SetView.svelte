@@ -3,7 +3,7 @@
   // by number, Sort by title) dropping down from its ⋮, as Android's (Dropdown.svelte, #214); then its pieces and text notes as numbered rows, each dragged in place by its handle. A
   // piece shows its details, a note offers Edit note and Remove from set. In reorder mode the rows also have Move up
   // and Move down, for the keyboard. An empty set offers Add pieces.
-  import type { Action, SetEntry } from '../lib/core/types';
+  import type { Action, LibraryView, Row, SetEntry } from '../lib/core/types';
   import { t } from '../lib/i18n';
   import { glide } from '../lib/motion';
   import { dropIndex } from '../lib/reorder';
@@ -16,11 +16,17 @@
     entries,
     reordering,
     selectedId,
+    view,
+    onOpen,
+    onMore,
     send,
   }: {
     entries: SetEntry[];
     reordering: boolean;
     selectedId: string | null;
+    view: LibraryView;
+    onOpen: (row: Row) => void;
+    onMore: (row: Row) => void;
     send: (action: Action) => void;
   } = $props();
 
@@ -213,42 +219,23 @@
       </button>
     {/if}
   </div>
-  <ol class="rows">
+  <!-- An open set is always the grid of its pages, whatever the library's layout. -->
+  <ol class="grid" class:relaxed={view === 'Relaxed'}>
     {#each entries as entry, i (key(entry, i))}
-      {@const item_id = itemId(entry)}
-      <li
-        animate:reorder
-        class:dragged={drag !== null && drag.dropped === undefined && drag.id === item_id}
-        class:room={moving !== null}
-        class:settling={moving?.dropped !== undefined && moving.id === item_id}
-        style:transform={lift(item_id, i)}
-      >
-        <span class="position" aria-hidden="true">{i + 1}</span>
+      <li animate:reorder>
         {#if entry.type === 'Piece'}
+          {@const row = entry.row}
           <RowItem
-            row={entry.row}
-            view="List"
-            selected={selectedId === entry.row.selection_id}
-            onSelect={() => send({ type: 'SelectScore', selection_id: entry.row.selection_id })}
+            {row}
+            view={view === 'List' ? 'Grid' : view}
+            selected={selectedId === row.selection_id}
+            onOpen={() => onOpen(row)}
+            onMore={() => onMore(row)}
           />
         {:else}
           <button type="button" class="note" onclick={() => (acting = entry)}>
             <Icon name="note" />
             <span>{entry.text}</span>
-          </button>
-        {/if}
-        {#if item_id !== null}
-          <button
-            type="button"
-            class="icon handle"
-            tabindex="-1"
-            aria-label={t('set_drag', label(entry))}
-            onpointerdown={(event) => dragStart(event, item_id, i)}
-            onpointermove={dragMove}
-            onpointerup={dragEnd}
-            onpointercancel={cancel}
-          >
-            <Icon name="drag" />
           </button>
         {/if}
       </li>
@@ -339,82 +326,43 @@
     width: 20px;
     height: 20px;
   }
-  /* The set's rows (T4): numbered, one surface, a line between them. */
-  .rows {
+  .grid {
     display: grid;
-    padding: var(--space-xs) 0;
-    border-radius: 20px;
-    background: var(--surface);
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 20px var(--space-m);
   }
-  .rows li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-xs);
-    padding-inline: var(--space-s);
-    border-radius: var(--radius);
-    background: var(--surface);
+  .grid.relaxed {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
   }
-  .rows li + li {
-    box-shadow: 0 -1px 0 var(--line);
-  }
-  /* Square rows keep the lines straight; the ends follow the card's corners, a row lifted out has its own. */
-  .rows li:not(.dragged) {
-    border-radius: 0;
-  }
-  .rows li:first-child:not(.dragged) {
-    border-start-start-radius: 16px;
-    border-start-end-radius: 16px;
-  }
-  .rows li:last-child:not(.dragged) {
-    border-end-start-radius: 16px;
-    border-end-end-radius: 16px;
-  }
-  .rows li > :global(.row),
-  .rows .note {
-    flex: 1;
-    min-width: 0;
-  }
-  .rows .position {
-    min-width: 28px;
-    text-align: center;
-  }
-  .rows .note {
-    background: none;
-  }
-  .rows li.dragged {
+  .grid li {
     position: relative;
-    z-index: 1;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  }
+  .grid .note {
+    height: 100%;
   }
   /* The dragged row lifts (W4: scale 1.02 and a shadow, Medium); only those move, its place follows the pointer. */
-  .rows li,
   .reorder li {
     transition-property: scale, box-shadow;
     transition-duration: var(--motion-medium);
     transition-timing-function: var(--ease-emphasized);
   }
-  .rows li.dragged,
   .reorder li.dragged {
     scale: 1.02;
   }
   /* While a row is dragged, the others glide to make room (Medium, emphasized); the dragged row follows the pointer, and
      once dropped glides onto its slot (Short). Without the class the new order puts them in place at once. */
-  .rows li.room,
   .reorder li.room {
     transition-property: scale, box-shadow, transform;
   }
-  .rows li.dragged,
   .reorder li.dragged {
     transition-property: scale, box-shadow;
   }
-  .rows li.settling,
   .reorder li.settling {
     position: relative;
     z-index: 1;
     transition-duration: var(--motion-short);
   }
   @media (prefers-reduced-motion: reduce) {
-    .rows li,
     .reorder li {
       transition: none;
     }

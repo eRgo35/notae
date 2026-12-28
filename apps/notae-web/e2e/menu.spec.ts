@@ -120,10 +120,10 @@ test('Select in the ⋮ starts picking with nothing picked; Escape leaves it', a
   for (const action of await bar.getByRole('button').all()) await expect(action).toBeDisabled();
   await expect(page.locator('[data-selection-id][aria-pressed="false"]')).toHaveCount(12);
 
-  await page.locator('[data-selection-id]').first().click();
+  await page.locator('.groups li [data-selection-id]').first().click();
   await expect(page.getByRole('heading', { name: '1 selected' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Share' })).toBeEnabled();
-  await page.locator('[data-selection-id]').first().click();
+  await page.locator('.groups li [data-selection-id]').first().click();
   await expect(page.getByRole('heading', { name: '0 selected' })).toBeVisible();
 
   await page.keyboard.press('Escape');

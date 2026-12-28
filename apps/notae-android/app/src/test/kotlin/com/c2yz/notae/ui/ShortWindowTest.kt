@@ -25,7 +25,6 @@ import com.c2yz.notae.core.SetChoice
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.nav.NotaeNavDisplay
-import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.library.LibraryScreen
@@ -157,12 +156,12 @@ class ShortWindowTest {
     private fun detailsActionsVisible() {
         val library = Fixture.library()
         val row = library.rows.first { it.title == "Agnus Dei" }
-        compose.setContent { NotaeTheme { DetailsScreen(library.copy(selection = Selection(row, previous = null, next = "key-2", position = null)), {}) } }
+        compose.setContent { NotaeTheme { NotaeNavDisplay(library.copy(selection = Selection(row, previous = null, next = "key-2", position = null)), onAction = {}, onBack = {}) } }
 
         // The headline; the info card further down names the score too.
         compose.onAllNodesWithText("Agnus Dei")[0].assertInsideWindow(compose)
         compose.onNodeWithText("Open score").assertInsideWindow(compose)
-        compose.onNodeWithText("Edit details").assertInsideWindow(compose)
+        compose.onNodeWithContentDescription("Edit details").assertInsideWindow(compose)
     }
 
     @Test
@@ -178,7 +177,7 @@ class ShortWindowTest {
         val library = Fixture.library()
         // A score with a composer: one more line above the button.
         val row = library.rows.first { it.title == "Ave Maria" }
-        // Through the app's navigation: its screen frame leaves the details less height than DetailsScreen alone.
+        // Through the app's navigation: its screen frame leaves the details less height.
         compose.setContent {
             NotaeTheme { NotaeNavDisplay(library.copy(selection = Selection(row, previous = null, next = "key-2", position = null)), {}, {}) }
         }

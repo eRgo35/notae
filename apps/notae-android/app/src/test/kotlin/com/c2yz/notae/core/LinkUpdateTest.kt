@@ -87,6 +87,36 @@ class LinkUpdateTest {
         servers.forEach(ZipServer::stop)
     }
 
+    /** Inside a set the first rows are its pieces, missing until the library's own rows come. */
+    @Test
+    fun aSelectionInASetIsKnownAsRestoredAtTheNextStart() {
+        linked(first)
+        model.dispatch(Action.AddToSet(model.snapshot.value.rows.first().noteKey))
+        awaitSnapshot("the checklist") { it.addToSet != null }
+        model.dispatch(Action.AddToSetNewSet)
+        model.dispatch(Action.SaveSetDialog("Adwent", null, null))
+        awaitSnapshot("the set") { it.setCards.size == 1 }
+        model.dispatch(Action.OpenSet(model.snapshot.value.setCards.single().id))
+        awaitSnapshot("the open set") { it.setEntries.size == 1 }
+        val piece = model.snapshot.value.rows.single().selectionId
+        model.dispatch(Action.SelectScore(piece))
+        awaitSnapshot("the details") { it.selection != null }
+        store.clear()
+        create()
+        awaitSnapshot("the details again") { it.selection?.row?.selectionId == piece }
+        assertEquals(piece, model.restoredSelection.value)
+    }
+
+    @Test
+    fun aPullDownAsksTheLink() {
+        val server = linked(first)
+        server.zip = zipOf(*names.mapIndexed { i, name -> name to if (i == 2) score(99) else score(i) }.toTypedArray())
+        server.etag = "\"2\""
+        model.refresh()
+        settle()
+        assertEquals(LinkResult.UPDATED, model.link.value?.result)
+    }
+
     /** Notae was killed while a new library replaced this one. */
     @Test
     fun aLibraryLeftAsideIsBackAtTheNextStart() {

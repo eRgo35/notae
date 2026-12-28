@@ -53,7 +53,11 @@ test('a row shows its details, and steps to the next score', async ({ page }) =>
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await chooseLayout(page, 'Compact');
 
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   const details = page.getByRole('region', { name: 'Score details' });
   await expect(details.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
   await details.getByRole('button', { name: 'Next score' }).click();
@@ -62,7 +66,7 @@ test('a row shows its details, and steps to the next score', async ({ page }) =>
   await expect(details).toBeHidden();
   await expect(page.getByRole('listitem')).toHaveCount(12);
   // The keyboard is back on the score whose details were open.
-  await expect(page.getByRole('listitem').nth(1).getByRole('button')).toBeFocused();
+  await expect(page.getByRole('listitem').nth(1).locator('[data-selection-id]')).toBeFocused();
 });
 
 test('browser Back closes the Library sheet and stays in the library', async ({ page }) => {
@@ -110,12 +114,12 @@ test('sections have headings in the library, not in Search, and details close to
   }
 
   // Next goes over the heading to the next section's score, and the keyboard comes back to it.
-  await page.getByRole('button', { name: 'Sanctus' }).click();
+  await page.getByRole('button', { name: 'More actions for Sanctus' }).click();
   const details = page.getByRole('region', { name: 'Score details' });
   await details.getByRole('button', { name: 'Next score' }).click();
   await expect(details.getByRole('heading', { name: 'Gloria in excelsis' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('listitem').nth(2).getByRole('button')).toBeFocused();
+  await expect(page.getByRole('listitem').nth(2).locator('[data-selection-id]')).toBeFocused();
 
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('searchbox').fill('gloria');
@@ -127,7 +131,7 @@ for (const [width, height] of [
   [1440, 900],
   [1280, 800],
 ] as const) {
-  test(`the wide library at ${width}×${height}: / searches, a tap shows the pane, Escape closes it`, async ({
+  test(`the wide library at ${width}×${height}: / searches, ⋮ shows the details, Escape closes them`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height });
@@ -171,20 +175,13 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
     await expect(field).toBeHidden();
 
-    // click_shows_details_pane: the details come beside the scores, which stay in reach.
+    // The ⋮ shows the details in a sheet, on a wide window too; the scores under it are out of reach.
     const lines = page.locator('[data-selection-id]').filter({ hasText: 'Lines' });
-    await lines.click();
+    await page.getByRole('button', { name: 'More actions for Lines' }).click();
     const details = page.getByRole('region', { name: 'Score details' });
     await expect(details.getByRole('heading', { name: 'Lines' })).toBeVisible();
-    const pane = page.locator('aside.pane');
-    await expect
-      .poll(
-        async () =>
-          Math.round((await pane.boundingBox())?.x ?? 0) +
-          Math.round((await pane.boundingBox())?.width ?? 0),
-      )
-      .toBe(width);
-    await expect(page.locator('main.list')).not.toHaveAttribute('inert');
+    await expect(page.locator('.sheet')).toBeVisible();
+    await expect(page.locator('main.list')).toHaveAttribute('inert');
     // The first page pages through the score.
     await expect(details.getByText('Page 1 of 5')).toBeVisible();
     await details.getByRole('button', { name: 'Next page' }).click();
@@ -196,7 +193,7 @@ for (const [width, height] of [
     await expect(details.getByText('Page 2 of 5')).toBeVisible();
     await expect(details.locator('canvas:not(.cover)')).toBeVisible();
 
-    // escape_closes_pane_and_returns_focus
+    // Escape closes the details and returns the focus.
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();
     await expect(lines).toBeFocused();
@@ -225,7 +222,7 @@ test('back from a score opened near the top keeps the place, and no score glides
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(41);
-  await page.locator('[data-selection-id]').filter({ hasText: 'Lines' }).click();
+  await page.locator('.groups li').filter({ hasText: 'Lines' }).locator('.more').click();
   const open = page.getByRole('button', { name: 'Open score' });
   await expect(open).toBeVisible();
   // Lines has five pages: their row comes in once the PDF is read, and moves Open score down.
@@ -287,7 +284,7 @@ test('scores that change order glide to their new places', async ({ page }, info
   await expect(page.getByRole('listitem').first()).toContainText('Alpha');
 });
 
-test('a tap opens the details though the cover comes in under it (#244)', async ({ page }) => {
+test('a tap opens the score though the cover comes in under it (#244)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
@@ -301,5 +298,5 @@ test('a tap opens the details though the cover comes in under it (#244)', async 
   // The picture is put in anew, as a cover drawn just then is.
   await cover.evaluate((image) => image.replaceWith(image.cloneNode()));
   await page.mouse.up();
-  await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
+  await expect(page.locator('main.viewer')).toBeVisible();
 });

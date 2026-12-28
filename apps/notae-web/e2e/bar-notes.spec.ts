@@ -31,7 +31,11 @@ test('a note on a bar: written, marked, listed, edited and deleted', async ({ pa
   await page.getByRole('button', { name: /^Opening scores/ }).click();
   await page.getByRole('radio', { name: 'Line by line' }).click();
   await page.getByRole('button', { name: 'Back to library' }).click();
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByRole('img', { name: 'Line 5 of 5' })).toBeAttached();
 

@@ -493,6 +493,18 @@ class NotaeViewModel internal constructor(
     fun syncDecodeQr(gray: ByteArray, width: Int, height: Int): QrPayload? =
         core.syncDecodeQr(gray, width.toUInt(), height.toUInt())
 
+    /** The library pulled down: a library from a link asks it for a newer ZIP, a folder is scanned; then sync runs. */
+    fun refresh() {
+        if (linkStore.load() != null) {
+            checkLink(manual = true)
+        } else if (!snapshot.value.banner.busy) {
+            // A result still showing would hold the scan back.
+            if (!snapshot.value.rescanEnabled) dispatch(Action.AcknowledgeOperation)
+            dispatch(Action.Rescan)
+        }
+        syncNow()
+    }
+
     /** Sync now, on the user's request. */
     fun syncNow() {
         syncRound { core.syncStartRound(SyncTrigger.MANUAL) }
@@ -617,8 +629,11 @@ class NotaeViewModel internal constructor(
     }
 
     private fun offer(next: Snapshot) {
+        // Inside a set the first rows are its pieces, all missing until the library's own come.
         // Before the flow shows it, so the activity never sees the restored selection without knowing it is one.
-        if (next.rows.isNotEmpty() && started.compareAndSet(false, true)) restored.value = next.selection?.row?.selectionId
+        if (next.rows.any { !it.missing } && started.compareAndSet(false, true)) {
+            restored.value = next.selection?.row?.selectionId
+        }
         flow.get()?.update { shown -> if (next.revision > shown.revision) next else shown }
     }
 

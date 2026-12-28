@@ -10,29 +10,22 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.performScrollToIndex
-import com.c2yz.notae.ui.library.GRID_TAG
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipeDown
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.ui.library.Fixture
-import com.c2yz.notae.ui.library.RAIL_TAG
+import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.library.REORDER_TAG
-import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
+import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -41,17 +34,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * #160 and #163 on a tablet: the library and the details pane split 38/62 from 960 dp, the library has the whole width
- * without a selection, one tap shows a score in the pane at once and a double tap opens it; a phone's tap still opens.
- */
+/** One tap opens a score on every window, its details are a sheet, an open set is the grid, and a pull refreshes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-class ListDetailTest {
+class LibraryTapTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val actions = mutableListOf<Action>()
+    private var refreshes = 0
     private var snapshot by mutableStateOf(Fixture.library())
     private val rows = Fixture.rows
     private val ave = rows.indexOfFirst { it.title == "Ave Maria" }
@@ -65,10 +56,11 @@ class ListDetailTest {
                     snapshot,
                     onAction = { action ->
                         actions += action
-                        // As the core does: SelectScore shows the score, so the pane opens and the grid reflows.
+                        // As the core does: SelectScore shows the score, so its details open.
                         if (answer && action is Action.SelectScore) snapshot = selecting(rows.indexOfFirst { it.selectionId == action.selectionId })
                     },
                     onBack = {},
+                    refresh = { refreshes++ },
                 )
             }
         }
@@ -93,128 +85,99 @@ class ListDetailTest {
     }
 
     @Test
-    fun pane_splits_38_62() {
-        show(selecting(ave))
-
-        val list = widthDp(LIST_PANE_TAG)
-        assertEquals("the library takes 38 % of 1280 dp", 486.4f, list, 1f)
-        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
-    }
-
-    @Test
-    fun library_full_width_without_selection() {
+    fun a_pull_down_refreshes_once() {
         show(Fixture.library())
 
-        assertEquals(1280f, widthDp(LIST_PANE_TAG), 1f)
-        // No "Select an item" placeholder: the details pane is not there at all.
-        compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
-        compose.onNodeWithText("Select", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun menu_folds_while_pane_open_and_returns() {
-        show(Fixture.library())
-        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
-
-        snapshot = selecting(ave)
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeDown(startY = centerY / 4, endY = bottom - 1) }
         compose.waitForIdle()
-        compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
 
-        snapshot = Fixture.library()
-        compose.waitForIdle()
-        compose.onNodeWithTag(SIDE_PANEL_TAG).assertIsDisplayed()
+        assertEquals(1, refreshes)
     }
 
     @Test
-    fun tablet_tap_selects_without_waiting() {
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun a_pull_down_refreshes_on_a_phone_and_in_a_set() {
+        show(Fixture.palmSunday())
+
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeDown(startY = centerY / 4, endY = bottom - 1) }
+        compose.waitForIdle()
+
+        assertEquals(1, refreshes)
+    }
+
+    @Test
+    fun a_pull_down_while_selecting_does_not_refresh() {
         show(Fixture.library())
-        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Ave Maria, Favorite").performTouchInput { longClick() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipeDown(startY = centerY / 4, endY = bottom - 1) }
+        compose.waitForIdle()
+
+        assertEquals(0, refreshes)
+    }
+
+    @Test
+    fun a_tablet_tap_opens_the_score_once() {
+        show(Fixture.library(), answer = true)
 
         compose.onNodeWithContentDescription("Ave Maria, Favorite").performClick()
+        compose.waitForIdle()
 
-        assertEquals(listOf<Action>(Action.SelectScore(rows[ave].selectionId)), actions)
+        val row = rows[ave]
+        assertEquals(listOf<Action>(Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)), actions)
     }
 
     @Test
-    fun double_tap_opens_once() {
-        // Nothing selected: the first tap opens the pane, and the grid reflows from five columns beside the menu to two
-        // beside the rail under the finger before the second tap, so another tile lies there then.
-        show(Fixture.library(), answer = true)
-        compose.mainClock.autoAdvance = false
-        val barka = rows.indexOfFirst { it.title == "Barka" }
-        val at = compose.onNodeWithContentDescription("Barka").fetchSemanticsNode().boundsInRoot.center
+    fun a_landscape_tablet_shows_details_as_the_sheet() {
+        show(selecting(ave))
 
-        compose.onRoot().performTouchInput { click(at) }
-        compose.mainClock.advanceTimeBy(120)
-        compose.onRoot().performTouchInput { click(at) }
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
-
-        val row = rows[barka]
-        assertEquals(listOf(Action.SelectScore(row.selectionId), Action.OpenPdf(row.relativePath, row.noteKey, row.itemId)), actions)
+        compose.onNode(sheet).assertIsDisplayed()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test
-    fun a_tap_that_turns_into_a_scroll_is_not_a_double_tap() {
-        show(Fixture.library())
-        val ave = compose.onNodeWithContentDescription("Ave Maria, Favorite")
+    fun a_tablet_set_is_the_grid_on_its_own() {
+        show(palm())
 
-        compose.mainClock.autoAdvance = false
-        ave.performTouchInput { click() }
-        compose.mainClock.advanceTimeBy(50)
-        // A second touch, soon after, that scrolls rather than taps; then the keyboard or TalkBack activates the tile.
-        ave.performTouchInput { swipeUp(durationMillis = 100) }
-        compose.mainClock.autoAdvance = true
-        compose.waitForIdle()
-        compose.onNodeWithTag(GRID_TAG).performScrollToIndex(0)
-        compose.onNodeWithContentDescription("Ave Maria, Favorite").performSemanticsAction(SemanticsActions.OnClick)
-
-        assertEquals(List(2) { Action.SelectScore(rows[this.ave].selectionId) }, actions)
+        // No list of sets beside it, and no numbered list: the pieces are cards, and Back to sets leads out.
+        compose.onNodeWithContentDescription("Pusty zestaw").assertDoesNotExist()
+        compose.onNodeWithTag(REORDER_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
+        compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
     }
 
     @Test
-    fun two_slow_taps_do_not_open() {
-        show(Fixture.library())
+    fun a_set_is_the_grid_in_the_list_layout_too() {
+        val palm = palm()
+        show(palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST)))
 
-        compose.onNodeWithContentDescription("Ave Maria, Favorite").performTouchInput {
-            click()
-            advanceEventTime(1_000)
-            click()
-        }
-        compose.waitForIdle()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
+    }
 
-        assertEquals(List(2) { Action.SelectScore(rows[ave].selectionId) }, actions)
+    @Test
+    fun a_set_shows_the_numbered_list_while_reordering() {
+        show(palm().copy(reordering = true))
+
+        compose.onNodeWithTag(REORDER_TAG).assertExists()
+        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w960dp-h1500dp-xhdpi")
-    fun wide_portrait_tablet_shows_details_as_sheet() {
-        // #211: a portrait window never has the side pane, however wide; the details are the sheet.
+    fun a_portrait_tablet_shows_details_as_the_sheet() {
         show(selecting(ave))
 
         compose.onNode(sheet).assertExists()
-        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to library").assertDoesNotExist()
     }
 
     @Test
     @Config(qualifiers = "w960dp-h1500dp-xhdpi")
     fun wide_portrait_tablet_set_is_its_own_screen() {
-        // #211: an open set has the full width in portrait too.
         show(palm())
 
-        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "w1500dp-h960dp-xhdpi")
-    fun landscape_tablet_keeps_details_pane() {
-        show(selecting(ave))
-
-        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
-        compose.onNode(sheet).assertDoesNotExist()
     }
 
     @Test
@@ -259,8 +222,7 @@ class ListDetailTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
-        compose.onNode(sheet).assertDoesNotExist()
+        compose.onNode(sheet).assertExists()
 
         landscape = false
         compose.waitForIdle()
@@ -269,8 +231,7 @@ class ListDetailTest {
 
         landscape = true
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Back to library").assertIsDisplayed()
-        compose.onNode(sheet).assertDoesNotExist()
+        compose.onNode(sheet).assertExists()
         // Turning never asked the core for anything: the selection is the core's and stays.
         assertEquals(rows[ave].selectionId, snapshot.selection?.row?.selectionId)
         assertEquals(emptyList<Action>(), actions)
@@ -280,29 +241,10 @@ class ListDetailTest {
     private fun palm(): Snapshot = Fixture.palmSunday().copy(setCards = Fixture.setCards)
 
     @Test
-    fun tablet_set_opens_beside_sets_list() {
-        show(palm())
-
-        // T4: the sets on the left at 38 %, the open set on the right at 62 %.
-        assertEquals("the sets take 38 % of 1280 dp", 486.4f, widthDp(LIST_PANE_TAG), 1f)
-        assertEquals("the set takes 62 % of 1280 dp", 793.6f, widthDp(DETAIL_PANE_TAG), 1f)
-        // The open set is marked in the list (T4), the others not.
-        compose.onNodeWithContentDescription("Niedziela Palmowa").assertIsSelected()
-        compose.onNodeWithContentDescription("Pusty zestaw").assertIsDisplayed().assertIsNotSelected()
-        // Beside the list, the set's rows move by press and drag.
-        compose.onNodeWithTag(REORDER_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Start").assertIsDisplayed()
-        compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()
-        // The set needs no way back to a list that is already beside it.
-        compose.onNodeWithContentDescription("Back to sets").assertDoesNotExist()
-    }
-
-    @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun portrait_set_is_its_own_screen() {
         show(palm())
 
-        compose.onNodeWithTag(LIST_PANE_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("Pusty zestaw").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
         compose.onNodeWithText("Msza 10:00, kantor: Anna").assertIsDisplayed()

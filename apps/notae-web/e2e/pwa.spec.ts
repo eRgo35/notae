@@ -49,7 +49,7 @@ test('works offline once the library is in', async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('listitem')).toHaveCount(12);
-  await page.getByRole('button', { name: 'Silent Night' }).click();
+  await page.getByRole('button', { name: 'More actions for Silent Night' }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
   await expect.poll(() => drawn(page)).toBe(1);

@@ -46,14 +46,12 @@ import com.c2yz.notae.core.AddPicker
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.NotaeCore
 import com.c2yz.notae.core.Screen
-import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
-import com.c2yz.notae.ui.details.DetailsScreen
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.noteName
@@ -206,38 +204,6 @@ class NotesTest {
 
         val field = compose.onNodeWithContentDescription("Name").getBoundsInRoot()
         assertEquals(52.dp, field.bottom - field.top)
-    }
-
-    @Test
-    fun details_previous_next_skip_notes() = withSet { core, library ->
-        core.dispatch(Action.AddNote("Psalm"))
-        core.dispatch(Action.OpenAddPicker)
-        core.dispatch(Action.ToggleAddPickerPiece(library.rows.first { it.title == "Barka" }.noteKey))
-        core.dispatch(Action.CloseAddPicker)
-        val ave = core.snapshot().rows.first().selectionId
-        core.dispatch(Action.SelectScore(ave))
-        shown = core.snapshot()
-        compose.setContent {
-            NotaeTheme {
-                shown?.let {
-                    DetailsScreen(it, { action ->
-                        actions += action
-                        core.dispatch(action)
-                        shown = core.snapshot()
-                    })
-                }
-            }
-        }
-
-        compose.onNodeWithText("1 of 2").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Next score").performClick()
-        // Over the note, straight to Barka, item 3.
-        compose.onNodeWithText("2 of 2").assertIsDisplayed()
-        assertEquals("Barka", core.snapshot().selection?.row?.title)
-        compose.onNodeWithContentDescription("Next score").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Previous score").performClick()
-        compose.onNodeWithText("1 of 2").assertIsDisplayed()
-        assertEquals(ave, core.snapshot().selection?.row?.selectionId)
     }
 
     @Test

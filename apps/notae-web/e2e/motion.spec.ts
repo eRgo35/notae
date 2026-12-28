@@ -449,7 +449,7 @@ for (const width of [1280, 390]) {
     }) => {
       await holdTransitions(page);
       await imported(page);
-      await page.locator('.groups li').first().click();
+      await page.locator('.groups li .more').first().click();
       await page.getByRole('button', { name: 'Open score' }).click();
       await held(page, 1);
       expect(await transitionLength(page)).toBe(300);
@@ -582,83 +582,16 @@ for (const width of [1280, 390]) {
   });
 }
 
-test.describe('the details pane (W1, #214)', () => {
+test.describe('the details (W1, #214)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-
-  test('it slides in from the right edge, whole, without a fade', async ({ page }) => {
-    await imported(page);
-    await caughtOpening(page, 'aside.pane', () => page.locator('.groups li').first().click());
-    const { seen, durations, easings } = await animationFrames(
-      page,
-      'aside.pane',
-      [0, 55, 110, 165, 220],
-    );
-    expect(durations).toEqual([220]);
-    expect(easings).toEqual([EMPHASIZED]);
-    const end = seen.at(-1)!;
-    expect(seen[0]!.x).toBeCloseTo(end.x + end.width, 0);
-    for (let i = 1; i < seen.length; i++) expect(seen[i]!.x).toBeLessThan(seen[i - 1]!.x);
-    for (const frame of seen) {
-      expect(frame.opacity).toBe(1);
-      expect(frame.y).toBe(end.y);
-      // The page never scrolls sideways while the pane is off its edge.
-      expect(frame.overflow).toBe(0);
-    }
-  });
-
-  test('it slides back out to the right edge as it closes', async ({ page }) => {
-    await imported(page);
-    await page.locator('.groups li').first().click();
-    const pane = page.locator('aside.pane');
-    await expect(pane).toBeVisible();
-    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
-    const rest = (await pane.boundingBox())!;
-    await caughtLeaving(page, 'aside.pane', () =>
-      page.getByRole('button', { name: 'Back to library' }).click(),
-    );
-    const { seen, easings } = await animationFrames(page, 'aside.pane', [0, 55, 110, 165, 220]);
-    expect(easings).toContain(EMPHASIZED);
-    expect(seen[0]!.x).toBeCloseTo(rest.x, 0);
-    // Off the window's edge, by its whole width.
-    expect(seen.at(-1)!.x).toBeGreaterThanOrEqual(rest.x + rest.width - 1);
-    for (let i = 1; i < seen.length; i++) expect(seen[i]!.x).toBeGreaterThan(seen[i - 1]!.x);
-    for (const frame of seen) {
-      expect(frame.opacity).toBe(1);
-      expect(frame.y).toBe(rest.y);
-      expect(frame.overflow).toBe(0);
-    }
-    await expect(pane).toHaveCount(0);
-  });
-
-  test('details opened again while the pane leaves bring it back where it was', async ({
-    page,
-  }) => {
-    await imported(page);
-    await page.locator('.groups li').first().click();
-    const pane = page.locator('aside.pane');
-    await expect(pane).toBeVisible();
-    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
-    const rest = (await pane.boundingBox())!;
-    // Held on its way out, so the next score is picked before the pane has gone, however fast the machine is.
-    await caughtLeaving(page, 'aside.pane', () =>
-      page.getByRole('button', { name: 'Back to library' }).click(),
-    );
-    await page.locator('.groups li').nth(1).click();
-    await expect(pane).toHaveCount(1);
-    // Held where its way out starts, the pane is in place already: its style goes once the core has the new score.
-    await expect.poll(() => pane.evaluate((el) => el.getAttribute('style') ?? '')).toBe('');
-    await expect.poll(async () => (await pane.boundingBox())?.x).toBe(rest.x);
-    await page.getByRole('button', { name: 'Open score' }).click();
-    await expect(page.locator('main.viewer')).toBeVisible();
-  });
 
   test('Open score opens the score chosen, while the one before still fades out', async ({
     page,
   }) => {
     await imported(page);
-    await page.getByRole('button', { name: /Gaudete/ }).click();
-    await expect(page.getByRole('heading', { name: 'Gaudete' })).toBeVisible();
-    // The body's fade is held where it starts, so the button is pressed while Gaudete is still drawn.
+    await page.locator('.groups li .more').first().click();
+    await expect(page.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
+    // The body's fade is held where it starts, so the button is pressed while Adeste fideles is still drawn.
     await page.evaluate(() => {
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (this: Element, frames, options) {
@@ -667,21 +600,19 @@ test.describe('the details pane (W1, #214)', () => {
         return animation;
       };
     });
-    const chosen = page.getByRole('button', { name: /Veni Emmanuel/ });
-    await chosen.click();
-    // The core has the new score, and Gaudete is still drawn.
-    await expect(chosen).toHaveAttribute('aria-current', 'true');
-    await expect(page.getByRole('heading', { name: 'Gaudete' })).toBeVisible();
+    await page.getByRole('button', { name: 'Next score' }).click();
+    // The core has the new score, and Adeste fideles is still drawn.
+    await expect(page.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
     await page.getByRole('button', { name: 'Open score' }).click();
-    await expect(page.locator('main.viewer h1')).toHaveText('Veni Emmanuel');
+    await expect(page.locator('main.viewer h1')).toHaveText('Old Hundredth');
   });
 
   test('a new score fades the old one out, then itself in, under a still bar', async ({ page }) => {
     await imported(page);
-    await page.locator('.groups li').first().click();
+    await page.locator('.groups li .more').first().click();
     const details = page.getByRole('region', { name: 'Score details' });
     await expect(details.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
-    // The pane is in, its slide over.
+    // The sheet is in, its slide over.
     await page.waitForTimeout(500);
     // No frames are sampled: a busy machine draws one only every 50 to 100 ms, too seldom for a 150 ms fade. What is
     // recorded is each fade asked of the body or the bar, and how the body is drawn the moment the title changes.
@@ -800,7 +731,7 @@ test.describe('menus and dialogs (W1, #214)', () => {
 
   test("the viewer's page menu grows from its button in 150 ms", async ({ page }) => {
     await imported(page);
-    await page.locator('.groups li').first().click();
+    await page.locator('.groups li .more').first().click();
     await page.getByRole('button', { name: 'Open score' }).click();
     await caughtOpening(page, 'dialog.menu[open]', () =>
       page.getByRole('button', { name: 'Page layout and size' }).click(),
@@ -1043,8 +974,7 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
       expect(frames.at(-1)![NEW]!.opacity).toBe(1);
     };
 
-    await page.locator('.groups li').first().click();
-    await page.getByRole('button', { name: 'Open score' }).click();
+    await page.locator('.groups li [data-selection-id]').first().click();
     await onlyFades();
     await page.getByRole('button', { name: 'Back' }).click();
     await onlyFades();
@@ -1055,13 +985,9 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
     await made;
   });
 
-  test('the pane, a menu and a dialog only fade', async ({ page }) => {
+  test('a menu and a dialog only fade', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await imported(page);
-    await caughtOpening(page, 'aside.pane', () => page.locator('.groups li').first().click());
-    const pane = await animationFrames(page, 'aside.pane', [0, 60, 120]);
-    for (const frame of pane.seen) expect(frame.x).toBe(pane.seen.at(-1)!.x);
-    expect(pane.seen[0]!.opacity).toBe(0);
     await caughtOpening(page, '[role=menu]', () =>
       page.getByRole('button', { name: 'More options' }).click(),
     );
@@ -1087,7 +1013,7 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
     expect(chooser.seen[0]!.opacity).toBe(0);
   });
 
-  test('the pane and a dialog only fade out', async ({ page }) => {
+  test('a dialog only fades out, and the details come and go at once', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await imported(page);
     await page.getByRole('button', { name: 'Library', exact: true }).click();
@@ -1101,16 +1027,11 @@ test.describe('less motion: it all fades, nothing moves (W1, #214)', () => {
     expect(dialog.seen[0]!.opacity).toBe(1);
     expect(dialog.seen.at(-1)!.opacity).toBe(0);
 
-    await page.locator('.groups li').first().click();
-    const pane = page.locator('aside.pane');
-    await expect(pane).toBeVisible();
-    await pane.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
-    await caughtLeaving(page, 'aside.pane', () =>
-      page.getByRole('button', { name: 'Back to library' }).click(),
-    );
-    const out = await animationFrames(page, 'aside.pane', [0, 60, 120]);
-    for (const frame of out.seen) expect(frame.x).toBe(out.seen[0]!.x);
-    expect(out.seen[0]!.opacity).toBe(1);
-    expect(out.seen.at(-1)!.opacity).toBe(0);
+    await page.locator('.groups li .more').first().click();
+    const details = page.locator('.sheet');
+    await expect(details).toBeVisible();
+    expect(await details.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(details).toHaveCount(0);
   });
 });

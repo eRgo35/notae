@@ -17,14 +17,13 @@
   // one; the top bar with the one search field, where the large title comes once it scrolls away; the section's
   // large title and count, the filter row, the banner, and the section's content: the scores in one of the three
   // layouts, under the headings of the library's sections when it has any; the sets; or an open set with its tools.
-  // A tap on a score shows its details, in a pane on the right in a wide landscape window and in a sheet otherwise; a
-  // double tap, or Open score, opens it. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte), and
+  // A tap on a score opens it; its ⋮ shows its details in a sheet. A long press, Ctrl-click or ⌘-click picks scores (Selection.svelte), and
   // Select in the ⋮ next to search (LibraryMenu.svelte) starts the picking with none picked.
   import { flushSync, untrack } from 'svelte';
   import type { Action, LibrarySection, Row, Snapshot } from '../lib/core/types';
   import { subtitleText, titleText } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { glide, paneBack, paneOut, places } from '../lib/motion';
+  import { glide, places } from '../lib/motion';
   import { orientation } from '../lib/orientation.svelte';
   import type { StringKey } from '../lib/strings.gen';
   import Details from './Details.svelte';
@@ -56,19 +55,14 @@
   } = $props();
 
   const wideQuery = matchMedia('(min-width: 960px)');
-  const roomyQuery = matchMedia('(min-width: 1280px)');
   let wide = $state(wideQuery.matches);
-  let roomy = $state(roomyQuery.matches);
   $effect(() => {
     const changed = () => {
       wide = wideQuery.matches;
-      roomy = roomyQuery.matches;
     };
     wideQuery.addEventListener('change', changed);
-    roomyQuery.addEventListener('change', changed);
     return () => {
       wideQuery.removeEventListener('change', changed);
-      roomyQuery.removeEventListener('change', changed);
     };
   });
 
@@ -217,28 +211,20 @@
 
   /** The details are shown: not while picking, which clears them (the core's answer comes a moment later). */
   const detailsShown = $derived(selection !== null && !selecting);
-  /** The details go beside the list: a wide window in landscape; a portrait one has the sheet, however wide (#211). */
-  const besidePane = $derived(wide && !orientation.portrait);
-  /** The details are open beside the list. */
-  const paneOpen = $derived(besidePane && detailsShown);
   const collapsed = $derived(
     orientation.portrait
       ? snapshot.layout.sidebar_collapsed_portrait
       : snapshot.layout.sidebar_collapsed_landscape,
   );
   /**
-   * The user unfolded the sidebar the open pane or the picking had folded; it folds on its own again with the next
-   * pane or picking.
+   * The user unfolded the sidebar the picking had folded; it folds on its own again with the next picking.
    */
   let unfolded = $state(false);
   $effect(() => {
-    if (!paneOpen && !selecting) unfolded = false;
+    if (!selecting) unfolded = false;
   });
-  /**
-   * Folded by the user, on its own beside the details when the window has no room for both, or while picking, so the
-   * grid has more columns (T3).
-   */
-  const rail = $derived(wide && (collapsed || (((paneOpen && !roomy) || selecting) && !unfolded)));
+  /** Folded by the user, or while picking, so the grid has more columns (T3). */
+  const rail = $derived(wide && (collapsed || (selecting && !unfolded)));
 
   function toggleSidebar(): void {
     if (!rail) {
@@ -352,7 +338,7 @@
 
   /**
    * A score glides to its new place (W4, Medium, emphasized) only when the scores changed order, and only in the
-   * window (glide()). Other moves are not the list's: the pane, the rail and a return from another screen move the
+   * window (glide()). Other moves are not the list's: the rail and a return from another screen move the
    * scores without a new order, and glide() after a press or nothing at all handles them. One that moves further than
    * the window is tall is there at once: it comes from far out of view.
    */
@@ -364,7 +350,7 @@
     return { duration: 0 };
   }
 
-  // The sidebar folding and the pane coming or going give the list a new width at once; the scores in view glide
+  // The sidebar folding gives the list a new width at once; the scores in view glide
   // from their old places to their new ones (W4), nothing laid out frame by frame. Their old places are taken at the
   // press that led to it, when the page is laid out already: taken as the page changes they would cost a layout of
   // the whole library in that task (#166).
@@ -379,7 +365,7 @@
     pressed = tiles === undefined || tiles.length > GLIDE_UP_TO ? null : places(tiles);
   };
   $effect(() => {
-    void [rail, paneOpen, selecting];
+    void [rail, selecting];
     untrack(() => {
       const from = pressed;
       pressed = null;
@@ -404,44 +390,7 @@
       item_id: row.item_id,
     });
 
-  /** How soon a second click opens the score the first one chose. */
-  const DOUBLE_TAP_MS = 500;
-  /** The score the last single tap chose, and when. */
-  let lastTap: { id: string; at: number } | null = null;
-
-  function tapped(row: Row): void {
-    lastTap = { id: row.selection_id, at: performance.now() };
-    send({ type: 'SelectScore', selection_id: row.selection_id });
-  }
-
-  /**
-   * A double tap opens the score its first tap chose, wherever the second lands: the details that tap showed (the
-   * narrow window's sheet and its scrim, the wide one's pane and fewer columns) are under the pointer by then. Taken
-   * here before it reaches them.
-   */
-  function clickCapture(event: MouseEvent): void {
-    const tap = lastTap;
-    doubled = false;
-    if (event.detail < 2 || tap === null) return;
-    lastTap = null;
-    if (performance.now() - tap.at > DOUBLE_TAP_MS || selecting) return;
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const row = snapshot.rows.find((other) => other.selection_id === tap.id);
-    if (row === undefined) return;
-    event.stopPropagation();
-    event.preventDefault();
-    doubled = true;
-    openScore(row);
-  }
-
-  /** The score opened from a double tap: its dblclick, wherever it lands (the details' page), opens nothing more. */
-  let doubled = false;
-  function dblclickCapture(event: MouseEvent): void {
-    if (!doubled) return;
-    doubled = false;
-    event.stopPropagation();
-    event.preventDefault();
-  }
+  const showDetails = (row: Row) => send({ type: 'SelectScore', selection_id: row.selection_id });
 
   /** The score last scrolled into view, and in which list: once each, not again as more of the list is drawn. */
   let scrolledTo: { id: string; list: HTMLElement | undefined } | null = null;
@@ -452,7 +401,6 @@
       lastSelected = selectedId;
       const list = rows;
       if (scrolledTo?.id === selectedId && scrolledTo.list === list) return;
-      // Beside the details the grid has fewer columns: the score moves, and stays in view.
       const tile = list?.querySelector<HTMLElement>(`[data-selection-id="${selectedId}"]`);
       if (tile === null || tile === undefined) return;
       tile.scrollIntoView({ block: 'nearest' });
@@ -472,27 +420,17 @@
   class="library"
   class:wide
   class:rail
-  class:split={paneOpen}
   class:selecting
   style:--bar-start={wide ? (rail ? 'var(--rail)' : 'var(--sidebar)') : null}
-  style:--bar-end={paneOpen ? 'var(--wide-details)' : null}
   onpointerdowncapture={press}
   onkeydowncapture={press}
-  onclickcapture={clickCapture}
-  ondblclickcapture={dblclickCapture}
 >
   {#if wide}
-    <Sidebar
-      {snapshot}
-      {send}
-      {rail}
-      onToggle={toggleSidebar}
-      inert={!besidePane && detailsShown}
-    />
+    <Sidebar {snapshot} {send} {rail} onToggle={toggleSidebar} inert={detailsShown} />
   {:else if !selecting}
     <div inert={detailsShown}><Sections {snapshot} {send} /></div>
   {/if}
-  <main class="list" inert={!besidePane && detailsShown}>
+  <main class="list" inert={detailsShown}>
     <header class="top" class:titled bind:this={topBar}>
       {#if setId !== null}
         <button
@@ -610,6 +548,9 @@
         entries={snapshot.set_entries}
         reordering={snapshot.reordering}
         {selectedId}
+        {view}
+        onOpen={openScore}
+        onMore={showDetails}
         {send}
       />
     {:else if inSets && snapshot.set_cards.length > 0}
@@ -653,22 +594,16 @@
     {/if}
   </main>
   {#if selection !== null && detailsShown}
-    {#if besidePane}
-      <aside class="pane" in:paneBack|global out:paneOut|global>
-        <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
-      </aside>
-    {:else}
-      <button
-        type="button"
-        class="scrim"
-        tabindex="-1"
-        aria-label={t('details_back')}
-        onclick={() => send({ type: 'ClearSelection' })}
-      ></button>
-      <div class="sheet">
-        <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
-      </div>
-    {/if}
+    <button
+      type="button"
+      class="scrim"
+      tabindex="-1"
+      aria-label={t('details_back')}
+      onclick={() => send({ type: 'ClearSelection' })}
+    ></button>
+    <div class="sheet">
+      <Details {selection} {send} {setName} {dir} onPick={detailsPick} />
+    </div>
   {/if}
 </div>
 
@@ -677,7 +612,8 @@
     {row}
     {view}
     selected={selection?.row.selection_id === row.selection_id}
-    onSelect={() => tapped(row)}
+    onOpen={() => openScore(row)}
+    onMore={() => showDetails(row)}
     picked={selecting ? picks.has(row.selection_id) : null}
     onPick={pickable ? (how) => pick(row, how) : undefined}
   />
@@ -707,12 +643,6 @@
   }
   .library.wide.rail {
     grid-template-columns: var(--rail) minmax(0, 1fr);
-  }
-  .library.wide.split {
-    grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--wide-details);
-  }
-  .library.wide.rail.split {
-    grid-template-columns: var(--rail) minmax(0, 1fr) var(--wide-details);
   }
   .wide .list {
     padding: 0 28px var(--space-l);
@@ -879,6 +809,7 @@
   }
   /* A score out of view costs no style or layout work; it keeps the room it last took (#166). */
   li {
+    position: relative;
     content-visibility: auto;
     contain-intrinsic-size: auto 64px;
   }
@@ -888,27 +819,7 @@
   ul.grid.relaxed li {
     contain-intrinsic-size: auto 18rem;
   }
-  /* The details pane on the right (W1): it slides in whole from the window's edge, as the Android app's (#214,
-     Medium); the page does not scroll sideways while it is off the edge. */
-  .library.split {
-    overflow-x: clip;
-  }
-  .pane {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    height: 100dvh;
-    overflow: auto;
-    border-inline-start: 1px solid var(--line);
-    background: var(--surface);
-    animation: pane-in var(--motion-medium) var(--ease-emphasized) both;
-  }
-  @keyframes pane-in {
-    from {
-      transform: translateX(100%);
-    }
-  }
-  /* A narrow window: the details are a sheet at most 640 px wide, over a scrim, sliding up (W4, Medium). */
+  /* The details are a sheet at most 640 px wide, over a scrim, sliding up (W4, Medium). */
   .scrim {
     position: fixed;
     inset: 0;
@@ -980,10 +891,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    /* Less motion: the pane fades in where it stands. */
-    .pane {
-      animation: fade-in var(--motion-short) linear both;
-    }
     .sheet {
       animation: none;
     }

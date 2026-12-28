@@ -107,6 +107,15 @@ class SetColumnTest {
         compose.waitForIdle()
     }
 
+    /** Until a page's ink is found, which happens off the main thread. */
+    private fun waitFor(page: String) {
+        repeat(100) {
+            if (exists(page)) return
+            Thread.sleep(20)
+            settle()
+        }
+    }
+
     private fun drag(from: Float, to: Float) {
         compose.onRoot().performTouchInput { swipe(Offset(width * 0.5f, height * from), Offset(width * 0.5f, height * to), 600) }
         settle()
@@ -220,6 +229,36 @@ class SetColumnTest {
         dragTo("Page 1 of 3")
         place(2, 3).assertExists()
         assertNoSteps()
+    }
+
+    @Test
+    fun aSetWithoutAnyLinesIsReadAsOneColumnToo() {
+        ink = 0.1f..0.4f
+        layout = layout.copy(viewerLayout = ViewerLayout.PAGES, viewerPages = ViewerPages.ONE)
+        show(List(3) { piece(it + 1, 3, lines = false) })
+        waitFor("Page 1 of 2")
+        assertEquals(400f, compose.onNodeWithContentDescription("Page 1 of 2").getUnclippedBoundsInRoot().width.value, 1f)
+        dragTo("Page 1 of 3")
+        place(2, 3).assertExists()
+        assertNoSteps()
+    }
+
+    @Test
+    fun aPieceWithoutLinesAloneIsAColumnWhichTheSwitchTurnsOff() {
+        ink = 0.1f..0.4f
+        layout = layout.copy(viewerLayout = ViewerLayout.PAGES, viewerPages = ViewerPages.ONE)
+        show(listOf(piece(1, 1, lines = false)))
+        waitFor("Page 1 of 2")
+        // Both pages at once, one under the other without the blank between them.
+        compose.onNodeWithContentDescription("Page 1 of 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Page 2 of 2").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        settle()
+        compose.onNodeWithText("Line by line").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Page 1 of 2").assertIsDisplayed()
+        assertTrue(!exists("Page 2 of 2"))
     }
 
     @Test

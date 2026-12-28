@@ -88,7 +88,7 @@ adb -s emulator-5554 shell am start -n com.c2yz.notae/.MainActivity
 
 - Every screen has Roborazzi screenshots, light and dark, compared with the baselines in `apps/notae-android/app/src/test/screenshots` by `./gradlew verifyRoborazziDebug`; a failed verify writes the differences under `app/build/outputs/roborazzi`. The Robolectric tests also check that every clickable element has an accessible name.
 - [`compose-parity/README.md`](compose-parity/README.md) is the screen-by-screen checklist that compared the Compose app with 0.3.0 before the switch, with the captures of both.
-- On the tablet, check by hand in landscape and portrait, light and dark (`adb shell cmd uimode night yes|no`): the first screen and choosing a folder, a scan with its banner, the library sections in grid and list, opening a score in the PDF viewer and returning with Back, the details beside the list (landscape) or full screen (portrait), editing details, Search (from its icon and with Ctrl K, every scope chip), Settings, Sets (create, edit, add pieces and text notes, reorder, delete), export and import, and TalkBack names on the main controls.
+- On the tablet, check by hand in landscape and portrait, light and dark (`adb shell cmd uimode night yes|no`): the first screen and choosing a folder, a scan with its banner, the library sections in grid and list, opening a score in the PDF viewer and returning with Back, the details as a sheet from the ⋮ menu, editing details, Search (from its icon and with Ctrl K, every scope chip), Settings, Sets (create, edit, add pieces and text notes, reorder, delete), export and import, and TalkBack names on the main controls.
 
 ## What to attach for diagnosis
 

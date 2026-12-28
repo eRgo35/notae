@@ -325,7 +325,7 @@ private fun rememberSheet(viewer: Viewer, look: ColumnLook, trim: Boolean, open:
         }) { onLinesFailed() }
     }
     val drawn = lines
-    val trimmed = pages?.takeIf { trim && wanted == null }
+    val trimmed = pages?.takeIf { trim && wanted == null && it.pageCount <= MOST_TRIMMED }
     val spans by produceState<Pair<PageSource, List<ClosedFloatingPointRange<Float>>>?>(null, trimmed) {
         value = trimmed?.let { source -> source to List(source.pageCount) { inkSpan(source, it) } }
     }

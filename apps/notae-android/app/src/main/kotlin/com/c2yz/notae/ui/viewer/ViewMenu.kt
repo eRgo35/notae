@@ -102,7 +102,7 @@ private val MENU_EDGE_MARGIN = 48.dp
  * dispatches [onVersion]; any other pick dispatches [onPick] with the picked group changed and the other two as
  * [stored]; either closes the menu.
  *
- * With [lines] set (a score with native notation) a "Line by line" switch follows the Version group; it calls
+ * With [lines] set (a score with native notation, or one without any, whose pages it shows as wide as the window) a "Line by line" switch follows the Version group; it calls
  * [onLines] and closes the menu. While it is on, the page groups do not apply and are hidden, and a "White background"
  * switch ([whitePaper], null in the light theme, where it is not offered) follows; it calls [onWhitePaper] and closes the menu. With [notation] (a drawing of a width on
  * screen) a "Notation size" stepper follows: − and + call [onNotationSize] with the next size and leave the menu open.

@@ -76,6 +76,29 @@ class SyncRoundTest {
     }
 
     @Test
+    fun a_pull_down_syncs() {
+        model.syncCreate(SERVER)
+        io.runAll()
+        requests.clear()
+
+        model.refresh()
+        io.runAll()
+
+        assertEquals(listOf("GET"), requests)
+    }
+
+    /** Without sync, a pull does the rest and says nothing about sync. */
+    @Test
+    fun a_pull_down_without_sync_sends_nothing_and_shows_no_error() {
+        model.refresh()
+        io.runAll()
+
+        assertEquals(emptyList<String>(), requests)
+        assertEquals(SyncPhase.OFF, sync().phase)
+        assertNull(sync().lastError)
+    }
+
+    @Test
     fun io_exception_reports_transport_failure() {
         failWith = IOException("no route to host")
 

@@ -9,6 +9,21 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Changed
+
+- Android and web: one tap (or click) opens a score everywhere, in All, Recent, Favorites and sets; its details are in the ⋮ menu, always as a sheet over the list. The details pane beside the list and the double tap are gone.
+- Android and web: an open set always shows its pieces as a numbered grid of pages. The numbered list comes only while reordering, and the list of sets no longer stands beside an open set.
+- Android: on a phone, an open set has Reorder in its bar.
+
+### Added
+
+- Android: pulling a list of scores or sets down looks for new scores (a scan of the folder, or a check of the library's link) and syncs, where sync is on.
+- Android: Line by line also for a piece with words alone, and for a set of them: the pages follow one another in one column as wide as the screen, without the blank above and below.
+
+### Fixed
+
+- Android: details left open in a set stay closed after Notae is started again.
+
 ## [0.26.3] - 2026-12-28
 
 See [`docs/release-notes/v0.26.3.md`](docs/release-notes/v0.26.3.md).

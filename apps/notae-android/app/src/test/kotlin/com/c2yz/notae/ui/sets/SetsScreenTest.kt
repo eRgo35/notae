@@ -68,6 +68,7 @@ import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
 import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.platform.formatIsoDate
+import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.editorInfo
@@ -404,7 +405,7 @@ class SetsScreenTest {
         show(Fixture.palmSunday())
 
         val fab = compose.onNodeWithContentDescription("Add").getBoundsInRoot()
-        val rows = compose.onNodeWithTag(REORDER_TAG).getBoundsInRoot()
+        val rows = compose.onNodeWithTag(GRID_TAG).getBoundsInRoot()
         assertEquals(56f, (fab.right - fab.left).value, 0.5f)
         assertEquals(rows.right.value - 12f, fab.right.value, 0.5f)
         assertEquals(rows.bottom.value - 12f, fab.bottom.value, 0.5f)
@@ -654,10 +655,9 @@ class SetsScreenTest {
      * edit time under them, and a row's cards line up at the same height.
      */
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi", fontScale = 1.3f)
+    @Config(qualifiers = "w400dp-h800dp-xhdpi", fontScale = 1.3f)
     fun narrow_set_grid_at_large_text_fits_two_name_lines() {
-        // On two panes the sets show beside the open set (T4).
-        compose.setContent { NotaeTheme { NotaeNavDisplay(Fixture.palmSunday().copy(setCards = Fixture.setCards), onAction = { actions += it }, onBack = {}) } }
+        compose.setContent { NotaeTheme { NotaeNavDisplay(Fixture.sets(), onAction = { actions += it }, onBack = {}) } }
 
         val first = compose.onNodeWithContentDescription(Fixture.setCards[0].name).getBoundsInRoot()
         val second = compose.onNodeWithContentDescription(Fixture.setCards[1].name).getBoundsInRoot()

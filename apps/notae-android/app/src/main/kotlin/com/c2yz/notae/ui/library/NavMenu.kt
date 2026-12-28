@@ -108,8 +108,8 @@ private val LABEL_START = ICON_CENTER_X + 12.dp + 14.dp
  * The rail and the side menu as one (T1, T9, #201): ☰, the sections and Settings keep their place, and the menu widens out
  * of the rail as [open] goes from 0 to 1, the labels beside the icons fading in as those under them fade out, and the
  * highlight growing from the icon's pill into the row's. Laid out at the menu's width and clipped to where it has opened,
- * so nothing in it moves or wraps on the way. [onToggle] is ☰, where the menu can unfold; [canUnfold] is false beside the
- * details pane and while selecting, where ☰ stays in its place, dimmed.
+ * so nothing in it moves or wraps on the way. [onToggle] is ☰, where the menu can unfold; [canUnfold] is false while
+ * selecting, where ☰ stays in its place, dimmed.
  */
 @Composable
 internal fun NavMenu(

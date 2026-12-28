@@ -142,7 +142,6 @@
     <string name="library_empty_composer_detail">No scores by this composer are in the library.</string>
     <string name="score_more_actions">More actions for %1$s</string>
     <string name="score_opens">Opens the score</string>
-    <string name="score_shows_details">Shows the details</string>
     <string name="score_missing">Missing from library</string>
     <string name="score_actions_dialog">Score actions dialog</string>
     <string name="score_open">Open score</string>
@@ -208,13 +207,11 @@
     <string name="viewer_error_platform">The PDF could not be opened: %1$s</string>
     <!-- Details and metadata editor (Task 14): English copied from 0.3.0. -->
     <string name="details_back">Back to library</string>
-    <string name="details_position">%1$d of %2$d</string>
     <string name="details_position_label">Score %1$s</string>
     <string name="details_previous">Previous score</string>
     <string name="details_next">Next score</string>
     <string name="details_previous_page">Previous page</string>
     <string name="details_next_page">Next page</string>
-    <string name="details_page_failed">Couldn\'t show this page</string>
     <string name="details_number">No. %1$s</string>
     <string name="details_title">Title</string>
     <string name="details_composer">Composer</string>
@@ -380,7 +377,6 @@
     <string name="share_set_with_notes">Share set with notes</string>
     <string name="share_include_drawings">Include drawings</string>
     <string name="set_back">Back to sets</string>
-    <string name="set_close">Close set</string>
     <string name="set_start">Start</string>
     <string name="set_add">Add</string>
     <string name="set_reorder">Reorder</string>

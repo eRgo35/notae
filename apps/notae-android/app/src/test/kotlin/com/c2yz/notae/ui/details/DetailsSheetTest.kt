@@ -10,6 +10,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,6 +25,7 @@ import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.nav.NotaeNavDisplay
+import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import androidx.compose.ui.test.hasClickAction
 import com.c2yz.notae.ui.assertInsideWindow
@@ -93,11 +95,11 @@ class DetailsSheetTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun tablet_selection_still_shows_screen() {
+    fun tablet_selection_shows_the_sheet_too() {
         show(aveMaria())
 
-        compose.onNode(sheet).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Back to library").assertExists()
+        compose.onNode(sheet).assertIsDisplayed()
+        compose.onNodeWithTag(GRID_TAG).assertExists()
     }
 
     @Test

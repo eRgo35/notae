@@ -1,6 +1,5 @@
 package com.c2yz.notae.ui.sets
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,7 +41,6 @@ import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
 import com.c2yz.notae.core.testCore
-import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.library.Fixture
@@ -130,7 +128,7 @@ class ReorderTest {
     // Tall enough that two rows down is still inside the list, which scrolls past its edge.
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun phone_set_view_reorders_by_long_press_drag() {
-        show(Fixture.palmSunday())
+        show(reordering)
         val row = with(density) { 80.dp.toPx() }
         val kyrie = compose.onNodeWithContentDescription("2. Kyrie eleison")
 
@@ -148,36 +146,11 @@ class ReorderTest {
         compose.onNodeWithText("1 selected").assertDoesNotExist()
     }
 
-    @Test
-    fun tablet_set_reorders_by_long_press_drag() {
-        // T4: beside the list of sets, the set's rows move by press and drag in place, without entering reorder mode.
-        shown = Fixture.palmSunday()
-        compose.setContent {
-            density = LocalDensity.current
-            NotaeTheme { CompositionLocalProvider(LocalInDetailPane provides true) { shown?.let { LibraryScreen(it, { action -> actions += action }) } } }
-        }
-        compose.assertAllClickablesLabelled()
-        compose.assertClickTargetsAtLeast48dp(density)
-        val row = with(density) { 80.dp.toPx() }
-        val kyrie = compose.onNodeWithContentDescription("2. Kyrie eleison")
-
-        kyrie.performTouchInput {
-            down(center)
-            advanceEventTime(1_000)
-            moveBy(Offset(0f, row))
-            moveBy(Offset(0f, row))
-        }
-        assertEquals(emptyList<Action>(), actions)
-        kyrie.performTouchInput { up() }
-
-        assertEquals(listOf<Action>(Action.MoveSetItemTo("item-2", 3u)), actions)
-    }
-
     /** Fourteen pieces on a phone, more than it shows at once; the core's answer to a drop arrives at once. */
     private fun showLongSet() {
         fun snapshot(rows: List<com.c2yz.notae.core.Row>): Snapshot {
             val numbered = rows.mapIndexed { index, row -> row.copy(position = (index + 1).toUInt()) }
-            return Fixture.palmSunday().copy(rows = numbered, setEntries = numbered.map { SetEntry.Piece(it) })
+            return reordering.copy(rows = numbered, setEntries = numbered.map { SetEntry.Piece(it) })
         }
         var rows = (1..14).map { Fixture.palmRows[1].copy(title = "Piece $it", selectionId = "item-$it", itemId = "item-$it") }
         show(snapshot(rows)) { action ->
@@ -432,17 +405,15 @@ class ReorderTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun phone_set_has_no_reorder_mode_button() {
+    fun phone_set_is_the_grid_until_reordering() {
         show(Fixture.palmSunday())
 
-        compose.onNodeWithTag(REORDER_TAG).assertExists()
-        compose.onNodeWithContentDescription("Reorder").assertDoesNotExist()
-        compose.onNodeWithText("Reorder").assertDoesNotExist()
-        // A tap still opens the score, and its ⋮ the score's sheet with Remove from set.
+        // The numbered list shows only while reordering, which the Reorder button starts.
+        compose.onNodeWithTag(REORDER_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("2. Kyrie eleison").performClick()
         assertEquals(Action.OpenPdf::class, actions.single()::class)
-        compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick()
-        compose.onNodeWithText("Remove from set").assertExists()
+        compose.onNodeWithContentDescription("Reorder").performClick()
+        assertEquals(Action.ReorderStarted, actions.last())
     }
 
     @Test

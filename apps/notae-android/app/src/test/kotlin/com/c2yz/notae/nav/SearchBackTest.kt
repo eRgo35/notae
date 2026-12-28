@@ -44,19 +44,19 @@ class SearchBackTest {
         val results = Fixture.library().copy(screen = Screen.Search, search = SearchBox("a", SearchScope.TITLES), rows = Fixture.rows)
         val last = results.rows.last()
         var snapshot by mutableStateOf(results)
-        var backs = 0
-        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = {}, onBack = { backs++ }) } }
+        val sent = mutableListOf<Action>()
+        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = { sent += it }, onBack = {}) } }
         compose.waitForIdle()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(results.rows.lastIndex)
         compose.onNodeWithContentDescription(last.title).assertIsDisplayed()
 
-        // The core opens the result's details over Search; Back asks the core, which returns to Search.
+        // The core opens the result's details over Search; Back closes them, and Search stays as it was.
         snapshot = results.copy(selection = Selection(row = last, previous = null, next = null, position = null), detailsOverSearch = true)
         compose.waitForIdle()
         compose.onNodeWithContentDescription(results.rows.first().title).assertDoesNotExist()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        assertEquals(1, backs)
+        assertEquals(listOf<Action>(Action.ClearSelection), sent)
         snapshot = results
         compose.waitForIdle()
 

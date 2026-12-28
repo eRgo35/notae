@@ -48,6 +48,7 @@ import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.StatusMessage
+import com.c2yz.notae.ui.library.GRID_TAG
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -139,7 +140,7 @@ class PhoneLayoutTest {
     fun the_set_scrollbar_clears_the_floating_button() {
         val rows = List(60) { Fixture.row(it, "Title $it").copy(number = "${it + 1}", itemId = "item-$it") }
         show(Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) }))
-        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipe(center, center - Offset(0f, 300.dp.toPx()), 1_000) }
         val thumb = compose.onNodeWithContentDescription("Scroll position")
         thumb.performTouchInput { down(center) }
         repeat(10) { thumb.performTouchInput { moveBy(Offset(0f, 100.dp.toPx())) } }
@@ -198,7 +199,7 @@ class PhoneLayoutTest {
             return layout.first().lineCount
         }
         assertEquals(2, lines())
-        compose.onNodeWithTag(REORDER_TAG).performTouchInput { swipe(center, center - Offset(0f, 400.dp.toPx()), 1_000) }
+        compose.onNodeWithTag(GRID_TAG).performTouchInput { swipe(center, center - Offset(0f, 400.dp.toPx()), 1_000) }
         compose.waitForIdle()
         assertEquals(2, lines())
     }
