@@ -98,7 +98,11 @@ async function openTenPages(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(1);
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByText('1 / 10')).toBeVisible();
 }
@@ -107,7 +111,7 @@ test('opens a score, renders page 1, Escape closes', async ({ page }) => {
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
   await expect(page.getByRole('listitem')).toHaveCount(12);
-  await page.getByRole('button', { name: 'Silent Night' }).click();
+  await page.getByRole('button', { name: 'More actions for Silent Night' }).click();
   await page.getByRole('button', { name: 'Open score' }).click();
 
   const first = page.getByRole('img', { name: 'Page 1 of 1' });
@@ -122,10 +126,10 @@ test('opens a score, renders page 1, Escape closes', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
 });
 
-test('closing the score leaves the library where it was, with the details beside it', async ({
+test('closing the score leaves the library where it was, with the details over it', async ({
   page,
 }) => {
-  // Wide, so the details stand beside the library and the grid loses columns; 150 scores need scrolling.
+  // 150 scores need scrolling.
   await page.setViewportSize({ width: 1280, height: 600 });
   const zip = test.info().outputPath('many.zip');
   const pdf = pdfOfPages(1);
@@ -136,15 +140,14 @@ test('closing the score leaves the library where it was, with the details beside
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(150, { timeout: 30_000 });
-  const score = page.getByRole('button', { name: 'Score 120' });
+  const score = page.getByRole('button', { name: /^Score 120/ });
   // Scrolled by the page: WebKit's inspector does not scroll to a row it has not drawn yet (content-visibility: auto).
   await score.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const scrolled = await page.evaluate(() => document.documentElement.scrollTop);
   expect(scrolled).toBeGreaterThan(0);
 
-  await score.click();
+  await page.getByRole('button', { name: 'More actions for Score 120' }).click();
   await expect(page.getByRole('button', { name: 'Open score' })).toBeVisible();
-  // The grid has fewer columns beside the details, and the score stays in view.
   await expect(score).toBeInViewport();
   // Once the details have slid in: a click on Open score while it still moves is retried by Playwright, which scrolls
   // the page to it, away from the place measured below (#185).
@@ -306,7 +309,11 @@ test('each version shows its own pages, and All pages the whole score', async ({
   writeFileSync(zip, await makeZip(await withLibraryData(scores)));
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByText('Chant · 1 / 3')).toBeVisible();
   await expect.poll(() => shownPage(page)).toBe(5);
@@ -380,7 +387,11 @@ test('a score shows line by line, and goes back to its page', async ({ page }) =
   writeFileSync(zip, await makeZip(entries));
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await expect(page.getByText('1 / 5')).toBeVisible();
   await page.keyboard.press('ArrowRight');
@@ -446,7 +457,11 @@ test('on a phone the notes fill the width, the page centred with nothing to scro
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
   await expect(page.getByRole('listitem')).toHaveCount(1);
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   await page.getByRole('button', { name: 'Page layout and size' }).click();
   await page.getByRole('switch', { name: 'Line by line' }).click();
@@ -494,7 +509,11 @@ test('with Native notation on, a score opens line by line, fitted, in the app co
   await native.click();
   await expect(native).toBeChecked();
   await page.getByRole('button', { name: 'Back to library' }).click();
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
 
   const first = page.getByRole('img', { name: 'Line 1 of 5' });
@@ -590,7 +609,11 @@ test('the keyboard scrolls the pages and the lines without a click on them', asy
   );
   await page.goto('/');
   await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
-  await page.getByRole('listitem').first().getByRole('button').click();
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
   await page.getByRole('button', { name: 'Open score' }).click();
   const menu = page.getByRole('button', { name: 'Page layout and size' });
   const top = () =>
@@ -644,32 +667,16 @@ test('the keyboard scrolls the pages and the lines without a click on them', asy
   await scrolls();
 });
 
-// Each a score that the first click's details move, or cover, at that width.
 for (const [width, height, title] of [
   [375, 740, 'Lobe den Herren'],
   [1280, 800, 'Silent Night'],
 ] as const) {
-  test(`a double click opens that score at ${width} px, though the first click shows its details`, async ({
-    page,
-  }) => {
+  test(`one click opens that score at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
-    await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
-      timeout: 30_000,
-    });
     await expect(page.getByRole('listitem')).toHaveCount(12);
-    const tile = page.locator('.groups li .row').filter({ hasText: title });
-    // The page's own scroll: Playwright's scrollIntoViewIfNeeded leaves a tile below the window in WebKit.
-    await tile.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-    const box = (await tile.boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    // As a hand does it, within a double click's half second: the details come between the two clicks, and the
-    // scores have moved for them (their glide lasts 220 ms).
-    await page.mouse.click(x, y);
-    await page.waitForTimeout(300);
-    await page.mouse.down({ clickCount: 2 });
-    await page.mouse.up({ clickCount: 2 });
+    await page.locator('.groups li .row').filter({ hasText: title }).click();
     await expect(page.locator('main.viewer h1')).toHaveText(title);
   });
 }

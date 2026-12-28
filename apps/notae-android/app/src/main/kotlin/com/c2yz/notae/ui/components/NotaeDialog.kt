@@ -108,7 +108,7 @@ private val QUESTION_BOTTOM = 40.dp
 /** Windows narrower than this are phones: dialogs float at the bottom, long forms take the whole screen. */
 val COMPACT_WIDTH = 600.dp
 
-/** From this width the library shows its side panel and the details sit beside the list (M3 expanded). */
+/** From this width the library shows its side panel (M3 expanded). */
 val EXPANDED_WIDTH = 840.dp
 
 /** The padding of a dialog that ends in [DialogButtons]: the buttons carry their own height below the content. */

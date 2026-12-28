@@ -10,13 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -708,29 +701,10 @@ private fun itemBackground(highlighted: Boolean, pressed: Boolean): Color {
 }
 
 /**
- * The library's taps on its scores where a tap shows a score's details instead of opening it (a tablet, #163): a second
- * tap within the double-tap timeout of the last one opens the score the first tap showed ([open]), whichever tile is
- * under the finger by then (the grid reflows as the details pane opens). Held by the library, not by each tile.
- */
-internal class ScoreTaps(val open: (ScoreRowData) -> Unit) {
-    /** The score the last tap showed, and when that tap ended. */
-    var lastRow: ScoreRowData? = null
-    var lastUp = Long.MIN_VALUE / 2
-
-    /** The tap ending now, while its click runs: when it went down and came up. Null for a click without one. */
-    var armedDown: Long? = null
-    var armedUp = Long.MIN_VALUE / 2
-}
-
-/** The library's [ScoreTaps] on a tablet; null (a phone, picking scores) leaves the tap alone. */
-internal val LocalScoreTaps = compositionLocalOf<ScoreTaps?> { null }
-
-/**
  * The card or row's own target: named "N. title" as in 0.3.0 (with ", Favorite" on a favorite and ", Just opened" on the
  * set's item opened last), read
- * with its composer line, and opening the PDF (on a tablet showing its details, a double tap opening it:
- * [ScoreTaps]). A piece missing from the library has nothing to open, so it is not
- * clickable. The score shown beside the list is marked selected.
+ * with its composer line, and opening the PDF. A piece missing from the library has nothing to open, so it is not
+ * clickable. The score whose details show is marked selected.
  */
 @Composable
 private fun Modifier.scoreClick(
@@ -745,55 +719,20 @@ private fun Modifier.scoreClick(
     // The star is only drawn, so the name says it.
     val name = if (row.favorite) stringResource(R.string.score_label_favorite, numbered) else numbered
     val label = if (row.justOpened) stringResource(R.string.score_label_just_opened, name) else name
-    val taps = LocalScoreTaps.current.takeIf { checked == null }
-    val opens = stringResource(if (taps != null) R.string.score_shows_details else R.string.score_opens)
-    // A tap acts at once (on a tablet it shows the details); a second tap within the double-tap timeout opens the score
-    // instead. The taps' times are read as they pass, so the first tap never waits to see whether a second follows.
-    val timeout = LocalViewConfiguration.current.doubleTapTimeoutMillis
-    val watch = if (taps == null) Modifier else Modifier.pointerInput(taps, timeout) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Null when the touch is cancelled or turns into a scroll: then it is no tap at all.
-            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
-            // The click, if this up makes one, runs in the main pass: it reads the tap's times. By the final pass it has
-            // had its turn, so a click after that (a key, TalkBack) is not taken for this tap, nor is a tap that only
-            // stopped a fling (no click).
-            taps.armedDown = down.uptimeMillis
-            taps.armedUp = up.uptimeMillis
-            awaitPointerEvent(PointerEventPass.Final)
-            taps.armedDown = null
-        }
-    }
-    val click: () -> Unit = if (taps == null) onOpen else {
-        {
-            val down = taps.armedDown
-            taps.armedDown = null
-            val first = taps.lastRow?.takeIf { down != null && down - taps.lastUp <= timeout }
-            if (first != null) {
-                // A third tap starts over rather than opening again.
-                taps.lastRow = null
-                taps.open(first)
-            } else {
-                taps.lastRow = row.takeIf { down != null }
-                taps.lastUp = taps.armedUp
-                onOpen()
-            }
-        }
-    }
-    return then(watch).semantics {
+    return semantics {
         contentDescription = label
-        // While selecting, whether the score is picked; otherwise whether it shows beside the list.
+        // While selecting, whether the score is picked; otherwise whether its details show.
         if (checked != null) this.selected = checked else if (selected) this.selected = true
     }
         .combinedClickable(
             source,
             null,
             enabled = !row.missing,
-            onClickLabel = if (checked == null) opens else null,
+            onClickLabel = if (checked == null) stringResource(R.string.score_opens) else null,
             role = if (checked == null) Role.Button else Role.Checkbox,
             onLongClickLabel = onLongPress?.let { stringResource(R.string.selection_select) },
             onLongClick = onLongPress,
-            onClick = click,
+            onClick = onOpen,
         )
 }
 

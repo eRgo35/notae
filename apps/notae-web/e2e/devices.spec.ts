@@ -25,7 +25,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('listitem')).toHaveCount(12);
     await fitsWidth(page);
 
-    await page.getByRole('listitem').first().getByRole('button').tap();
+    await page
+      .getByRole('listitem')
+      .first()
+      .getByRole('button', { name: /^More actions for/ })
+      .tap();
     const details = page.getByRole('region', { name: 'Score details' });
     await expect(details.getByRole('heading', { name: 'Adeste fideles' })).toBeVisible();
     await fitsWidth(page);

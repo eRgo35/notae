@@ -83,9 +83,11 @@ class RecreationTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         val restarted = scenario.viewModel()
         assertEquals("the first snapshot is in the set", open.sectionKey, restarted.snapshot.value.sectionKey)
-        val restored = restarted.await("the restored rows") { it.screen == Screen.Library && it.rows.isNotEmpty() }
+        val restored = restarted.await("the set without its details") { shown ->
+            shown.screen == Screen.Library && shown.rows.any { !it.missing } && shown.selection == null
+        }
         assertEquals(open.sectionKey, restored.sectionKey)
-        assertEquals(piece, restored.selection?.row?.selectionId)
+        assertEquals(piece, restored.rows.first().selectionId)
         scenario.close()
     }
 

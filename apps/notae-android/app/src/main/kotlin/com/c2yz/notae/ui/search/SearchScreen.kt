@@ -88,7 +88,7 @@ import com.c2yz.notae.ui.theme.NotaeTheme
  * microphone when a speech recognizer exists ([voiceAvailable]); the scope chips; then the
  * results, "No scores found", or the empty prompt. Every edit and chip goes to the core, which runs the search;
  * a result opens its details over search, and Back from them returns to it as it was left, scrolled where it was.
- * Escape closes search, as Back does. Search takes the focus only [onTop], not while a back gesture from a result's
+ * Escape closes search, or a result's details over it, as Back does. Search takes the focus only [onTop], not while a back gesture from a result's
  * details previews it underneath, which would leave the details without the keys if the gesture is cancelled.
  */
 @Composable
@@ -123,7 +123,9 @@ fun SearchScreen(
             // Search takes every tap on it, so none reaches the library still fading out beneath it.
             .pointerInput(Unit) { detectTapGestures { } }
             .onPreviewKeyEvent { event ->
-                (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also { if (it) onAction(Action.CloseSearch) }
+                (event.type == KeyEventType.KeyDown && event.key == Key.Escape).also {
+                    if (it) onAction(if (snapshot.detailsOverSearch) Action.ClearSelection else Action.CloseSearch)
+                }
             },
     ) {
         val compact = maxWidth < COMPACT_WIDTH

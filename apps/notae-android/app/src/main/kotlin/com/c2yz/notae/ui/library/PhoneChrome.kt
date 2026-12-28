@@ -96,6 +96,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
+import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.ScoreSort
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Snapshot
@@ -152,6 +153,7 @@ internal const val SLIM_RAIL_TAG = "slimRail"
 internal fun CompactLibrary(
     snapshot: Snapshot,
     onAction: (Action) -> Unit,
+    pull: Modifier,
     inSet: Boolean,
     reordering: Boolean,
     composerSheet: Boolean,
@@ -173,7 +175,7 @@ internal fun CompactLibrary(
         // The sort the set's ⋮ asked for, waiting for the user to confirm it replaces the set's order.
         var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(collapse)) {
+            Column(Modifier.weight(1f).fillMaxWidth().then(pull).nestedScroll(collapse)) {
                 TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
@@ -388,7 +390,10 @@ private fun TitleBar(
         if (selection != null) return@trailing Box {}
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
-            // Inside a set its own ⋮: the sorts, Edit set and Share. The rows reorder by a long press, with no mode for it.
+            // Inside a set Reorder, which shows its rows to drag, and its own ⋮: the sorts, Edit set and Share.
+            if (inSet && !reordering) {
+                IconButton(stringResource(R.string.set_reorder), painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = setCanReorder(snapshot))
+            }
             Box(Modifier.screenBar("more")) {
                 if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
@@ -592,7 +597,12 @@ internal fun sorts(key: String): Boolean = key == "all" || key == "favorites" ||
 @Composable
 private fun LibraryMenuChoices(snapshot: Snapshot, page: LibraryMenuPage, onAction: (Action) -> Unit, close: () -> Unit) {
     val choices: List<Triple<String, Boolean, Action>> = when {
-        page == LibraryMenuPage.VIEW -> LAYOUTS.map { Triple(layoutName(it), it == snapshot.layout.libraryView, Action.SetLibraryView(it)) }
+        page == LibraryMenuPage.VIEW -> {
+            // An open set is always the grid, so there the list is not offered, and chosen elsewhere it reads as Normal.
+            val inSet = snapshot.sectionKey.startsWith(SET_PREFIX)
+            val current = snapshot.layout.libraryView.let { if (inSet && it == LibraryView.LIST) LibraryView.GRID else it }
+            LAYOUTS.filter { !inSet || it != LibraryView.LIST }.map { Triple(layoutName(it), it == current, Action.SetLibraryView(it)) }
+        }
         snapshot.sectionKey == "sets" -> SETS_SORTS.map { Triple(setsSortName(it), it == snapshot.layout.setsSort, Action.SetSetsSort(it)) }
         else -> SCORE_SORTS.map { Triple(sortName(it), it == snapshot.layout.scoreSort, Action.SetScoreSort(it)) }
     }

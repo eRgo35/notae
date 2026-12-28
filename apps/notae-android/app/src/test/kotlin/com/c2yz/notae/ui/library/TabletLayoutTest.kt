@@ -100,25 +100,21 @@ class TabletLayoutTest {
 
     @Test
     fun grid_columns_follow_the_chrome() {
-        assertEquals(5, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = false))
-        assertEquals(6, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = true, portrait = false))
-        assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = false, portrait = false))
-        assertEquals(2, gridColumns(Chrome.SIDE_PANEL, paneOpen = true, selecting = true, portrait = false))
+        assertEquals(5, gridColumns(Chrome.SIDE_PANEL, selecting = false, portrait = false))
+        assertEquals(6, gridColumns(Chrome.SIDE_PANEL, selecting = true, portrait = false))
         // Upright beside the unfolded menu, three fit the rest of the width (device check #4).
-        assertEquals(3, gridColumns(Chrome.SIDE_PANEL, paneOpen = false, selecting = false, portrait = true))
-        assertEquals(3, gridColumns(Chrome.RAIL, paneOpen = false, selecting = false, portrait = true))
-        assertEquals(4, gridColumns(Chrome.RAIL, paneOpen = false, selecting = true, portrait = true))
-        assertEquals(4, gridColumns(Chrome.SLIM_RAIL, paneOpen = false, selecting = false, portrait = false))
-        assertEquals(2, gridColumns(Chrome.BOTTOM_BAR, paneOpen = false, selecting = false, portrait = true))
+        assertEquals(3, gridColumns(Chrome.SIDE_PANEL, selecting = false, portrait = true))
+        assertEquals(3, gridColumns(Chrome.RAIL, selecting = false, portrait = true))
+        assertEquals(4, gridColumns(Chrome.RAIL, selecting = true, portrait = true))
+        assertEquals(4, gridColumns(Chrome.SLIM_RAIL, selecting = false, portrait = false))
+        assertEquals(2, gridColumns(Chrome.BOTTOM_BAR, selecting = false, portrait = true))
     }
 
     @Test
     fun the_menu_shows_only_when_nothing_folds_it() {
-        assertTrue(sidebarShown(collapsedPref = false, paneOpen = false, selecting = false))
-        assertFalse(sidebarShown(collapsedPref = true, paneOpen = false, selecting = false))
-        assertFalse(sidebarShown(collapsedPref = false, paneOpen = true, selecting = false))
-        assertFalse(sidebarShown(collapsedPref = false, paneOpen = false, selecting = true))
-        assertFalse(sidebarShown(collapsedPref = true, paneOpen = true, selecting = true))
+        assertTrue(sidebarShown(collapsedPref = false, selecting = false))
+        assertFalse(sidebarShown(collapsedPref = true, selecting = false))
+        assertFalse(sidebarShown(collapsedPref = false, selecting = true))
     }
 
     @Test

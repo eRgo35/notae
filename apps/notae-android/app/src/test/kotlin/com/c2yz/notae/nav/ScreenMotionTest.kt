@@ -39,7 +39,6 @@ import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.ui.details.DETAILS_BODY_TAG
 import com.c2yz.notae.ui.library.RAIL_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.library.GRID_TAG
@@ -48,7 +47,6 @@ import com.c2yz.notae.ui.library.LARGE_TITLE_TAG
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
-import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.SIDE_PANEL_TAG
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -259,86 +257,6 @@ class ScreenMotionTest {
     }
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun landscape_details_pane_slides_in_and_out_beside_a_still_list() {
-        show(Fixture.library())
-
-        halfway(selecting(ave))
-        val gridMiddle = bounds(grid).single()
-        val listWidthMiddle = size(hasTestTag(LIST_PANE_TAG)).width
-        val backMiddle = bounds(detailsBack).single()
-        finish()
-        val gridOpen = bounds(grid).single()
-        val backOpen = bounds(detailsBack).single()
-        // The list takes its narrow width as the pane starts to open, and its start follows the side menu folding (#201).
-        assertEquals("the list is at its new width while the pane opens", size(hasTestTag(LIST_PANE_TAG)).width, listWidthMiddle)
-        assertTrue("the list moves to the start with the side panel: $gridOpen <- $gridMiddle", gridMiddle.left > gridOpen.left + 100f)
-        assertEquals("the list stays at its height", gridOpen.top, gridMiddle.top)
-        assertTrue("the pane comes in from the end: $backOpen <- $backMiddle", backMiddle.left > backOpen.left + 100f)
-
-        halfway(Fixture.library())
-        val gridClosing = bounds(grid).single()
-        val listWidthClosing = size(hasTestTag(LIST_PANE_TAG)).width
-        val backClosing = bounds(detailsBack).single()
-        finish()
-        // The list takes its full width as the pane starts to close, under the pane sliding away, and its start follows
-        // the side menu coming back.
-        assertEquals("the list is at its new width while the pane closes", size(hasTestTag(LIST_PANE_TAG)).width, listWidthClosing)
-        assertTrue("the list moves to the end with the side panel: ${bounds(grid)} <- $gridClosing", gridClosing.left < bounds(grid).single().left - 100f)
-        assertTrue("the pane leaves to the end: $backOpen -> $backClosing", backClosing.left > backOpen.left + 100f)
-        assertTrue("the pane is gone", bounds(detailsBack).isEmpty())
-
-        film("details-in-landscape") { snapshot = selecting(ave) }
-        film("details-out-landscape") { snapshot = Fixture.library() }
-    }
-
-    // #200: another score in the pane beside the list fades through in place: the one going fades out before the next one
-    // comes in, so no frame shows both, and the header (back, the position, the star, previous and next) stays put.
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun the_pane_fades_through_to_another_score_without_overlap() {
-        val next = ave + 1
-        show(selecting(ave))
-        val header = listOf(detailsBack, hasContentDescription("Previous score"), hasContentDescription("Next score"))
-        val headerAtRest = header.map { bounds(it) }
-        fun inBody(title: String) = hasText(title) and hasAnyAncestor(hasTestTag(DETAILS_BODY_TAG))
-
-        compose.mainClock.autoAdvance = false
-        snapshot = selecting(next)
-        val frames = List(PANEL_FRAMES * 2) { index ->
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            header.forEachIndexed { at, matcher -> assertStill(matcher, headerAtRest[at], bounds(matcher)) }
-            Triple(index, bounds(inBody(rows[ave].title)).isNotEmpty(), bounds(inBody(rows[next].title)).isNotEmpty())
-        }
-        finish()
-        assertTrue("no frame shows both scores: $frames", frames.none { it.second && it.third })
-        assertTrue("the next score shows in the end", bounds(inBody(rows[next].title)).isNotEmpty() && bounds(inBody(rows[ave].title)).isEmpty())
-
-        snapshot = selecting(ave)
-        finish()
-        film("details-step-landscape") { snapshot = selecting(next) }
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun landscape_list_narrows_only_as_the_pane_arrives() {
-        show(Fixture.library())
-        val wide = size(hasTestTag(LIST_PANE_TAG)).width
-        compose.mainClock.autoAdvance = false
-        snapshot = selecting(ave)
-        // A frame at a time: on every frame the list is narrow, some of the pane already shows beside it (#179).
-        val frames = List(PANEL_FRAMES) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            size(hasTestTag(LIST_PANE_TAG)).width to bounds(hasTestTag(DETAILS_BODY_TAG)).sumOf { it.width.toDouble() }
-        }
-        finish()
-        assertTrue("the list narrows: $frames", frames.any { it.first < wide })
-        frames.filter { it.first < wide }.forEach { (_, pane) -> assertTrue("the pane shows beside the narrow list: $frames", pane > 0.0) }
-    }
-
-    @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun portrait_settings_slide_in_and_back_beside_a_still_rail_and_top_bar() {
         show(Fixture.library())
@@ -375,117 +293,6 @@ class ScreenMotionTest {
 
         film("settings-in-portrait") { snapshot = Fixture.library().copy(screen = Screen.Settings) }
         film("settings-back-portrait") { snapshot = Fixture.library() }
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun a_set_slides_in_and_out_of_the_pane_on_two_panes() {
-        // T4: on two panes the set comes in from the end beside the sets, and Back slides it out to the end again.
-        val rows = hasTestTag(REORDER_TAG)
-        show(Fixture.sets())
-
-        halfway(palm)
-        val rowsMiddle = bounds(rows).single()
-        val list = bounds(hasTestTag(LIST_PANE_TAG)).single()
-        finish()
-        val rowsAtRest = bounds(rows).single()
-        assertTrue("the set comes in from the end: $rowsAtRest <- $rowsMiddle", rowsMiddle.left > rowsAtRest.left + 100f)
-        // The sets take their narrower width at once; the set slides in beside them, never over them.
-        assertTrue("the set stays beside the sets: $list, $rowsMiddle", rowsMiddle.left >= list.right)
-
-        halfway(Fixture.sets())
-        val leaving = bounds(rows)
-        finish()
-        assertTrue("the set leaves to the end: $rowsAtRest -> $leaving", leaving.single().left > rowsAtRest.left + 100f)
-        assertTrue("the set is gone", bounds(rows).isEmpty())
-    }
-
-    /**
-     * #208: on two panes a score tapped in the set beside the sets brings its details in as the library does: the set
-     * takes the list's place at once and the details pane slides in from the end, the one thing that moves; Back slides the
-     * pane out to the end over the set back beside the sets. No frame draws the set twice, and no screen slides or
-     * cross-fades its title over another.
-     */
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun a_score_opens_from_a_set_and_back_in_one_motion_on_two_panes() {
-        val setTitle = hasText("Niedziela Palmowa") and hasAnyAncestor(hasTestTag(LARGE_TITLE_TAG))
-        val setsTitle = hasText("Sets") and hasAnyAncestor(hasTestTag(LARGE_TITLE_TAG))
-        val body = hasTestTag(DETAILS_BODY_TAG)
-        val setRows = hasTestTag(REORDER_TAG)
-        val chosen = palm.copy(
-            selection = Selection(
-                row = palm.rows[1],
-                previous = palm.rows[0].selectionId,
-                next = palm.rows.getOrNull(2)?.selectionId,
-                position = PositionOf(2u, palm.rows.size.toUInt()),
-            ),
-        )
-        show(chosen)
-        val gridOpen = bounds(grid).single()
-        val bodyOpen = bounds(body).single()
-        val titleOpen = bounds(setTitle).single()
-        snapshot = palm
-        finish()
-        val rowsAtRest = bounds(setRows).single()
-        val cardAtRest = bounds(palmCard).single()
-
-        // Forward, a frame at a time.
-        compose.mainClock.autoAdvance = false
-        snapshot = chosen
-        val opening = List(PANEL_FRAMES * 2) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            Frame(bounds(grid), shown(body), bounds(setTitle), bounds(setsTitle), bounds(setRows), bounds(palmCard))
-        }
-        finish()
-        // The set is in the list's place from the first frame the change shows, as a still grid under its own title.
-        val moving = opening.dropWhile { it.body.isEmpty() }
-        assertTrue("the details come in: $opening", moving.isNotEmpty())
-        // Until the details start to move, the sets and the set stay as they were, so neither place stands empty.
-        opening.take(opening.size - moving.size).forEach { frame ->
-            assertEquals("all at rest until the details move: $frame", listOf(cardAtRest) to listOf(rowsAtRest), frame.cards to frame.rows)
-        }
-        moving.forEach { frame ->
-            assertEquals("the set's grid stays still: $frame", listOf(gridOpen), frame.grid)
-            assertEquals("the set's title shows once, still: $frame", listOf(titleOpen), frame.setTitle)
-            assertTrue("the sets are gone: $frame", frame.setsTitle.isEmpty() && frame.cards.isEmpty())
-            assertTrue("the set's rows are not drawn twice: $frame", frame.rows.isEmpty())
-            assertEquals("the pane keeps its top: $frame", bodyOpen.top, frame.body.single().top)
-        }
-        val lefts = moving.map { it.body.single().left }
-        assertTrue("the pane comes in from the end: $lefts", lefts.first() > bodyOpen.left + 100f)
-        assertTrue("the pane only moves toward its place: $lefts", lefts.zipWithNext().all { (a, b) -> b <= a })
-        assertEquals("the pane ends in its place", bodyOpen.left, lefts.last())
-
-        // Back, a frame at a time: the exact reverse.
-        compose.mainClock.autoAdvance = false
-        snapshot = palm
-        val closing = List(PANEL_FRAMES * 2) {
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            Frame(bounds(grid), shown(body), bounds(setTitle), bounds(setsTitle), bounds(setRows), bounds(palmCard))
-        }
-        finish()
-        // Until the details start to move, everything stays as it was; the sets come back on the frame they start.
-        val changing = closing.dropWhile { it.cards.isEmpty() }
-        closing.take(closing.size - changing.size).forEach { frame ->
-            assertEquals("all at rest until the details move: $frame", Triple(listOf(gridOpen), listOf(bodyOpen), listOf(titleOpen)), Triple(frame.grid, frame.body, frame.setTitle))
-        }
-        assertTrue("the details move as the sets come back: ${changing.first()}", changing.first().body.single().left > bodyOpen.left)
-        val leaving = changing.takeWhile { it.body.isNotEmpty() }
-        assertTrue("the details leave over some frames: $closing", leaving.size > 2)
-        changing.forEach { frame ->
-            assertEquals("the sets are back in place at once: $frame", listOf(cardAtRest), frame.cards)
-            assertEquals("the set is back beside them, still: $frame", listOf(rowsAtRest), frame.rows)
-            assertTrue("the set's title shows at most once: $frame", frame.setTitle.size <= 1)
-        }
-        val backLefts = leaving.map { it.body.single().left }
-        assertTrue("the pane leaves to the end: $backLefts", backLefts.zipWithNext().all { (a, b) -> b >= a } && backLefts.last() > bodyOpen.left + 100f)
-        assertTrue("the details are gone", bounds(body).isEmpty())
-
-        film("set-score-in-landscape") { snapshot = chosen }
-        film("set-score-out-landscape") { snapshot = palm }
     }
 
     /** Where [matcher] nodes show, leaving out one clipped away entirely, which has no size. */
@@ -851,19 +658,6 @@ class ScreenMotionTest {
         film("menu-close-landscape") { snapshot = folded }
     }
 
-    // #201: the details pane folds the menu into the rail as it opens, and closing it unfolds the menu, in one motion.
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun the_details_fold_the_menu_into_the_rail_in_one_motion() {
-        show(Fixture.library())
-        val open = menuFrame()
-        val folding = menuFrames { snapshot = selecting(ave) }
-        val beside = menuFrame()
-        assertOneMotion("the details opening", open, beside, folding, endStays = false)
-        val unfolding = menuFrames { snapshot = Fixture.library() }
-        assertOneMotion("the details closing", beside, menuFrame(), unfolding, endStays = false)
-    }
-
     // #201: the selection mode folds the menu into the rail as it starts, and unfolds it as it ends, in one motion.
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
@@ -876,28 +670,6 @@ class ScreenMotionTest {
         assertOneMotion("selecting", open, picking, folding)
         val unfolding = menuFrames { tile.performSemanticsAction(SemanticsActions.OnClick) }
         assertOneMotion("done selecting", picking, menuFrame(), unfolding)
-    }
-
-    // #201, as the maintainer's tablet showed it: Recent with the details open, then All scores from the rail, which
-    // closes the details; the coming section's menu widens from the rail rather than showing at its width at once.
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun a_section_chosen_beside_the_details_unfolds_the_menu_from_the_rail() {
-        val recent = Fixture.library().copy(sectionKey = "recent", title = SectionTitle.Recent)
-        show(selecting(ave, recent))
-        val rest = menuFrame()
-        val frames = menuFrames { snapshot = Fixture.library() }
-        val open = menuFrame()
-        val rails = listOf(rest.nav!!.right, open.nav!!.right)
-        val edges = frames.mapNotNull { it.nav?.right }
-        assertTrue("the menu widens through the frames: $edges, $rails", edges.count { it > rails.min() + 20f && it < rails.max() - 20f } >= 3)
-        assertTrue("the edge moves one way: $edges", edges.zipWithNext().all { (a, b) -> b >= a - 0.5f })
-        frames.forEachIndexed { index, frame ->
-            assertTrue("frame $index: the rows stay: ${frame.items} vs ${rest.items}", frame.items.isNotEmpty() && frame.items.all { it == rest.items.single() })
-        }
-        snapshot = selecting(ave, recent)
-        finish()
-        film("menu-section-beside-details-landscape") { snapshot = Fixture.library() }
     }
 
     /**
@@ -987,10 +759,6 @@ class ScreenMotionTest {
         assertTitleFolds("beside the rail", Fixture.library().let { it.copy(layout = it.layout.copy(sidebarCollapsedLandscape = true)) })
 
     @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun the_title_folds_on_scroll_beside_the_details() = assertTitleFolds("beside the details", selecting(ave))
-
-    @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun the_title_folds_on_scroll_upright() = assertTitleFolds("upright", Fixture.library())
 
@@ -1013,9 +781,9 @@ class ScreenMotionTest {
 
     /** #188: the rows a dragged piece passes slide up to make room while it moves, and stay put when the order arrives. */
     @Test
-    @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    @Config(qualifiers = "w384dp-h1200dp-xhdpi")
     fun a_dragged_piece_makes_room_as_it_passes_and_nothing_moves_twice() {
-        show(palm)
+        show(palm.copy(reordering = true))
         val handle = compose.onNode(hasContentDescription("Drag to reorder Kyrie eleison"), useUnmergedTree = true)
         val magnificat = { bounds(hasContentDescription("Drag to reorder Magnificat")).single().top }
         val row = magnificat() - bounds(hasContentDescription("Drag to reorder Kyrie eleison")).single().top
@@ -1043,7 +811,7 @@ class ScreenMotionTest {
                     is SetEntry.Note -> entry.copy(position = (index + 1).toUInt())
                 }
             }
-            snapshot = palm.copy(rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
+            snapshot = palm.copy(reordering = true, rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
         }
         assertEquals(atRest - row, magnificat(), 2f)
     }
@@ -1085,20 +853,6 @@ class ScreenMotionTest {
         finish()
         assertTrue("the score leaves to the end: $atRest -> $leaving", leaving.left > atRest.left + 100f)
         assertTrue("the score is gone", bounds(score).isEmpty())
-    }
-
-    /** Details open before Search, then a result chosen over it: the details go forward, though they share a content key. */
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun a_result_chosen_over_search_slides_in_forward() {
-        val under = selecting(ave).copy(screen = Screen.Search)
-        show(under)
-
-        halfway(under.copy(detailsOverSearch = true))
-        val bodyMiddle = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        finish()
-        val bodyAtRest = bounds(hasTestTag(DETAILS_BODY_TAG)).single()
-        assertTrue("the body comes in from the end: $bodyAtRest <- $bodyMiddle", bodyMiddle.left > bodyAtRest.left + 100f)
     }
 
     @Test

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -161,7 +162,7 @@ class LineByLineTest {
     }
 
     @Test
-    fun notesToggleShowsOnlyWhenTheFileExists() {
+    fun notesToggleShowsWhenTheFileExistsOrThereIsNoNotationAtAll() {
         show(Fixture.viewer().withNotes())
         menu()
         switch.assertIsDisplayed().assertIsOff().assertHeightIsAtLeast(48.dp)
@@ -175,7 +176,8 @@ class LineByLineTest {
             compose.waitForIdle()
             menu()
             compose.onNodeWithText("Layout").assertIsDisplayed()
-            switch.assertDoesNotExist()
+            // Without notation it shows the pages as one column instead.
+            switch.assertIsDisplayed().assertIsOff()
             compose.onNodeWithText("Pages").performClick()
         }
         assertEquals(emptyList<String>(), opened.map { it.first })
@@ -758,9 +760,9 @@ class LineByLineTest {
         shown = Fixture.viewer(Fixture.rows[1]).withNotes()
         compose.waitForIdle()
         assertLines()
-        // A score without native notation shows its PDF.
+        // A score without native notation shows its PDF's pages, in one column.
         shown = Fixture.viewer(Fixture.rows[2])
-        compose.waitForIdle()
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Page 1 of 6").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Page 1 of 6").assertIsDisplayed()
     }
 

@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.compose.runtime.CompositionLocalProvider
 import com.c2yz.notae.core.Action
-import com.c2yz.notae.nav.LocalInDetailPane
 import com.c2yz.notae.core.Banner
 import com.c2yz.notae.core.ComposerEntry
 import com.c2yz.notae.core.Failure
@@ -300,19 +299,14 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun a_set_beside_the_list_has_edit_and_delete_but_not_view() {
-        shown = Fixture.palmSunday()
-        compose.setContent {
-            NotaeTheme {
-                CompositionLocalProvider(LocalInDetailPane provides true) {
-                    shown?.let { WithBanner(it, { action -> actions += action }) }
-                }
-            }
-        }
+    fun an_open_set_offers_its_pages_whole_or_cropped_but_no_list() {
+        show(Fixture.palmSunday())
         compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-        compose.onNodeWithText("Edit set").assertIsDisplayed()
-        compose.onNodeWithText("Delete set").assertIsDisplayed()
-        compose.onNodeWithText("View").assertDoesNotExist()
+        compose.onNodeWithText("View").performClick()
+
+        compose.onNodeWithText("Normal").assertIsDisplayed()
+        compose.onNodeWithText("Relaxed").assertIsDisplayed()
+        compose.onNodeWithText("Compact").assertDoesNotExist()
     }
 
     /** ⋮ › Sort (#207): the scores' sorts on All and Favorites, the sets' on Sets, the current one ticked; a choice closes it. */
@@ -831,15 +825,15 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun tapping_a_card_shows_its_details() {
-        // #163: on a tablet a tap shows the score in the details; a double tap opens it (ListDetailTest).
+    fun tapping_a_card_opens_its_score() {
+        // On a tablet as on a phone: one tap opens the score, and its details are in the ⋮ menu.
         val library = Fixture.library()
         val agnus = library.rows.first()
         show(library)
 
         compose.onNodeWithContentDescription("Agnus Dei").performClick()
 
-        assertEquals(listOf<Action>(Action.SelectScore(agnus.selectionId)), actions)
+        assertEquals(listOf<Action>(Action.OpenPdf(agnus.relativePath, agnus.noteKey, agnus.itemId)), actions)
     }
 
     @Test

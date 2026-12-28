@@ -83,9 +83,14 @@ test.describe('stutter (#166)', () => {
     const steps: [string, Locator][] = [
       ['Recent', section('Recent')],
       ['All scores', section('All scores')],
-      ['details', page.locator('[data-selection-id]').nth(5)],
+      ['details', page.getByRole('button', { name: /^More actions for/ }).nth(5)],
       ['next score', page.getByRole('button', { name: 'Next score' })],
-      ['details back', page.getByRole('button', { name: 'Back to library' })],
+      [
+        'details back',
+        page
+          .getByRole('region', { name: 'Score details' })
+          .getByRole('button', { name: 'Back to library' }),
+      ],
       ['Settings', page.getByRole('button', { name: 'Settings', exact: true })],
       ['Settings back', page.getByRole('button', { name: 'Back to library' })],
     ];

@@ -1,10 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte';
-import { page } from 'vitest/browser';
 import { afterEach, expect, test, vi } from 'vitest';
 import golden from '../lib/core/golden-library.json';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
-import { orientation } from '../lib/orientation.svelte';
 import Library from './Library.svelte';
 
 const snapshot = golden as Snapshot;
@@ -125,7 +123,7 @@ test('picks whose scores are gone (a rescan, a sync) are dropped, not revived', 
   expect(count()).toBe('1 selected');
 });
 
-test('set rows glide to their new places when the set changes order', () => {
+test("a set's cards glide to their new places when the set changes order", () => {
   const piece = (i: number): SetEntry => ({
     type: 'Piece',
     row: { ...snapshot.rows[0]!, selection_id: `p${i}`, item_id: `item-${i}`, title: `Piece ${i}` },
@@ -142,7 +140,7 @@ test('set rows glide to their new places when the set changes order', () => {
   props.snapshot = inSet([2, 0, 1]);
   flushSync();
   const moved = animate.mock.contexts.filter((element) =>
-    (element as Element).matches('ol.rows li'),
+    (element as Element).matches('ol.grid li'),
   );
   expect(moved.length).toBeGreaterThan(0);
   expect(animate.mock.calls[0]![1]).toMatchObject({ duration: 220 });
@@ -193,45 +191,30 @@ test('Export sets from the ⋮ shows how the export went, there among the sets',
   matchMedia.mockRestore();
 });
 
-test('the details pane slides back out to the right as it closes (#214)', async () => {
-  // A landscape window: a portrait one shows the details in a sheet (#211).
-  await page.viewport(1440, 900);
-  await expect.poll(() => orientation.portrait).toBe(false);
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (query: string) =>
-      ({
-        matches: query.includes('min-width'),
-        media: query,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }) as unknown as MediaQueryList,
-  );
-  const shownSection = section('all', 3);
-  const row = shownSection.rows[0]!;
-  const { props } = show({
-    ...shownSection,
-    selection: { row, previous: null, next: null, position: null },
-  });
-  const pane = document.querySelector<HTMLElement>('aside.pane')!;
-  for (const animation of pane.getAnimations()) animation.finish();
-  const box = pane.getBoundingClientRect();
-  props.snapshot = { ...shownSection, selection: null };
+test('a tap opens the score and its ⋮ shows the details, in a sheet on a wide window too', () => {
+  const all = section('all', 2);
+  const row = all.rows[0]!;
+  const { props } = show(all);
+  const sent = vi.fn();
+  props.send = sent;
   flushSync();
-  // Still there, where it stood, sliding back to the window's edge over Medium, emphasized, the reverse of its way in.
-  expect(pane.isConnected).toBe(true);
-  expect(pane.getBoundingClientRect().left).toBeCloseTo(box.left, 0);
-  const slide = pane
-    .getAnimations()
-    .find((animation) =>
-      (animation.effect as KeyframeEffect).getKeyframes().some((frame) => frame.transform),
-    )!;
-  const timing = slide.effect!.getComputedTiming();
-  expect(timing.duration).toBe(220);
-  expect(timing.direction).toBe('reverse');
-  expect((slide.effect as KeyframeEffect).getKeyframes()[0]).toMatchObject({
-    transform: 'translateX(100%)',
-    easing: 'cubic-bezier(0.22, 0.25, 0, 1)',
-  });
-  for (const animation of pane.getAnimations()) animation.finish();
-  await vi.waitFor(() => expect(pane.isConnected).toBe(false));
+  document.querySelector<HTMLElement>(`[data-selection-id="${row.selection_id}"]`)!.click();
+  expect(sent.mock.calls).toEqual([
+    [
+      {
+        type: 'OpenPdf',
+        relative_path: row.relative_path,
+        note_key: row.note_key,
+        item_id: row.item_id,
+      },
+    ],
+  ]);
+  document
+    .querySelector<HTMLElement>(`button[aria-label="More actions for ${row.title}"]`)!
+    .click();
+  expect(sent.mock.lastCall).toEqual([{ type: 'SelectScore', selection_id: row.selection_id }]);
+  props.snapshot = { ...all, selection: { row, previous: null, next: null, position: null } };
+  flushSync();
+  expect(document.querySelector('.sheet')).not.toBeNull();
+  expect(document.querySelector('aside.pane')).toBeNull();
 });

@@ -112,7 +112,6 @@ class SetsScreenshotTest {
     private val openSetMenu = { compose.onNodeWithContentDescription("More actions for Niedziela Palmowa").performClick(); Unit }
     private val openItemMenu = { compose.onNodeWithContentDescription("More actions for Kyrie eleison").performClick(); Unit }
     private val scrollGrid = { compose.onNodeWithTag(GRID_TAG).performScrollToIndex(8); Unit }
-    private val scrollList = { compose.onNodeWithTag(LIST_TAG).performScrollToIndex(8); Unit }
 
     @Test fun sets_grid_landscape_light() = shot("sets-grid", sets, landscape = true, dark = false)
 
@@ -134,21 +133,9 @@ class SetsScreenshotTest {
 
     @Test fun inside_grid_portrait_dark() = shot("set-inside-grid", palm, landscape = false, dark = true)
 
-    @Test fun inside_list_landscape_light() = shot("set-inside-list", palmList, landscape = true, dark = false)
-
-    @Test fun inside_list_landscape_dark() = shot("set-inside-list", palmList, landscape = true, dark = true)
-
-    @Test fun inside_list_portrait_light() = shot("set-inside-list", palmList, landscape = false, dark = false)
-
-    @Test fun inside_list_portrait_dark() = shot("set-inside-list", palmList, landscape = false, dark = true)
-
     @Test fun inside_grid_scrolled_light() = shot("set-inside-grid-scrolled", palm, landscape = true, dark = false, before = scrollGrid)
 
     @Test fun inside_grid_scrolled_dark() = shot("set-inside-grid-scrolled", palm, landscape = true, dark = true, before = scrollGrid)
-
-    @Test fun inside_list_scrolled_light() = shot("set-inside-list-scrolled", palmList, landscape = true, dark = false, before = scrollList)
-
-    @Test fun inside_list_scrolled_dark() = shot("set-inside-list-scrolled", palmList, landscape = true, dark = true, before = scrollList)
 
     @Test fun inside_empty_light() = shot("set-inside-empty", empty, landscape = true, dark = false)
 

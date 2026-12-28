@@ -149,7 +149,7 @@ class ScrollbarTest {
         val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false) })
         val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         for (view in listOf(LibraryView.GRID, LibraryView.LIST)) {
-            assertReachesTheEnd("set $view", hasTestTag(if (view == LibraryView.GRID) GRID_TAG else LIST_TAG), moreActions("Title 40")) { LibraryScreen(set.withView(view), {}) }
+            assertReachesTheEnd("set $view", hasTestTag(GRID_TAG), moreActions("Title 40")) { LibraryScreen(set.withView(view), {}) }
             assertReachesTheEnd("sets $view", list, moreActions("Set 40")) { LibraryScreen(sets.withView(view), {}) }
         }
         assertReachesTheEnd("reorder", hasTestTag(REORDER_TAG)) { LibraryScreen(set.copy(reordering = true), {}) }
@@ -216,7 +216,7 @@ class ScrollbarTest {
         val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false) })
         val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         val cases: List<Triple<String, SemanticsMatcher, @Composable () -> Unit>> = listOf(
-            Triple("set", hasTestTag(REORDER_TAG)) { LibraryScreen(set, {}) },
+            Triple("set", hasTestTag(REORDER_TAG)) { LibraryScreen(set.copy(reordering = true), {}) },
             Triple("library grid", hasTestTag(GRID_TAG)) { LibraryScreen(library.withView(LibraryView.GRID), {}) },
             Triple("library list", hasTestTag(LIST_TAG)) { LibraryScreen(library.withView(LibraryView.LIST), {}) },
             Triple("sets grid", list) { LibraryScreen(sets.withView(LibraryView.GRID), {}) },

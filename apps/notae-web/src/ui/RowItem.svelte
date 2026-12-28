@@ -1,7 +1,7 @@
 <script lang="ts">
   // One score in the library, as a line (Compact), a card with the top half of its first page (Normal) or with the
-  // whole page (Relaxed): its number, title and composer. A tap selects it; a double tap opens it, which the library
-  // decides (Library.svelte), as the details the first tap shows move the scores under the second. Where scores can be
+  // whole page (Relaxed): its number, title and composer. A tap opens it; its
+  // ⋮ shows its details ([onMore]). Where scores can be
   // picked ([onPick]), a press held 500 ms (mouse or touch) or a Ctrl-click or ⌘-click picks it and a Shift-click picks
   // the range up to it; while picking ([picked] not null) it shows a check circle and a tap picks it or puts it back.
   import type { LibraryView, Row } from '../lib/core/types';
@@ -13,14 +13,16 @@
     row,
     view,
     selected,
-    onSelect,
+    onOpen,
+    onMore,
     picked = null,
     onPick,
   }: {
     row: Row;
     view: LibraryView;
     selected: boolean;
-    onSelect: () => void;
+    onOpen: () => void;
+    onMore: () => void;
     /** Whether it is picked while picking; null when not picking. */
     picked?: boolean | null;
     onPick?: (how: 'toggle' | 'range') => void;
@@ -73,7 +75,7 @@
     if (onPick !== undefined && event.shiftKey) onPick('range');
     else if (onPick !== undefined && (event.ctrlKey || event.metaKey || picked !== null))
       onPick('toggle');
-    else onSelect();
+    else onOpen();
   }
 </script>
 
@@ -99,6 +101,7 @@
   }}
 >
   <span class="thumb"><Thumb name={row.thumbnail} /></span>
+  {#if row.position !== null}<span class="place">{row.position}</span>{/if}
   {#if picked !== null}
     <span class="check" class:on={picked} aria-hidden="true">
       {#if picked}<Icon name="check" />{/if}
@@ -119,6 +122,17 @@
     {#if byline !== ''}<span class="byline">{byline}</span>{/if}
   </span>
 </button>
+{#if picked === null}
+  <button
+    type="button"
+    class="icon more"
+    class:on-card={view !== 'List'}
+    aria-label={t('score_more_actions', row.title)}
+    onclick={onMore}
+  >
+    <Icon name="more" />
+  </button>
+{/if}
 
 <style>
   .row {
@@ -202,6 +216,35 @@
   }
   .relaxed .thumb :global(img) {
     object-fit: contain;
+  }
+  /* The ⋮ stands over the row's end, which keeps its room; the list's item is its box (Library.svelte, SetView.svelte). */
+  .more {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    margin-block: auto;
+  }
+  .more.on-card {
+    inset-block: auto 0;
+    margin-block: 0;
+  }
+  .text {
+    padding-inline-end: 40px;
+  }
+  /* The place in the set, at the page's top corner. */
+  .place {
+    position: absolute;
+    top: calc(var(--space-s) + 8px);
+    left: calc(var(--space-s) + 8px);
+    min-width: 28px;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    border-radius: 14px;
+    background: var(--accent-soft);
+    color: var(--on-accent-soft, var(--text));
+    font-size: var(--text-s);
+    font-weight: 600;
+    text-align: center;
   }
   /* A press held to pick selects no text and opens no callout. */
   .pickable {

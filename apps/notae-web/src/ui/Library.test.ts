@@ -37,11 +37,19 @@ test('renders every row of the golden snapshot', () => {
   expect(target.querySelectorAll('.groups li')).toHaveLength(snapshot.rows.length);
 });
 
-test('a row tap selects it', () => {
+test('a row tap opens it', () => {
   const sent: Action[] = [];
   const target = render(sent);
   target.querySelector<HTMLButtonElement>('.groups li button')?.click();
-  expect(sent).toEqual([{ type: 'SelectScore', selection_id: snapshot.rows[0]!.selection_id }]);
+  const row = snapshot.rows[0]!;
+  expect(sent).toEqual([
+    {
+      type: 'OpenPdf',
+      relative_path: row.relative_path,
+      note_key: row.note_key,
+      item_id: row.item_id,
+    },
+  ]);
 });
 
 test('an empty library says how to add scores', () => {
@@ -315,44 +323,6 @@ test('relaxed_draws_whole_pages', async () => {
   expect(pageAspect(relaxed)).toBeCloseTo(1.3, 1);
 });
 
-test('click_shows_details_pane_at_1440', async () => {
-  await page.viewport(1440, 900);
-  const sent: Action[] = [];
-  const shownLibrary = many(6);
-  const row = shownLibrary.rows[2]!;
-  const target = render(sent, shownLibrary);
-  const tile = target.querySelector<HTMLButtonElement>(
-    `[data-selection-id="${row.selection_id}"]`,
-  )!;
-  tile.click();
-  // The second click of a double: decided at the library's root, for the score the first one chose.
-  tile.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
-  expect(sent).toEqual([
-    { type: 'SelectScore', selection_id: row.selection_id },
-    {
-      type: 'OpenPdf',
-      relative_path: row.relative_path,
-      note_key: row.note_key,
-      item_id: row.item_id,
-    },
-  ]);
-  void unmount(shown!);
-  document.body.replaceChildren();
-  const selected = render([], {
-    ...shownLibrary,
-    selection: { row, previous: null, next: null, position: null },
-  });
-  const pane = selected.querySelector<HTMLElement>('aside.pane')!;
-  expect(pane.querySelector('section.details h2')?.textContent).toBe(row.title);
-  // Beside the list, at the right edge of the window once it slid in, and no sheet.
-  await expect.poll(() => Math.round(pane.getBoundingClientRect().right)).toBe(1440);
-  const list = selected.querySelector('main.list')!.getBoundingClientRect();
-  expect(pane.getBoundingClientRect().left).toBeGreaterThanOrEqual(list.right);
-  expect(selected.querySelector('.sheet')).toBeNull();
-  // At 1440 the sidebar stays open beside the pane.
-  expect(selected.querySelector('nav.sidebar.rail')).toBeNull();
-});
-
 test('details_is_sheet_at_800', async () => {
   await page.viewport(800, 900);
   const shownLibrary = many(6);
@@ -388,34 +358,14 @@ async function chosenAt(width: number, height: number): Promise<HTMLElement> {
   });
 }
 
-test('details_is_sheet_in_wide_portrait', async () => {
-  // #211: a portrait window never has the side pane, however wide; the sidebar stays.
-  const target = await chosenAt(960, 1500);
-  expect(target.querySelector('aside.pane')).toBeNull();
+test.each([
+  [960, 1500],
+  [1500, 960],
+])('details_is_sheet_at_%ix%i, with the sidebar out of reach', async (width, height) => {
+  const target = await chosenAt(width, height);
   expect(target.querySelector('.sheet section.details h2')).not.toBeNull();
-  expect(target.querySelector('.library.split')).toBeNull();
-  expect(target.querySelector('nav.sidebar')).not.toBeNull();
-  await page.viewport(1440, 900);
-});
-
-test('the sidebar is out of reach while the portrait sheet is open (#211)', async () => {
   // The scrim takes the pointer; the keyboard must not reach the sidebar under it either, as the narrow bottom bar.
-  const target = await chosenAt(960, 1500);
-  const sidebar = target.querySelector<HTMLElement>('nav.sidebar')!;
-  expect(sidebar.closest('[inert]')).not.toBeNull();
-  await page.viewport(1440, 900);
-});
-
-test('the sidebar stays in reach beside the landscape pane (#211)', async () => {
-  const target = await chosenAt(1500, 960);
-  expect(target.querySelector('nav.sidebar')!.closest('[inert]')).toBeNull();
-  await page.viewport(1440, 900);
-});
-
-test('details_pane_stays_in_wide_landscape', async () => {
-  const target = await chosenAt(1500, 960);
-  expect(target.querySelector('aside.pane section.details h2')).not.toBeNull();
-  expect(target.querySelector('.sheet')).toBeNull();
+  expect(target.querySelector('nav.sidebar')!.closest('[inert]')).not.toBeNull();
   await page.viewport(1440, 900);
 });
 

@@ -199,11 +199,11 @@ fun ViewerScreen(
     var pieceLines by rememberSaveable(kept) { mutableStateOf(emptyMap<String, Boolean>()) }
     val linesFor = { of: Viewer -> pieceLines[of.piece] ?: ((setLines ?: nativeNotation) && !of.handDrawn) }
     val linesOn = linesFor(viewer)
-    // A set scrolls as one column when it is read line by line, once a piece near has lines, or its pages are scrolled.
-    var anyLines by rememberSaveable(kept) { mutableStateOf(false) }
-    if (!anyLines && near.any { it.hasLines }) anyLines = true
-    val linesColumn = near.size > 1 && anyLines && setLines ?: nativeNotation
-    val column = near.size > 1 && (linesColumn || look.scroll)
+    // A set scrolls as one column when it is read line by line or its pages are scrolled. A piece without native notation
+    // (a text, a scan) read line by line is such a column too, alone as well: its pages as wide as the window.
+    val linesColumn = if (near.size > 1) setLines ?: nativeNotation else linesOn && !hasLines
+    val column = linesColumn || (near.size > 1 && look.scroll)
+    val columnPieces = near.ifEmpty { listOf(viewer) }
     val columnState = rememberSaveable(kept, saver = SetColumnState.Saver) { SetColumnState() }
     // Drawings found too wide once opened: their lines did not break, so the next width that fits is taken, else the PDF.
     var tooWideFiles by remember(piece) { mutableStateOf(emptySet<String>()) }
@@ -569,13 +569,13 @@ fun ViewerScreen(
                         labels.takeIf { range != null }.orEmpty(),
                         version,
                         { onAction(Action.SetViewerVersion(it)) },
-                        linesOn.takeIf { linesPath != null },
+                        linesOn.takeIf { linesPath != null || !hasLines },
                         { on ->
                             finishDrawing()
                             if (near.size > 1) setLines = on
                             pieceLines = mapOf(piece to on)
                         },
-                        whitePaper.takeIf { darkTheme },
+                        whitePaper.takeIf { darkTheme && (hasLines || near.any { it.hasLines }) },
                         { onAction(Action.SetWhitePaper(it)) },
                         { l, p, s -> onAction(Action.SetViewerLook(l, p, s)) },
                         notationStepper,
@@ -668,7 +668,7 @@ fun ViewerScreen(
                 key(kept, choice) {
                     SetColumn(
                         columnState,
-                        near,
+                        columnPieces,
                         piece,
                         only = piece.takeIf { session != null },
                         look = ColumnLook(look, linesFor, choice, linesZoom, windowDp, whitePaper),

@@ -23,6 +23,9 @@ function render(sent: Action[], shownEntries = entries, reordering = true): HTML
       entries: shownEntries,
       reordering,
       selectedId: null,
+      view: 'List',
+      onOpen: () => {},
+      onMore: () => {},
       send: (action: Action) => sent.push(action),
     },
   });
@@ -149,22 +152,14 @@ const byText = (target: HTMLElement, text: string) =>
     (b) => b.textContent?.trim() === text || b.getAttribute('aria-label') === text,
   )!;
 
-test('set_rows_reorder_by_drag: a row is dragged in place, without reorder mode', () => {
-  const sent: Action[] = [];
-  const target = render(sent, pieces, false);
-  expect(target.querySelector('ol.rows')).not.toBeNull();
-  const grip = handle(target, 'Gloria');
-  const height = grip.closest('li')!.getBoundingClientRect().height;
-  grip.dispatchEvent(pointer('pointerdown', 300));
-  grip.dispatchEvent(pointer('pointermove', 300 - height * 2));
-  flushSync();
-  // The dragged row lifts: its scale and shadow move over Medium, its place follows the pointer at once.
-  const lifted = grip.closest('li')!;
-  expect(lifted.classList.contains('dragged')).toBe(true);
-  expect(lifted.style.transform).toMatch(/^translateY\([-\d.]+px\)$/);
-  expect(getComputedStyle(lifted).transitionProperty).toBe('scale, box-shadow');
-  grip.dispatchEvent(pointer('pointerup', 300 - height * 2));
-  expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'item-Gloria', index: 0 }]);
+test('an open set is the grid of its pages, numbered; the rows to drag show only while reordering', () => {
+  const target = render([], pieces, false);
+  // In the Compact layout too.
+  expect(target.querySelectorAll('ol.grid .card, ol.grid .note').length).toBe(pieces.length);
+  expect(target.querySelector('.handle')).toBeNull();
+  expect(render([], pieces, true).querySelectorAll('ol.reorder .handle').length).toBe(
+    pieces.length,
+  );
 });
 
 test('a dialog fades out with what it showed (#214)', () => {

@@ -44,7 +44,6 @@ import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.SectionTitle
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.nav.NotaeNavDisplay
 import com.c2yz.notae.ui.assertAllClickablesLabelled
 import com.c2yz.notae.ui.assertClickTargetsAtLeast48dp
 import com.c2yz.notae.ui.theme.NotaeTheme
@@ -333,8 +332,8 @@ class SelectionTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun tablet_details_with_one_opens_pane() {
-        // The core: a score selected shows in the pane; ClearSelection closes it.
+    fun tablet_details_with_one_opens_the_details() {
+        // The core: a score selected shows its details; ClearSelection closes it.
         snapshot = showing(1)
         compose.setContent {
             NotaeTheme {
@@ -349,7 +348,7 @@ class SelectionTest {
             }
         }
 
-        // Starting to pick closes the pane, so the rail and six columns have the room.
+        // Starting to pick closes the details; the rail and six columns take the room.
         longPress("Agnus Dei")
         assertEquals(listOf<Action>(Action.ClearSelection), actions)
         compose.onNodeWithText("1 selected").assertIsDisplayed()
@@ -365,7 +364,7 @@ class SelectionTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun selection_survives_rotation() {
-        // The window turns from landscape (two panes, side menu) to portrait (800 dp: the rail, details as a sheet).
+        // The window turns from landscape (side menu) to portrait (800 dp: the rail).
         var portrait by mutableStateOf(false)
         val restore = StateRestorationTester(compose)
         restore.setContent {
@@ -388,30 +387,11 @@ class SelectionTest {
         compose.onNodeWithTag(SIDE_PANEL_TAG).assertDoesNotExist()
         compose.onNodeWithTag(RAIL_TAG).assertIsDisplayed()
         assertEquals(4, columns())
-        // Details with one picked still shows it (in the sheet below 960 dp) and ends the selection.
+        // Details with one picked still shows it and ends the selection.
         compose.onNodeWithContentDescription("Alleluja").performClick()
         compose.onNodeWithText("Details").performClick()
         assertEquals(listOf<Action>(Action.SelectScore("key-0")), actions)
         compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    fun back_leaves_selection_before_pane() {
-        // The pane stays open here (this core never closes it), so Back meets both: the selection goes first.
-        var backs = 0
-        snapshot = showing(1)
-        compose.setContent { NotaeTheme { NotaeNavDisplay(snapshot, onAction = { actions += it }, onBack = { backs++ }) } }
-        compose.onNodeWithText("Open score").assertIsDisplayed()
-        longPress("Agnus Dei")
-        compose.onNodeWithText("1 selected").assertIsDisplayed()
-
-        back()
-
-        compose.onAllNodesWithText("selected", substring = true).assertCountEquals(0)
-        assertEquals("Back ends the selection, not the pane", 0, backs)
-        back()
-        assertEquals(1, backs)
     }
 
     @Test

@@ -40,49 +40,17 @@ for (const [width, height] of [
   });
 }
 
-for (const width of [960, 1200]) {
-  test(`the library at ${width} with the pane open lays out beside the pane`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await imported(page);
-    await page.locator('[data-selection-id]').first().click();
-    const pane = page.locator('aside.pane');
-    await expect(pane.getByRole('region', { name: 'Score details' })).toBeVisible();
-    await expect
-      .poll(async () => Math.round((await pane.boundingBox())?.x ?? 0) + 1)
-      .toBeGreaterThan(width - 450);
-    // Measured once the scores have glided to their places beside the pane.
-    const reach = () =>
-      page.evaluate(() => {
-        const list = document.querySelector<HTMLElement>('main.list')!;
-        const paneLeft = document.querySelector('aside.pane')!.getBoundingClientRect().left;
-        // The list's own box, and whatever in it reaches further. Only what is drawn: a score below the window is
-        // skipped (content-visibility: auto), and WebKit keeps the box it had before the pane opened (#192).
-        let right = list.getBoundingClientRect().right;
-        for (const element of list.querySelectorAll('.top *, .groups li')) {
-          const box = element.getBoundingClientRect();
-          if (box.top < window.innerHeight) right = Math.max(right, box.right);
-        }
-        return Math.max(right - paneLeft, list.scrollWidth - list.clientWidth);
-      });
-    await expect.poll(reach).toBeLessThanOrEqual(0.5);
-  });
-}
-
 for (const [width, height] of [
   [960, 1500],
   [1500, 960],
 ] as const) {
-  const portrait = height > width;
-  test(`a score's details at ${width}x${height} are ${portrait ? 'the sheet' : 'the pane'} (#211)`, async ({
-    page,
-  }) => {
+  test(`a score's details at ${width}x${height} are the sheet`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await imported(page);
-    await page.locator('[data-selection-id]').first().click();
-    // A portrait window never has the side pane, however wide; the sidebar stays.
-    const shown = page.locator(portrait ? '.sheet' : 'aside.pane');
-    await expect(shown.getByRole('region', { name: 'Score details' })).toBeVisible();
-    await expect(page.locator(portrait ? 'aside.pane' : '.sheet')).toHaveCount(0);
+    await page.locator('.groups li .more').first().click();
+    await expect(
+      page.locator('.sheet').getByRole('region', { name: 'Score details' }),
+    ).toBeVisible();
     await expect(page.locator('nav.sidebar')).toBeVisible();
     await fitsWidth(page, width);
   });
@@ -121,7 +89,7 @@ test('nothing is wider than a 375 px window: library, details, set and settings'
   await fitsWidth(page, 375);
 
   // The details sheet: its actions in the window.
-  await page.locator('[data-selection-id]').filter({ hasText: 'Lines' }).click();
+  await page.locator('.groups li').filter({ hasText: 'Lines' }).locator('.more').click();
   const details = page.getByRole('region', { name: 'Score details' });
   await expect(details.getByRole('heading', { name: 'Lines' })).toBeVisible();
   await fitsWidth(page, 375);

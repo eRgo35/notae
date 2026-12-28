@@ -64,6 +64,8 @@ async function favorite(page: Page, title: RegExp): Promise<void> {
   const details = page.getByRole('region', { name: 'Score details' });
   await details.getByRole('button', { name: 'Add to favorites' }).click();
   await expect(details.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
 }
 
 test('two_contexts_converge', async ({ page: a, otherContext }) => {
@@ -93,7 +95,7 @@ test('two_contexts_converge', async ({ page: a, otherContext }) => {
   await synced(b);
 
   await closeSettings(a);
-  await favorite(a, /Gaudete/);
+  await favorite(a, /^More actions for Gaudete/);
   await openSettings(a);
   await syncNow(a);
   await syncNow(b);
@@ -102,22 +104,26 @@ test('two_contexts_converge', async ({ page: a, otherContext }) => {
   await expect(b.locator('.groups li')).toHaveCount(1);
   await expect(b.locator('.groups li')).toContainText('Gaudete');
 
-  await b.getByRole('button', { name: /Gaudete/ }).click();
+  await b.getByRole('button', { name: /^More actions for Gaudete/ }).click();
   await b.getByRole('button', { name: 'Add score note' }).click();
   await b.getByRole('dialog').getByLabel('Note').fill('slower at the end');
   await b.getByRole('dialog').getByRole('button', { name: 'Save note' }).click();
   await expect(b.getByText('slower at the end')).toBeVisible();
+  await expect(b.getByRole('dialog')).toBeHidden();
+  await b.keyboard.press('Escape');
   await openSettings(b);
   await syncNow(b);
   await syncNow(a);
   await closeSettings(a);
   await section(a, 'Favorites').click();
-  await a.getByRole('button', { name: /Gaudete/ }).click();
+  await a.getByRole('button', { name: /^More actions for Gaudete/ }).click();
   await expect(a.getByRole('region', { name: 'Score details' })).toContainText('slower at the end');
 
   const told = await a.evaluate(() => (window as unknown as { told: string[] }).told);
   expect(told.some((message) => message.includes('"syncWords"'))).toBe(true);
   expect(told.filter((message) => /StoreSyncSecret|seed_?hex/i.test(message))).toEqual([]);
+
+  await a.keyboard.press('Escape');
 
   // The kept secret turns sync back on after a restart.
   await a.reload();
@@ -189,7 +195,7 @@ test('delete_on_server_turns_the_other_off', async ({ page: a, otherContext }) =
   const b = await otherContext.newPage();
   await imported(a);
   await imported(b);
-  await favorite(b, /Gaudete/);
+  await favorite(b, /^More actions for Gaudete/);
   await openSettings(a);
   const words = await create(a);
   await openSettings(b);
@@ -215,7 +221,7 @@ test('a_local_change_syncs_by_itself', async ({ page }) => {
   const pushed = page.waitForRequest(
     (request) => request.url().startsWith(SERVER) && request.method() === 'POST',
   );
-  await favorite(page, /Gaudete/);
+  await favorite(page, /^More actions for Gaudete/);
   await pushed;
 });
 
@@ -259,7 +265,7 @@ test('no_request_while_off', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   await imported(page);
-  await favorite(page, /Gaudete/);
+  await favorite(page, /^More actions for Gaudete/);
   await openSettings(page);
   // Refused at once: nothing is sent either.
   await card(page).getByLabel('Server address').fill('http://sync.example.com');

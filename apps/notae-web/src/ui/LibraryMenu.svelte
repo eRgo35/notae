@@ -79,11 +79,16 @@
   });
   const views = $derived<Page>({
     heading: t('library_view'),
-    choices: LAYOUTS.map(([view, name]) => ({
-      name: t(name),
-      chosen: view === snapshot.layout.library_view,
-      action: { type: 'SetLibraryView', view },
-    })),
+    // An open set is always the grid, so there Compact is not offered, and chosen elsewhere it reads as Normal.
+    choices: LAYOUTS.filter(([view]) => setId === undefined || view !== 'List').map(
+      ([view, name]) => ({
+        name: t(name),
+        chosen:
+          view === snapshot.layout.library_view ||
+          (setId !== undefined && view === 'Grid' && snapshot.layout.library_view === 'List'),
+        action: { type: 'SetLibraryView', view },
+      }),
+    ),
   });
 
   const items = $derived.by(() => {
