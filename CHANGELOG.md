@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-29
+
+See [`docs/release-notes/v0.27.0.md`](docs/release-notes/v0.27.0.md).
+
 ### Changed
 
 - Android and web: one tap (or click) opens a score everywhere, in All, Recent, Favorites and sets; its details are in the ⋮ menu, always as a sheet over the list. The details pane beside the list and the double tap are gone.
@@ -23,6 +27,7 @@ The hand-written release notes for each version live in
 ### Fixed
 
 - Android: details left open in a set stay closed after Notae is started again.
+- Android: on a foldable and in other narrow tablet windows the grids show three scores to a row, not four, so titles no longer break mid-word.
 
 ## [0.26.3] - 2026-12-28
 
