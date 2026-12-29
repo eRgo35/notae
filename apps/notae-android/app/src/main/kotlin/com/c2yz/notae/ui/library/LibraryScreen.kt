@@ -158,6 +158,9 @@ internal fun gridColumns(chrome: Chrome, selecting: Boolean, portrait: Boolean):
     else -> 5
 }
 
+/** The narrowest window whose rail leaves room for four cards of 140 dp; a foldable's main screen is under it and shows three. */
+private val FOUR_COLUMN_WINDOW = 762.dp
+
 /** The side menu and the gap after it. */
 private val PANEL_SPAN = SIDE_PANEL_WIDTH + 16.dp
 
@@ -292,6 +295,7 @@ fun LibraryScreen(
         // the user, the rail stands in for the menu as it does while selecting.
         val railStandsIn = if (menuChrome) !menuHalfOpen else selecting || collapsed
         val columns = if (fitsColumns) null else gridColumns(chrome, selecting = railStandsIn, portrait = portrait)
+            .coerceAtMost(if (maxWidth < FOUR_COLUMN_WINDOW) 3 else Int.MAX_VALUE)
         val scoreMenu: @Composable (com.c2yz.notae.core.Row) -> Unit = { row ->
             if (dropdown) {
                 ScoreActionsMenu(

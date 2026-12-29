@@ -144,6 +144,15 @@ class TabletLayoutTest {
         assertEquals(4, columns())
     }
 
+    /** A foldable's main screen: four cards would be 118 dp wide and break their titles mid-word. */
+    @Test
+    @Config(qualifiers = "w673dp-h900dp-xhdpi")
+    fun a_foldable_shows_three_columns() {
+        show(library)
+
+        assertEquals(3, columns())
+    }
+
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun portrait_on_the_rail_unfolds_the_menu() = portraitUnfoldsAndFolds()
