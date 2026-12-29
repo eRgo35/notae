@@ -84,7 +84,7 @@ The app at app.notae.c2yz.com is static files on bastion. A deploy is a server c
 
 1. Rebuild the sidecar from the Notae repo: `cargo run -p notae-cli -- build --notation schola` (`--notation` draws the line-by-line views from `sources/`; drop it when no source changed). Then `cargo run -p notae-cli -- check schola`; it must be clean.
 2. Commit in `schola/` on `main`, in English Conventional Commits.
-3. **Push only when the maintainer says so.** A push to Forgejo is a publish: apex `schola-sync` mirrors to Drive and builds `schola.zip` (`czyz.icu/nutki`) and `schola-full.zip` (`czyz.icu/nutki-nightly`). If the ZIPs come out wrong, the fix is on apex: `server`.
+3. **Push only when the maintainer says so.** A push to Forgejo is a publish: apex `schola-sync` mirrors to Drive and builds `schola.zip` (`czyz.icu/nutki`), `schola-nightly.zip` (`czyz.icu/nutki-nightly`) and `schola-full.zip` (with the scans, `czyz.icu/nutki-full`). If the ZIPs come out wrong, the fix is on apex: `server`.
 4. After the sync, import the link in the app or web app and check that no warning appears.
 
 ### learn
