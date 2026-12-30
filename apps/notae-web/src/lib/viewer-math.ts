@@ -2,6 +2,7 @@
 // resolveLook, rowsFor and rowSize, for CSS pixels and pdf.js canvases.
 import type {
   LineFile,
+  Overlay,
   VersionChoice,
   Viewer,
   ViewerLayout,
@@ -101,16 +102,63 @@ export function versionPages(
 
 /**
  * The native notation drawings version [shown] of a score with [versionCount] versions shows line by line, as the core
- * gives them: the first version's for All pages and a score with fewer than two versions; null for a version without
- * any, which shows its pages.
+ * gives them, less those [without]: that version's, every version's one after another for All pages (null), and the first
+ * version's for a score with fewer than two versions; empty for a version without any, which shows its pages
+ * (LineSheet.kt's `drawingsOf`).
  */
-export function linesFile(
-  notes: ViewerNotes,
+export function linesFiles(
+  notes: ViewerNotes | null,
   versionCount: number,
   shown: number | null,
-): LineFile[] | null {
-  const files = notes.by_version[versionCount >= 2 && shown !== null ? shown : 0];
-  return files !== undefined && files.length > 0 ? files : null;
+  without: ReadonlySet<string> = new Set(),
+): LineFile[][] {
+  const all = notes?.by_version ?? [];
+  const kinds = versionCount < 2 ? all.slice(0, 1) : shown === null ? all : [all[shown] ?? []];
+  return kinds
+    .map((files) => files.filter((file) => !without.has(file.path)))
+    .filter((files) => files.length > 0);
+}
+
+/** The first page number of the lines of native notation (the core's `FIRST_LINE_PAGE`); a PDF's pages are all before it. */
+const FIRST_LINE_PAGE = 200_000_000;
+/** The page numbers one drawing's lines may take (the core's `LINES_PER_DRAWING`). */
+const LINES_PER_DRAWING = 100_000;
+
+const drawnPages = (overlay: Overlay | null) =>
+  (overlay?.pages ?? [])
+    .filter(({ strokes, texts }) => strokes.length > 0 || texts.length > 0)
+    .map(({ page }) => page);
+
+/** Whether [overlay] has marks on the PDF's pages, and on lines of native notation. */
+export function markedOn(overlay: Overlay | null): { pages: boolean; lines: boolean } {
+  const pages = drawnPages(overlay);
+  return {
+    pages: pages.some((page) => page < FIRST_LINE_PAGE),
+    lines: pages.some((page) => page >= FIRST_LINE_PAGE),
+  };
+}
+
+/**
+ * The drawing to show of each of [drawings] ([lineWidthFile]). Marks are on the lines of one width, so a score with
+ * [marks] on lines stays at the width they were made on, on every screen (LineSheet.kt's `pickLines`).
+ */
+export function pickLines(
+  drawings: LineFile[][],
+  px: number,
+  zoom: number,
+  marks: Overlay | null,
+): LineFile[] {
+  const pages = drawnPages(marks);
+  const isOn = ({ first_page }: LineFile) =>
+    pages.some((page) => page >= first_page && page < first_page + LINES_PER_DRAWING);
+  const marked = drawings.flat().findLast(isOn)?.width_mm ?? null;
+  return drawings.flatMap((files) => {
+    const file =
+      files.findLast(isOn) ??
+      files.find(({ width_mm }) => marked !== null && width_mm === marked) ??
+      lineWidthFile(files, px, zoom);
+    return file === null ? [] : [file];
+  });
 }
 
 /** Millimetres in a PDF point, which is 1/72 inch. */

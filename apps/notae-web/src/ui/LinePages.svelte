@@ -6,15 +6,16 @@
   // With White background (`white`, dark theme only) the music is black on white instead, beside the lines too.
   // With a bar map (`onPick`), the notes on bars have numbered markers over their bars (`marks`); a bar is picked
   // by a tap while `picking`, or by holding it (or the context menu) at any time (#215).
-  import { tick, untrack } from 'svelte';
+  // The lines may come from several drawings, one after another (All pages); each has its marks over it (`layer`).
+  import { tick, untrack, type Snippet } from 'svelte';
   import type { PDFDocumentProxy } from 'pdfjs-dist';
   import { t } from '../lib/i18n';
   import { pageCssSize } from '../lib/viewer-math';
   import PageCanvas from './PageCanvas.svelte';
 
   let {
-    doc,
-    sizes,
+    lines,
+    layer,
     start,
     width: lineWidth,
     blank = 0,
@@ -26,9 +27,10 @@
     picking = false,
     onPick,
   }: {
-    doc: PDFDocumentProxy;
-    /** Each line's size in points. */
-    sizes: { w: number; h: number }[];
+    /** Each line: its drawing, its page there from 1, and its size in points. */
+    lines: { doc: PDFDocumentProxy; number: number; w: number; h: number }[];
+    /** The marks over line [index], [size] in CSS pixels. */
+    layer?: Snippet<[index: number, size: { w: number; h: number }]>;
     /** The line to open at, from 0. */
     start: number;
     /** Drawn for a width: each page this many CSS pixels wide; null for an old drawing. */
@@ -195,7 +197,7 @@
 <div class="lines" class:white bind:this={list} bind:clientWidth={width} onscroll={scrolled}>
   <div class:cut={cut > 0} bind:this={rows}>
     {#if width > 0 && ink !== undefined}
-      {#each sizes as points, index (index)}
+      {#each lines as points, index (index)}
         {@const size = sizeOf(points)}
         <!-- Picking a bar is also open to the keyboard through the list of notes; the lines are pictures. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -212,15 +214,17 @@
           oncontextmenu={(event) => menu(index, event)}
         >
           <PageCanvas
-            {doc}
-            number={index + 1}
+            doc={points.doc}
+            number={points.number}
             w={size.w}
             h={size.h}
-            label={t('viewer_line_description', index + 1, sizes.length)}
+            label={t('viewer_line_description', index + 1, lines.length)}
             lazy
             root={list ?? undefined}
             ink={white ? undefined : ink}
-          />
+          >
+            {@render layer?.(index, size)}
+          </PageCanvas>
           {#each marks.filter((mark) => mark.line === index) as mark (mark.bar)}
             <button
               type="button"
@@ -245,6 +249,7 @@
 <style>
   .lines {
     position: absolute;
+    isolation: isolate;
     inset: 0;
     overflow: auto;
     scrollbar-gutter: stable;
@@ -276,6 +281,7 @@
   /* A note on a bar: a small numbered disc over the middle of the bar, at the top of its line. */
   .bar-mark {
     position: absolute;
+    z-index: 2;
     top: 2px;
     display: grid;
     place-items: center;

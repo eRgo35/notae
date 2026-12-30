@@ -49,6 +49,12 @@ export function barAt(map: BarMap, line: number, x: number): number | null {
   return nearest?.bar ?? null;
 }
 
+/** The bar maps of drawings shown one after another, each with its lines' count, as one; null when none has one. */
+export function joinBarMaps(maps: { map: BarMap | null; count: number }[]): BarMap | null {
+  if (maps.every(({ map }) => map === null)) return null;
+  return maps.flatMap(({ map, count }) => Array.from({ length: count }, (_, i) => map?.[i] ?? []));
+}
+
 /** Where [bar] is: its span on the first line that holds it, or null when no line does. */
 export function barPlace(
   map: BarMap,

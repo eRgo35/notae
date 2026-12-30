@@ -12,7 +12,8 @@
   // at least two valid versions shows only the pages of the version chosen, or all of them. A score
   // with native notation can show that line by line instead, in the drawing made for the window's
   // width (the View menu's switch, for each score at first as the Native notation setting has it,
-  // off for a piece with hand drawings, and Draw turns it off: drawings belong to the PDF's pages);
+  // off for a piece with hand drawings on its PDF alone), All pages every version's lines one after another; Draw draws on
+  // the lines too, whose marks are kept apart from the pages' with the width they were made on (pickLines);
   // when its file cannot be opened the PDF stays. Back and Escape close the viewer through the core
   // (installBack). On a wide window (W2) the pages' thumbnails stand beside them and the bar has Zoom, Fit, Two
   // pages and Line by line; a turn slides the new pages in (W4). A drawing with a bar map has notes on its bars
@@ -44,18 +45,19 @@
     type DrawTarget,
     type DrawTool,
   } from '../lib/drawing';
-  import { barAt, barPlace, parseBarMap, type BarMap } from '../lib/bar-map';
+  import { barAt, barPlace, joinBarMaps, parseBarMap, type BarMap } from '../lib/bar-map';
   import { openScore, pageSizes, scoreFile } from '../lib/pdf';
   import type { StringKey } from '../lib/strings.gen';
   import {
     linePageWidth,
     lineRoom,
     lineScale,
-    linesFile,
+    linesFiles,
     lineBlank,
-    lineWidthFile,
+    markedOn,
     notationStep,
     pageCssSize,
+    pickLines,
     resolveLook,
     rowsFor,
     scoreVersions,
@@ -265,8 +267,11 @@
   });
 
   const nativeOn = $derived(layout.native_notation);
-  /** The piece has hand drawings, which belong to the PDF's pages. */
-  const handDrawn = $derived((viewer.overlay?.pages.length ?? 0) > 0);
+  /** The piece has hand drawings on the PDF's pages, which its lines do not show, and none on the lines. */
+  const handDrawn = $derived.by(() => {
+    const on = markedOn(viewer.overlay);
+    return on.pages && !on.lines;
+  });
   // The line-by-line view. Each piece starts with it as the Native notation setting has it, off
   // with hand drawings.
   // The dark theme, again when it changes. White background is paper-white notes in it; the light theme's background
@@ -289,29 +294,47 @@
     void piece;
     return new Set();
   });
-  // Its drawings for the version shown (linesFile), none for a version no drawing stands for, less
+  // Its drawings for the version shown (linesFiles), none for a version no drawing stands for, less
   // those too wide: the next width that fits is taken, else the PDF. Not offered before the PDF
   // opened, so a PDF that cannot be opened says so.
-  const lineFiles = $derived.by(() => {
-    const files =
-      !loaded || viewer.notes === null ? null : linesFile(viewer.notes, versions.length, shown);
-    const usable = files?.filter((file) => !tooWideFiles.has(file.path)) ?? [];
-    return usable.length > 0 ? usable : null;
-  });
-  const hasLines = $derived(lineFiles !== null);
+  const lineFiles = $derived(
+    loaded ? linesFiles(viewer.notes, versions.length, shown, tooWideFiles) : [],
+  );
+  const hasLines = $derived(lineFiles.length > 0);
   // The notes' size, a part of their printed size; the browser's zoom is in its CSS pixels already.
   const notationZoom = $derived(layout.notation_size / 100);
   /** The room for the lines: the window less One UI's side margins. */
   const room = $derived(lineRoom(innerWidth));
+  /** Drawing mode: the session, where it saves (the score, or the set item's own), and what it last saved. */
+  type Drawing = { draw: DrawSession; target: DrawTarget; saved: Overlay };
+  let drawing = $state.raw<Drawing | null>(null);
   // The widest drawing whose lines fit the room at that size.
-  const linePick = $derived(
-    lineFiles === null ? null : lineWidthFile(lineFiles, room, notationZoom),
+  const linePicks = $derived(pickLines(lineFiles, room, notationZoom, viewer.overlay));
+  /** A drawing's line: its page there from 1, its size in points, and the page number its marks are kept under. */
+  type Line = {
+    doc: PDFDocumentProxy;
+    number: number;
+    w: number;
+    h: number;
+    mark: number;
+    aspect: number;
+  };
+  /** The open notation files and their lines, as one strip; until they are open, the PDF stays. */
+  let lines = $state.raw<{ files: { file: LineFile; count: number }[]; lines: Line[] } | null>(
+    null,
   );
-  const linesPath = $derived(linePick?.path ?? null);
-  /** The open notation file; until it is open, the PDF stays. */
-  let lines = $state.raw<Opened | null>(null);
-  /** The drawing open and its page's width in points, for its size on screen. */
-  let linesDrawn = $state.raw<{ file: LineFile; points: number } | null>(null);
+  /** The files wanted, as a plain value; the lines drawn on stay until that is over. */
+  const linesPaths = $derived(
+    drawing === null
+      ? linePicks.map(({ path }) => path).join('\n')
+      : (lines?.files.map(({ file }) => file.path).join('\n') ?? ''),
+  );
+  /** The first drawing open and its page's width in points, for the lines' size on screen. */
+  const linesDrawn = $derived.by(() => {
+    const file = lines?.files[0]?.file;
+    const points = lines?.lines[0]?.w;
+    return file === undefined || points === undefined ? null : { file, points };
+  });
   /**
    * A drawing for a width is shown at the notation size, or smaller to fit the room, centred
    * (linePageWidth); an old drawing (null) keeps its cap.
@@ -328,9 +351,9 @@
   /** The notation size a step up from [percent], shown at [scale]; null past the end or once it would show the same. */
   function largerSize(percent: number, scale: number): number | null {
     const size = notationStep(percent, true);
-    const file =
-      size === null || lineFiles === null ? null : lineWidthFile(lineFiles, room, size / 100);
-    if (size === null || file === null) return null;
+    if (size === null) return null;
+    const file = pickLines(lineFiles, room, size / 100, viewer.overlay)[0];
+    if (file === undefined) return null;
     return (lineScale(file, innerWidth, size / 100) ?? 0) > scale + 0.005 ? size : null;
   }
   let linePages = $state<LinePages>();
@@ -340,26 +363,29 @@
    */
   let read = $state.raw({ key: '', line: 0, count: 1 });
   const lineKey = $derived(`${piece}|${versions.length === 0 ? '' : shown}`);
-  /** The bar map of the drawing shown, read from the library; null without one, or when it is missing or malformed. */
-  const barsPath = $derived(lines === null ? null : (linesDrawn?.file.bars ?? null));
-  let barMap = $state.raw<{ path: string; map: BarMap | null } | null>(null);
+  /** The bar map of the lines shown, read from the library; null without one, or when it is missing or malformed. */
+  let bars = $state.raw<BarMap | null>(null);
   $effect(() => {
-    const at = barsPath;
+    const files = lines?.files;
     const from = folder;
-    if (at === null || from === null) return;
+    if (files === undefined || from === null) return;
     let stopped = false;
-    void scoreFile(from, at)
-      .then((file) => file.text())
-      .then((text) => {
-        if (!stopped) barMap = { path: at, map: parseBarMap(text) };
-      })
-      .catch(() => {});
+    void Promise.all(
+      files.map(async ({ file, count }) => {
+        if (file.bars === null) return { map: null, count };
+        const text = await scoreFile(from, file.bars)
+          .then((found) => found.text())
+          .catch(() => '');
+        return { map: parseBarMap(text), count };
+      }),
+    ).then((maps) => {
+      if (!stopped) bars = joinBarMaps(maps);
+    });
     return () => {
       stopped = true;
-      barMap = null;
+      bars = null;
     };
   });
-  const bars = $derived(barMap !== null && barMap.path === barsPath ? barMap.map : null);
   /** Note was pressed: the next tap on a bar writes a note on it. */
   let picking = $state(false);
   /** The bar whose note is being written, the note whose marker was opened, and the list of notes open. */
@@ -421,30 +447,49 @@
   let cue = $state.raw<{ text: string } | null>(null);
 
   $effect(() => {
-    const path = linesPath;
-    const pick = untrack(() => linePick);
-    if (!linesOn || path === null || pick === null) return;
-    const close = holdOpen(
-      folder,
-      path,
-      (file) => {
-        const width = file.sizes[0]?.w ?? 0;
-        // Held until the next drawing opens, or the PDF shows.
-        if (tooWide(pick, width))
-          tooWideFiles = new Set([...untrack(() => tooWideFiles), pick.path]);
-        else {
-          lines = file;
-          linesDrawn = { file: pick, points: width };
-        }
-      },
-      () => {
-        linesOn = false;
-        cue = { text: t('viewer_lines_failed') };
-      },
+    const paths = linesPaths;
+    if (!linesOn || paths === '') return;
+    const picks = untrack(() => (drawing === null ? linePicks : []));
+    const files: (Opened | null)[] = picks.map(() => null);
+    const closes = picks.map((pick, at) =>
+      holdOpen(
+        folder,
+        pick.path,
+        (file) => {
+          files[at] = file;
+          const all = files.filter((each) => each !== null);
+          if (all.length < files.length) return;
+          // Held until the next drawings open, or the PDF shows.
+          const wide = picks.filter((each, i) => tooWide(each, all[i]?.sizes[0]?.w ?? 0));
+          if (wide.length > 0)
+            tooWideFiles = new Set([
+              ...untrack(() => tooWideFiles),
+              ...wide.map((each) => each.path),
+            ]);
+          else
+            lines = {
+              files: picks.map((each, i) => ({ file: each, count: all[i]?.sizes.length ?? 0 })),
+              lines: picks.flatMap((each, i) =>
+                (all[i]?.sizes ?? []).map(({ w, h }, line) => ({
+                  doc: all[i]!.doc,
+                  number: line + 1,
+                  w,
+                  h,
+                  mark: each.first_page + line,
+                  aspect: h / w,
+                })),
+              ),
+            };
+        },
+        () => {
+          linesOn = false;
+          cue = { text: t('viewer_lines_failed') };
+        },
+      ),
     );
     return () => {
       lines = null;
-      close();
+      for (const close of closes) close();
     };
   });
 
@@ -455,10 +500,9 @@
       untrack(() => (cue = { text: t('viewer_lines_has_drawings') }));
   });
 
-  /** The line to open [file] at: the one being read, at its part of the piece if the file has other lines. */
-  function startLine(file: Opened): number {
+  /** The line of [count] to open at: the one being read, at its part of the piece if there were others. */
+  function startLine(count: number): number {
     if (read.key !== lineKey) return 0;
-    const count = file.sizes.length;
     return Math.min(count - 1, Math.round((read.line * count) / read.count));
   }
 
@@ -479,9 +523,6 @@
     ['text', 'draw_text', 'text'],
   ];
 
-  /** Drawing mode: the session, where it saves (the score, or the set item's own), and what it last saved. */
-  type Drawing = { draw: DrawSession; target: DrawTarget; saved: Overlay };
-  let drawing = $state.raw<Drawing | null>(null);
   /** Counts the session's changes, which are not reactive themselves. */
   let drawn = $state(0);
   let showDrawings = $state(true);
@@ -580,7 +621,10 @@
     draw.highlighterColor = colors.highlighter;
     return draw;
   }
-  const layered = $derived(drawing !== null || (showDrawings && (saved?.pages.length ?? 0) > 0));
+  const marked = $derived(markedOn(saved));
+  /** What is on screen, the pages or the lines, has drawings. */
+  const hasMarks = $derived(lines === null ? marked.pages : marked.lines);
+  const layered = $derived(drawing !== null || (showDrawings && hasMarks));
 
   /**
    * Sends the session's drawings to the core when they changed since it last did. Called after every change: a page
@@ -602,9 +646,9 @@
   }
 
   function startDrawing(): void {
-    // Drawings belong to the PDF's pages.
-    if (linesOn) {
-      if (lines !== null) cue = { text: t('viewer_lines_draw_on_pdf') };
+    // Lines still opening would come over the drawing: it is on the PDF then.
+    if (linesOn && hasLines && lines === null) {
+      cue = { text: t('viewer_lines_draw_on_pdf') };
       linesOn = false;
     }
     showDrawings = true;
@@ -887,11 +931,11 @@
     return by > 0 ? PERCENTS.find((p) => p > now) : PERCENTS.findLast((p) => p < now);
   }
 
-  /** The line view on or off, from the bar or the View menu; drawing ends as it comes on. */
+  /** The line view on or off, from the bar or the View menu; drawing ends with it. */
   function setLines(on: boolean): void {
     menu?.close();
     linesOn = on;
-    if (on) finishDrawing();
+    finishDrawing();
   }
 
   const wide = $derived(innerWidth >= WIDE_FROM);
@@ -962,7 +1006,7 @@
 />
 <svelte:document onclick={rootTapped} />
 
-{#snippet layer(index: number, size: { w: number; h: number })}
+{#snippet layer(index: number, size: { w: number; h: number }, line = false)}
   <DrawLayer
     page={index}
     w={size.w}
@@ -972,7 +1016,13 @@
     drawing={drawing !== null}
     {tool}
     {stylusSeen}
-    onBegin={(page, x, y, erase) => change((draw) => draw.begin(page, x, y, erase))}
+    {line}
+    black={line && !whitePaper ? 'currentColor' : '#000'}
+    onBegin={(page, x, y, erase) =>
+      change((draw) => {
+        draw.lines = lines?.lines ?? [];
+        draw.begin(page, x, y, erase);
+      })}
     onExtend={(x, y) => change((draw) => draw.extend(x, y))}
     onEnd={() => change((draw) => draw.end())}
     onCancel={() => change((draw) => draw.cancel())}
@@ -983,6 +1033,11 @@
     }}
     onTextTap={(page, index) => (deleting = { page, index })}
   />
+{/snippet}
+
+{#snippet lineLayer(index: number, size: { w: number; h: number })}
+  {@const line = lines?.lines[index]}
+  {#if layered && line !== undefined}{@render layer(line.mark, size, true)}{/if}
 {/snippet}
 
 <!-- data-saving: drawings were sent that no snapshot has yet, which the e2e tests wait for. -->
@@ -1047,7 +1102,7 @@
           <Icon name="two-pages" />{t('web_viewer_two_pages')}
         </button>
       {/if}
-      {#if linesPath !== null}
+      {#if hasLines}
         <button
           type="button"
           class="look"
@@ -1069,7 +1124,7 @@
     >
       <Icon name="view" />
     </button>
-    {#if drawing === null && lines === null && (saved?.pages.length ?? 0) > 0}
+    {#if drawing === null && hasMarks}
       <button
         type="button"
         class="icon"
@@ -1293,18 +1348,18 @@
         {#if lines !== null}
           <LinePages
             bind:this={linePages}
-            doc={lines.doc}
-            sizes={lines.sizes}
-            start={startLine(lines)}
+            lines={lines.lines}
+            layer={lineLayer}
+            start={startLine(lines.lines.length)}
             width={lineWidth}
             blank={linesDrawn === null ? 0 : lineBlank(linesDrawn.file, innerWidth, notationZoom)}
             white={whitePaper}
-            onLine={(line) => (read = { key: lineKey, line, count: lines?.sizes.length ?? 1 })}
+            onLine={(line) => (read = { key: lineKey, line, count: lines?.lines.length ?? 1 })}
             onBeyond={beyond}
-            marks={bars === null ? [] : marks}
+            marks={bars === null || drawing !== null ? [] : marks}
             onMark={(bar) => (opening = noteOn(bar) ?? null)}
             {picking}
-            onPick={bars === null ? undefined : pickBar}
+            onPick={bars === null || drawing !== null ? undefined : pickBar}
           />
         {:else if look.scroll}
           {#key `${shownKey}|${look.twoPages}`}
@@ -1432,7 +1487,7 @@
       </div>
     </section>
   {/if}
-  {#if linesPath !== null}
+  {#if hasLines}
     <label class="switch">
       {t('viewer_view_lines')}
       <input
@@ -1484,7 +1539,7 @@
       </div>
     {/if}
   {/if}
-  {#if !linesOn || linesPath === null}
+  {#if !linesOn || !hasLines}
     <section aria-labelledby="view-layout">
       <h2 id="view-layout">{t('viewer_view_layout')}</h2>
       <button
@@ -1658,7 +1713,11 @@
   />
 {/if}
 
-<Modal open={clearing} title={t('draw_clear_question')} onClose={() => (clearing = false)}>
+<Modal
+  open={clearing}
+  title={t(lines === null ? 'draw_clear_question' : 'draw_clear_lines_question')}
+  onClose={() => (clearing = false)}
+>
   <div class="actions">
     <button type="button" class="text" onclick={() => (clearing = false)}>{t('set_cancel')}</button>
     <button
@@ -1666,7 +1725,10 @@
       class="primary danger"
       onclick={() => {
         clearing = false;
-        change((draw) => draw.clearPage(pdfIndex(page)));
+        const strip = lines;
+        change((draw) =>
+          strip === null ? draw.clearPage(pdfIndex(page)) : draw.clearLines(strip.lines),
+        );
       }}
     >
       {t('draw_clear')}
@@ -1704,7 +1766,11 @@
       event.preventDefault();
       const at = textAt;
       textAt = null;
-      if (at !== null) change((draw) => draw.addText(at.page, at.x, at.y, textValue));
+      if (at !== null)
+        change((draw) => {
+          draw.lines = lines?.lines ?? [];
+          draw.addText(at.page, at.x, at.y, textValue);
+        });
     }}
   >
     <!-- svelte-ignore a11y_autofocus -->

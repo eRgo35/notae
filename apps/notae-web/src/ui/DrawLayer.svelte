@@ -8,7 +8,7 @@
   // text tool places a text, or offers to delete the one tapped. A text's size is a fraction of the
   // page height, as on Android.
   import type { Overlay, Stroke } from '../lib/core/types';
-  import { cssColor, routeTouch, type DrawTool } from '../lib/drawing';
+  import { BLACK, cssColor, routeTouch, type DrawTool } from '../lib/drawing';
 
   let {
     page,
@@ -19,6 +19,8 @@
     drawing,
     tool,
     stylusSeen,
+    line = false,
+    black = '#000',
     onBegin,
     onExtend,
     onEnd,
@@ -36,6 +38,10 @@
     drawing: boolean;
     tool: DrawTool;
     stylusSeen: boolean;
+    /** A line of music in a strip of them: its marks may go over the lines beside it. */
+    line?: boolean;
+    /** What black marks show in: the notes' colour on lines. */
+    black?: string;
     onBegin: (page: number, x: number, y: number, erase: boolean) => void;
     onExtend: (x: number, y: number) => void;
     onEnd: () => void;
@@ -65,9 +71,10 @@
     const box = layer?.getBoundingClientRect();
     if (box === undefined) return { x: 0, y: 0 };
     const clamp = (value: number) => Math.min(1, Math.max(0, value));
+    const y = (event.clientY - box.top) / Math.max(1, box.height);
     return {
       x: clamp((event.clientX - box.left) / Math.max(1, box.width)),
-      y: clamp((event.clientY - box.top) / Math.max(1, box.height)),
+      y: line ? y : clamp(y),
     };
   }
 
@@ -159,6 +166,8 @@
     else onEnd();
   }
 
+  const colorOf = (stroke: Stroke) => (stroke.color === BLACK ? black : cssColor(stroke.color));
+
   /** A stroke's points in CSS pixels. */
   const points = (stroke: Stroke) => {
     const out: string[] = [];
@@ -172,6 +181,7 @@
   bind:this={layer}
   class="layer"
   class:drawing
+  class:on-line={line}
   width={w}
   height={h}
   viewBox="0 0 {w} {h}"
@@ -191,13 +201,13 @@
         cx={(stroke.points[0] ?? 0) * w}
         cy={(stroke.points[1] ?? 0) * h}
         r={(stroke.width * w) / 2}
-        fill={cssColor(stroke.color)}
+        fill={colorOf(stroke)}
       />
     {:else}
       <polyline
         points={points(stroke)}
         fill="none"
-        stroke={cssColor(stroke.color)}
+        stroke={colorOf(stroke)}
         stroke-width={stroke.width * w}
         stroke-linecap="round"
         stroke-linejoin="round"
@@ -212,6 +222,7 @@
       x={text.x * w}
       y={text.y * h}
       font-size={text.size * h}
+      fill={black}
       dominant-baseline="hanging"
       onpointerdown={(event) => {
         if (!drawing || tool !== 'text') return;
@@ -237,8 +248,11 @@
     touch-action: none;
     cursor: crosshair;
   }
+  /* Over the pictures of the lines beside it, under the markers of notes on bars. */
+  .layer.on-line {
+    z-index: 1;
+  }
   text {
-    fill: #000;
     font-family: var(--font);
     white-space: pre;
   }

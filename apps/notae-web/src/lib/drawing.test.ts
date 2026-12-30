@@ -116,3 +116,29 @@ test('a save is SaveScoreOverlay on the score and SaveOverlay on a set item', ()
     overlay,
   });
 });
+
+test('on lines the eraser reaches a mark from the line under it', () => {
+  const draw = new DrawSession(null, 'k');
+  draw.lines = [10, 11, 12].map((mark) => ({ mark, aspect: 0.1 }));
+  draw.begin(10, 0.5, 0.5);
+  draw.extend(0.5, 1.5);
+  draw.end();
+  draw.tool = 'eraser';
+  draw.begin(11, 0.8, 0.3);
+  draw.end();
+  expect(draw.overlay().pages).toHaveLength(1);
+  draw.begin(11, 0.5, 0.3);
+  draw.end();
+  expect(draw.overlay().pages).toHaveLength(0);
+});
+
+test('clearing the lines keeps the marks on the pages', () => {
+  const draw = new DrawSession(null, 'k');
+  draw.lines = [{ mark: 10, aspect: 0.1 }];
+  draw.addText(0, 0.1, 0.1, 'page');
+  draw.addText(10, 0.1, 0.1, 'line');
+  // As large on the line as on an A4 page of its width.
+  expect(draw.overlay().pages[1]?.texts[0]?.size).toBeCloseTo(0.3535);
+  draw.clearLines(draw.lines);
+  expect(draw.overlay().pages.map(({ page }) => page)).toEqual([0]);
+});

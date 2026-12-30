@@ -12,7 +12,11 @@ const PEN_WIDTH = 0.003;
 const HIGHLIGHTER_WIDTH = 0.02;
 const ERASER_RADIUS = 0.01;
 export const TEXT_SIZE = 0.025;
-const BLACK = 0xff000000;
+/** The height of an A4 page over its width. */
+const A4_ASPECT = 1.414;
+/** How many lines up or down the eraser looks for the marks that reach it. */
+const REACH = 6;
+export const BLACK = 0xff000000;
 const YELLOW = 0x66ffeb3b;
 /** A highlighter colour's opacity (0x66): the notes show through it. */
 const TRANSLUCENT = 0x66000000;
@@ -125,9 +129,10 @@ function distance(ax: number, ay: number, bx: number, by: number, x: number, y: 
   return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
 }
 
-/** Whether the eraser at ([x], [y]) is within its radius of any segment of [stroke]. */
-export function touches(stroke: Stroke, x: number, y: number): boolean {
-  const p = stroke.points;
+/** Whether the eraser at ([x], [y]) is within its radius of any segment of [stroke]; [tall] stretches what goes down. */
+export function touches(stroke: Stroke, x: number, y: number, tall = 1): boolean {
+  const p = tall === 1 ? stroke.points : stroke.points.map((v, i) => (i % 2 === 1 ? v * tall : v));
+  y *= tall;
   if (p.length < 2) return false;
   if (p.length < 4) return distance(p[0]!, p[1]!, p[0]!, p[1]!, x, y) <= ERASER_RADIUS;
   for (let i = 0; i + 3 < p.length; i += 2) {
@@ -153,6 +158,12 @@ export class DrawSession {
   #index = 0;
   #erasing: Overlay | null = null;
   #erasePage = 0;
+  /**
+   * The lines drawn on, one under another: the page number each one's marks are kept under and its height over its
+   * width; empty on the PDF's pages. A line is much wider than high and touches those beside it, so there the eraser and
+   * the text's size go by its shape, and the eraser takes marks of the lines near too.
+   */
+  lines: { mark: number; aspect: number }[] = [];
   /** The tool to go back to after the pen's eraser end. */
   #toolBeforeErase: DrawTool | null = null;
 
@@ -257,7 +268,7 @@ export class DrawSession {
     this.#commit(
       edit(this.#current(), page, (p) => ({
         ...p,
-        texts: [...p.texts, { x, y, text, size: TEXT_SIZE }],
+        texts: [...p.texts, { x, y, text, size: this.#textSize(page) }],
       })),
     );
   }
@@ -270,6 +281,19 @@ export class DrawSession {
 
   clearPage(page: number): void {
     this.#commit(edit(this.#current(), page, (p) => ({ ...p, strokes: [], texts: [] })));
+  }
+
+  /** Drops the marks on [lines]. */
+  clearLines(lines: { mark: number }[]): void {
+    const marks = new Set(lines.map(({ mark }) => mark));
+    const now = this.#current();
+    this.#commit({ ...now, pages: now.pages.filter(({ page }) => !marks.has(page)) });
+  }
+
+  /** A new text's size, a part of the height of [page]: on a line, what it is on an A4 page as wide. */
+  #textSize(page: number): number {
+    const line = this.lines.find(({ mark }) => mark === page);
+    return line === undefined ? TEXT_SIZE : (TEXT_SIZE * A4_ASPECT) / line.aspect;
   }
 
   undo(): void {
@@ -294,9 +318,25 @@ export class DrawSession {
   #erase(x: number, y: number): void {
     const current = this.#erasing;
     if (current === null) return;
-    this.#erasing = edit(current, this.#erasePage, (p) => ({
-      ...p,
-      strokes: p.strokes.filter((stroke) => !touches(stroke, x, y)),
-    }));
+    const without = (from: Overlay, page: number, at: number, tall: number) =>
+      edit(from, page, (p) => ({
+        ...p,
+        strokes: p.strokes.filter((stroke) => !touches(stroke, x, at, tall)),
+      }));
+    const here = this.lines.findIndex(({ mark }) => mark === this.#erasePage);
+    if (here < 0) {
+      this.#erasing = without(current, this.#erasePage, y, 1);
+      return;
+    }
+    const first = Math.max(0, here - REACH);
+    // Down from the first line's top, in line widths.
+    let down = y * this.lines[here]!.aspect;
+    for (const { aspect } of this.lines.slice(first, here)) down += aspect;
+    let next = current;
+    for (const { mark, aspect } of this.lines.slice(first, here + REACH + 1)) {
+      next = without(next, mark, down / aspect, aspect);
+      down -= aspect;
+    }
+    this.#erasing = next;
   }
 }

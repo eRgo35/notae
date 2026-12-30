@@ -706,3 +706,59 @@ test("in a set on a phone the viewer's bar shows the title and every button (#24
   const library = (await viewer.getByRole('button', { name: 'Library' }).boundingBox())!;
   expect(library.x + library.width).toBeLessThanOrEqual(375);
 });
+
+test('All pages shows every version line by line, and a mark on a line is kept', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const data = pdfOfPages(4);
+  const lines = readFileSync('e2e/lines.pdf');
+  const versions = [
+    { name: 'Chant', pages: [[1, 2]] },
+    { name: 'Modern', pages: [[3, 4]] },
+  ];
+  const entry = { notation: { chant: 'a', modern: 'b' }, versions };
+  const folder = `.notae/notation/${await sha256(data)}`;
+  const zip = test.info().outputPath('both.ntz');
+  writeFileSync(
+    zip,
+    await makeZip([
+      ...(await withLibraryData([{ name: 'Both.pdf', data, entry }])),
+      { name: `${folder}/chant.pdf`, data: lines },
+      { name: `${folder}/modern.pdf`, data: lines },
+    ]),
+  );
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(zip);
+  await page
+    .getByRole('listitem')
+    .first()
+    .getByRole('button', { name: /^More actions/ })
+    .click();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await expect(page.getByText('1 / 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Page layout and size' }).click();
+  await page.getByRole('button', { name: 'All pages' }).click();
+  await expect(page.getByText('1 / 4')).toBeVisible();
+  await page.getByRole('button', { name: 'Line by line' }).click();
+  // The chant's five lines, then the modern's.
+  await expect(page.getByRole('img', { name: 'Line 6 of 10' })).toBeAttached();
+
+  await page.getByRole('button', { name: 'Draw', exact: true }).click();
+  const line = page.getByRole('img', { name: 'Line 7 of 10' });
+  await line.scrollIntoViewIfNeeded();
+  const box = (await line.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 });
+  await page.mouse.up();
+  const mark = page.locator('.line:nth-child(7) .layer polyline');
+  await expect(mark).toHaveCount(1);
+  await expect(page.locator('main.viewer')).not.toHaveAttribute('data-saving');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Open score' }).click();
+  await page.getByRole('button', { name: 'Line by line' }).click();
+  await expect(mark).toHaveCount(1);
+  await expect(page.locator('.layer polyline')).toHaveCount(1);
+});

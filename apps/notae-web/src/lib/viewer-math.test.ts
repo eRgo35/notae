@@ -7,7 +7,9 @@ import {
   linePageWidth,
   lineRoom,
   lineScale,
-  linesFile,
+  linesFiles,
+  markedOn,
+  pickLines,
   lineWidthFile,
   NOTATION_SIZES,
   notationStep,
@@ -135,43 +137,49 @@ test('the version shown: the first, every page, or the first of the name chosen'
 });
 
 test('line by line: each version shows the drawing the core gives it, the first for All pages', () => {
-  const c = [{ width_mm: 60, path: 'c-60.pdf', bars: null }];
-  const m = [{ width_mm: 60, path: 'm-60.pdf', bars: null }];
+  const c = [{ width_mm: 60, path: 'c-60.pdf', bars: null, first_page: 0 }];
+  const m = [{ width_mm: 60, path: 'm-60.pdf', bars: null, first_page: 0 }];
   const both = { by_version: [c, m] };
-  expect(linesFile(both, 3, 0)).toBe(c);
-  expect(linesFile(both, 3, null)).toBe(c);
-  expect(linesFile(both, 3, 1)).toBe(m);
-  // A version past the drawings shows its pages.
-  expect(linesFile(both, 3, 2)).toBeNull();
-  expect(linesFile({ by_version: [m] }, 2, 1)).toBeNull();
-  // Fewer than two versions: the first drawing.
-  expect(linesFile(both, 0, null)).toBe(c);
-  expect(linesFile({ by_version: [m] }, 0, null)).toBe(m);
-  expect(linesFile({ by_version: [] }, 0, null)).toBeNull();
+  expect(linesFiles(both, 3, 0)).toEqual([c]);
+  // All pages shows every version's.
+  expect(linesFiles(both, 3, null)).toEqual([c, m]);
+  expect(linesFiles(both, 3, null, new Set(['c-60.pdf']))).toEqual([m]);
+  expect(linesFiles(both, 3, 1)).toEqual([m]);
+  // A third version, a scan say, has none.
+  expect(linesFiles(both, 3, 2)).toEqual([]);
+  expect(linesFiles({ by_version: [m] }, 2, 1)).toEqual([]);
+  // Without versions the first stands for the score.
+  expect(linesFiles(both, 0, null)).toEqual([c]);
+  expect(linesFiles({ by_version: [] }, 0, null)).toEqual([]);
+  expect(linesFiles(null, 0, null)).toEqual([]);
 });
 
 /** Points for [mm] millimetres. */
 const points = (mm: number) => (mm * 72) / 25.4;
 
 test('a drawing over a quarter wider than its width is too wide: its lines did not break', () => {
-  const drawn = { width_mm: 120, path: 'm-120.pdf', bars: null };
+  const drawn = { width_mm: 120, path: 'm-120.pdf', bars: null, first_page: 0 };
   // Its lines and 3.5 mm on each side.
   expect(tooWide(drawn, points(127))).toBe(false);
   expect(tooWide(drawn, points(150))).toBe(false);
   expect(tooWide(drawn, points(151))).toBe(true);
   expect(tooWide(drawn, points(1470))).toBe(true);
-  expect(tooWide({ width_mm: null, path: 'm.pdf', bars: null }, points(1470))).toBe(false);
+  expect(tooWide({ width_mm: null, path: 'm.pdf', bars: null, first_page: 0 }, points(1470))).toBe(
+    false,
+  );
 });
 
 const six = [60, 75, 90, 110, 165, 270].map((width_mm) => ({
   width_mm,
   path: `m-${width_mm}.pdf`,
   bars: null,
+  first_page: 0,
 }));
 const fourOld = [60, 120, 180, 270].map((width_mm) => ({
   width_mm,
   path: `m-${width_mm}.pdf`,
   bars: null,
+  first_page: 0,
 }));
 
 test('lines keep a side margin of 8 px on a phone, 24 px from 600 px', () => {
@@ -200,15 +208,22 @@ test('the default size picks a drawing whose lyrics are body text, shown at that
 });
 
 test('a drawing is shown at its size, centred, never past the margins', () => {
-  const wide = { width_mm: 270, path: 'm-270.pdf', bars: null };
+  const wide = { width_mm: 270, path: 'm-270.pdf', bars: null, first_page: 0 };
   expect((lineScale(wide, 1280, 0.65)! * 270) / 0.15875).toBeCloseTo(1105.5, 0);
   expect(linePageWidth(wide, points(277), 1280, 0.65)).toBeCloseTo((277 * 0.65) / 0.15875, 0);
   // Too big for the room: shrunk until its lines fit it.
-  const narrowest = { width_mm: 60, path: 'm-60.pdf', bars: null };
+  const narrowest = { width_mm: 60, path: 'm-60.pdf', bars: null, first_page: 0 };
   expect(lineScale(narrowest, 360, 1.7)).toBeCloseTo((344 * 0.15875) / 60);
-  expect(lineScale({ width_mm: null, path: 'm.pdf', bars: null }, 360, 0.65)).toBeNull();
   expect(
-    linePageWidth({ width_mm: null, path: 'm.pdf', bars: null }, points(100), 360, 0.65),
+    lineScale({ width_mm: null, path: 'm.pdf', bars: null, first_page: 0 }, 360, 0.65),
+  ).toBeNull();
+  expect(
+    linePageWidth(
+      { width_mm: null, path: 'm.pdf', bars: null, first_page: 0 },
+      points(100),
+      360,
+      0.65,
+    ),
   ).toBeNull();
 });
 
@@ -232,7 +247,12 @@ test('on a phone the notes grow to fill the width, only blank past the edges (#2
 });
 
 test('a chant page is never cut: its lines may reach its edge', () => {
-  const chant = { width_mm: 60, path: '.notae/notation/abc/chant-60.pdf', bars: null };
+  const chant = {
+    width_mm: 60,
+    path: '.notae/notation/abc/chant-60.pdf',
+    bars: null,
+    first_page: 0,
+  };
   expect(lineScale(chant, 412, 0.65)).toBeCloseTo(0.65);
   expect(linePageWidth(chant, points(67), 412, 1.7)).toBeCloseTo(412, 0);
   expect(lineBlank(chant, 412, 1.7)).toBe(0);
@@ -267,6 +287,7 @@ test('the drawing that fits: the widest no wider than the window over the zoom, 
     width_mm,
     path: `c-${width_mm}.pdf`,
     bars: null,
+    first_page: 0,
   }));
   const pick = (px: number, zoom = 1) => lineWidthFile(files, px, zoom)?.width_mm;
   // A CSS pixel is 1/160 inch: 0.15875 mm.
@@ -284,7 +305,7 @@ test('the drawing that fits: the widest no wider than the window over the zoom, 
   // Zoomed out, a wider one.
   expect(pick(800, 0.5)).toBe(180);
   // A file from before widths is the only one, whatever the window.
-  const old = [{ width_mm: null, path: 'chant.pdf', bars: null }];
+  const old = [{ width_mm: null, path: 'chant.pdf', bars: null, first_page: 0 }];
   expect(lineWidthFile(old, 375, 1)).toBe(old[0]);
   expect(lineWidthFile(old, 4000, 2)).toBe(old[0]);
   expect(lineWidthFile([], 800, 1)).toBeNull();
@@ -368,4 +389,27 @@ test('the colours of a computed CSS colour', () => {
   expect(rgbOf('rgba(230, 231, 234, 0.5)')).toEqual({ r: 230, g: 231, b: 234 });
   expect(rgbOf('rgb(1 2 3)')).toEqual({ r: 1, g: 2, b: 3 });
   expect(rgbOf('CanvasText')).toEqual({ r: 0, g: 0, b: 0 });
+});
+
+test('marks keep the lines at the width they were made on', () => {
+  const kind = (name: string, base: number) =>
+    [60, 165].map((width_mm) => ({
+      width_mm,
+      path: `${name}-${width_mm}.pdf`,
+      bars: null,
+      first_page: base + width_mm * 100_000,
+    }));
+  const c = kind('chant', 200_000_000);
+  const m = kind('modern', 400_000_000);
+  const text = { x: 0, y: 0, text: 'p', size: 0.1 };
+  const marks = (page: number) => ({
+    content_key: 'k',
+    pages: [{ page, strokes: [], texts: [text] }],
+  });
+  expect(pickLines([c, m], 360, 1, null)).toEqual([c[0], m[0]]);
+  expect(pickLines([c, m], 360, 1, marks(216_500_001))).toEqual([c[1], m[1]]);
+  expect(pickLines([c, m], 360, 1, marks(0))).toEqual([c[0], m[0]]);
+  expect(markedOn(marks(0))).toEqual({ pages: true, lines: false });
+  expect(markedOn(marks(216_500_001))).toEqual({ pages: false, lines: true });
+  expect(markedOn(null)).toEqual({ pages: false, lines: false });
 });

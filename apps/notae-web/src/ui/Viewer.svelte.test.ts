@@ -13,7 +13,9 @@ import Viewer from './Viewer.svelte';
 const CHANT = '.notae/notation/aa/chant.pdf';
 const MODERN = '.notae/notation/aa/modern.pdf';
 /** A library from before widths: one drawing of each kind. */
-const old = (path: string) => [{ width_mm: null, path, bars: null }];
+const old = (path: string) => [
+  { width_mm: null, path, bars: null, first_page: path === CHANT ? 200_000_000 : 400_000_000 },
+];
 /** A kind drawn at every width. */
 const WIDTHS = [60, 120, 180, 270];
 const widths = (kind: string) =>
@@ -21,6 +23,7 @@ const widths = (kind: string) =>
     width_mm,
     path: `.notae/notation/bb/${kind}-${width_mm}.pdf`,
     bars: null,
+    first_page: (kind === 'chant' ? 200_000_000 : 400_000_000) + width_mm * 100_000,
   }));
 
 const files = vi.hoisted(() => ({ open: null as unknown as (path: string) => Promise<unknown> }));
@@ -215,7 +218,7 @@ test('the switch shows only when the library has a file, off for each score', as
 const notationFiles = () =>
   opened.filter((doc) => doc.path.startsWith('.notae/')).map((doc) => doc.path);
 
-test('the first version and All pages show the chant line by line, the second the modern, the third its pages', async () => {
+test('the first version shows the chant line by line, the second the modern, the third its pages, All pages both', async () => {
   const props = show(viewerOf(VERSIONS));
   await toggle();
   await onLines();
@@ -233,13 +236,14 @@ test('the first version and All pages show the chant line by line, the second th
     true,
   );
   props.layout = layoutOf(ALL);
-  await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN, CHANT]));
+  await vi.waitFor(() => expect(notationFiles()).toEqual([CHANT, MODERN, CHANT, MODERN]));
   await vi.waitFor(() => expect(bar()).toBe('All pages'));
+  await vi.waitFor(() => expect(labels()).toHaveLength(80));
   // The only file there is stands for the first version alone.
   props.layout = layoutOf(named('Chant'));
   props.viewer = viewerOf({ ...VERSIONS, notes: { by_version: [old(MODERN)] } });
-  await vi.waitFor(() => expect(notationFiles().at(-1)).toBe(MODERN));
-  expect(bar()).toBe('Chant');
+  await vi.waitFor(() => expect(bar()).toBe('Chant'));
+  expect(notationFiles().at(-1)).toBe(MODERN);
   props.layout = layoutOf(named('Modern'));
   await onPage(1);
   expect(bar()).toBe('Modern · 1 / 6');
@@ -561,8 +565,12 @@ test('scrolling tells the line only when it changes, without measuring every lin
   shown = mount(LinePages, {
     target,
     props: {
-      doc: fake(CHANT, 500, 520, 78) as unknown as PDFDocumentProxy,
-      sizes: Array.from({ length: 500 }, () => ({ w: 520, h: 78 })),
+      lines: Array.from({ length: 500 }, (_, line) => ({
+        doc: fake(CHANT, 500, 520, 78) as unknown as PDFDocumentProxy,
+        number: line + 1,
+        w: 520,
+        h: 78,
+      })),
       start: 0,
       width: null,
       onLine: (line: number) => void told.push(line),
@@ -834,9 +842,66 @@ test('a piece with hand drawings opens as the PDF, and says so', async () => {
   expect(text('.cue')).toBe('');
 });
 
-test('Draw in the line view shows the PDF to draw on, and says so', async () => {
+/** Draws on [layer] from ([x], [y]) to the right, in parts of its size. */
+async function stroke(layer: Element, x: number, y: number): Promise<void> {
+  const box = layer.getBoundingClientRect();
+  const at = (type: string, dx: number) =>
+    layer.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        buttons: type === 'pointerup' ? 0 : 1,
+        clientX: box.left + (x + dx) * box.width,
+        clientY: box.top + y * box.height,
+      }),
+    );
+  at('pointerdown', 0);
+  at('pointermove', 0.2);
+  at('pointerup', 0.2);
+  await tick();
+}
+
+test('Draw in the line view draws on the lines, kept with their line', async () => {
   show(drawnPiece({ overlay: null }), layoutOf({ native_notation: true }));
   await onLines();
+  const button = (name: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+  button('Draw')!.click();
+  await tick();
+  expect(labels()).toContain('Line 2 of 40');
+  expect(text('.cue')).toBe('');
+  await stroke(lineAt(2).querySelector('.layer')!, 0.3, 0.5);
+  const saved = actions.findLast((action) => action.type === 'SaveScoreOverlay');
+  if (saved?.type !== 'SaveScoreOverlay') throw new Error('not saved');
+  expect(saved.overlay.pages.map(({ page }) => page)).toEqual([200_000_002]);
+  button('Draw')!.click();
+  await tick();
+  // Saved, it shows on its line, and Hide drawings hides it.
+  expect(lineAt(2).querySelectorAll('.layer polyline')).toHaveLength(1);
+  expect(lineAt(1).querySelectorAll('.layer polyline')).toHaveLength(0);
+  button('Hide drawings')!.click();
+  await tick();
+  expect(document.querySelector('.layer')).toBeNull();
+});
+
+test('a piece with marks on its lines opens line by line', async () => {
+  const overlay = {
+    content_key: row.note_key,
+    pages: [{ page: 200_000_001, strokes: [], texts: [{ x: 0.5, y: 0.5, text: 'p', size: 0.3 }] }],
+  };
+  show(drawnPiece({ overlay }), layoutOf({ native_notation: true }));
+  await onLines();
+  expect(lineAt(1).querySelector('.layer text')?.textContent?.trim()).toBe('p');
+});
+
+test('Draw while the lines open shows the PDF to draw on, and says so', async () => {
+  const opening = Promise.withResolvers<void>();
+  hold = (path) => (path.startsWith('.notae/') ? opening.promise : undefined);
+  show(drawnPiece({ overlay: null }), layoutOf({ native_notation: true }));
+  // Drawing starts on the PDF while the lines are still opening.
+  await onPage(1);
   const draw = document.querySelector<HTMLButtonElement>('button[aria-label="Draw"]')!;
   expect(draw.disabled).toBe(false);
   draw.click();

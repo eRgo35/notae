@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { barAt, barPlace, parseBarMap } from './bar-map';
+import { barAt, barPlace, joinBarMaps, parseBarMap } from './bar-map';
 
 const MAP = {
   lines: [
@@ -63,4 +63,15 @@ test("a bar's place is its span on the first line that holds it", () => {
   expect(barPlace(map, 3)).toEqual({ line: 1, from: 0.6, to: 1 });
   expect(barPlace(map, 4)).toEqual({ line: 2, from: 0.2, to: 0.9 });
   expect(barPlace(map, 9)).toBeNull();
+});
+
+test('the bar maps of drawings one after another are one', () => {
+  const map = [[{ bar: 1, from: 0, to: 1 }]];
+  expect(
+    joinBarMaps([
+      { map: null, count: 2 },
+      { map, count: 1 },
+    ]),
+  ).toEqual([[], [], map[0]]);
+  expect(joinBarMaps([{ map: null, count: 2 }])).toBeNull();
 });

@@ -75,7 +75,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   content_changed: false,
   modern_from_page: null,
   versions: [],
-  notes: { by_version: [[{ width_mm: 165, path: LINES, bars: BARS }]] },
+  notes: { by_version: [[{ width_mm: 165, path: LINES, bars: BARS, first_page: 416_500_000 }]] },
   bar_notes: NOTES,
   ...more,
 });
@@ -157,7 +157,11 @@ test('without a bar map, with a missing or a malformed one, nothing changes', as
     [BARS, '{"lines": [[{"bar": "one"}]]}'],
   ] as const) {
     files.bars = text;
-    show(viewerOf({ notes: { by_version: [[{ width_mm: 165, path: LINES, bars }]] } }));
+    show(
+      viewerOf({
+        notes: { by_version: [[{ width_mm: 165, path: LINES, bars, first_page: 416_500_000 }]] },
+      }),
+    );
     await onLines();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(button('Note')).toBeUndefined();
