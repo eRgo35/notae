@@ -561,6 +561,7 @@
     <string name="drawings_show">Pokaż rysunki</string>
     <string name="drawings_hide">Ukryj rysunki</string>
     <string name="draw_clear_question">Wyczyścić rysunki na tej stronie?</string>
+    <string name="draw_clear_lines_question">Wyczyścić wszystkie rysunki na tych liniach?</string>
     <string name="draw_clear">Wyczyść</string>
     <string name="draw_add_text">Dodaj tekst</string>
     <string name="draw_add">Dodaj</string>

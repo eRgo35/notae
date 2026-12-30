@@ -209,7 +209,7 @@ class SetColumnTest {
     }
 
     @Test
-    fun aPageDrawnOnKeepsItsBlankEnds() {
+    fun aPageDrawnOnIsCutOffPastItsMarks() {
         ink = 0.1f..0.4f
         val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.9f, 0.9f, 0.9f))
         val drawn = piece(2, 3, lines = false).copy(overlay = Overlay(Fixture.rows[1].noteKey, listOf(PageOverlay(0u, listOf(stroke), emptyList()))))
@@ -218,7 +218,9 @@ class SetColumnTest {
         repeat(20) { if (!exists("Page 2 of 3")) drag(0.6f, 0.5f) }
         val first = compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot()
         val second = compose.onNodeWithContentDescription("Page 2 of 3").getUnclippedBoundsInRoot()
-        assertTrue("the whole page", second.top >= first.bottom)
+        val height = first.bottom - first.top
+        val gap = (second.top + height * 0.1f) - (first.top + height * 0.9f)
+        assertTrue("$gap between the mark and the next page's notes", gap.value in 0f..60f)
     }
 
     @Test

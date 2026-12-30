@@ -6,7 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.unit.Constraints
 import com.c2yz.notae.core.Overlay
 import com.c2yz.notae.core.PageOverlay
 import com.c2yz.notae.core.Stroke
@@ -56,6 +59,7 @@ import com.c2yz.notae.ui.components.NotaeDialog
 import com.c2yz.notae.ui.components.TextField
 import com.c2yz.notae.ui.sets.closeOnEscape
 import com.c2yz.notae.ui.theme.NotaeTheme
+import kotlin.math.roundToInt
 
 /** The drawing tools. */
 enum class DrawTool { PEN, HIGHLIGHTER, ERASER, TEXT }
@@ -67,6 +71,12 @@ private const val PEN_WIDTH = 0.003f
 private const val HIGHLIGHTER_WIDTH = 0.02f
 private const val ERASER_RADIUS = 0.01f
 private const val TEXT_SIZE = 0.025f
+
+/** The height of an A4 page divided by its width. */
+private const val A4_ASPECT = 1.414f
+
+/** How far past a strip of lines its marks still show, in line widths. */
+private const val MARKS_BEYOND = 1f
 
 /** The pen's colour until another is chosen: black. */
 internal const val DEFAULT_PEN_COLOR = 0xFF000000u
@@ -113,6 +123,12 @@ class DrawSession(initial: Overlay?, private val contentKey: String) {
     private var erasing by mutableStateOf<Overlay?>(null)
     private var erasePage = 0
 
+    /**
+     * The strip of lines drawn on, or null for the PDF's pages. A line is much wider than it is high and the ones beside it
+     * touch it, so there the eraser and the text's size go by its shape, and the eraser takes marks of the lines near too.
+     */
+    internal var lines: LineSheet? = null
+
     val canUndo: Boolean get() = index > 0
     val canRedo: Boolean get() = index < history.size - 1
 
@@ -158,7 +174,7 @@ class DrawSession(initial: Overlay?, private val contentKey: String) {
 
     fun addText(page: Int, x: Float, y: Float, text: String) {
         if (text.isBlank()) return
-        commit(edit(history[index], page) { it.copy(texts = it.texts + TextBox(x, y, text, TEXT_SIZE)) })
+        commit(edit(history[index], page) { it.copy(texts = it.texts + TextBox(x, y, text, textSize(page))) })
     }
 
     fun moveText(page: Int, textIndex: Int, x: Float, y: Float) =
@@ -166,6 +182,12 @@ class DrawSession(initial: Overlay?, private val contentKey: String) {
 
     fun deleteText(page: Int, textIndex: Int) =
         commit(edit(history[index], page) { it.copy(texts = it.texts.filterIndexed { i, _ -> i != textIndex }) })
+
+    /** A new text box's size, a part of the height of [page]: on a line, what it is on an A4 page as wide. */
+    private fun textSize(page: Int): Float = lines?.let { sheet -> sheet.lineOf(page)?.let { TEXT_SIZE * A4_ASPECT / sheet.pageAspect(it) } } ?: TEXT_SIZE
+
+    /** Drops the marks on the lines of [sheet]. */
+    internal fun clearLines(sheet: LineSheet) = commit(history[index].let { all -> all.copy(pages = all.pages.filter { sheet.lineOf(it.page.toInt()) == null }) })
 
     fun clearPage(page: Int) = commit(edit(history[index], page) { it.copy(strokes = emptyList(), texts = emptyList()) })
 
@@ -186,7 +208,19 @@ class DrawSession(initial: Overlay?, private val contentKey: String) {
 
     private fun erase(x: Float, y: Float) {
         val current = erasing ?: return
-        erasing = edit(current, erasePage) { page -> page.copy(strokes = page.strokes.filterNot { touches(it, x, y) }) }
+        val near = lines?.near(erasePage).orEmpty()
+        val here = near.firstOrNull { it.page == erasePage }
+        var next = current
+        if (here == null) {
+            next = edit(next, erasePage) { page -> page.copy(strokes = page.strokes.filterNot { touches(it, x, y, 1f) }) }
+        } else {
+            for (line in near) {
+                // The point as that line sees it.
+                val at = (y * here.aspect - line.top) / line.aspect
+                next = edit(next, line.page) { page -> page.copy(strokes = page.strokes.filterNot { touches(it, x, at, line.aspect) }) }
+            }
+        }
+        erasing = next
     }
 
     private fun strokeTool() = if (tool == DrawTool.HIGHLIGHTER) Tool.HIGHLIGHTER else Tool.PEN
@@ -206,11 +240,11 @@ private fun edit(overlay: Overlay, page: Int, change: (PageOverlay) -> PageOverl
     return overlay.copy(pages = pages)
 }
 
-/** Whether the eraser at ([x], [y]) is within its radius of any segment of [stroke]. */
-private fun touches(stroke: Stroke, x: Float, y: Float): Boolean {
-    val points = stroke.points.chunked(2).filter { it.size == 2 }.map { Offset(it[0], it[1]) }
-    if (points.size == 1) return distance(points[0], points[0], x, y) <= ERASER_RADIUS
-    return points.zipWithNext().any { (a, b) -> distance(a, b, x, y) <= ERASER_RADIUS }
+/** Whether the eraser at ([x], [y]) is within its radius of any segment of [stroke]; [tall] stretches what goes down. */
+private fun touches(stroke: Stroke, x: Float, y: Float, tall: Float): Boolean {
+    val points = stroke.points.chunked(2).filter { it.size == 2 }.map { Offset(it[0], it[1] * tall) }
+    if (points.size == 1) return distance(points[0], points[0], x, y * tall) <= ERASER_RADIUS
+    return points.zipWithNext().any { (a, b) -> distance(a, b, x, y * tall) <= ERASER_RADIUS }
 }
 
 /** The distance from ([x], [y]) to the segment [a]–[b]. */
@@ -242,16 +276,19 @@ sealed interface TextRequest {
  * The drawings over page [page] ([overlay], tagged `drawings-<page>` while [visible]), and, while [session] is set, the
  * input that draws on it. [routeTouch] decides each touch: a stroke, an erasing, or (not consumed) a page move left to
  * the page area. The Text tool taps to add a box, drags a box to move it, and taps one to delete it. [onStylus] is
- * called on every pen touch.
+ * called on every pen touch. Black marks show in [black], the notes' colour where the page is in the app's colours; on a
+ * strip of [lines] a mark may go over the lines beside it.
  */
 @Composable
-fun PageDrawings(
+internal fun PageDrawings(
     page: Int,
     overlay: Overlay?,
     session: DrawSession?,
     visible: Boolean,
     stylusSeen: Boolean,
     onStylus: () -> Unit,
+    lines: LineSheet? = null,
+    black: Color = Color.Black,
     onText: (TextRequest) -> Unit,
 ) {
     val seen by rememberUpdatedState(stylusSeen)
@@ -261,7 +298,7 @@ fun PageDrawings(
     val input = if (session == null) {
         Modifier
     } else {
-        Modifier.pointerInput(page, session) {
+        Modifier.pointerInput(page, session, lines) {
             awaitEachGesture {
                 val first = awaitFirstDown(requireUnconsumed = false)
                 // Once a pen has been seen a finger only moves the page, but a resting palm must not keep the pen
@@ -271,6 +308,7 @@ fun PageDrawings(
                 val pointers = currentEvent.changes.count { it.pressed }
                 val route = routeTouch(down.type, seen, pointers, drawing = true)
                 if (route == TouchRoute.MOVE_PAGE) return@awaitEachGesture
+                session.lines = lines
                 val box = Rect(Offset.Zero, size.toSize())
                 if (route == TouchRoute.DRAW && session.tool == DrawTool.TEXT) {
                     down.consume()
@@ -324,14 +362,42 @@ fun PageDrawings(
         }
     }
     Box(Modifier.fillMaxSize().testTag("page-$page").then(input)) {
-        val drawn = overlay?.pages?.firstOrNull { it.page == page.toUInt() }
-        val active = session?.active?.takeIf { it.first == page }?.second
-        if (visible && (drawn != null || active != null)) {
-            Canvas(Modifier.fillMaxSize().testTag("drawings-$page")) {
-                drawn?.strokes?.forEach { drawStroke(it) }
-                active?.let { drawStroke(it) }
-                drawn?.texts?.forEach { box ->
-                    drawText(measurer, box.text, pagePoint(box.x, box.y, Rect(Offset.Zero, size)), textStyle(box, size.height / fontScale / density))
+        val marksOn = { number: Int ->
+            val drawn = overlay?.pages?.firstOrNull { it.page == number.toUInt() }
+            val active = session?.active?.takeIf { it.first == number }?.second
+            if (drawn == null && active == null) null else (drawn?.strokes.orEmpty() + listOfNotNull(active)) to drawn?.texts.orEmpty()
+        }
+        if (visible && lines == null) {
+            marksOn(page)?.let { (strokes, texts) ->
+                Canvas(Modifier.fillMaxSize().testTag("drawings-$page")) {
+                    strokes.forEach { drawStroke(it, black) }
+                    texts.forEach { box ->
+                        drawText(measurer, box.text, pagePoint(box.x, box.y, Rect(Offset.Zero, size)), textStyle(box, size.height / fontScale / density).copy(color = black))
+                    }
+                }
+            }
+        } else if (visible && lines != null) {
+            // Each line shows what of the marks near it falls on it, so a mark over several lines stays whole while they
+            // scroll in and out.
+            val near = remember(lines, page) { lines.near(page) }
+            val marks = near.mapNotNull { line -> marksOn(line.page)?.let { line to it } }
+            if (marks.isNotEmpty()) {
+                val at = lines.lineOf(page)
+                Canvas(Modifier.fillMaxSize().testTag("drawings-$page")) {
+                    val far = size.width * MARKS_BEYOND
+                    clipRect(-far, if (at == 0) -far else 0f, size.width + far, if (at == lines.pageCount - 1) size.height + far else size.height) {
+                        for ((line, drawn) in marks) {
+                            val height = line.aspect * size.width
+                            inset(0f, line.top * size.width, 0f, size.height - line.top * size.width - height) {
+                                drawn.first.forEach { drawStroke(it, black) }
+                                drawn.second.forEach { box ->
+                                    val point = pagePoint(box.x, box.y, Rect(Offset.Zero, size))
+                                    val room = Constraints(maxWidth = (size.width - point.x).roundToInt().coerceAtLeast(1))
+                                    drawText(measurer.measure(box.text, textStyle(box, size.height / fontScale / density).copy(color = black), constraints = room), topLeft = point)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -353,7 +419,7 @@ private fun Density.textAt(overlay: Overlay, page: Int, point: Offset, box: Rect
     }
 }
 
-private fun DrawScope.drawStroke(stroke: Stroke) {
+private fun DrawScope.drawStroke(stroke: Stroke, black: Color) {
     val points = stroke.points.chunked(2).filter { it.size == 2 }
     if (points.isEmpty()) return
     val path = Path()
@@ -363,7 +429,7 @@ private fun DrawScope.drawStroke(stroke: Stroke) {
     if (points.size == 1) path.lineTo(points[0][0] * size.width + 0.1f, points[0][1] * size.height)
     drawPath(
         path,
-        Color(stroke.color.toInt()),
+        if (stroke.color == DEFAULT_PEN_COLOR) black else Color(stroke.color.toInt()),
         style = DrawStroke(stroke.width * size.width, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
 }

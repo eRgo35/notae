@@ -121,9 +121,12 @@ class LineByLineTest {
 
     /** As the core gives them: the chant's for version 1 and the modern's for version 2, or the only one for version 1. */
     private fun Viewer.withNotes(chant: String? = CHANT, modern: String? = MODERN) =
-        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it, null)) }))
+        copy(notes = ViewerNotes(listOfNotNull(chant, modern).map { listOf(LineFile(null, it, null, firstPage(it))) }))
 
-    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf", null) }
+    private fun widths(kind: String) = listOf(60u, 120u, 180u, 270u).map { LineFile(it, ".notae/notation/abc/$kind-$it.pdf", null, firstPage(kind) + it * 100_000u) }
+
+    /** The page number of a drawing's first line, as the core gives it. */
+    private fun firstPage(kind: String) = if (kind.contains("chant")) 200_000_000u else 400_000_000u
 
     private fun Viewer.withWidths() = copy(notes = ViewerNotes(listOf(widths("chant"), widths("modern"))))
 
@@ -184,7 +187,7 @@ class LineByLineTest {
     }
 
     @Test
-    fun theFirstVersionAndAllPagesShowTheChantAndTheSecondTheModern() {
+    fun allPagesShowEveryVersionsLinesOneAfterAnother() {
         val split = Fixture.viewer().copy(modernFromPage = 3u)
         show(split.withNotes())
         toggle()
@@ -193,8 +196,9 @@ class LineByLineTest {
             layout = layout.copy(viewerVersion = choice)
             compose.waitForIdle()
         }
-        assertEquals("All pages shows the chant", listOf(CHANT, MODERN, CHANT), opened.map { it.first })
-        assertEquals("only the file shown stays open", listOf(true, true, false), opened.map { it.second.closed })
+        assertEquals("All pages shows both", listOf(CHANT, MODERN, CHANT, MODERN), opened.map { it.first })
+        assertEquals("only the files shown stay open", listOf(true, true, false, false), opened.map { it.second.closed })
+        compose.onNodeWithContentDescription("Line 2 of 80").assertIsDisplayed()
 
         // The only one there is stands for the first version alone; the second shows its pages.
         opened.clear()
@@ -232,9 +236,9 @@ class LineByLineTest {
         layout = layout.copy(viewerVersion = VersionChoice.All)
         compose.waitForIdle()
         compose.onNodeWithText("All pages").assertIsDisplayed()
-        assertLines()
-        assertEquals(listOf(CHANT, MODERN, CHANT), opened.map { it.first })
-        assertTrue("only the file shown stays open", opened.dropLast(1).all { it.second.closed })
+        compose.onNodeWithContentDescription("Line 2 of 80").assertIsDisplayed()
+        assertEquals(listOf(CHANT, MODERN, CHANT, MODERN), opened.map { it.first })
+        assertTrue("only the files shown stay open", opened.dropLast(2).all { it.second.closed })
     }
 
     /** #132: the scan of a score drawn once shows its pages, also with Native notation on. */
@@ -786,38 +790,47 @@ class LineByLineTest {
         assertLines()
     }
 
+    /** Draw keeps the lines on screen, and what is drawn is kept with its line. */
     @Test
-    fun drawInTheLineViewShowsThePdf() {
+    fun drawInTheLineViewDrawsOnTheLines() {
         show(inSet())
         toggle()
-        assertLines()
         compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
         compose.waitForIdle()
-        assertPdf(1)
+        assertLines()
         compose.onNode(drawingDone).assertIsDisplayed()
-        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
-        menu()
-        switch.assertIsOff()
+        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertDoesNotExist()
+        compose.onNodeWithTag("page-200000002").performTouchInput { swipe(Offset(width * 0.3f, height * 0.5f), Offset(width * 0.6f, height * 0.6f)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("drawings-200000002").assertExists()
+        compose.onNode(drawingDone).performClick()
+        val saved = actions.filterIsInstance<Action.SaveScoreOverlay>().single().overlay
+        assertEquals(200_000_002u, saved.pages.single().page)
+
+        // Saved, they show on the lines, with the bar's Hide drawings.
+        shown = inSet().copy(overlay = saved)
+        compose.waitForIdle()
+        assertLines()
+        compose.onNodeWithTag("drawings-200000002").assertExists()
+        compose.onNodeWithContentDescription("Hide drawings").performClick()
+        compose.onNodeWithTag("drawings-200000002").assertDoesNotExist()
     }
 
-    /** #161: drawing works on any score's PDF, but the lines stay without it: Draw shows the PDF. */
+    /** Marks on lines do not send the score to its PDF. */
     @Test
-    fun line_by_line_still_has_no_draw() {
-        show(Fixture.viewer().withNotes())
-        toggle()
+    fun marksOnLinesOpenLineByLine() {
+        layout = layout.copy(nativeNotation = true)
+        show(inSet().copy(overlay = drawnOn.copy(pages = drawnOn.pages.map { it.copy(page = 200_000_001u) })))
         assertLines()
-        compose.onNode(drawingDone).assertDoesNotExist()
-        compose.onNodeWithTag("drawings-0").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Draw").assertIsEnabled().performClick()
-        compose.waitForIdle()
-        assertPdf(1)
-        compose.onNode(drawingDone).assertIsDisplayed()
-        compose.onNodeWithText("Drawing is on the PDF, so it is shown").assertIsDisplayed()
+        compose.onNodeWithTag("drawings-200000001").assertExists()
     }
 
     /** #137: the cue is a raised card in the app's colours, so it reads on the white page in light and dark. */
     @Test
     fun theDrawCueReadsOnTheWhitePage() {
+        // Drawing starts on the PDF while the lines are still opening.
+        val opening = CompletableDeferred<Unit>()
+        hold = { if (it == CHANT) opening.await() }
         show(inSet())
         for (scheme in listOf(false, true)) {
             dark = scheme
@@ -830,10 +843,11 @@ class LineByLineTest {
             compose.onNode(drawingDone).performClick()
             compose.mainClock.advanceTimeBy(3000)
         }
+        opening.complete(Unit)
     }
 
     @Test
-    fun drawingToolsAreOffInNotes() {
+    fun drawingsOnThePdfAreNotOnTheLines() {
         val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
         show(inSet().copy(overlay = Overlay(Fixture.rows[0].noteKey, listOf(PageOverlay(0u, listOf(stroke), emptyList())))))
         compose.onNodeWithContentDescription("Draw").performClick()

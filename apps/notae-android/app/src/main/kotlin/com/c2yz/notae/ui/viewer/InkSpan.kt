@@ -3,6 +3,7 @@ package com.c2yz.notae.ui.viewer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
+import com.c2yz.notae.core.Overlay
 import com.c2yz.notae.platform.PageSource
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,14 @@ internal suspend fun inkSpan(source: PageSource, index: Int): ClosedFloatingPoin
     } catch (_: OutOfMemoryError) {
         WHOLE_PAGE
     }
+}
+
+/** This part of page [page]'s height, grown to hold the marks [overlay] has there. */
+internal fun ClosedFloatingPointRange<Float>.with(overlay: Overlay?, page: Int): ClosedFloatingPointRange<Float> {
+    val marks = overlay?.pages?.firstOrNull { it.page == page.toUInt() } ?: return this
+    val ys = marks.strokes.flatMap { it.points.filterIndexed { i, _ -> i % 2 == 1 } } + marks.texts.flatMap { listOf(it.y, it.y + 2 * it.size) }
+    if (ys.isEmpty()) return this
+    return minOf(start, ys.min() - INK_MARGIN).coerceIn(0f, 1f)..maxOf(endInclusive, ys.max() + INK_MARGIN).coerceIn(0f, 1f)
 }
 
 private fun inkSpan(page: ImageBitmap): ClosedFloatingPointRange<Float> {

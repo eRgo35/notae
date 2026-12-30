@@ -1,7 +1,9 @@
 package com.c2yz.notae.ui.viewer
 
+import com.c2yz.notae.platform.LibraryTextReader
 import org.json.JSONException
 import org.json.JSONObject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
 /** A bar on a line of a drawing: its number and where it runs, as fractions of the line's page width. */
@@ -16,7 +18,7 @@ internal data class BarPlace(val line: Int, val from: Float, val to: Float) {
  * A drawing's bar map (`modern-<width>.bars.json`, docs/package-format.md "Bar maps"): the bars of each line, left to
  * right. A bar split by a line break is on both lines with the same number.
  */
-internal class BarMap(private val lines: List<List<BarSpan>>) {
+internal class BarMap(internal val lines: List<List<BarSpan>>) {
     /** The bar at [x], a fraction of line [line]'s width: the one whose span holds it, else the nearest; null on a line without bars. */
     fun barAt(line: Int, x: Float): Int? {
         val bars = lines.getOrNull(line).orEmpty()
@@ -28,6 +30,19 @@ internal class BarMap(private val lines: List<List<BarSpan>>) {
         lines.forEachIndexed { line, bars -> bars.firstOrNull { it.bar == bar }?.let { return BarPlace(line, it.from, it.to) } }
         return null
     }
+}
+
+/** The bar maps of drawings shown one after another, each with its lines' count, as one; a drawing without one has no bars. */
+internal fun joinBarMaps(maps: List<Pair<BarMap?, Int>>): BarMap =
+    BarMap(maps.flatMap { (map, count) -> List(count) { map?.lines?.getOrNull(it).orEmpty() } })
+
+/** The bar map in the library's file [path]; null when it is missing or not one. */
+internal suspend fun readBarMap(readText: LibraryTextReader, treeUri: String, path: String): BarMap? = try {
+    parseBarMap(readText(treeUri, path))
+} catch (failure: CancellationException) {
+    throw failure
+} catch (_: Exception) {
+    null
 }
 
 /** A bar map from its file's [text]; null for anything that is not one. */

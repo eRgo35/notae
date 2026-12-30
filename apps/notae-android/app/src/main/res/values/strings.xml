@@ -558,6 +558,7 @@
     <string name="drawings_show">Show drawings</string>
     <string name="drawings_hide">Hide drawings</string>
     <string name="draw_clear_question">Clear this page\'s drawings?</string>
+    <string name="draw_clear_lines_question">Clear all drawings on these lines?</string>
     <string name="draw_clear">Clear</string>
     <string name="draw_add_text">Add text</string>
     <string name="draw_add">Add</string>

@@ -50,8 +50,8 @@ import kotlinx.coroutines.flow.collectLatest
 /** The piece a viewer shows: the set item (a set may hold the same score twice), else the score. */
 internal val Viewer.piece: String get() = row.itemId ?: row.noteKey
 
-/** The score has marks drawn by hand, which are on its pages. */
-internal val Viewer.handDrawn: Boolean get() = overlay?.pages?.any { it.strokes.isNotEmpty() || it.texts.isNotEmpty() } == true
+/** The score has marks drawn by hand on its pages, which line by line does not show, and none on its lines. */
+internal val Viewer.handDrawn: Boolean get() = overlay?.let { it.onPages && !it.onLines } == true
 
 /** The score has native notation. */
 internal val Viewer.hasLines: Boolean get() = notes?.byVersion.orEmpty().isNotEmpty()
@@ -90,17 +90,19 @@ internal class SetColumnState(piece: String? = null, row: Int = 0, rows: Int = 0
     }
 }
 
-/** A piece's files, open: its pages, or its lines drawn for [file] with their bar map; or why they could not be. */
+/** A piece's files, open: its pages, or its lines (a [LineSheet]) with their bar map; or why they could not be. */
 internal class OpenSheet(
     val pages: PageSource?,
-    val file: LineFile?,
     val bars: BarMap?,
     val error: String?,
     /** The part of each page's height to show, or null for whole pages. */
     val spans: List<ClosedFloatingPointRange<Float>>? = null,
 ) {
-    /** The index in the PDF of the page [index] shown. */
-    fun pdfIndex(index: Int): Int = (pages as? PageRange)?.pdfIndex(index) ?: index
+    /** Its lines, when it shows them. */
+    val lines: LineSheet? get() = pages as? LineSheet
+
+    /** The page number marks on the page or line [index] shown are kept under. */
+    fun markPage(index: Int): Int = lines?.markPage(index) ?: (pages as? PageRange)?.pdfIndex(index) ?: index
 }
 
 /** What a [SetColumn] shows its pieces with. */
@@ -111,6 +113,8 @@ internal class ColumnLook(
     val linesZoom: Float,
     val windowDp: Float,
     val whitePaper: Boolean,
+    /** The piece being drawn on, which keeps the lines it has until that is over. */
+    val drawing: String?,
 )
 
 /**
@@ -144,7 +148,7 @@ internal fun SetColumn(
     val sheets = remember { mutableStateMapOf<String, OpenSheet>() }
     for (piece in pieces) {
         key(piece.piece) {
-            val sheet = rememberSheet(piece, look, wholeWidth && !piece.handDrawn, open, readText) { onLinesFailed(piece) }
+            val sheet = rememberSheet(piece, look, wholeWidth, open, readText) { onLinesFailed(piece) }
             SideEffect { if (sheet != null && sheets[piece.piece] !== sheet) sheets[piece.piece] = sheet }
             DisposableEffect(Unit) { onDispose { sheets.remove(piece.piece) } }
         }
@@ -166,7 +170,7 @@ internal fun SetColumn(
     val shown = pieces.subList(from, to + 1)
     val parts = shown.map { piece ->
         val sheet = sheets.getValue(piece.piece)
-        val sheetLook = sheet.file?.let { file ->
+        val sheetLook = sheet.lines?.files?.firstOrNull()?.let { file ->
             val width = sheet.pages?.takeIf { it.pageCount > 0 }?.pageWidthPoints(0) ?: 0f
             LINES_LOOK.copy(
                 lineDp = linePageDp(file, width, look.windowDp, look.linesZoom) ?: 0f,
@@ -183,7 +187,7 @@ internal fun SetColumn(
             sheetLook,
             heading = place?.takeIf { it.position > 1u }?.let { { PieceRule(it.position.toInt(), it.total.toInt(), piece.row.title) } },
             message = sheet.error?.let { stringResource(R.string.viewer_cannot_open, it) },
-            spans = sheet.spans.takeIf { only == null },
+            spans = sheet.spans,
         ) { index -> overlay(piece, sheet, index) }
     }
     val live by rememberUpdatedState(parts)
@@ -312,40 +316,43 @@ private fun rememberSheet(viewer: Viewer, look: ColumnLook, trim: Boolean, open:
         pdf?.let { source -> if (versions.isEmpty()) source else PageRange(source, version?.let { versions[it].pages } ?: List(source.pageCount) { it }) }
     }
     var tooWideFiles by remember(score) { mutableStateOf(emptySet<String>()) }
-    val files = viewer.notes?.takeIf { pdf != null }?.byVersion?.getOrNull(if (versions.isNotEmpty()) version ?: 0 else 0).orEmpty().filterNot { it.path in tooWideFiles }
-    val wanted = if (look.linesOn(viewer)) pickLineFile(files, lineRoomDp(look.windowDp), look.linesZoom) else null
+    val drawings = viewer.notes.takeIf { pdf != null }.drawingsOf(if (versions.isEmpty()) 0 else version, tooWideFiles)
     var lines by remember(score) { mutableStateOf<OpenSheet?>(null) }
+    val wanted = when {
+        !look.linesOn(viewer) -> emptyList()
+        look.drawing == viewer.piece -> lines?.lines?.files.orEmpty()
+        else -> pickLines(drawings, lineRoomDp(look.windowDp), look.linesZoom, viewer.overlay)
+    }
     LaunchedEffect(score, wanted) {
-        if (wanted == null) {
+        if (wanted.isEmpty()) {
             lines = null
             return@LaunchedEffect
         }
-        holdOpen({ open(viewer.uri, wanted.path) }, { opened ->
-            if (opened.pageCount > 0 && tooWide(wanted, opened.pageWidthPoints(0))) tooWideFiles = tooWideFiles + wanted.path else lines = OpenSheet(opened, wanted, null, null)
+        holdOpen({ LineSheet.open(wanted) { open(viewer.uri, it) } }, { opened ->
+            val wide = opened.tooWide()
+            if (wide.isEmpty()) lines = OpenSheet(opened, null, null) else tooWideFiles = tooWideFiles + wide.map { it.path }
         }) { onLinesFailed() }
     }
     val drawn = lines
-    val trimmed = pages?.takeIf { trim && wanted == null && it.pageCount <= MOST_TRIMMED }
+    val trimmed = pages?.takeIf { trim && wanted.isEmpty() && it.pageCount <= MOST_TRIMMED }
     val spans by produceState<Pair<PageSource, List<ClosedFloatingPointRange<Float>>>?>(null, trimmed) {
         value = trimmed?.let { source -> source to List(source.pageCount) { inkSpan(source, it) } }
     }
-    var bars by remember(score) { mutableStateOf<Pair<String, BarMap>?>(null) }
-    LaunchedEffect(drawn?.file) {
-        val path = drawn?.file?.bars ?: return@LaunchedEffect
-        try {
-            bars = parseBarMap(readText(viewer.uri, path))?.let { path to it }
-        } catch (failure: CancellationException) {
-            throw failure
-        } catch (_: Exception) {
-            bars = null
-        }
+    var bars by remember(score) { mutableStateOf<Pair<LineSheet, BarMap>?>(null) }
+    LaunchedEffect(drawn) {
+        val sheet = drawn?.lines ?: return@LaunchedEffect
+        bars = sheet.bars { readBarMap(readText, viewer.uri, it) }?.let { sheet to it }
     }
     val failed = error
     return when {
-        failed != null -> remember(failed) { OpenSheet(null, null, null, failed) }
-        wanted != null && drawn != null -> remember(drawn, bars) { OpenSheet(drawn.pages, drawn.file, bars?.takeIf { it.first == drawn.file?.bars }?.second, null) }
-        wanted == null && trimmed != null -> spans?.takeIf { it.first === trimmed }?.let { remember(it) { OpenSheet(trimmed, null, null, null, it.second) } }
-        wanted == null && pages != null -> remember(pages) { OpenSheet(pages, null, null, null) }
+        failed != null -> remember(failed) { OpenSheet(null, null, failed) }
+        wanted.isNotEmpty() && drawn != null -> remember(drawn, bars) { OpenSheet(drawn.pages, bars?.takeIf { it.first === drawn.lines }?.second, null) }
+        wanted.isEmpty() && trimmed != null -> spans?.takeIf { it.first === trimmed }?.let { ready ->
+            remember(ready, viewer.overlay) {
+                OpenSheet(trimmed, null, null, ready.second.mapIndexed { at, span -> span.with(viewer.overlay, (trimmed as? PageRange)?.pdfIndex(at) ?: at) })
+            }
+        }
+        wanted.isEmpty() && pages != null -> remember(pages) { OpenSheet(pages, null, null) }
         else -> null
     }
 }
