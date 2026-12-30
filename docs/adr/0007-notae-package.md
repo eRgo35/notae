@@ -81,7 +81,9 @@ place in the library. Scans had no text to search, and OCR on the device (ADR 00
 - The tool runs other programs (poppler, Tesseract, LilyPond, LuaLaTeX with Gregorio, qpdf) and names a missing one only
   when a command needs it; without qpdf, the drawings are kept uncompressed. `notae doctor` lists them all.
 - The line breaks are fixed on the PC, so a narrow phone shows smaller notes rather than shorter lines. Drawings belong
-  to the pages of the score's PDF and are not shown in the line-by-line view.
+  to the pages of the score's PDF and are not shown in the line-by-line view. (Amended 2026-12-30: lines have drawings
+  of their own, kept with the lines of the width they were made on; see
+  `docs/superpowers/specs/2026-12-30-drawing-on-lines-design.md`.)
 - The same library always gives the same package, byte for byte, so an update from a link fetches only what changed.
 - `notae unpack` does not give the maintainer's folder back: a package has no `Indeks.csv`, `notae.json` or `sources/`.
 - A library nobody prepares on a PC has no text for its scans. Titles, composers and tags can still be searched.

@@ -42,7 +42,8 @@ notation on (a `Skan` after `Cyfrowa`, say). **All pages**, and a score with few
 version 1's drawing. The core decides this once: the viewer's `notes.by_version` lists each version's drawings by its
 place, and both apps take the one for the version on screen. Old fields become `[Chant, Modern]` in that order, so line
 by line works as in 0.17.0; the schola's chant pieces, converted to `Chorał; Współczesny`, work the same. (Amended in
-0.18.0, #132: the first rule gave the modern drawing to every version after the first.)
+0.18.0, #132: the first rule gave the modern drawing to every version after the first. Amended 2026-12-30: All pages
+shows every version's drawing, one after another; see `2026-12-30-drawing-on-lines-design.md`.)
 
 **Schola.** A script in the schola repository fills `Wersje`: a PDF with a scan of the same name in `skany/` and more
 pages than the scan gets `Cyfrowa: 1-k; Skan: k+1-n`, the scan being the last pages; a chant piece 6xx with

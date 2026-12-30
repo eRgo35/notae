@@ -12,6 +12,7 @@ The hand-written release notes for each version live in
 ### Added
 
 - Android and web: sets are put in your own order by holding a card and dragging it, and a set can be archived: it moves under an Archive heading that folds.
+- Android and web: Draw works line by line. The pen, the highlighter, the eraser and text go on the lines themselves, a mark may run over several lines, and Hide drawings hides them. They stay with their lines: a score with them keeps the line width they were made on, on every device, and black shows in the colour of the notes. Drawings on the PDF stay on the PDF.
 - Android and web: Cancel (✕) in the selection bar ends selecting.
 - Android: pulling down says how it went: up to date, updated, no connection; while the library downloads, the ring shows the percentage.
 - Android and web: Settings › Library shows which release of the library this is, for example 2026123001, the first one of that day. `notae build` counts them.
@@ -26,6 +27,8 @@ The hand-written release notes for each version live in
 
 ### Fixed
 
+- Android and web: All pages line by line shows every version of a score, the chant and then the modern notation, and not only the first.
+- Android: in a set read line by line, a page drawn on by hand no longer brings its blank top and bottom along.
 - Android: the choices of a settings row open at its end, under the value, and not at the start of the row.
 
 ## [0.28.0] - 2026-12-30
