@@ -60,12 +60,13 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 <!-- roadmap:start: written by scripts/roadmap.sh from the open milestones; edit those, not this part. -->
 
-## Next: 0.28.0
+## Next: 0.29.0
 
-2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/37)).
+4 of 4 done ([milestone](https://github.com/eRgo35/notae/milestone/38)).
 
-- [x] [#262](https://github.com/eRgo35/notae/issues/262) Library: the large title skips as it folds into its bar
-- [x] [#263](https://github.com/eRgo35/notae/issues/263) Sets: reorder pieces by holding and dragging their tiles in the grid
+- [x] [#264](https://github.com/eRgo35/notae/issues/264) Line by line: All pages shows only the first version's notation
+- [x] [#265](https://github.com/eRgo35/notae/issues/265) Line by line: draw, highlight, erase and write on the lines
+- [x] [#266](https://github.com/eRgo35/notae/issues/266) Sets: order and archive set cards; reorder a set's pieces on the web by dragging
 
 ## Later
 
