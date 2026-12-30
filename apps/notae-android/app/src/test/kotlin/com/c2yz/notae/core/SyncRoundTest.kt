@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.io.IOException
 import java.time.Duration
@@ -85,6 +86,25 @@ class SyncRoundTest {
         io.runAll()
 
         assertEquals(listOf("GET"), requests)
+    }
+
+    /** Pulled again and again, the servers are asked once every five seconds. */
+    @Test
+    fun pulls_in_quick_succession_ask_the_server_once() {
+        model.syncCreate(SERVER)
+        io.runAll()
+        requests.clear()
+
+        repeat(4) {
+            model.refresh()
+            io.runAll()
+        }
+        assertEquals(listOf("GET"), requests)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        model.refresh()
+        io.runAll()
+        assertEquals(listOf("GET", "GET"), requests)
     }
 
     /** Without sync, a pull does the rest and says nothing about sync. */

@@ -1,6 +1,7 @@
 package com.c2yz.notae.core
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.AndroidViewModel
@@ -493,16 +494,25 @@ class NotaeViewModel internal constructor(
     fun syncDecodeQr(gray: ByteArray, width: Int, height: Int): QrPayload? =
         core.syncDecodeQr(gray, width.toUInt(), height.toUInt())
 
-    /** The library pulled down: a library from a link asks it for a newer ZIP, a folder is scanned; then sync runs. */
+    /** When a pull last asked the servers, on the clock that only counts up; null before the first. */
+    private var askedAt: Long? = null
+
+    /**
+     * The library pulled down: a library from a link asks it for a newer ZIP, a folder is scanned; then sync runs. A pull
+     * within [PULL_INTERVAL_MS] of the last one that asked the servers asks them nothing: that answer still stands.
+     */
     fun refresh() {
+        val now = SystemClock.elapsedRealtime()
+        val ask = askedAt.let { it == null || now - it >= PULL_INTERVAL_MS }
+        if (ask) askedAt = now
         if (linkStore.load() != null) {
-            checkLink(manual = true)
+            if (ask) checkLink(manual = true)
         } else if (!snapshot.value.banner.busy) {
             // A result still showing would hold the scan back.
             if (!snapshot.value.rescanEnabled) dispatch(Action.AcknowledgeOperation)
             dispatch(Action.Rescan)
         }
-        syncNow()
+        if (ask) syncNow()
     }
 
     /** Sync now, on the user's request. */
@@ -666,6 +676,9 @@ class NotaeViewModel internal constructor(
 
         /** How long a local change waits for more before they are synced together. */
         const val SYNC_SOON_MS = 5_000L
+
+        /** How long after a pull asked the servers the next pull may ask them again. */
+        const val PULL_INTERVAL_MS = 5_000L
         const val TAG = "Notae"
 
         /** All a link's server learns about the app: its name and version. */
