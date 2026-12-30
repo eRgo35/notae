@@ -27,7 +27,7 @@ Demo content, if you rebuild it by hand:
 - Favorites: Adeste fideles, Old Hundredth, Silent Night, Veni Emmanuel, Gaudete.
 - Set **Christmas Midnight Mass**, 24 Dec 2026: 1. Adeste fideles, 2. Puer natus in Bethlehem, 3. Silent Night (set note "Verse 2: sopranos only, a little slower."), 4. text note "Homily", 5. Gaudete.
 - Search screenshot query: `gott`.
-- Line by line screenshot: open a score, then **Page layout and size → Line by line** (Ein feste Burg on the tablet, Silent Night on the phone).
+- Line by line screenshot: open a score, then **Page layout and size → Line by line** (Silent Night), then **Draw**: a highlight, a red circle and the text `softly`.
 
 ## Capture
 
