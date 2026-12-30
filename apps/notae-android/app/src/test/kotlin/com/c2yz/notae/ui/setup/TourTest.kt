@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,7 +28,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
-import kotlin.math.abs
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Screen
 import com.c2yz.notae.nav.NotaeNavDisplay
@@ -73,8 +73,11 @@ class TourTest {
         compose.assertClickTargetsAtLeast48dp(density)
     }
 
+    /** Next is a round button named for TalkBack; the others show their words. */
+    private fun button(text: String) = compose.onNode(hasText(text) or hasContentDescription(text))
+
     private fun click(text: String) {
-        compose.onNodeWithText(text).performClick()
+        button(text).performClick()
         compose.waitForIdle()
     }
 
@@ -132,40 +135,37 @@ class TourTest {
         }
     }
 
-    /** The last card: only the dots and one full-width Done (no Skip, no Next). */
+    /** The last card: only the dots and the button that starts the app, grown from Next (no Skip, no Next). */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun the_last_card_has_one_full_width_done() {
+    fun next_grows_into_lets_go_on_the_last_card() {
         show()
 
         repeat(3) { click("Next") }
-        compose.onNodeWithText("Next").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Next").assertDoesNotExist()
         compose.onNodeWithText("Skip").assertDoesNotExist()
-        val window = compose.onRoot().getBoundsInRoot()
-        val done = compose.onNodeWithText("Done").getBoundsInRoot()
-        assertTrue("Done $done spans the window $window", done.width >= window.width - 48.dp)
-        click("Done")
+        val done = compose.onNodeWithText("Let’s go!").getBoundsInRoot()
+        assertTrue("Let’s go $done is wider than Next was", done.width > 100.dp)
+        click("Let’s go!")
 
         assertEquals(1, finished)
     }
 
-    /** Skip at the start, the dots in the middle, Next at the end: one bar at the bottom. */
+    /** The dots at the start, then Skip, Next at the end: one row at the bottom. */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun skip_dots_and_next_share_the_bottom_bar() {
+    fun dots_skip_and_next_share_the_bottom_row() {
         show()
 
         val window = compose.onRoot().getBoundsInRoot()
-        val skip = compose.onNodeWithText("Skip").getBoundsInRoot()
+        val skip = button("Skip").getBoundsInRoot()
         val dots = compose.onNodeWithContentDescription("Card 1 of 4").getBoundsInRoot()
-        val next = compose.onNodeWithText("Next").getBoundsInRoot()
-        assertTrue("Skip $skip before the dots $dots", skip.right <= dots.left)
-        assertTrue("the dots $dots before Next $next", dots.right <= next.left)
+        val next = button("Next").getBoundsInRoot()
+        assertTrue("the dots $dots before Skip $skip", dots.right <= skip.left)
+        assertTrue("Skip $skip before Next $next", skip.right <= next.left)
         for ((name, part) in listOf("Skip" to skip, "dots" to dots, "Next" to next)) {
             assertTrue("$name $part in the bottom quarter of $window", part.top >= window.bottom - window.height / 4)
         }
-        val middle = (dots.left + dots.right) / 2
-        assertTrue("the dots $dots centred in $window", abs((middle - (window.left + window.right) / 2).value) < 2f)
     }
 
     @Test
@@ -190,9 +190,9 @@ class TourTest {
 
         click("Next")
         compose.onNodeWithText("Skip").assertInsideWindow(compose)
-        compose.onNodeWithText("Next").assertInsideWindow(compose)
+        button("Next").assertInsideWindow(compose)
         repeat(2) { click("Next") }
-        compose.onNodeWithText("Done").assertInsideWindow(compose)
+        compose.onNodeWithText("Let’s go!").assertInsideWindow(compose)
     }
 
     /** A phone on its side: every card's picture sits above the bottom bar and inside the window (device check #6). */
@@ -202,10 +202,10 @@ class TourTest {
         show()
 
         repeat(4) { card ->
-            val bar = compose.onNodeWithText(if (card < 3) "Dalej" else "Gotowe").getBoundsInRoot()
+            val bar = button(if (card < 3) "Dalej" else "Zaczynamy!").getBoundsInRoot()
             val picture = compose.onNodeWithTag(TOUR_PICTURE_TAGS[card]).getBoundsInRoot()
             val dots = compose.onNodeWithContentDescription("Karta ${card + 1} z\u00A04").getBoundsInRoot()
-            assertTrue("card ${card + 1}: the picture $picture above the bar $bar", picture.bottom <= bar.top)
+            assertTrue("card ${card + 1}: the picture $picture above or beside the bar $bar", picture.bottom <= bar.top || picture.right <= bar.left)
             assertTrue("card ${card + 1}: the picture $picture inside the window", picture.top >= 0.dp)
             assertTrue("card ${card + 1}: the dots $dots above or beside the bar $bar", dots.bottom <= bar.bottom)
             if (card < 3) click("Dalej")
