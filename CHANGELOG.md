@@ -9,6 +9,24 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Added
+
+- Android and web: sets are put in your own order by holding a card and dragging it, and a set can be archived: it moves under an Archive heading that folds.
+- Android and web: Cancel (✕) in the selection bar ends selecting.
+- Android: pulling down says how it went: up to date, updated, no connection; while the library downloads, the ring shows the percentage.
+- Web: an open set is put in order by holding and dragging its tiles in the grid, as on Android.
+
+### Changed
+
+- Android and web: Add in an open set is the floating button, as in the other sections.
+- Android and web: the first-run tour has a new look, and ends with "Let's go!".
+- Android and web: View and Sort in the ⋮ menu slide in instead of jumping.
+- Android: pulling down asks the servers at most once every five seconds.
+
+### Fixed
+
+- Android: the choices of a settings row open at its end, under the value, and not at the start of the row.
+
 ## [0.28.0] - 2026-12-30
 
 See [`docs/release-notes/v0.28.0.md`](docs/release-notes/v0.28.0.md).
