@@ -1248,6 +1248,9 @@ impl CoreState {
             Action::SetLibraryView { view } => log_prefs(model.set_library_view(view)),
             Action::SetScoreSort { sort } => log_prefs(model.set_score_sort(sort)),
             Action::SetSetsSort { sort } => log_prefs(model.set_sets_sort(sort)),
+            Action::SetSetsArchiveCollapsed { collapsed } => {
+                log_prefs(model.set_sets_archive_collapsed(collapsed));
+            }
             Action::SelectComposerFilter { name } => log_prefs(model.select_composer_filter(name)),
             Action::SelectLibrarySection { index } => {
                 log_prefs(model.select_library_section(index));
@@ -1454,6 +1457,12 @@ impl CoreState {
                 self.set_dialog = None;
             }
             Action::DeleteSet { set_id } => model.request_delete_set(&set_id),
+            Action::ArchiveSet { set_id, archived } => model.archive_set(&set_id, archived),
+            Action::MoveSet { set_id, delta } => model.move_set(&set_id, SetMove::By(delta)),
+            Action::MoveSetTo { set_id, index } => {
+                let index = usize::try_from(index).unwrap_or(usize::MAX);
+                model.move_set(&set_id, SetMove::To(index));
+            }
             Action::ConfirmDeleteSet => model.confirm_delete_set(),
             Action::CancelDeleteSet => model.cancel_delete_set(),
             Action::AddToSet { note_key } => model.add_to_set_requested(&note_key),

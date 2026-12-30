@@ -92,6 +92,9 @@ pub struct Set {
     pub items: Vec<SetItem>,
     /// The id of the item opened last.
     pub last_opened_item: Option<String>,
+    /// Put away into the Sets section's archive.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
 }
 
 impl Set {
@@ -294,12 +297,13 @@ impl SetStore {
     }
 
     /// Sets in the order `sort` gives: most recently modified first, ties by name; by name,
-    /// ignoring case; or by date, newest first, then by name, with undated sets last.
+    /// ignoring case; or by date, newest first, then by name, with undated sets last. The user's own
+    /// order is [`SetStore::sets_in`]'s; here it is the most recently modified first.
     #[must_use]
     pub fn sets_by(&self, sort: SetsSort) -> Vec<&Set> {
         let mut sets: Vec<&Set> = self.sets.iter().collect();
         match sort {
-            SetsSort::Edited => sets.sort_by(|a, b| {
+            SetsSort::Edited | SetsSort::Custom => sets.sort_by(|a, b| {
                 b.modified
                     .cmp(&a.modified)
                     .then_with(|| a.name.cmp(&b.name))
@@ -313,6 +317,20 @@ impl SetStore {
                 )
             }),
         }
+        sets
+    }
+
+    /// Sets in the user's own `order`, a list of ids. Sets it does not have (new ones) come first,
+    /// most recently modified first.
+    #[must_use]
+    pub fn sets_in(&self, order: &[String]) -> Vec<&Set> {
+        let mut sets = self.sets_by(SetsSort::Edited);
+        sets.sort_by_key(|set| {
+            order
+                .iter()
+                .position(|id| *id == set.id)
+                .map_or(0, |place| place + 1)
+        });
         sets
     }
 
@@ -364,6 +382,7 @@ impl SetStore {
             modified_ms: crate::clock::unix_now_ms(),
             items: Vec::new(),
             last_opened_item: None,
+            archived: false,
         });
         id
     }
@@ -377,6 +396,20 @@ impl SetStore {
         set.date = fields.date;
         set.notes = fields.notes;
         set.modified = now;
+        set.modified_ms = crate::clock::unix_now_ms();
+        true
+    }
+
+    /// Puts the set into the archive or back; its edited time does not change. False if the set does
+    /// not exist or is there already.
+    pub fn archive(&mut self, id: &str, archived: bool) -> bool {
+        let Some(set) = self.get_mut(id) else {
+            return false;
+        };
+        if set.archived == archived {
+            return false;
+        }
+        set.archived = archived;
         set.modified_ms = crate::clock::unix_now_ms();
         true
     }

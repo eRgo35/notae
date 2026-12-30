@@ -410,6 +410,8 @@ pub struct SetCard {
     pub previews: Vec<Option<String>>,
     /// A piece in the set has drawings, so Share offers "Include drawings".
     pub has_drawings: bool,
+    /// In the archive: these cards come after all the others.
+    pub archived: bool,
 }
 
 /// When a set was last edited ([`text::Edited`]).
@@ -935,6 +937,8 @@ pub struct LayoutPrefs {
     pub score_sort: ScoreSort,
     /// How the Sets section orders its cards ([`Snapshot::set_cards`]).
     pub sets_sort: SetsSort,
+    /// Whether the archive among the set cards is folded.
+    pub sets_archive_collapsed: bool,
     /// The sidebar is collapsed in portrait.
     pub sidebar_collapsed_portrait: bool,
     /// The sidebar is collapsed in landscape.
@@ -1114,6 +1118,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
     let set_cards = browse::set_cards(
         model.sets(),
         model.ui_prefs().sets_sort,
+        &model.ui_prefs().sets_order,
         crate::clock::unix_now(),
     );
     let library_keys = model.library_keys();
@@ -1242,6 +1247,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                     notes: count(card.notes),
                     edited: card.edited.into(),
                     has_drawings,
+                    archived: card.archived,
                 }
             })
             .collect(),
@@ -1297,6 +1303,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
             library_view: model.library_view(),
             score_sort: prefs.score_sort,
             sets_sort: prefs.sets_sort,
+            sets_archive_collapsed: prefs.sets_archive_collapsed,
             sidebar_collapsed_portrait: prefs.sidebar_collapsed_portrait,
             sidebar_collapsed_landscape: prefs.sidebar_collapsed_landscape,
             open_scores_in: prefs.open_scores_in,

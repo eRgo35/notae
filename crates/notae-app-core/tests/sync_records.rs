@@ -114,6 +114,7 @@ fn set(id: &str, name: &str, modified_ms: i64) -> Set {
             title: None,
         }],
         last_opened_item: None,
+        archived: false,
     }
 }
 
@@ -980,4 +981,32 @@ fn relinking_score_marks_tombstones_the_old_key() {
         *log.0.lock().expect("the log"),
         vec![(Kind::Drawing, format!("score:{}", key('a')))]
     );
+}
+
+#[test]
+fn the_order_of_the_sets_syncs_and_an_older_app_does_not_clear_it() {
+    let mut device = Device::new();
+    device.prefs.sets_order = vec!["b".to_owned(), "a".to_owned()];
+    device.prefs.settings_modified = 10;
+    let data = |device: &mut Device| {
+        let records = device.stores().local_records(&SyncKinds::default());
+        records
+            .into_iter()
+            .find(|record| record.kind == Kind::Settings)
+            .expect("settings")
+            .data
+    };
+    let sent = data(&mut device);
+
+    let mut other = Device::new();
+    let pulled = Envelope::new(Kind::Settings, "settings", 10, sent.clone());
+    assert_eq!(other.stores().apply(&pulled).changed, Changed::PREFS);
+    assert_eq!(other.prefs.sets_order, ["b", "a"]);
+
+    let mut old = sent;
+    old.as_object_mut().expect("object").remove("sets_order");
+    let pulled = Envelope::new(Kind::Settings, "settings", 20, old);
+    other.stores().apply(&pulled);
+    assert_eq!(other.prefs.settings_modified, 20);
+    assert_eq!(other.prefs.sets_order, ["b", "a"]);
 }

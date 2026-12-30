@@ -56,6 +56,8 @@ pub enum SetsSort {
     Name,
     /// By the set's date, newest first; sets without a date last.
     Date,
+    /// The order the user dragged them into ([`UiPrefs::sets_order`]).
+    Custom,
 }
 
 impl SetsSort {
@@ -64,6 +66,7 @@ impl SetsSort {
             Self::Edited => "edited",
             Self::Name => "name",
             Self::Date => "date",
+            Self::Custom => "custom",
         }
     }
 
@@ -72,6 +75,7 @@ impl SetsSort {
             "edited" => Some(Self::Edited),
             "name" => Some(Self::Name),
             "date" => Some(Self::Date),
+            "custom" => Some(Self::Custom),
             _ => None,
         }
     }
@@ -323,6 +327,10 @@ pub struct UiPrefs {
     pub score_sort: ScoreSort,
     /// How the Sets section orders its set cards.
     pub sets_sort: SetsSort,
+    /// The ids of the sets in the user's own order, for [`SetsSort::Custom`].
+    pub sets_order: Vec<String>,
+    /// Whether the Sets section's archive is folded.
+    pub sets_archive_collapsed: bool,
     /// Index into the library layout's sections that All and a composer's scores are narrowed
     /// to; `None` shows every score. Kept as chosen: a layout that lacks the index shows every
     /// score ([`crate::ui::UiModel::library_section`]).
@@ -389,6 +397,8 @@ impl Default for UiPrefs {
             library_view_chosen: false,
             score_sort: ScoreSort::Number,
             sets_sort: SetsSort::Edited,
+            sets_order: Vec::new(),
+            sets_archive_collapsed: false,
             library_section: None,
             sidebar_collapsed_portrait: true,
             sidebar_collapsed_landscape: false,
@@ -553,6 +563,10 @@ impl UiPrefs {
                         .tag()
                         .clone_into(&mut prefs.language);
                 }
+                "sets_order" => {
+                    prefs.sets_order = serde_json::from_str(value).unwrap_or_default();
+                }
+                "sets_archive_collapsed" => prefs.sets_archive_collapsed = value == "true",
                 "settings_modified" => {
                     if let Ok(ms) = value.parse::<i64>() {
                         prefs.settings_modified = ms;
@@ -578,11 +592,14 @@ impl UiPrefs {
     #[must_use]
     pub fn to_text(&self) -> String {
         format!(
-            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nedge_taps={}\nnotation_size={}\npen_color={}\nhighlighter_color={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
+            "library_view={}\nlibrary_view_chosen={}\nscore_sort={}\nsets_sort={}\nsets_order={}\nsets_archive_collapsed={}\nlibrary_section={}\nsidebar_collapsed_portrait={}\nsidebar_collapsed_landscape={}\nsection={}\nselection={}\nopen_scores_in={}\nviewer_hint_shown={}\nstylus_seen={}\ntour_shown={}\nviewer_layout={}\nviewer_pages={}\nviewer_scale={}\nviewer_version={}\nnative_notation={}\nwhite_paper={}\nedge_taps={}\nnotation_size={}\npen_color={}\nhighlighter_color={}\nlanguage={}\nsettings_modified={}\nlast_export={}\n",
             self.library_view.key(),
             self.library_view_chosen,
             self.score_sort.key(),
             self.sets_sort.key(),
+            // On one line: JSON escapes line breaks.
+            serde_json::to_string(&self.sets_order).unwrap_or_default(),
+            self.sets_archive_collapsed,
             self.library_section
                 .map(|index| index.to_string())
                 .unwrap_or_default(),

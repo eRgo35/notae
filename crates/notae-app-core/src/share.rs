@@ -208,6 +208,7 @@ pub fn share_json(
 ) -> String {
     let mut shared = set.clone();
     shared.last_opened_item = None;
+    shared.archived = false;
     if !with_notes {
         for item in &mut shared.items {
             item.set_note = None;

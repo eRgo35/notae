@@ -708,3 +708,14 @@ fn tour_shown_round_trips_and_defaults_to_false() {
         "a prefs file without the key is due the tour"
     );
 }
+
+#[test]
+fn the_own_order_of_the_sets_and_the_folded_archive_are_kept() {
+    let prefs = UiPrefs {
+        sets_sort: SetsSort::Custom,
+        sets_order: vec!["b".to_owned(), "a,\n\"=".to_owned()],
+        sets_archive_collapsed: true,
+        ..UiPrefs::default()
+    };
+    assert_eq!(UiPrefs::from_text(&prefs.to_text()), prefs);
+}

@@ -92,6 +92,11 @@ pub enum Action {
         /// Recently edited, by name or by date.
         sort: SetsSort,
     },
+    /// The archive's header among the set cards: folds or unfolds it.
+    SetSetsArchiveCollapsed {
+        /// Folded.
+        collapsed: bool,
+    },
     /// The section chip of All, a composer's scores, Recent and Favorites.
     SelectLibrarySection {
         /// Index into [`LibraryLayout::sections`](super::LibraryLayout::sections); `None` shows
@@ -328,6 +333,28 @@ pub enum Action {
     DeleteSet {
         /// The set's id.
         set_id: String,
+    },
+    /// A set's Archive, or Unarchive.
+    ArchiveSet {
+        /// The set's id.
+        set_id: String,
+        /// Into the archive, or back among the others.
+        archived: bool,
+    },
+    /// Moves a set card some places within its group (the archived sets, or the others). The order
+    /// on show becomes the user's own ([`SetsSort::Custom`]).
+    MoveSet {
+        /// The set's id.
+        set_id: String,
+        /// Places to move; clamped to the group.
+        delta: i32,
+    },
+    /// A drag dropped a set card.
+    MoveSetTo {
+        /// The set's id.
+        set_id: String,
+        /// Its zero-based place within its group after the move; clamped to the group.
+        index: u32,
     },
     /// The confirmation's Delete.
     ConfirmDeleteSet,

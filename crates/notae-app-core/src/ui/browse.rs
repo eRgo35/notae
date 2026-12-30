@@ -538,15 +538,23 @@ pub struct SetCard {
     pub edited: Edited,
     /// Content keys of the set's first pieces (notes skipped, repeats kept), for the card's stack.
     pub preview_keys: Vec<String>,
+    /// In the archive.
+    pub archived: bool,
 }
 
 /// How many pieces a set card previews.
 const CARD_PREVIEWS: usize = 3;
 
-/// The folder cards of the Sets section, in the order `sort` gives. `now` is Unix seconds.
+/// The folder cards of the Sets section, in the order `sort` gives (`order` is the user's own, for
+/// [`SetsSort::Custom`]), the archived ones after all the others. `now` is Unix seconds.
 #[must_use]
-pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
-    sets.sets_by(sort)
+pub fn set_cards(sets: &SetStore, sort: SetsSort, order: &[String], now: u64) -> Vec<SetCard> {
+    let mut sorted = match sort {
+        SetsSort::Custom => sets.sets_in(order),
+        _ => sets.sets_by(sort),
+    };
+    sorted.sort_by_key(|set| set.archived);
+    sorted
         .into_iter()
         .map(|set| {
             let subtitle = set_subtitle(set);
@@ -567,6 +575,7 @@ pub fn set_cards(sets: &SetStore, sort: SetsSort, now: u64) -> Vec<SetCard> {
                     })
                     .take(CARD_PREVIEWS)
                     .collect(),
+                archived: set.archived,
             }
         })
         .collect()

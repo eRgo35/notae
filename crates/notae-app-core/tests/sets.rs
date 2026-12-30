@@ -4,8 +4,8 @@ use notae_app_core::favorites::PieceRef;
 use notae_app_core::operations::events::{OperationEvent, RescanSummary};
 use notae_app_core::sets::{ItemKind, SetFieldError, SetFields, SetStore, new_id};
 use notae_app_core::store_file::StoreFile;
-use notae_app_core::ui::UiModel;
 use notae_app_core::ui::search::SearchRow;
+use notae_app_core::ui::{SetMove, UiModel};
 use notae_app_core::ui_prefs::{ScoreSort, SetsSort};
 
 fn fields(name: &str) -> SetFields {
@@ -948,7 +948,7 @@ fn sets_sort_by_name() {
         names(&store.sets_by(SetsSort::Edited)),
         ["beta", "Gamma", "Alpha"]
     );
-    let cards = notae_app_core::ui::browse::set_cards(&store, SetsSort::Name, 40);
+    let cards = notae_app_core::ui::browse::set_cards(&store, SetsSort::Name, &[], 40);
     let card_names: Vec<&str> = cards.iter().map(|card| card.name.as_str()).collect();
     assert_eq!(card_names, ["Alpha", "beta", "Gamma"], "the cards follow");
 }
@@ -1211,4 +1211,88 @@ fn sort_items_stamps_modified_only_when_the_order_changes() {
     assert!(!store.sort_items(&set, 9, by_key), "already in order");
     assert_eq!(store.get(&set).unwrap().modified, 5);
     assert!(!store.sort_items("nope", 9, by_key));
+}
+
+/// The names of the set cards, in the order they show.
+fn card_names(model: &UiModel) -> Vec<String> {
+    let prefs = model.ui_prefs();
+    notae_app_core::ui::browse::set_cards(model.sets(), prefs.sets_sort, &prefs.sets_order, 40)
+        .into_iter()
+        .map(|card| card.name)
+        .collect()
+}
+
+/// A model with the sets A, B, C and D, sorted by name.
+fn four_sets(name: &str) -> (UiModel, Vec<String>) {
+    let mut store = SetStore::default();
+    let ids = ["A", "B", "C", "D"].map(|name| store.create(fields(name), 1));
+    let dir = std::env::temp_dir().join(format!("notae-four-sets-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("sets.json");
+    std::fs::write(&path, store.to_json()).expect("written");
+    let mut model = UiModel::new();
+    model.set_sets_path(path);
+    let _ = std::fs::remove_dir_all(dir);
+    model.set_sets_sort(SetsSort::Name).expect("saved");
+    (model, ids.to_vec())
+}
+
+#[test]
+fn a_moved_set_keeps_the_order_on_show_as_the_users_own() {
+    let (mut model, ids) = four_sets("move");
+    model.move_set(&ids[0], SetMove::To(2));
+    assert_eq!(card_names(&model), ["B", "C", "A", "D"]);
+    assert_eq!(model.ui_prefs().sets_sort, SetsSort::Custom);
+    model.move_set(&ids[3], SetMove::By(-9));
+    assert_eq!(card_names(&model), ["D", "B", "C", "A"]);
+    // Nowhere to go: nothing changes, and a sort chosen meanwhile stays.
+    model.set_sets_sort(SetsSort::Name).expect("saved");
+    model.move_set(&ids[0], SetMove::By(-1));
+    model.move_set("gone", SetMove::To(0));
+    assert_eq!(model.ui_prefs().sets_sort, SetsSort::Name);
+}
+
+#[test]
+fn a_set_the_order_does_not_know_comes_first() {
+    let (model, ids) = four_sets("unknown");
+    let order = [ids[2].clone(), "gone".to_owned(), ids[0].clone()];
+    let names: Vec<&str> = model
+        .sets()
+        .sets_in(&order)
+        .iter()
+        .map(|set| set.name.as_str())
+        .collect();
+    assert_eq!(names, ["B", "D", "C", "A"]);
+}
+
+#[test]
+fn archived_sets_come_last_and_are_ordered_among_themselves() {
+    let (mut model, ids) = four_sets("archive");
+    let edited = model.sets().get(&ids[0]).expect("set").modified;
+    model.archive_set(&ids[0], true);
+    model.archive_set(&ids[2], true);
+    assert_eq!(card_names(&model), ["B", "D", "A", "C"]);
+    let set = model.sets().get(&ids[0]).expect("set");
+    assert_eq!(set.modified, edited, "archiving is not an edit");
+    assert!(set.modified_ms > 0, "but it syncs");
+
+    model.move_set(&ids[2], SetMove::To(0));
+    assert_eq!(card_names(&model), ["B", "D", "C", "A"]);
+    // A move stops at its group's end.
+    model.move_set(&ids[1], SetMove::To(3));
+    assert_eq!(card_names(&model), ["D", "B", "C", "A"]);
+
+    model.archive_set(&ids[2], false);
+    assert_eq!(card_names(&model)[3], "A");
+}
+
+#[test]
+fn the_archive_flag_is_written_only_when_set() {
+    let mut store = SetStore::default();
+    let id = store.create(fields("Advent"), 1);
+    assert!(!store.to_json().contains("archived"));
+    assert!(store.archive(&id, true));
+    assert!(!store.archive(&id, true));
+    let text = store.to_json();
+    assert!(SetStore::from_json(&text).get(&id).expect("set").archived);
 }

@@ -618,6 +618,7 @@ fn a_set() -> Set {
             title: None,
         }],
         last_opened_item: None,
+        archived: false,
     }
 }
 

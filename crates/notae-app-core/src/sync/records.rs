@@ -138,6 +138,9 @@ struct SettingsData {
     viewer_version: Option<VersionChoice>,
     language: String,
     open_scores_in: OpenScoresIn,
+    /// Absent from an older app, and while the user has not ordered the sets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sets_order: Vec<String>,
 }
 
 /// The core's stores, borrowed for one step of a sync round.
@@ -239,6 +242,7 @@ impl SyncStores<'_> {
                 viewer_version: self.prefs.viewer_version.clone(),
                 language: self.prefs.language.clone(),
                 open_scores_in: self.prefs.open_scores_in,
+                sets_order: self.prefs.sets_order.clone(),
             });
             push(
                 Kind::Settings,
@@ -479,6 +483,7 @@ impl SyncStores<'_> {
             && settings.viewer_version == self.prefs.viewer_version
             && settings.language == self.prefs.language
             && settings.open_scores_in == self.prefs.open_scores_in
+            && (settings.sets_order.is_empty() || settings.sets_order == self.prefs.sets_order)
             && envelope.modified == self.prefs.settings_modified
         {
             return Applied::default();
@@ -489,6 +494,10 @@ impl SyncStores<'_> {
         self.prefs.viewer_version = settings.viewer_version;
         self.prefs.language = settings.language;
         self.prefs.open_scores_in = settings.open_scores_in;
+        // An older app sends none: the order here stands.
+        if !settings.sets_order.is_empty() {
+            self.prefs.sets_order = settings.sets_order;
+        }
         self.prefs.settings_modified = envelope.modified;
         Applied {
             changed: Changed::PREFS,

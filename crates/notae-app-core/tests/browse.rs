@@ -871,6 +871,7 @@ fn set_card_previews_skip_notes_and_stop_at_three() {
         set_cards(
             &store,
             notae_app_core::ui_prefs::SetsSort::Edited,
+            &[],
             NOV_1_2026,
         )[0]
         .preview_keys
@@ -1099,7 +1100,7 @@ fn a_composer_filter_on_all_opens_the_composers_scores() {
 #[test]
 fn set_cards_count_pieces_and_notes_apart() {
     let (store, _) = store_with(&[Some('a'), None, Some('b'), Some('c'), Some('d'), Some('e')]);
-    let cards = set_cards(&store, notae_app_core::ui_prefs::SetsSort::Edited, 20);
+    let cards = set_cards(&store, notae_app_core::ui_prefs::SetsSort::Edited, &[], 20);
     assert_eq!(
         (cards[0].count, cards[0].pieces, cards[0].notes),
         (6, 5, 1),

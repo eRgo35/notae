@@ -1238,7 +1238,7 @@ impl UiModel {
             return Vec::new();
         };
         let containing = self.sets.sets_containing(&open.key);
-        let cards = crate::ui::browse::set_cards(&self.sets, SetsSort::Edited, unix_now());
+        let cards = crate::ui::browse::set_cards(&self.sets, SetsSort::Edited, &[], unix_now());
         open.order
             .iter()
             .filter_map(|id| cards.iter().find(|card| card.id == id.as_str()))
@@ -1852,6 +1852,65 @@ impl UiModel {
             return Ok(());
         }
         self.ui_prefs.sets_sort = sort;
+        self.save_ui_prefs()
+    }
+
+    /// Moves a set among the set cards on show, within its group: the archived sets or the others. The
+    /// order on show becomes the user's own, and the section keeps it from then on.
+    pub fn move_set(&mut self, set_id: &str, to: SetMove) {
+        let prefs = &self.ui_prefs;
+        let cards = crate::ui::browse::set_cards(
+            &self.sets,
+            prefs.sets_sort,
+            &prefs.sets_order,
+            unix_now(),
+        );
+        let Some(archived) = cards.iter().find(|c| c.id == set_id).map(|c| c.archived) else {
+            return;
+        };
+        let (mut group, rest): (Vec<_>, Vec<_>) = cards
+            .into_iter()
+            .partition(|card| card.archived == archived);
+        let Some(from) = group.iter().position(|card| card.id == set_id) else {
+            return;
+        };
+        let last = group.len() - 1;
+        let to = match to {
+            SetMove::To(index) => index.min(last),
+            SetMove::By(delta) => from
+                .saturating_add_signed(isize::try_from(delta).unwrap_or(0))
+                .min(last),
+        };
+        if to == from {
+            return;
+        }
+        let card = group.remove(from);
+        group.insert(to, card);
+        self.ui_prefs.sets_order = group.into_iter().chain(rest).map(|card| card.id).collect();
+        self.ui_prefs.sets_sort = SetsSort::Custom;
+        self.ui_prefs.settings_modified = unix_now_ms();
+        if let Err(error) = self.save_ui_prefs() {
+            eprintln!("notae: cannot save the order of the sets: {error}");
+        }
+    }
+
+    /// Puts a set into the archive, or back among the others, and saves it.
+    pub fn archive_set(&mut self, set_id: &str, archived: bool) {
+        if self.sets.archive(set_id, archived) {
+            self.save_sets();
+        }
+    }
+
+    /// Folds or unfolds the archive and persists a change.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the preferences cannot be saved; the choice stays in effect.
+    pub fn set_sets_archive_collapsed(&mut self, collapsed: bool) -> std::io::Result<()> {
+        if self.ui_prefs.sets_archive_collapsed == collapsed {
+            return Ok(());
+        }
+        self.ui_prefs.sets_archive_collapsed = collapsed;
         self.save_ui_prefs()
     }
 
