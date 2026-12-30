@@ -22,7 +22,9 @@ afterEach(() => {
 });
 
 const button = (root: HTMLElement, name: string) =>
-  [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+  [...root.querySelectorAll('button')].find(
+    (b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name,
+  );
 
 const title = (dialog: HTMLDialogElement) =>
   document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent;
@@ -91,34 +93,33 @@ test('tour_four_cards_skip_finishes', () => {
   expect(sent).toEqual([{ type: 'TourFinished' }]);
 });
 
-test('One UI buttons: a flat Skip, the dots and a flat Next in one bar, and no Back button', () => {
+test('One UI buttons: the dots, a flat Skip and a round Next in one row, and no Back button', () => {
   const dialog = render([]);
   for (let i = 0; i < 3; i++) {
     expect(button(dialog, 'Back')).toBeUndefined();
     const bar = dialog.querySelector('.bottom')!;
     const skip = button(dialog, 'Skip')!;
     const nextButton = button(dialog, 'Next')!;
-    // In the bar, in this order: Skip, the dots, Next.
-    expect([...bar.children]).toEqual([skip, bar.querySelector('.dots'), nextButton]);
+    // In the row, in this order: the dots, Skip, Next.
+    expect([...bar.children]).toEqual([bar.querySelector('.dots'), skip, nextButton]);
     expect(skip.classList.contains('text')).toBe(true);
-    expect(nextButton.classList.contains('text')).toBe(true);
+    expect(nextButton.getBoundingClientRect().width).toBe(60);
     // The chevron is drawn, not spoken.
-    expect(nextButton.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(nextButton.querySelector('.arrow')?.getAttribute('aria-hidden')).toBe('true');
     next(dialog);
   }
   expect(button(dialog, 'Back')).toBeUndefined();
 });
 
-test('the last card has only the dots and one full-width Done', () => {
+test('the last card has only the dots and the button that starts the app', () => {
   const sent: Action[] = [];
   const dialog = render(sent);
   for (let i = 0; i < 3; i++) next(dialog);
   expect(button(dialog, 'Next')).toBeUndefined();
   expect(button(dialog, 'Skip')).toBeUndefined();
-  const done = button(dialog, 'Done')!;
+  const done = button(dialog, 'Let’s go!')!;
   expect(dialog.querySelector('.dots')).not.toBeNull();
-  const room = dialog.querySelector('.bottom')!.getBoundingClientRect();
-  expect(done.getBoundingClientRect().width).toBeGreaterThan(room.width * 0.6);
+  expect(done.classList.contains('last')).toBe(true);
   done.click();
   expect(sent).toEqual([{ type: 'TourFinished' }]);
 });
@@ -130,7 +131,7 @@ test('the keyboard follows Next to Done and back', () => {
   button(dialog, 'Next')!.focus();
   next(dialog);
   // Next is gone on the last card: the keyboard must not fall to the page under the dialog.
-  expect(document.activeElement).toBe(button(dialog, 'Done'));
+  expect(document.activeElement).toBe(button(dialog, 'Let’s go!'));
   escape(dialog);
   expect(document.activeElement).toBe(button(dialog, 'Next'));
 });
@@ -213,5 +214,5 @@ test('in Polish the line view is „Widok nut”, as the viewer names it', () =>
   const body = dialog.querySelector('#tour-body')?.textContent;
   expect(body).toContain('Widok nut');
   expect(body).not.toContain('Linia po linii');
-  expect(button(dialog, 'Gotowe')).toBeDefined();
+  expect(button(dialog, 'Zaczynamy!')).toBeDefined();
 });

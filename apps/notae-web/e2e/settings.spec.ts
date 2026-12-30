@@ -76,7 +76,7 @@ test('the tour closes on its last card at once, before the core has answered', a
   // The last card ends the tour with one Done, no Skip and no Next (#189).
   await expect(tour.getByRole('button', { name: 'Next' })).toBeHidden();
   await expect(tour.getByRole('button', { name: 'Skip' })).toBeHidden();
-  await tour.getByRole('button', { name: 'Done' }).click();
+  await tour.getByRole('button', { name: 'Let’s go!' }).click();
   await expect(tour).toBeHidden({ timeout: 1500 });
   await expect(page.locator('.kept')).not.toHaveAttribute('inert');
   // Once the core has it, the tour stays gone.

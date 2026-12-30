@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The first-run tour (#164, #189, T7, Tour.kt): four cards (the library, selecting several, sets, reading) over the
-  // library, with One UI's buttons: a flat Skip, the dots and a flat Next › in one bar, and on the last card the dots
-  // over one full-width Done; Skip and Done send TourFinished. There is no Back button: Escape, the browser's Back
+  // The first-run tour (#164, #189, T7, Tour.kt): four cards (the library, selecting several, sets, reading), each with
+  // its picture on a lit stage, its words, and one row of the dots, a flat Skip and a round Next, which on the last card
+  // grows into the button that starts the app; that and Skip send TourFinished. There is no Back button: Escape, the browser's Back
   // (which reaches an open dialog as its cancel, lib/history.ts) and a finger's swipe towards the end return a card,
   // and the first two on the first card finish the tour as Skip does. A swipe towards the start is Next, never past the
   // last card. A modal dialog named by its card: what is under it takes no clicks, keys or reading, and a polite live
@@ -43,7 +43,6 @@
   let way = $state<1 | -1>(1);
   let dialog = $state<HTMLDialogElement>();
   let nextButton = $state<HTMLButtonElement>();
-  let doneButton = $state<HTMLButtonElement>();
   let finished = false;
   /** Where a finger came down on the card, or null. */
   let downAt: number | null = null;
@@ -52,15 +51,14 @@
   const position = $derived(t('tour_position', index + 1, CARDS.length));
 
   $effect(() => {
-    if (dialog !== undefined && !dialog.open) dialog.showModal();
+    if (dialog === undefined || dialog.open) return;
+    dialog.showModal();
+    nextButton?.focus();
   });
 
-  // Next is gone on the last card and Done on the others: the keyboard must not fall to the page under the dialog.
+  // Skip is gone on the last card: the keyboard must not fall to the page under the dialog.
   $effect(() => {
-    const target = last ? doneButton : nextButton;
-    if (dialog?.open && target !== undefined && !dialog.contains(document.activeElement)) {
-      target.focus();
-    }
+    if (last && dialog?.open && !dialog.contains(document.activeElement)) nextButton?.focus();
   });
 
   /** Once only: a double Skip, or Skip then Done, must not finish it twice. */
@@ -134,10 +132,13 @@
     onpointerup={pointerUp}
     onpointercancel={() => (downAt = null)}
   >
+    <div class="stage" aria-hidden="true"></div>
     {#key index}
       <div class="card" style:--way={way}>
-        <h1 id="tour-title">{t(card.title)}</h1>
-        <p id="tour-body">{t(card.body)}</p>
+        <div class="words">
+          <h1 id="tour-title">{t(card.title)}</h1>
+          <p id="tour-body">{t(card.body)}</p>
+        </div>
         <div class="picture {card.id}" aria-hidden="true">
           {#if card.id === 'library'}
             <div class="bar">
@@ -206,23 +207,25 @@
       </div>
     {/key}
   </div>
-  <div class="bottom" class:last>
-    {#if last}
-      <div class="dots" role="img" aria-label={position}>
-        {#each CARDS as shown, i (shown.id)}<span class:on={i === index}></span>{/each}
-      </div>
-      <button type="button" class="pill primary" bind:this={doneButton} onclick={finish}>
-        {t('tour_done')}
-      </button>
-    {:else}
+  <div class="bottom">
+    <div class="dots" role="img" aria-label={position}>
+      {#each CARDS as shown, i (shown.id)}<span class:on={i === index}></span>{/each}
+    </div>
+    {#if !last}
       <button type="button" class="text skip" onclick={finish}>{t('tour_skip')}</button>
-      <div class="dots" role="img" aria-label={position}>
-        {#each CARDS as shown, i (shown.id)}<span class:on={i === index}></span>{/each}
-      </div>
-      <button type="button" class="text next" bind:this={nextButton} onclick={next}>
-        {t('tour_next')}<Icon name="next" />
-      </button>
     {/if}
+    <!-- One button: the round Next grows into the words that start the app. -->
+    <button
+      type="button"
+      class="go"
+      class:last
+      aria-label={t(last ? 'tour_done' : 'tour_next')}
+      bind:this={nextButton}
+      onclick={() => (last ? finish() : next())}
+    >
+      <span class="label" aria-hidden="true">{t('tour_done')}</span>
+      <span class="arrow" aria-hidden="true"><Icon name="next" /></span>
+    </button>
   </div>
   <p class="sr" aria-live="polite">{t(card.title)}. {position}</p>
 </dialog>
@@ -240,40 +243,61 @@
     background: var(--bg);
   }
   dialog.tour[open] {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template: minmax(0, 1.25fr) minmax(0, 1fr) auto / minmax(0, 1fr);
     gap: 0;
   }
   .middle {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 0;
-    overflow: auto;
-    padding: var(--space-l) var(--space-l) 0;
+    position: relative;
+    display: grid;
+    grid-row: 1 / 3;
+    grid-template: subgrid / minmax(0, 1fr);
     /* The browser scrolls up and down; a sideways swipe is the tour's. */
     touch-action: pan-y;
   }
+  /* The accent, deeper towards a corner, with faint staff lines across it; it stays while the cards change. */
+  .stage {
+    grid-area: 1 / 1;
+    overflow: hidden;
+    border-radius: 0 0 36px 36px;
+    background:
+      repeating-linear-gradient(
+        172deg,
+        transparent 0 13px,
+        color-mix(in srgb, var(--accent) 12%, transparent) 13px 14px
+      ),
+      linear-gradient(
+        135deg,
+        var(--accent-soft),
+        color-mix(in srgb, var(--accent-soft) 45%, var(--accent))
+      );
+  }
   .card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    text-align: center;
+    display: grid;
+    grid-area: 1 / 1 / 3 / 2;
+    grid-template: subgrid / subgrid;
+    min-height: 0;
+  }
+  .words {
+    grid-row: 2;
+    align-self: center;
+    max-height: 100%;
+    overflow: auto;
+    padding: var(--space-m) clamp(24px, 6vw, 64px);
   }
   h1 {
     margin: 0;
-    font-size: 2rem;
-    font-weight: 600;
+    font-size: clamp(2rem, 4.5vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
-  .card p {
+  .words p {
     max-width: 520px;
-    margin: 10px 0 36px;
+    margin: 12px 0 0;
     color: var(--text-muted);
-    font-size: 1rem;
-    line-height: 1.45;
+    font-size: 1.0625rem;
+    line-height: 1.47;
   }
   .picture {
     position: relative;
@@ -281,11 +305,14 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(420px, 100%);
-    height: 280px;
+    grid-row: 1;
+    place-self: center;
+    width: min(480px, 100% - 48px);
+    height: min(340px, 100% - 48px);
     padding: 16px 18px;
     overflow: hidden;
     border-radius: 28px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.22);
     background: var(--surface);
     color: var(--text);
     text-align: start;
@@ -528,15 +555,13 @@
     background: var(--accent);
   }
   .bottom {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    padding: 12px var(--space-l) 24px;
-  }
-  .bottom.last {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-m);
+    align-items: center;
+    gap: var(--space-s);
+    padding: 12px clamp(16px, 5vw, 56px) 28px clamp(24px, 6vw, 64px);
+  }
+  .bottom .dots {
+    margin-inline-end: auto;
   }
   .text {
     min-height: 48px;
@@ -550,47 +575,105 @@
     cursor: pointer;
   }
   .skip {
-    justify-self: start;
     color: var(--text);
   }
-  .next {
+  .go {
     display: inline-flex;
-    justify-self: end;
     align-items: center;
-    gap: 2px;
-    color: var(--accent);
-  }
-  .next :global(svg) {
-    width: 20px;
-    height: 20px;
-  }
-  .pill.primary {
-    width: min(560px, 100%);
-    min-height: 52px;
+    justify-content: center;
+    min-width: 60px;
+    height: 60px;
+    padding: 0;
     border: none;
-    border-radius: 26px;
+    border-radius: 30px;
     background: var(--accent);
     color: var(--on-accent);
     font: inherit;
+    font-size: 1.0625rem;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
+    transition: padding var(--motion-medium) var(--ease-emphasized);
+  }
+  .go.last {
+    padding: 0 28px;
+  }
+  .go span {
+    display: grid;
+    overflow: hidden;
+    transition:
+      max-width var(--motion-medium) var(--ease-emphasized),
+      opacity var(--motion-medium) var(--ease-emphasized);
+  }
+  .go .label,
+  .go.last .arrow {
+    max-width: 0;
+    opacity: 0;
+  }
+  .go.last .label {
+    max-width: 14rem;
+    opacity: 1;
+  }
+  .go .arrow {
+    max-width: 28px;
+  }
+  .go :global(svg) {
+    width: 28px;
+    height: 28px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .go,
+    .go span {
+      transition: none;
+    }
   }
   @media (max-width: 599.98px) {
-    h1 {
-      font-size: 1.75rem;
-    }
-    .card p {
-      margin-bottom: var(--space-l);
-    }
     .picture {
-      height: 200px;
+      height: min(220px, 100% - 48px);
     }
     /* A phone shows one row of thumbnails, so the words keep their size. */
     .select .thumb:nth-child(n + 4) {
       display: none;
     }
     .bottom {
-      padding: 12px var(--space-s) var(--space-m);
+      padding-bottom: 16px;
+    }
+  }
+  /* A wide window, or a phone on its side: the picture on its stage, the words and the buttons beside it. */
+  @media (min-width: 840px), (max-height: 479.98px) {
+    dialog.tour[open] {
+      box-sizing: border-box;
+      grid-template: minmax(0, 1fr) auto / minmax(0, 1.1fr) minmax(0, 1fr);
+      padding: 24px;
+    }
+    .middle {
+      grid-area: 1 / 1 / 3 / 3;
+      grid-template: subgrid / subgrid;
+    }
+    .stage {
+      grid-area: 1 / 1 / 3 / 2;
+      border-radius: 36px;
+    }
+    .card {
+      grid-area: 1 / 1 / 3 / 3;
+    }
+    .picture {
+      grid-area: 1 / 1 / 3 / 2;
+    }
+    .words {
+      grid-area: 1 / 2;
+    }
+    .bottom {
+      z-index: 1;
+      grid-area: 2 / 2;
+    }
+  }
+  @media (max-height: 479.98px) {
+    dialog.tour[open] {
+      padding: 12px;
+    }
+    h1 {
+      font-size: 1.625rem;
     }
   }
   /* A new card comes in from the side it travels from (Medium, emphasized), as Android's. */
