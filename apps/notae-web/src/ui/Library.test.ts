@@ -190,33 +190,8 @@ test('an open set shows its pieces and notes, and its tools', () => {
   const button = (name: string) =>
     [...target.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
   button('Add').click();
-  button('Reorder').click();
   target.querySelector<HTMLButtonElement>('[aria-label="Back to sets"]')!.click();
-  expect(sent).toEqual([
-    { type: 'OpenAddPicker' },
-    { type: 'ReorderStarted' },
-    { type: 'SelectSection', key: 'sets' },
-  ]);
-});
-
-test('reorder mode moves an entry', () => {
-  const sent: Action[] = [];
-  const row = { ...snapshot.rows[0]!, item_id: 'i1', title: 'Kyrie' };
-  const target = render(sent, {
-    ...snapshot,
-    section_key: 'set:a',
-    title: { type: 'Set', name: 'Advent' },
-    reordering: true,
-    set_entries: [
-      { type: 'Piece', row },
-      { type: 'Note', position: 1, item_id: 'i2', text: 'Psalm' },
-    ],
-  });
-  target.querySelector<HTMLButtonElement>('[aria-label="Move Kyrie down"]')!.click();
-  expect(target.querySelector<HTMLButtonElement>('[aria-label="Move Kyrie up"]')!.disabled).toBe(
-    true,
-  );
-  expect(sent).toEqual([{ type: 'MoveSetItem', item_id: 'i1', delta: 1 }]);
+  expect(sent).toEqual([{ type: 'OpenAddPicker' }, { type: 'SelectSection', key: 'sets' }]);
 });
 
 /** A wide window (the sidebar shows), with the sidebar collapsed or not per orientation. */

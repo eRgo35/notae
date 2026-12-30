@@ -1,22 +1,28 @@
 import { expect, test } from 'vitest';
-import { dropIndex } from './reorder';
+import { nearestSlot, shownAt } from './reorder';
 
-test('a row dropped where it started keeps its index', () => {
-  expect(dropIndex(2, 0, 48, 5)).toBe(2);
+/** Five tiles in rows of three, 100 × 150 with a gap of 10. */
+const slots = [0, 1, 2, 3, 4].map((i) => ({
+  left: (i % 3) * 110,
+  top: Math.floor(i / 3) * 160,
+  width: 100,
+  height: 150,
+}));
+const size = { width: 100, height: 150 };
+
+test('a tile is over the slot its middle is nearest to, across rows', () => {
+  expect(nearestSlot(slots, { left: 0, top: 0 }, size)).toBe(0);
+  expect(nearestSlot(slots, { left: 60, top: 10 }, size)).toBe(1);
+  expect(nearestSlot(slots, { left: 100, top: 130 }, size)).toBe(4);
 });
 
-test('a drag moves by whole rows, rounded', () => {
-  expect(dropIndex(2, 50, 48, 5)).toBe(3);
-  expect(dropIndex(2, -30, 48, 5)).toBe(1);
-  expect(dropIndex(2, 20, 48, 5)).toBe(2);
+test('a tile past the grid is over its nearest slot', () => {
+  expect(nearestSlot(slots, { left: -500, top: -500 }, size)).toBe(0);
+  expect(nearestSlot(slots, { left: 900, top: 900 }, size)).toBe(4);
 });
 
-test('a row with no height does not move', () => {
-  expect(dropIndex(2, 50, 0, 5)).toBe(2);
-  expect(dropIndex(2, 50, -1, 5)).toBe(2);
-});
-
-test('the index stays inside the list', () => {
-  expect(dropIndex(0, -500, 48, 5)).toBe(0);
-  expect(dropIndex(4, 500, 48, 5)).toBe(4);
+test('the tiles between the old and the new place make room, the others stay', () => {
+  expect([0, 1, 2, 3, 4].map((i) => shownAt(i, 1, 3))).toEqual([0, 3, 1, 2, 4]);
+  expect([0, 1, 2, 3, 4].map((i) => shownAt(i, 3, 0))).toEqual([1, 2, 3, 0, 4]);
+  expect([0, 1, 2, 3, 4].map((i) => shownAt(i, 2, 2))).toEqual([0, 1, 2, 3, 4]);
 });

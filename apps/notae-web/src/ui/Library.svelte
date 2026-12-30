@@ -183,7 +183,7 @@
   let setView = $state<SetView>();
 
   /**
-   * The app's Back (Escape, the browser's Back), before the core's: a set row's drag ends, or the picking does; true
+   * The app's Back (Escape, the browser's Back), before the core's: a set tile's drag ends, or the picking does; true
    * says one did. Not under another screen or the tour, where the library keeps its picks.
    */
   export function back(): boolean {
@@ -502,7 +502,7 @@
     {#if setId !== null && snapshot.set_notes !== null && snapshot.set_notes !== ''}
       <p class="description">{snapshot.set_notes}</p>
     {/if}
-    {#if !inSets && !snapshot.reordering && !selecting}
+    {#if !inSets && !selecting}
       <FilterRow {snapshot} {send} />
     {/if}
     {#if exportStatus !== null}
@@ -521,24 +521,13 @@
     {/if}
     {#if setId !== null}
       <div class="tools">
-        {#if snapshot.reordering}
-          <button type="button" class="primary" onclick={() => send({ type: 'ReorderFinished' })}>
-            {t('picker_done')}
+        <button type="button" class="tonal" onclick={() => send({ type: 'OpenAddPicker' })}>
+          <Icon name="add" />{t('set_add')}
+        </button>
+        {#if pieces}
+          <button type="button" class="tonal" onclick={() => (sharing = true)}>
+            <Icon name="share" />{t('share_set')}
           </button>
-        {:else}
-          <button type="button" class="tonal" onclick={() => send({ type: 'OpenAddPicker' })}>
-            <Icon name="add" />{t('set_add')}
-          </button>
-          {#if snapshot.set_entries.length >= 2}
-            <button type="button" class="tonal" onclick={() => send({ type: 'ReorderStarted' })}>
-              <Icon name="reorder" />{t('set_reorder')}
-            </button>
-          {/if}
-          {#if pieces}
-            <button type="button" class="tonal" onclick={() => (sharing = true)}>
-              <Icon name="share" />{t('share_set')}
-            </button>
-          {/if}
         {/if}
       </div>
     {/if}
@@ -546,7 +535,6 @@
       <SetView
         bind:this={setView}
         entries={snapshot.set_entries}
-        reordering={snapshot.reordering}
         {selectedId}
         {view}
         onOpen={openScore}

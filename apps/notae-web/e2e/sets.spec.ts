@@ -276,7 +276,7 @@ test('a mark made in a set is on the score; In this set only keeps the set its o
   await expect(page.locator('svg.layer polyline')).toHaveCount(2);
 });
 
-/** The set Order with the notes One, Two and Three, in reorder mode. */
+/** The set Order with the notes One, Two and Three, open. */
 async function orderSet(page: Page): Promise<void> {
   await imported(page);
   await section(page, 'Sets').click();
@@ -292,35 +292,54 @@ async function orderSet(page: Page): Promise<void> {
     await dialog.getByRole('button', { name: 'Add note' }).click();
     await expect(dialog).toBeHidden();
   }
-  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
-  await expect(page.locator('ol.reorder .label')).toHaveText(['One', 'Two', 'Three']);
+  await expect(page.locator('ol.grid li')).toHaveText(['One', 'Two', 'Three']);
+  await screenSettled(page);
 }
 
-/** How far the row labelled [text] is drawn off its place, by its transform. */
+/** How far the tile with [text] is drawn off its place, by its transform, in whole pixels. */
 const shifted = (page: Page, text: string) =>
   page
-    .locator('ol.reorder li')
+    .locator('ol.grid li')
     .filter({ hasText: text })
-    .evaluate((row) => new DOMMatrix(getComputedStyle(row).transform).m42);
+    .evaluate((tile) => {
+      const { m41, m42 } = new DOMMatrix(getComputedStyle(tile).transform);
+      return { x: m41, y: m42 };
+    });
+
+/** The middle of each tile. */
+async function middles(page: Page): Promise<{ x: number; y: number }[]> {
+  const boxes = await page
+    .locator('ol.grid li')
+    .evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().toJSON() as DOMRect));
+  return boxes.map((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
+}
+
+type Point = { x: number; y: number };
+
+/** How far the tile with [text], laid out at [from], is drawn from [to]. */
+async function offBy(page: Page, text: string, from: Point, to: Point): Promise<number> {
+  const { x, y } = await shifted(page, text);
+  return Math.hypot(from.x + x - to.x, from.y + y - to.y);
+}
 
 /**
- * The tops of [texts]' rows at each of the next [frames] frames, collected in the page. Counted in frames, not time: a
+ * Where [texts]' tiles are at each of the next [frames] frames, collected in the page. Counted in frames, not time: a
  * busy machine draws fewer frames in a given time (#195).
  */
-async function filmTops(page: Page, texts: string[], frames: number): Promise<void> {
+async function filmPlaces(page: Page, texts: string[], frames: number): Promise<void> {
   await page.evaluate(
     ([texts, frames]) => {
       const film: number[][] = [];
       (window as unknown as { film: number[][] }).film = film;
       const frame = () => {
-        const rows = [...document.querySelectorAll('ol.reorder li')];
+        const tiles = [...document.querySelectorAll('ol.grid li')];
         film.push(
-          texts.map(
-            (text) =>
-              rows
-                .find((row) => row.querySelector('.label')?.textContent === text)!
-                .getBoundingClientRect().top,
-          ),
+          texts.flatMap((text) => {
+            const box = tiles
+              .find((tile) => tile.textContent?.trim() === text)!
+              .getBoundingClientRect();
+            return [box.left, box.top];
+          }),
         );
         if (film.length < frames) requestAnimationFrame(frame);
       };
@@ -330,89 +349,94 @@ async function filmTops(page: Page, texts: string[], frames: number): Promise<vo
   );
 }
 
-test('a set is reordered by dragging a row by its handle, and the order is kept', async ({
+test('a set is reordered by dragging a tile in its grid, and the order is kept', async ({
   page,
 }) => {
   await orderSet(page);
-  const labels = page.locator('ol.reorder .label');
-  const handle = page.getByRole('button', { name: 'Drag to reorder One' });
-  const box = (await handle.boundingBox())!;
-  const row = (await page.locator('ol.reorder li').first().boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
+  const [one, two, three] = await middles(page);
+  await page.mouse.move(one!.x, one!.y);
   await page.mouse.down();
-  await page.mouse.move(x, y + row.height, { steps: 4 });
-  await page.mouse.move(x, y + row.height * 2, { steps: 4 });
+  await page.mouse.move(two!.x, two!.y, { steps: 4 });
+  await page.mouse.move(three!.x, three!.y, { steps: 4 });
   await page.mouse.up();
-  await expect(labels).toHaveText(['Two', 'Three', 'One']);
+  const tiles = page.locator('ol.grid li');
+  await expect(tiles).toHaveText(['Two', 'Three', 'One']);
+  // The click that ends the drag opened nothing.
+  await expect(page.getByRole('dialog')).toBeHidden();
 
-  await page.getByRole('button', { name: 'Done' }).click();
+  // The keyboard moves the tile it is on, and stays on it.
+  await page.getByRole('button', { name: 'One', exact: true }).focus();
+  await page.keyboard.press('Control+ArrowLeft');
+  await expect(tiles).toHaveText(['Two', 'One', 'Three']);
+  await page.keyboard.press('Control+ArrowLeft');
+  await expect(tiles).toHaveText(['One', 'Two', 'Three']);
+  await page.keyboard.press('Control+ArrowRight');
+  await expect(tiles).toHaveText(['Two', 'One', 'Three']);
+  await expect(page.getByRole('button', { name: 'One', exact: true })).toBeFocused();
+
   await page.reload();
   await section(page, 'Sets').click();
   await page.getByRole('button', { name: /Order/ }).first().click();
-  await expect(page.locator('ol.grid li')).toContainText(['Two', 'Three', 'One']);
+  await expect(tiles).toHaveText(['Two', 'One', 'Three']);
 });
 
-test('the rows a dragged row passes glide out of its way, and nothing moves twice at the drop (#188)', async ({
+test('the tiles a dragged tile passes glide out of its way, and nothing moves twice at the drop (#188)', async ({
   page,
 }) => {
   await orderSet(page);
-  const rows = page.locator('ol.reorder li');
-  const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y;
-  const box = (await page.getByRole('button', { name: 'Drag to reorder One' }).boundingBox())!;
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.move(x, y);
+  const tiles = page.locator('ol.grid li');
+  const [one, two, three] = await middles(page);
+  await page.mouse.move(one!.x, one!.y);
   await page.mouse.down();
 
-  // One over Two: Two glides up (a transition on its transform, Medium) into One's place; Three stays.
-  await page.mouse.move(x, y + pitch * 1.4, { steps: 4 });
-  const gliding = await rows
+  // One over Two: Two glides (a transition on its transform, Medium) into One's place; Three stays.
+  await page.mouse.move(two!.x, two!.y, { steps: 4 });
+  const gliding = await tiles
     .filter({ hasText: 'Two' })
-    .evaluate((row) =>
-      row
+    .evaluate((tile) =>
+      tile
         .getAnimations()
         .map((a) => [(a as CSSTransition).transitionProperty, a.effect?.getTiming().duration]),
     );
   expect(gliding).toContainEqual(['transform', 220]);
-  await expect.poll(() => shifted(page, 'Two')).toBeCloseTo(-pitch, 0);
-  expect(await shifted(page, 'Three')).toBe(0);
+  await expect.poll(() => offBy(page, 'Two', two!, one!)).toBeLessThan(0.1);
+  expect(await shifted(page, 'Three')).toEqual({ x: 0, y: 0 });
 
-  // On past Three: it makes room too.
-  await page.mouse.move(x, y + pitch * 2.2, { steps: 4 });
-  await expect.poll(() => shifted(page, 'Three')).toBeCloseTo(-pitch, 0);
-  const restTwo = (await rows.filter({ hasText: 'Two' }).boundingBox())!.y;
-  const restThree = (await rows.filter({ hasText: 'Three' }).boundingBox())!.y;
+  // On over Three: it makes room too.
+  await page.mouse.move(three!.x, three!.y, { steps: 4 });
+  await expect.poll(() => offBy(page, 'Three', three!, two!)).toBeLessThan(0.1);
+  const rest = await tiles.evaluateAll((all) =>
+    all.slice(1).flatMap((tile) => {
+      const box = tile.getBoundingClientRect();
+      return [box.left, box.top];
+    }),
+  );
 
   // Dropped: the new order arrives and Two and Three are already where it puts them, at every frame.
-  await filmTops(page, ['Two', 'Three'], 40);
+  await filmPlaces(page, ['Two', 'Three'], 40);
   await page.mouse.up();
-  await expect(page.locator('ol.reorder .label')).toHaveText(['Two', 'Three', 'One']);
+  await expect(tiles).toHaveText(['Two', 'Three', 'One']);
   await page.waitForFunction(() => (window as unknown as { film: number[][] }).film.length >= 40);
   const film = await page.evaluate(() => (window as unknown as { film: number[][] }).film);
-  for (const [two, three] of film) {
-    expect(two).toBeCloseTo(restTwo, 0);
-    expect(three).toBeCloseTo(restThree, 0);
-  }
-  expect(await shifted(page, 'Two')).toBe(0);
+  for (const places of film)
+    places.forEach((place, i) => expect(Math.abs(place - rest[i]!)).toBeLessThan(1));
+  expect(await shifted(page, 'Two')).toEqual({ x: 0, y: 0 });
 });
 
-test('with less motion the rows make room at once', async ({ page }) => {
+test('with less motion the tiles make room at once', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await orderSet(page);
-  const rows = page.locator('ol.reorder li');
-  const pitch = (await rows.nth(1).boundingBox())!.y - (await rows.nth(0).boundingBox())!.y;
-  const box = (await page.getByRole('button', { name: 'Drag to reorder One' }).boundingBox())!;
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-  await page.mouse.move(x, y);
+  const tiles = page.locator('ol.grid li');
+  const [one, two] = await middles(page);
+  await page.mouse.move(one!.x, one!.y);
   await page.mouse.down();
-  await page.mouse.move(x, y + pitch * 1.4, { steps: 4 });
-  expect(await rows.filter({ hasText: 'Two' }).evaluate((row) => row.getAnimations().length)).toBe(
-    0,
-  );
-  expect(await shifted(page, 'Two')).toBeCloseTo(-pitch, 0);
+  await page.mouse.move(two!.x, two!.y, { steps: 4 });
+  expect(
+    await tiles.filter({ hasText: 'Two' }).evaluate((tile) => tile.getAnimations().length),
+  ).toBe(0);
+  expect(await offBy(page, 'Two', two!, one!)).toBeLessThan(0.1);
   await page.mouse.up();
-  await expect(page.locator('ol.reorder .label')).toHaveText(['Two', 'One', 'Three']);
+  await expect(tiles).toHaveText(['Two', 'One', 'Three']);
 });
 
 /** Makes the set [name] from the Sets section, and comes back to the library's scores. */
@@ -531,7 +555,7 @@ test('sets are sorted from the ⋮, a set by its options, and Start opens its fi
   await expect(page.locator('canvas').first()).toBeVisible();
 });
 
-test('while reordering, a set row is dragged by its handle', async ({ page }) => {
+test('a piece is dragged by its tile, and stays closed', async ({ page }) => {
   await imported(page);
   await newSet(page, 'Drag');
   for (const title of [/Veni Emmanuel/, /Gaudete/])
@@ -543,20 +567,18 @@ test('while reordering, a set row is dragged by its handle', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Drag', level: 1 })).toBeVisible();
   await screenSettled(page);
   await expect(page.locator('ol.grid li')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Reorder' }).click();
-  const rows = page.locator('ol.reorder li');
-  await expect(rows).toHaveCount(2);
-  const firstTitle = (await rows.first().locator('.label').textContent())!.trim();
-  const handle = rows.first().locator('.handle');
-  const box = (await handle.boundingBox())!;
-  const pitch = (await rows.first().boundingBox())!.height;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
+  const tiles = page.locator('ol.grid li');
+  await expect(tiles).toHaveCount(2);
+  const firstTitle = (await tiles.first().locator('.title').textContent())!.trim();
+  const [first, second] = await middles(page);
+  await page.mouse.move(first!.x, first!.y);
   await page.mouse.down();
-  await page.mouse.move(x, y + pitch, { steps: 6 });
+  await page.mouse.move(second!.x, second!.y, { steps: 6 });
+  // It is numbered by where it would land.
+  await expect(tiles.first().locator('.place')).toHaveText('2');
   await page.mouse.up();
-  await expect(rows.last()).toContainText(firstTitle);
+  await expect(tiles.last()).toContainText(firstTitle);
+  await expect(page.getByRole('heading', { name: 'Drag', level: 1 })).toBeVisible();
 });
 
 test('the keyboard alone starts picking from the details, and gets back to the score', async ({
@@ -626,7 +648,7 @@ test("the browser's Back while picking in All ends the picking and stays in the 
   await expect(page.locator('.groups li')).toHaveCount(12);
 });
 
-test('Escape during a set row drag ends the drag and stays in the set', async ({ page }) => {
+test('Escape during a set tile drag ends the drag and stays in the set', async ({ page }) => {
   await imported(page);
   await newSet(page, 'Hold');
   for (const title of [/Veni Emmanuel/, /Gaudete/])
@@ -637,23 +659,19 @@ test('Escape during a set row drag ends the drag and stays in the set', async ({
   await page.getByRole('button', { name: /^Hold/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
   await screenSettled(page);
-  await page.getByRole('button', { name: 'Reorder' }).click();
-  const rows = page.locator('ol.reorder li');
-  await expect(rows).toHaveCount(2);
-  const firstTitle = (await rows.first().locator('.label').textContent())!.trim();
-  const box = (await rows.first().locator('.handle').boundingBox())!;
-  const pitch = (await rows.first().boundingBox())!.height;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
+  const tiles = page.locator('ol.grid li');
+  await expect(tiles).toHaveCount(2);
+  const firstTitle = (await tiles.first().locator('.title').textContent())!.trim();
+  const [first, second] = await middles(page);
+  await page.mouse.move(first!.x, first!.y);
   await page.mouse.down();
-  await page.mouse.move(x, y + pitch, { steps: 6 });
+  await page.mouse.move(second!.x, second!.y, { steps: 6 });
   await page.keyboard.press('Escape');
   await page.mouse.up();
   // A Back the core took would show a moment later.
   await page.waitForTimeout(500);
   await expect(page.getByRole('heading', { name: 'Hold', level: 1 })).toBeVisible();
-  await expect(rows.first()).toContainText(firstTitle);
+  await expect(tiles.first()).toContainText(firstTitle);
 });
 
 test("the keyboard goes back to a set's Start when its score closes", async ({ page }) => {

@@ -22,7 +22,6 @@
       | 'edit'
       | 'delete'
       | 'share'
-      | 'reorder'
       | 'up'
       | 'down'
       | 'draw'
@@ -35,7 +34,6 @@
       | 'more'
       | 'panel-left-close'
       | 'panel-left-open'
-      | 'drag'
       | 'play'
       | 'info'
       | 'folder'
@@ -66,13 +64,6 @@
     <rect x="3" y="3" width="18" height="18" rx="2" />
     <path d="M9 3v18" />
     <path d={name === 'panel-left-close' ? 'm16 15-3-3 3-3' : 'm14 9 3 3-3 3'} />
-  {:else if name === 'drag'}
-    <!-- Android's ic_grip_vertical: two columns of three dots. -->
-    {#each [8, 14] as x (x)}
-      {#each [5, 12, 19] as y (y)}
-        <circle cx={x + 1} cy={y} r="1" />
-      {/each}
-    {/each}
   {:else if name === 'zoom-in' || name === 'zoom-out'}
     <circle cx="10.5" cy="10.5" r="6.5" />
     <path d="m15.5 15.5 5 5M7.5 10.5h6" />
@@ -127,8 +118,6 @@
   {:else if name === 'share'}
     <path d="M12 15V4m-4.5 4L12 3.5 16.5 8" />
     <path d="M5 12v7.5h14V12" />
-  {:else if name === 'reorder'}
-    <path d="M7 4v16m-3.5-3.5L7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5" />
   {:else if name === 'up'}
     <path d="m5 15 7-7 7 7" />
   {:else if name === 'down'}

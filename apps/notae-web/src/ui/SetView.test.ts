@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import golden from '../lib/core/golden-library.json';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { Action, SetEntry, Snapshot } from '../lib/core/types';
 import { setLanguage } from '../lib/i18n';
 import SetView from './SetView.svelte';
@@ -14,14 +14,13 @@ const entries: SetEntry[] = ['A', 'B', 'C'].map((text, position) => ({
   text,
 }));
 
-function render(sent: Action[], shownEntries = entries, reordering = true): HTMLElement {
+function render(sent: Action[], shownEntries = entries): HTMLElement {
   setLanguage('en');
   const target = document.body.appendChild(document.createElement('div'));
   shown = mount(SetView, {
     target,
     props: {
       entries: shownEntries,
-      reordering,
       selectedId: null,
       view: 'List',
       onOpen: () => {},
@@ -29,6 +28,7 @@ function render(sent: Action[], shownEntries = entries, reordering = true): HTML
       send: (action: Action) => sent.push(action),
     },
   });
+  flushSync();
   return target;
 }
 
@@ -38,100 +38,161 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function pointer(type: string, y: number): PointerEvent {
-  return new PointerEvent(type, { pointerId: 1, clientY: y, bubbles: true, cancelable: true });
+function pointer(type: string, x: number, y: number, pointerType = 'mouse'): PointerEvent {
+  return new PointerEvent(type, {
+    pointerId: 1,
+    pointerType,
+    isPrimary: true,
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+    cancelable: true,
+  });
 }
 
-const handle = (target: HTMLElement, name: string) =>
-  target.querySelector<HTMLElement>(`button[aria-label="Drag to reorder ${name}"]`)!;
+const tiles = (target: HTMLElement) => [...target.querySelectorAll<HTMLElement>('ol.grid > li')];
 
-test('dragging a handle down two rows sends one MoveSetItemTo', () => {
+/** The middle of a tile where the grid laid it out. */
+function middle(tile: HTMLElement): [number, number] {
+  const grid = tile.parentElement!.getBoundingClientRect();
+  return [
+    grid.left + tile.offsetLeft + tile.offsetWidth / 2,
+    grid.top + tile.offsetTop + tile.offsetHeight / 2,
+  ];
+}
+
+/** The transform that puts one tile on another's place, measured before any of them moves. */
+function steps(all: HTMLElement[]): (from: HTMLElement, to: HTMLElement) => string {
+  const at = new Map(all.map((tile) => [tile, tile.getBoundingClientRect()]));
+  return (from, to) => {
+    const [was, now] = [at.get(from)!, at.get(to)!];
+    return `translate(${now.left - was.left}px, ${now.top - was.top}px)`;
+  };
+}
+
+test('a tile dragged with the mouse over the third sends one MoveSetItemTo and opens nothing', () => {
   const sent: Action[] = [];
   const target = render(sent);
-  const grip = handle(target, 'A');
-  const height = grip.closest('li')!.getBoundingClientRect().height;
-  grip.dispatchEvent(pointer('pointerdown', 100));
-  grip.dispatchEvent(pointer('pointermove', 100 + height * 2));
-  grip.dispatchEvent(pointer('pointerup', 100 + height * 2));
-  expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 2 }]);
-});
-
-test('the rows a dragged row passes make room, one row the other way, and keep it until the order arrives', () => {
-  const sent: Action[] = [];
-  const target = render(sent);
-  const grip = handle(target, 'A');
-  const [a, b, c] = [...target.querySelectorAll('li')];
-  const pitch = b!.getBoundingClientRect().top - a!.getBoundingClientRect().top;
-  grip.dispatchEvent(pointer('pointerdown', 100));
-  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 1.4));
+  const [a, b, c] = tiles(target);
+  const step = steps(tiles(target));
+  const note = a!.querySelector<HTMLElement>('.note')!;
+  note.dispatchEvent(pointer('pointerdown', ...middle(a!)));
+  note.dispatchEvent(pointer('pointermove', ...middle(b!)));
   flushSync();
-  // A is over B: B moves up into A's place, C stays.
-  expect(b!.style.transform).toBe(`translateY(${-pitch}px)`);
+  // Over B: B moves into A's place, C stays.
+  expect(b!.style.transform).toBe(step(b!, a!));
   expect(c!.style.transform).toBe('');
-  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 2));
+  note.dispatchEvent(pointer('pointermove', ...middle(c!)));
   flushSync();
-  expect(c!.style.transform).toBe(`translateY(${-pitch}px)`);
-  // Back over B's place only: C goes back down.
-  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 0.8));
-  flushSync();
-  expect(c!.style.transform).toBe('');
-
-  grip.dispatchEvent(pointer('pointermove', 100 + pitch * 2.2));
-  grip.dispatchEvent(pointer('pointerup', 100 + pitch * 2.2));
+  expect(b!.style.transform).toBe(step(b!, a!));
+  expect(c!.style.transform).toBe(step(c!, b!));
+  note.dispatchEvent(pointer('pointerup', ...middle(c!)));
+  note.click();
   flushSync();
   expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 2 }]);
+  expect(document.querySelector('dialog[open]')).toBeNull();
   // Dropped, the core not yet answered: everything stays where it shows, A settling on its slot.
-  expect(b!.style.transform).toBe(`translateY(${-pitch}px)`);
-  expect(c!.style.transform).toBe(`translateY(${-pitch}px)`);
-  expect(a!.style.transform).toBe(`translateY(${pitch * 2}px)`);
+  expect(a!.style.transform).toBe(step(a!, c!));
+  expect(b!.style.transform).toBe(step(b!, a!));
+  expect(c!.style.transform).toBe(step(c!, b!));
 });
 
-test('the drag handle is out of the tab order', () => {
-  const grip = handle(render([]), 'A');
-  expect(grip.getAttribute('tabindex')).toBe('-1');
+test('a finger lifts a tile only after holding it, and one that moves first scrolls', () => {
+  vi.useFakeTimers();
+  try {
+    const sent: Action[] = [];
+    const [a, b] = tiles(render(sent));
+    const note = a!.querySelector<HTMLElement>('.note')!;
+    const touch = (type: string, tile: HTMLElement) =>
+      note.dispatchEvent(pointer(type, ...middle(tile), 'touch'));
+    touch('pointerdown', a!);
+    touch('pointermove', b!);
+    vi.advanceTimersByTime(600);
+    touch('pointerup', b!);
+    flushSync();
+    expect(sent).toEqual([]);
+
+    touch('pointerdown', a!);
+    vi.advanceTimersByTime(500);
+    flushSync();
+    expect(a!.classList).toContain('dragged');
+    touch('pointermove', b!);
+    touch('pointerup', b!);
+    expect(sent).toEqual([{ type: 'MoveSetItemTo', item_id: 'id-A', index: 1 }]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
-test('a drag dropped at its start sends nothing', () => {
+test('a tile held and let go where it was sends and opens nothing; the next press opens it', () => {
+  vi.useFakeTimers();
+  try {
+    const sent: Action[] = [];
+    const [a] = tiles(render(sent));
+    const note = a!.querySelector<HTMLElement>('.note')!;
+    note.dispatchEvent(pointer('pointerdown', ...middle(a!), 'touch'));
+    vi.advanceTimersByTime(500);
+    note.dispatchEvent(pointer('pointerup', ...middle(a!), 'touch'));
+    note.click();
+    flushSync();
+    expect(sent).toEqual([]);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    note.click();
+    flushSync();
+    expect(document.querySelector('dialog[open]')).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the app's Back (Escape) and a cancelled pointer put the tile back and send nothing", () => {
   const sent: Action[] = [];
-  const grip = handle(render(sent), 'B');
-  grip.dispatchEvent(pointer('pointerdown', 100));
-  grip.dispatchEvent(pointer('pointermove', 110));
-  grip.dispatchEvent(pointer('pointerup', 100));
+  const [a, , c] = tiles(render(sent));
+  const view = shown as unknown as { back(): boolean };
+  const note = a!.querySelector<HTMLElement>('.note')!;
+  const drag = () => {
+    note.dispatchEvent(pointer('pointerdown', ...middle(a!)));
+    note.dispatchEvent(pointer('pointermove', ...middle(c!)));
+    flushSync();
+    expect(a!.style.transform).not.toBe('');
+  };
+  drag();
+  expect(view.back()).toBe(true);
+  flushSync();
+  expect(a!.style.transform).toBe('');
+  note.dispatchEvent(pointer('pointerup', ...middle(c!)));
+  expect(view.back()).toBe(false);
+
+  drag();
+  note.dispatchEvent(pointer('pointercancel', ...middle(c!)));
+  flushSync();
+  expect(a!.style.transform).toBe('');
   expect(sent).toEqual([]);
 });
 
-test("the app's Back (Escape) puts the row back and sends nothing", () => {
+test('Ctrl + ← and → and the hidden buttons move an entry one place, not past the ends', () => {
   const sent: Action[] = [];
   const target = render(sent);
-  const grip = handle(target, 'A');
-  const row = grip.closest('li')!;
-  grip.dispatchEvent(pointer('pointerdown', 100));
-  grip.dispatchEvent(pointer('pointermove', 300));
-  flushSync();
-  expect(row.style.transform).not.toBe('');
-  expect((shown as unknown as { back(): boolean }).back()).toBe(true);
-  flushSync();
-  expect(row.style.transform).toBe('');
-  grip.dispatchEvent(pointer('pointerup', 300));
+  const notes = [...target.querySelectorAll<HTMLElement>('.note')];
+  const press = (note: HTMLElement, key: string, ctrlKey = true) =>
+    note.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey, bubbles: true }));
+  press(notes[0]!, 'ArrowLeft');
+  press(notes[0]!, 'ArrowRight', false);
   expect(sent).toEqual([]);
-  // No drag: the core goes back.
-  expect((shown as unknown as { back(): boolean }).back()).toBe(false);
+  press(notes[0]!, 'ArrowRight');
+  press(notes[2]!, 'ArrowLeft');
+  byText(target, 'Move B up').click();
+  byText(target, 'Move B down').click();
+  expect(sent).toEqual([
+    { type: 'MoveSetItem', item_id: 'id-A', delta: 1 },
+    { type: 'MoveSetItem', item_id: 'id-C', delta: -1 },
+    { type: 'MoveSetItem', item_id: 'id-B', delta: -1 },
+    { type: 'MoveSetItem', item_id: 'id-B', delta: 1 },
+  ]);
+  expect(byText(target, 'Move A up')).toBeUndefined();
+  expect(byText(target, 'Move C down')).toBeUndefined();
 });
 
-test('a cancelled pointer puts the row back and sends nothing', () => {
-  const sent: Action[] = [];
-  const target = render(sent);
-  const grip = handle(target, 'A');
-  const row = grip.closest('li')!;
-  grip.dispatchEvent(pointer('pointerdown', 100));
-  grip.dispatchEvent(pointer('pointermove', 300));
-  grip.dispatchEvent(pointer('pointercancel', 300));
-  flushSync();
-  expect(row.style.transform).toBe('');
-  expect(sent).toEqual([]);
-});
-
-/** A set with the note A and the pieces Kyrie (No. 2) and Gloria (No. 1). */
 const pieces: SetEntry[] = [
   entries[0]!,
   ...(['Kyrie', 'Gloria'] as const).map((title, i): SetEntry => ({
@@ -152,18 +213,13 @@ const byText = (target: HTMLElement, text: string) =>
     (b) => b.textContent?.trim() === text || b.getAttribute('aria-label') === text,
   )!;
 
-test('an open set is the grid of its pages, numbered; the rows to drag show only while reordering', () => {
-  const target = render([], pieces, false);
-  // In the Compact layout too.
+test('an open set is the grid of its pages, in the Compact layout too', () => {
+  const target = render([], pieces);
   expect(target.querySelectorAll('ol.grid .card, ol.grid .note').length).toBe(pieces.length);
-  expect(target.querySelector('.handle')).toBeNull();
-  expect(render([], pieces, true).querySelectorAll('ol.reorder .handle').length).toBe(
-    pieces.length,
-  );
 });
 
 test('a dialog fades out with what it showed (#214)', () => {
-  const target = render([], entries, false);
+  const target = render([], entries);
   [...target.querySelectorAll<HTMLButtonElement>('button.note')][0]!.click();
   flushSync();
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
@@ -179,7 +235,7 @@ test('a dialog fades out with what it showed (#214)', () => {
 
 test('start_opens_first_piece', () => {
   const sent: Action[] = [];
-  const target = render(sent, pieces, false);
+  const target = render(sent, pieces);
   byText(target, 'Start').click();
   expect(sent).toEqual([
     { type: 'OpenPdf', relative_path: 'Kyrie.pdf', note_key: 'k0', item_id: 'item-Kyrie' },
@@ -187,13 +243,13 @@ test('start_opens_first_piece', () => {
 });
 
 test('a set of notes only has no Start', () => {
-  const target = render([], entries, false);
+  const target = render([], entries);
   expect(byText(target, 'Start')).toBeUndefined();
 });
 
 test("a note's Remove from set sends its id", () => {
   const sent: Action[] = [];
-  const target = render(sent, entries, false);
+  const target = render(sent, entries);
   [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
   flushSync();
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
@@ -205,7 +261,7 @@ test("a note's Remove from set sends its id", () => {
 });
 
 test("a note's Edit note opens the editor with its text", () => {
-  const target = render([], entries, false);
+  const target = render([], entries);
   [...target.querySelectorAll<HTMLButtonElement>('button.note')][1]!.click();
   flushSync();
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;

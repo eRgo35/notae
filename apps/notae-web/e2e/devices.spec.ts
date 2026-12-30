@@ -183,3 +183,87 @@ test('the section and composer choosers: a bottom sheet on a phone, a dropdown o
   }
   await expect(page.locator('.groups li')).toHaveCount(1);
 });
+
+test('a tile held in a set moves with the finger, scrolls the page at its foot, and a quick swipe only scrolls', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(SAMPLES_PATH);
+  await expect(page.getByRole('status').filter({ hasText: /^Finished:/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  // A new set, then all twelve scores into it.
+  const dialog = page.getByRole('dialog');
+  const section = (name: string) =>
+    page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}`) });
+  await section('Sets').tap();
+  await page.getByRole('button', { name: 'New set' }).tap();
+  await dialog.getByLabel('Name').fill('Long');
+  await dialog.getByRole('button', { name: 'Save set' }).tap();
+  await expect(dialog).toBeHidden();
+  await section('All').tap();
+  await page.getByRole('button', { name: 'More options' }).tap();
+  await page.getByRole('menuitem', { name: 'Select' }).tap();
+  for (const score of await page.locator('.groups li .row').all()) await score.tap();
+  await page.getByRole('toolbar').getByRole('button', { name: 'Add to set' }).tap();
+  await dialog.getByRole('button', { name: /Long/ }).tap();
+  await expect(dialog).toBeHidden();
+  await section('Sets').tap();
+  await page.getByRole('button', { name: /^Long/ }).first().tap();
+  const tiles = page.locator('ol.grid li');
+  await expect(tiles).toHaveCount(12);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.dataset.screenChange ?? null))
+    .toBeNull();
+  const title = (await tiles.first().locator('.title').textContent())!.trim();
+  const box = (await tiles.first().boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + 40;
+  const foot = page.viewportSize()!.height - 10;
+
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }],
+    });
+
+  // Not held: the page scrolls, no tile lifts.
+  await send('touchStart', y + 100);
+  for (let i = 1; i <= 8; i++) await send('touchMove', y + 100 - i * 10);
+  await expect(page.locator('ol.grid li.dragged')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await send('touchEnd', 0);
+  // The swipe's last step may still come after a jump back to the top.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const was = window.scrollY;
+        window.scrollTo(0, 0);
+        await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+        return Math.max(was, window.scrollY);
+      }),
+    )
+    .toBe(0);
+
+  // Held: it lifts, follows the finger to the foot, and the page scrolls on to its end under it.
+  await send('touchStart', y);
+  await expect(page.locator('ol.grid li.dragged')).toHaveCount(1);
+  for (let i = 1; i <= 8; i++) await send('touchMove', y + ((foot - y) * i) / 8);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight - window.scrollY,
+      ),
+    )
+    .toBeLessThan(2);
+  await send('touchEnd', 0);
+  await expect(tiles.first()).not.toContainText(title);
+  // It landed in the last row, and nothing opened.
+  const place = await tiles.evaluateAll(
+    (all, title) => all.findIndex((tile) => tile.textContent?.includes(title)),
+    title,
+  );
+  expect(place).toBeGreaterThanOrEqual(8);
+  await expect(page.getByRole('heading', { name: 'Long', level: 1 })).toBeVisible();
+});

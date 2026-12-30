@@ -54,6 +54,4 @@
     <string name="web_bar_note_on">Notatka w takcie %1$d</string>
     <string name="web_bar_note_marker">Notatka %1$d, takt %2$d</string>
     <!-- An open set's reorder mode: Android drags the grid's tiles instead. -->
-    <string name="set_reorder">Zmień kolejność</string>
-    <string name="set_drag">Przeciągnij, aby zmienić kolejność: %1$s</string>
 </resources>
