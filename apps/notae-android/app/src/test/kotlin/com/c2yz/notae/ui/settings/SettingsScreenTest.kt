@@ -11,7 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,22 +27,25 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.DocumentContent
 import com.c2yz.notae.core.DocumentEntry
@@ -67,10 +74,10 @@ import com.c2yz.notae.ui.setup.ZipImports
 import com.c2yz.notae.ui.theme.NotaeTheme
 import com.c2yz.notae.ui.viewer.notationStep
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -79,7 +86,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.nio.file.Files
 
 /**
  * Settings: the list of entries (Library and Sync; Opening scores, Library view and Language; Backup; About Notae) and
@@ -221,6 +227,21 @@ class SettingsScreenTest {
         compose.onNode(hasText("White page") and isToggleable()).assertIsOn().performClick()
 
         assertEquals(listOf<Action>(Action.SetWhitePaper(true), Action.SetWhitePaper(false)), actions)
+    }
+
+    /** The menu opens at the ▾, the row's end, and not over the labels at its start. */
+    @Test
+    fun a_rows_choices_open_at_its_end() {
+        show(settings())
+        open("Opening scores")
+        val row = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)).performScrollTo()
+        // On the screen: the menu is a window of its own.
+        val right = { node: SemanticsNode -> node.positionOnScreen.x + node.size.width }
+        val end = right(row.fetchSemanticsNode())
+        row.performClick()
+
+        val item = right(compose.onNodeWithText("Fit width").fetchSemanticsNode())
+        assertEquals(end, item, with(compose.density) { 24.dp.toPx() })
     }
 
     @Test
