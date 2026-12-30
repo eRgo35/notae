@@ -196,21 +196,9 @@ class SetsScreenshotTest {
 
     @Test fun add_picker_results_dark() = shot("add-picker-results", pickerResults, landscape = true, dark = true)
 
-    // No reference: 0.3.0 had no reorder mode. The grid choice stays saved underneath.
-    private val reorder = palm.copy(reordering = true)
-
-    @Test fun reorder_landscape_light() = shot("set-reorder", reorder, landscape = true, dark = false)
-
-    @Test fun reorder_landscape_dark() = shot("set-reorder", reorder, landscape = true, dark = true)
-
-    @Test fun reorder_portrait_light() = shot("set-reorder", reorder, landscape = false, dark = false)
-
-    @Test fun reorder_portrait_dark() = shot("set-reorder", reorder, landscape = false, dark = true)
-
     // No reference: 0.3.0 had no text notes. The psalm is item 3 and the homily item 6.
     private val noted = Fixture.palmWithNotes()
     private val notedList = noted.withView(LibraryView.LIST)
-    private val notedReorder = noted.copy(reordering = true)
     private val noteTab = noted.copy(addPicker = AddPicker("", Fixture.rows.map(::pickerRow), 0u))
     private val typeNote = {
         compose.onNodeWithText("Text note").performClick()
@@ -238,14 +226,6 @@ class SetsScreenshotTest {
     @Test fun notes_list_portrait_light() = shot("set-notes-list", notedList, landscape = false, dark = false)
 
     @Test fun notes_list_portrait_dark() = shot("set-notes-list", notedList, landscape = false, dark = true)
-
-    @Test fun notes_reorder_landscape_light() = shot("set-notes-reorder", notedReorder, landscape = true, dark = false)
-
-    @Test fun notes_reorder_landscape_dark() = shot("set-notes-reorder", notedReorder, landscape = true, dark = true)
-
-    @Test fun notes_reorder_portrait_light() = shot("set-notes-reorder", notedReorder, landscape = false, dark = false)
-
-    @Test fun notes_reorder_portrait_dark() = shot("set-notes-reorder", notedReorder, landscape = false, dark = true)
 
     @Test fun add_picker_note_landscape_light() = shot("add-picker-note", noteTab, landscape = true, dark = false, before = typeNote)
 

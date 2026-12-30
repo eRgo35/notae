@@ -115,7 +115,6 @@ import com.c2yz.notae.ui.sets.SetActionsMenu
 import com.c2yz.notae.ui.sets.SetActionsSheet
 import com.c2yz.notae.ui.sets.ShareSetButton
 import com.c2yz.notae.ui.sets.IncludeDrawingsItem
-import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
 import com.c2yz.notae.ui.sets.setHasDrawings
 import com.c2yz.notae.ui.sets.overlayOpen
@@ -204,7 +203,6 @@ fun LibraryScreen(
     // The composer sheet stays open when the window turns (the bottom bar's chip and the slim layout's filter open it).
     var composerSheet by rememberSaveable { mutableStateOf(false) }
     val setNoteRow = setNoteFor?.let { id -> snapshot.rows.firstOrNull { it.itemId == id } }
-    val reordering = inSet && snapshot.reordering
     // One UI's selection mode on every window (T3 on a tablet): a long press picks a score, and taps then pick or put
     // back. Each section keeps its own picks (another section starts with none); the mode lasts while a picked score is
     // on screen, or from ⋮ › Select, with nothing picked yet, until Back or an action ends it.
@@ -215,8 +213,8 @@ fun LibraryScreen(
     val picks = rememberSaveable(snapshot.sectionKey, saver = SelectionState.Saver) { SelectionState() }
     val pieces = remember(entries) { entries.mapNotNull { (it as? SetEntry.Piece)?.row?.takeUnless { row -> row.missing } } }
     val picked = pieces.filter { it.selectionId in picks.ids }
-    // Not inside a set: there a long press drags the row to reorder it.
-    val selecting = !reordering && !inSet && (picks.selecting || picked.isNotEmpty())
+    // Not inside a set: there a long press drags the tile to reorder it.
+    val selecting = !inSet && (picks.selecting || picked.isNotEmpty())
     var addingToSet by rememberSaveable { mutableStateOf(false) }
     // How many scores the sheet adds, taken when it opens, so it does not drop to 0 while closing.
     var addingCount by rememberSaveable { mutableIntStateOf(0) }
@@ -248,12 +246,9 @@ fun LibraryScreen(
     // does, and the library passes their keys on when it holds focus itself (after its own ⋮ sheet closes).
     val selection = snapshot.selection
     val keys = remember { FocusRequester() }
-    // Also when reorder mode starts or ends (the Reorder or Done button that held focus is gone), and when the last piece
-    // is removed in reorder mode (the list holding the focus is gone).
-    val reorderEmpty = reordering && entries.isEmpty()
     // Also when a ⋮ sheet opens: in touch mode its actions cannot take focus, which would otherwise stay on the details
     // beside the library, so Escape would close the details instead of the sheet.
-    LaunchedEffect(sheetOpen, overlay, snapshot.sectionKey, reordering, reorderEmpty) { if (!overlay) keys.requestFocus() }
+    LaunchedEffect(sheetOpen, overlay, snapshot.sectionKey) { if (!overlay) keys.requestFocus() }
     // Only when the details close (beside the library, which stays put); never when they open, since the outgoing
     // library stays composed during the portrait transition and would compete with the details for focus.
     LaunchedEffect(selection == null) { if (selection == null && !sheetOpen && !overlay) keys.requestFocus() }
@@ -269,8 +264,6 @@ fun LibraryScreen(
                     escape && selecting -> true.also { picks.clear() }
                     escape && selection != null -> true.also { onAction(Action.ClearSelection) }
                     event.isCtrlK() -> true.also { onAction(Action.OpenSearch) }
-                    // Escape leaves reorder mode first, as Back does.
-                    escape && reordering -> true.also { onAction(Action.ReorderFinished) }
                     // Inside a set, Escape returns to the list of sets.
                     escape && inSet -> true.also { onAction(Action.SelectSection("sets")) }
                     else -> false
@@ -328,7 +321,7 @@ fun LibraryScreen(
                 )
             }
         }
-        // Pulled down (not while picking or reordering, which own the finger): the ring turns until the scan, the link's
+        // Pulled down (not while picking, which owns the finger): the ring turns until the scan, the link's
         // check and the sync it started are over. Work that starts by itself shows no ring.
         val pullState = rememberPullToRefreshState()
         var pulled by remember { mutableStateOf(false) }
@@ -338,7 +331,7 @@ fun LibraryScreen(
             delay(REFRESH_MIN_MS)
             pulled = false
         }
-        val pull = Modifier.pullToRefresh(pulled, pullState, enabled = !selecting && !reordering) {
+        val pull = Modifier.pullToRefresh(pulled, pullState, enabled = !selecting) {
             pulled = true
             refresh()
         }.fingerPullOnly()
@@ -347,7 +340,6 @@ fun LibraryScreen(
                 snapshot,
                 entries,
                 onAction,
-                reordering,
                 onMore = { menuFor = it.selectionId },
                 onNoteMore = { noteMenuFor = it.itemId },
                 onSetMore = { setMenuFor = it.id },
@@ -417,7 +409,7 @@ fun LibraryScreen(
         // The window decides the chrome: a phone gets the bottom bar; every wider window the large title over the filter
         // row beside the rail, which a tablet in landscape unfolds into the side menu.
         if (phone) {
-            CompactLibrary(snapshot, onAction, pull, inSet, reordering, composerSheet, { composerSheet = it }, selectionChrome, menu, content)
+            CompactLibrary(snapshot, onAction, pull, inSet, composerSheet, { composerSheet = it }, selectionChrome, menu, content)
         } else {
             LargeLibrary(
                 snapshot,
@@ -433,7 +425,6 @@ fun LibraryScreen(
                 portrait = portrait,
                 wide = expanded,
                 inSet = inSet,
-                reordering = reordering,
                 onComposerSheet = { composerSheet = it },
                 selection = selectionChrome,
                 menu = menu,
@@ -537,7 +528,6 @@ private fun LargeLibrary(
     portrait: Boolean,
     wide: Boolean,
     inSet: Boolean,
-    reordering: Boolean,
     onComposerSheet: (Boolean) -> Unit,
     selection: SelectionChrome?,
     menu: LibraryMenu,
@@ -597,11 +587,11 @@ private fun LargeLibrary(
             if (slim && filters) {
                 // A short window has no height to spare for a row of its own: the filters share the title's.
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, reordering, selection, menu, fold) }
+                    Box(Modifier.weight(1f)) { Header(snapshot, onAction, slim, portrait, wide, inSet, selection, menu, fold) }
                     filterRow(Modifier.weight(1f))
                 }
             } else {
-                Header(snapshot, onAction, slim, portrait, wide, inSet, reordering, selection, menu, fold)
+                Header(snapshot, onAction, slim, portrait, wide, inSet, selection, menu, fold)
                 if (filters) filterRow(Modifier)
             }
             // Beside the list of sets, the list shows them once.
@@ -618,7 +608,7 @@ private fun LargeLibrary(
  * The large title of a wider window, about [TITLE_SHARE] of its height, its foot in line with the header's actions:
  * Back to sets inside a set, Search, the set's own actions, and ⋮ with Select, View, Sort and on Sets Export sets
  * ([menu], #186, #207), where the actions that do not fit move too. Inside a set ⋮ has View; beside the list
- * of sets and in reorder mode it has only what does not fit. While selecting, "N selected" with All before it, and
+ * of sets it has only what does not fit. While selecting, "N selected" with All before it, and
  * nothing after.
  */
 @Composable
@@ -629,7 +619,6 @@ private fun Header(
     portrait: Boolean,
     expanded: Boolean,
     inSet: Boolean,
-    reordering: Boolean,
     selection: SelectionChrome?,
     menu: LibraryMenu,
     fold: TitleFold,
@@ -638,12 +627,10 @@ private fun Header(
     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
     val hasDrawings = setHasDrawings(snapshot, setId)
     var includeDrawings by remember(setId) { mutableStateOf(false) }
-    val reorderLabel = stringResource(R.string.set_reorder)
-    // An empty set has nothing to order or share; one item has no order to change.
-    val canReorder = setCanReorder(snapshot)
+    // An empty set has nothing to share.
     val canShare = setCanShare(snapshot)
-    // R2: the actions that do not fit beside the title move into ⋮: Share first, then Reorder;
-    // Back and Search stay, and so do New set, Add and Done unless nothing else fits.
+    // R2: the actions that do not fit beside the title move into ⋮: Share first;
+    // Back and Search stay, and so do New set and Add unless nothing else fits.
     val leading = buildList {
         if (selection != null) {
             add(HeaderItem("selectAll", priority = 9, pinned = true, { SelectAll(selection.allSelected, selection.onAll) }))
@@ -661,24 +648,7 @@ private fun Header(
                 IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
             }),
         )
-        if (reordering) {
-            val label = stringResource(R.string.picker_done)
-            add(
-                HeaderItem("done", priority = 5, pinned = false, {
-                    PillButton(label, { onAction(Action.ReorderFinished) }, Modifier.screenBar("done"), icon = painterResource(R.drawable.ic_check), primary = true)
-                }) { choose -> MenuItem(label, painterResource(R.drawable.ic_check), { choose(Action.ReorderFinished) }) },
-            )
-        } else if (inSet) {
-            add(
-                HeaderItem("reorder", priority = 3, pinned = false, {
-                    // Under 840 dp (portrait, or the pane beside the details) the labelled icon leaves room for the set's name.
-                    if (expanded) {
-                        PillButton(reorderLabel, { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), icon = painterResource(R.drawable.ic_reorder), enabled = canReorder)
-                    } else {
-                        IconButton(reorderLabel, painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = canReorder)
-                    }
-                }) { choose -> MenuItem(reorderLabel, painterResource(R.drawable.ic_reorder), { choose(Action.ReorderStarted) }, enabled = canReorder) },
-            )
+        if (inSet) {
             add(
                 HeaderItem("share", priority = 1, pinned = false, {
                     Box(Modifier.screenBar("share")) { ShareSetButton(setId, hasDrawings, onAction, enabled = canShare) }
@@ -723,13 +693,12 @@ private fun Header(
                 }
             },
     ) {
-        // Reorder mode always shows the list: no layout to choose.
-        val ownMenu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = if (selection != null || reordering) null else { scope ->
+        val ownMenu: (@Composable ColumnScope.(LibraryMenuScope) -> Unit)? = if (selection != null) null else { scope ->
             // In a set the menu shares its place with icon items, so the library's items have icons there too (#228).
             LibraryMenuItems(snapshot, menu, onAction, scope, icons = inSet)
         }
         // An open set's ⋮ ends with Edit set and Delete set, as its card's sheet does (#228).
-        val setMenu: (@Composable ColumnScope.((Action) -> Unit) -> Unit)? = if (inSet && selection == null && !reordering) { choose ->
+        val setMenu: (@Composable ColumnScope.((Action) -> Unit) -> Unit)? = if (inSet && selection == null) { choose ->
             MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
             MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
         } else null
@@ -752,12 +721,11 @@ private fun Header(
                     )
                     if (selection == null) Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                         val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
-                        // A short window has room for one line under the title: the set's notes win over its date and counts, and
-                        // the reorder hint wins over the notes.
-                        if (reordering || !(slim && notes != null)) {
-                            Text(if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot), color = c.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // A short window has room for one line under the title: the set's notes win over its date and counts.
+                        if (!(slim && notes != null)) {
+                            Text(libraryCaption(snapshot), color = c.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (notes != null && !(slim && reordering)) {
+                        if (notes != null) {
                             Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -803,7 +771,6 @@ private fun ColumnScope.Content(
     snapshot: Snapshot,
     entries: List<SetEntry>,
     onAction: (Action) -> Unit,
-    reordering: Boolean,
     onMore: (com.c2yz.notae.core.Row) -> Unit,
     onNoteMore: (SetEntry.Note) -> Unit,
     onSetMore: (SetCard) -> Unit,
@@ -838,8 +805,7 @@ private fun ColumnScope.Content(
         sets && snapshot.setCards.isEmpty() -> ContentMode.EMPTY
         sets -> ContentMode.SETS
         entries.isEmpty() -> ContentMode.EMPTY
-        // The numbered rows, which drag, show only while reordering; an open set is otherwise the grid, whatever the layout.
-        reordering -> ContentMode.REORDER
+        // An open set is the grid, whatever the layout: its tiles drag into their order (#263).
         snapshot.sectionKey.startsWith(SET_PREFIX) -> ContentMode.GRID
         list -> ContentMode.LIST
         else -> ContentMode.GRID
@@ -847,16 +813,15 @@ private fun ColumnScope.Content(
     // All scores' empty card says a running scan is looking; the flag rides with the mode, so the card fading out when
     // the scan finishes keeps saying so instead of asking for another scan.
     val scanning = mode == ContentMode.EMPTY && snapshot.sectionKey == "all" && snapshot.banner.busy
-    // Grid and list, reorder mode and an emptied section fade into each other instead of swapping in one frame.
+    // Grid and list and an emptied section fade into each other instead of swapping in one frame.
     // The part of the library that slides when the section or the screen changes.
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Crossfade(Shown(mode, scanning), Modifier.fillMaxSize().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
                 ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, menu = setMenu, onNew = if (phone) null else ({ onAction(Action.NewSet) }), relaxed = snapshot.layout.libraryView == LibraryView.RELAXED)
-                ContentMode.REORDER -> ReorderList(entries, onAction, area, open, onMore, onNoteMore, reordering = reordering, menu = menu)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
-                ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns)
+                ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns, onAction.takeIf { snapshot.sectionKey.startsWith(SET_PREFIX) })
             }
         }
         pullIndicator()
@@ -888,7 +853,7 @@ private fun Modifier.fingerPullOnly(): Modifier {
 /** The refresh ring shows at least this long. */
 private const val REFRESH_MIN_MS = 600L
 
-private enum class ContentMode { EMPTY, SETS, REORDER, LIST, GRID }
+private enum class ContentMode { EMPTY, SETS, LIST, GRID }
 
 /** The piece Start opens: the set's first that is not missing. */
 internal fun firstPiece(snapshot: Snapshot): com.c2yz.notae.core.Row? =

@@ -33,7 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,7 +63,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
+import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Row as ScoreRowData
 import com.c2yz.notae.core.LibrarySection
 import com.c2yz.notae.core.SetEntry
@@ -94,7 +97,6 @@ import kotlinx.coroutines.launch
 
 internal const val GRID_TAG = "library-grid"
 internal const val LIST_TAG = "library-list"
-internal const val REORDER_TAG = "set-reorder-list"
 internal const val FAVORITE_BADGE_TAG = "favorite-badge"
 
 /** The clock on the card of the set's item opened last. */
@@ -150,6 +152,7 @@ internal fun gridColumns(inner: Dp, gap: Dp, minCell: Dp, visibleHeight: Dp, asp
  * heading across the grid ([scoreGroups]); [step] is what the scrollbar's label rounds down to, or [byTitle] its label is
  * the title's first letter. A [cropped] grid (the phone's Normal layout) shows the top half of each page; otherwise the
  * whole page (Relaxed). A wider window's chrome fixes the columns ([fixedColumns]); otherwise they follow the width.
+ * [onMove] takes the moves of an open set's tiles, which a long press then drags ([SetGridDrag]).
  */
 @Composable
 internal fun ScoreGrid(
@@ -168,10 +171,15 @@ internal fun ScoreGrid(
     picked: Set<String>? = null,
     onLongPress: ((ScoreRowData) -> Unit)? = null,
     fixedColumns: Int? = null,
+    onMove: ((Action) -> Unit)? = null,
 ) {
     val phone = windowChrome() == Chrome.BOTTOM_BAR
     val other = stringResource(R.string.section_other)
-    val groups = remember(entries, sections, other) { scoreGroups(entries, sections, other) }
+    val state = rememberLazyGridState()
+    val drag = onMove?.let { rememberSetGridDrag(state, entries, it) }
+    val arranged = drag?.arranged(entries) ?: entries
+    if (drag != null) StayInPlace(state, arranged.map { it.key() })
+    val groups = remember(arranged, sections, other) { scoreGroups(arranged, sections, other) }
     // The headings' places among the grid's items, each on a line of its own.
     val headings = remember(groups) { headingItems(groups) }
     NotaeCard(modifier.fillMaxSize()) {
@@ -187,14 +195,13 @@ internal fun ScoreGrid(
             // Remembered: the same modifier while the title folds, so the cards are not composed again on every frame.
             val aspect = if (cropped) SCORE_CARD_ASPECT / 2 else SCORE_CARD_ASPECT
             val cardHeight = remember(visible, aspect) { Modifier.cellHeight(aspect, SCORE_CARD_TEXT + TITLE_SECOND_LINE, visible) }
-            val state = rememberLazyGridState()
             StayAtTop(groups.first(), { !state.canScrollBackward }, { state.requestScrollToItem(0) })
             // Other columns lay the grid out afresh, keeping its scroll position: its cards snap to their new places,
             // even ones gliding, instead of flying over each other.
             key(columns, narrow) {
                 LazyVerticalGrid(
                     GridCells.Fixed(columns),
-                    Modifier.testTag(GRID_TAG).fillMaxSize().padding(horizontal = inset),
+                    Modifier.testTag(GRID_TAG).fillMaxSize().padding(horizontal = inset).then(if (drag != null) Modifier.setGridDrag(drag) else Modifier),
                     state = state,
                     contentPadding = PaddingValues(top = inset, bottom = if (fabRoom) FAB_CLEARANCE else 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(gap),
@@ -207,9 +214,16 @@ internal fun ScoreGrid(
                                 SectionHeading(group.heading, Modifier.animateItem().fillMaxWidth().padding(start = 6.dp, top = 8.dp, end = 6.dp))
                             }
                         }
-                        items(group.entries, key = { it.key() }) { entry ->
-                            // Items glide to their new places, and fade in or out, when the section's scores change.
-                            Box(Modifier.animateItem()) {
+                        itemsIndexed(group.entries, key = { _, entry -> entry.key() }) { index, entry ->
+                            val moves = onMove?.let { setMoves(entry, index, group.entries.size, it) }.orEmpty()
+                            // Items glide to their new places, and fade in or out, when the section's scores change. A set's
+                            // held tile is where the finger has it instead.
+                            val place = when {
+                                drag == null || onMove == null -> Modifier.animateItem()
+                                drag.held == entry.key() -> Modifier.heldTile(drag, entry.key())
+                                else -> Modifier.animateItem(placementSpec = NotaeMotion.medium())
+                            }
+                            Box(if (onMove != null) place.setMoveKeys(entry, onMove) else place) {
                                 when (entry) {
                                     is SetEntry.Piece -> {
                                         val row = entry.row
@@ -222,11 +236,12 @@ internal fun ScoreGrid(
                                             cropped = cropped,
                                             checked = picked?.let { row.selectionId in it },
                                             onLongPress = onLongPress?.let { { it(row) } },
+                                            moves = moves,
                                         ) {
                                             menu(row)
                                         }
                                     }
-                                    is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, cardHeight)
+                                    is SetEntry.Note -> NoteCard(entry, { onNoteMore(entry) }, cardHeight, moves)
                                 }
                             }
                         }
@@ -549,6 +564,7 @@ internal fun ScoreCard(
     cropped: Boolean = false,
     checked: Boolean? = null,
     onLongPress: (() -> Unit)? = null,
+    moves: List<CustomAccessibilityAction> = emptyList(),
     menu: @Composable () -> Unit = {},
 ) {
     val c = NotaeTheme.colors
@@ -567,6 +583,7 @@ internal fun ScoreCard(
                 .background(itemBackground(highlighted, pressed))
                 .then(if (focused) Modifier.border(BorderStroke(2.dp, c.accent), shape) else Modifier)
                 .scoreClick(row, source, onOpen, selected, checked, onLongPress)
+                .semantics { if (moves.isNotEmpty()) customActions = moves }
                 .padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

@@ -24,7 +24,6 @@ import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.ui.library.GRID_TAG
-import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.Fixture
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
@@ -140,9 +139,8 @@ class LibraryTapTest {
     fun a_tablet_set_is_the_grid_on_its_own() {
         show(palm())
 
-        // No list of sets beside it, and no numbered list: the pieces are cards, and Back to sets leads out.
+        // No list of sets beside it, the pieces are cards, and Back to sets leads out.
         compose.onNodeWithContentDescription("Pusty zestaw").assertDoesNotExist()
-        compose.onNodeWithTag(REORDER_TAG).assertDoesNotExist()
         compose.onNodeWithTag(GRID_TAG).assertExists()
         compose.onNodeWithContentDescription("Back to sets").assertIsDisplayed()
     }
@@ -153,14 +151,6 @@ class LibraryTapTest {
         show(palm.copy(layout = palm.layout.copy(libraryView = LibraryView.LIST)))
 
         compose.onNodeWithTag(GRID_TAG).assertExists()
-    }
-
-    @Test
-    fun a_set_shows_the_numbered_list_while_reordering() {
-        show(palm().copy(reordering = true))
-
-        compose.onNodeWithTag(REORDER_TAG).assertExists()
-        compose.onNodeWithTag(GRID_TAG).assertDoesNotExist()
     }
 
     @Test

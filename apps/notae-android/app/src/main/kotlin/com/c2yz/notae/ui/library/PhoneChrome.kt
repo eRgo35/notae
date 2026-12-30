@@ -147,8 +147,7 @@ internal const val SLIM_RAIL_TAG = "slimRail"
 /**
  * The library on a phone, in One UI's shape: a large title over the top of a tall screen that moves into the toolbar as
  * the scores scroll, the toolbar (Back to sets inside a set, Search, and ⋮: Settings, or the set's own menu inside a set),
- * the filter row on All scores and a composer's scores, and the scores; the sections in a bottom bar, or
- * Done at the bottom while reordering; New set or Add as a floating button.
+ * the filter row on All scores and a composer's scores, and the scores; the sections in a bottom bar; New set or Add as a floating button.
  */
 @Composable
 internal fun CompactLibrary(
@@ -156,7 +155,6 @@ internal fun CompactLibrary(
     onAction: (Action) -> Unit,
     pull: Modifier,
     inSet: Boolean,
-    reordering: Boolean,
     composerSheet: Boolean,
     onComposerSheet: (Boolean) -> Unit,
     selection: SelectionChrome?,
@@ -177,7 +175,7 @@ internal fun CompactLibrary(
         var sortSet by rememberSaveable { mutableStateOf<ScoreSort?>(null) }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().then(pull).nestedScroll(collapse)) {
-                TitleBar(snapshot, onAction, inSet, reordering, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu) { sortSet = it }
+                TitleBar(snapshot, onAction, inSet, titleSpace - with(density) { folded.toDp() }, fraction, selection, menu) { sortSet = it }
                 Column(
                     Modifier.weight(1f).fillMaxWidth().padding(horizontal = PANE_MARGIN),
                     verticalArrangement = collapsingGaps(12.dp),
@@ -192,10 +190,9 @@ internal fun CompactLibrary(
                 }
             }
             // While selecting, the selection's actions take the bottom bar's place.
-            Box(Modifier.screenBar(if (selection != null) "selectionBar" else if (reordering) "doneBar" else "bottomNav")) {
+            Box(Modifier.screenBar(if (selection != null) "selectionBar" else "bottomNav")) {
                 when {
                     selection != null -> selection.actions()
-                    reordering -> DoneBar(onAction)
                     else -> BottomNav(snapshot, onAction)
                 }
             }
@@ -203,10 +200,10 @@ internal fun CompactLibrary(
         val fab = when {
             selection != null -> null
             snapshot.sectionKey == "sets" -> Triple(R.string.library_new_set, R.drawable.ic_add, Action.NewSet)
-            inSet && !reordering -> Triple(R.string.set_add, R.drawable.ic_add, Action.OpenAddPicker)
+            inSet -> Triple(R.string.set_add, R.drawable.ic_add, Action.OpenAddPicker)
             else -> null
         }
-        // The button grows in where it is needed and shrinks away where it is not (reorder mode, another section).
+        // The button grows in where it is needed and shrinks away where it is not (another section).
         AnimatedPresence(
             fab,
             scaleIn(NotaeMotion.medium(), initialScale = 0.8f) + fadeIn(NotaeMotion.medium()),
@@ -348,7 +345,6 @@ private fun TitleBar(
     snapshot: Snapshot,
     onAction: (Action) -> Unit,
     inSet: Boolean,
-    reordering: Boolean,
     large: Dp,
     fraction: Float,
     selection: SelectionChrome?,
@@ -372,7 +368,7 @@ private fun TitleBar(
         // An empty slot while selecting, so the layout still finds one.
         if (selection != null) return@caption Box {}
         Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (reordering) stringResource(R.string.set_reorder_hint_phone) else libraryCaption(snapshot), color = c.muted, fontSize = 15.sp)
+            Text(libraryCaption(snapshot), color = c.muted, fontSize = 15.sp)
             val notes = snapshot.setNotes
             if (inSet && !notes.isNullOrEmpty()) {
                 Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -391,10 +387,7 @@ private fun TitleBar(
         if (selection != null) return@trailing Box {}
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
-            // Inside a set Reorder, which shows its rows to drag, and its own ⋮: the sorts, Edit set and Share.
-            if (inSet && !reordering) {
-                IconButton(stringResource(R.string.set_reorder), painterResource(R.drawable.ic_reorder), { onAction(Action.ReorderStarted) }, Modifier.screenBar("reorder"), enabled = setCanReorder(snapshot))
-            }
+            // Inside a set its own ⋮: the sorts, Edit set and Share.
             Box(Modifier.screenBar("more")) {
                 if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
@@ -807,21 +800,6 @@ private fun BottomNav(snapshot: Snapshot, onAction: (Action) -> Unit) {
                 )
             }
         }
-    }
-}
-
-/** Done at the bottom of the screen while reordering, where the thumb is. */
-@Composable
-private fun DoneBar(onAction: (Action) -> Unit) {
-    val c = NotaeTheme.colors
-    Box(Modifier.fillMaxWidth().height(BOTTOM_BAR).background(c.background).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
-        PillButton(
-            stringResource(R.string.picker_done),
-            { onAction(Action.ReorderFinished) },
-            Modifier.fillMaxWidth(),
-            icon = painterResource(R.drawable.ic_check),
-            primary = true,
-        )
     }
 }
 

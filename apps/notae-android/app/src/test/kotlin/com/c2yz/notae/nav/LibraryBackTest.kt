@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Back closes the library's ⋮ sheet (inside a set on a tablet) or ends its selection, which only the screen knows about, before the core is asked, whatever the stack
- * was before; and Back in reorder mode goes to the core, without previewing the screen below.
+ * was before.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
@@ -124,26 +124,5 @@ class LibraryBackTest {
 
         compose.onNodeWithText("1 selected").assertDoesNotExist()
         assertEquals("Favorites stays: the core is not asked", 0, backs)
-    }
-
-    @Test
-    fun back_in_reorder_mode_after_the_details_closed_goes_to_the_core_without_a_preview() {
-        val reordering = Fixture.palmSunday().copy(reordering = true)
-        openAndCloseDetails(reordering)
-        val atRest = compose.onAllNodesWithText("Kyrie eleison").fetchSemanticsNodes().map { it.boundsInWindow }
-
-        // A back gesture halfway: Navigation 3 would preview the list of sets coming back; reorder mode shows none.
-        val dispatcher = compose.activity.onBackPressedDispatcher
-        compose.runOnUiThread { dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT)) }
-        compose.waitForIdle()
-        compose.runOnUiThread { dispatcher.dispatchOnBackProgressed(BackEventCompat(0f, 0f, 0.5f, BackEventCompat.EDGE_LEFT)) }
-        compose.waitForIdle()
-        val midway = compose.onAllNodesWithText("Kyrie eleison").fetchSemanticsNodes().map { it.boundsInWindow }
-        compose.runOnUiThread { dispatcher.onBackPressed() }
-        compose.waitForIdle()
-
-        assertEquals("the set does not move under the gesture", atRest, midway)
-        assertEquals("the core ends reorder mode", 1, backs)
-        compose.onAllNodesWithText("Kyrie eleison").fetchSemanticsNodes().also { assertEquals(atRest.size, it.size) }
     }
 }

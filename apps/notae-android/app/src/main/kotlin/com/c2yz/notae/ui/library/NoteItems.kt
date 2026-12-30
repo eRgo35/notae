@@ -28,7 +28,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +64,7 @@ internal fun noteLabel(note: SetEntry.Note): String = "${note.position}. " + str
  * Tapping it does nothing (a note has no details and nothing to open); its ⋮ holds Edit note and Remove from set.
  */
 @Composable
-internal fun NoteCard(note: SetEntry.Note, onMore: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NoteCard(note: SetEntry.Note, onMore: () -> Unit, modifier: Modifier = Modifier, moves: List<CustomAccessibilityAction> = emptyList()) {
     val c = NotaeTheme.colors
     val label = noteLabel(note)
     Box(modifier.fillMaxWidth()) {
@@ -73,7 +75,10 @@ internal fun NoteCard(note: SetEntry.Note, onMore: () -> Unit, modifier: Modifie
                 .padding(6.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(c.note)
-                .clearAndSetSemantics { contentDescription = label }
+                .clearAndSetSemantics {
+                    contentDescription = label
+                    if (moves.isNotEmpty()) customActions = moves
+                }
                 .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 46.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

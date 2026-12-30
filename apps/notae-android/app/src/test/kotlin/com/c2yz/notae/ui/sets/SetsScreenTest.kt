@@ -78,7 +78,6 @@ import com.c2yz.notae.ui.library.GLIDE_FRAMES
 import com.c2yz.notae.ui.library.JUST_OPENED_ICON_TAG
 import com.c2yz.notae.ui.library.LibraryScreen
 import com.c2yz.notae.ui.library.PAGE_TAG
-import com.c2yz.notae.ui.library.REORDER_TAG
 import com.c2yz.notae.ui.library.near
 import com.c2yz.notae.ui.theme.NotaeTheme
 import java.nio.file.Files
@@ -864,10 +863,10 @@ class SetsScreenTest {
         assertEquals(plain[opened.width / 2, 4], opened[opened.width / 2, 4])
     }
 
-    /** On a phone, and beside the sets on a tablet, the set is the draggable list; its Just opened row is not blue either (#232). */
+    /** On a phone, and beside the sets on a tablet, the set is the grid too; its Just opened tile is not blue either (#232). */
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    fun just_opened_row_in_the_draggable_list_is_not_painted_selected() {
+    fun just_opened_tile_on_a_phone_is_not_painted_selected() {
         show(Fixture.justOpened())
         compose.waitForIdle()
 

@@ -66,7 +66,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The library and the details on a phone (a 384 × 832 dp window): the bottom bar, the toolbar's ⋮, the composer sheet,
- * the floating button, Done while reordering and the details' bottom bar; labels and 48 dp targets as on a tablet.
+ * the floating button and the details' bottom bar; labels and 48 dp targets as on a tablet.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -346,7 +346,7 @@ class PhoneLayoutTest {
         shown = Fixture.palmSunday()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Add").performClick()
-        // Share is in the set's ⋮, where Reorder was: a long press drags a row instead.
+        // Share is in the set's ⋮; a long press drags a tile (SetGridDragTest).
         compose.onNodeWithContentDescription("Set options").performClick()
         compose.onNodeWithText("Share").performClick()
         compose.onNodeWithText("Share set with notes").performClick()
@@ -410,15 +410,35 @@ class PhoneLayoutTest {
     }
 
     @Test
-    fun reordering_ends_with_done_at_the_bottom() {
-        show(Fixture.palmSunday().copy(reordering = true))
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun set_menu_sort_by_number_dispatches_sort_set() {
+        show(Fixture.palmSunday())
 
-        compose.onNodeWithTag(REORDER_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Favorites").assertDoesNotExist()
-        compose.onNodeWithText("Add").assertDoesNotExist()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Sort by title").assertExists()
+        compose.onNodeWithText("Edit set").assertExists()
+        compose.onNodeWithText("Share").assertExists()
+        compose.onNodeWithText("Sort by number").performClick()
 
-        assertEquals(listOf<Action>(Action.ReorderFinished), actions)
+        // It asks first, as the set's hand-made order is replaced: Cancel keeps it.
+        compose.onNodeWithText("Replace this set's order?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Replace this set's order?").assertDoesNotExist()
+        assertEquals(emptyList<Action>(), actions)
+
+        compose.onNodeWithContentDescription("Set options").performClick()
+        compose.onNodeWithText("Sort by title").performClick()
+        compose.onNodeWithText("Sort").performClick()
+        assertEquals(listOf<Action>(Action.SortSet("palm", ScoreSort.TITLE)), actions)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_set_tile_marks_the_score_just_opened() {
+        show(Fixture.justOpened())
+
+        compose.onNodeWithContentDescription("2. Kyrie eleison, Just opened").assertExists()
+        compose.onNodeWithContentDescription("1. Ave Maria, Just opened").assertDoesNotExist()
     }
 
     // Screenshots (app/src/test/screenshots) of the phone layouts.
@@ -523,8 +543,6 @@ class PhoneLayoutTest {
     @Test fun shot_sets_light() = shot("sets", Fixture.sets(), dark = false)
 
     @Test fun shot_set_list_light() = shot("set-list", Fixture.justOpened().withView(LibraryView.LIST), dark = false)
-
-    @Test fun shot_set_reorder_light() = shot("set-reorder", Fixture.palmSunday().copy(reordering = true), dark = false)
 
     @Test fun shot_set_share_light() = shareShot(dark = false)
 

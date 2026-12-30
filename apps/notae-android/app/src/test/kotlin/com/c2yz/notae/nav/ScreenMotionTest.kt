@@ -779,42 +779,51 @@ class ScreenMotionTest {
         assertTrue("the set's pieces come in from the end: $piecesAtRest <- $piecesMiddle", piecesMiddle.left > piecesAtRest.left + 100f)
     }
 
-    /** #188: the rows a dragged piece passes slide up to make room while it moves, and stay put when the order arrives. */
-    @Test
-    @Config(qualifiers = "w384dp-h1200dp-xhdpi")
-    fun a_dragged_piece_makes_room_as_it_passes_and_nothing_moves_twice() {
-        show(palm.copy(reordering = true))
-        val handle = compose.onNode(hasContentDescription("Drag to reorder Kyrie eleison"), useUnmergedTree = true)
-        val magnificat = { bounds(hasContentDescription("Drag to reorder Magnificat")).single().top }
-        val row = magnificat() - bounds(hasContentDescription("Drag to reorder Kyrie eleison")).single().top
-        val atRest = magnificat()
+    /** #263: the tiles a dragged piece passes glide into the room it leaves, and stay put when the order arrives. */
+    private fun assertTilesMakeRoom(name: String, from: Int, to: Int) {
+        show(palm)
+        val named = { index: Int -> palm.setEntries[index].let { it as SetEntry.Piece }.row.title }
+        val tile = { title: String -> bounds(hasContentDescription(". $title", substring = true) and hasClickAction()).first() }
+        val held = tile(named(from))
+        val target = tile(named(to))
+        val passed = named(from + 1)
 
-        // Kyrie eleison, held until it lifts, dragged down past Magnificat and the second Ave Maria: both glide up one row.
-        film("set-row-drag-phone") {
-            handle.performTouchInput {
-                down(center)
+        val root = compose.onRoot()
+        film("set-tile-drag-$name") {
+            root.performTouchInput {
+                down(held.center)
                 advanceEventTime(1_000)
-                moveBy(Offset(0f, row))
-                moveBy(Offset(0f, row * 1.4f))
+                moveTo(held.center + (target.center - held.center) / 2f)
+                moveTo(target.center)
             }
         }
-        assertEquals(atRest - row, magnificat(), 2f)
+        assertEquals("$passed takes the held tile's place", held.topLeft, tile(passed).topLeft)
 
-        // Dropped, and the core's order arrives a frame later: Kyrie settles on its slot, the others stay where they are.
-        film("set-row-drop-phone") {
-            handle.performTouchInput { up() }
+        // Dropped, and the core's order arrives a frame later: the tile settles in its place, the others stay in theirs.
+        film("set-tile-drop-$name") {
+            root.performTouchInput { up() }
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
-            val moved = palm.setEntries.toMutableList().apply { add(3, removeAt(1)) }.mapIndexed { index, entry ->
+            val moved = palm.setEntries.toMutableList().apply { add(to, removeAt(from)) }.mapIndexed { index, entry ->
                 when (entry) {
                     is SetEntry.Piece -> SetEntry.Piece(entry.row.copy(position = (index + 1).toUInt()))
                     is SetEntry.Note -> entry.copy(position = (index + 1).toUInt())
                 }
             }
-            snapshot = palm.copy(reordering = true, rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
+            snapshot = palm.copy(rows = moved.filterIsInstance<SetEntry.Piece>().map { it.row }, setEntries = moved)
         }
-        assertEquals(atRest - row, magnificat(), 2f)
+        assertEquals(held.topLeft, tile(passed).topLeft)
+        assertEquals(target.topLeft, tile(named(from)).topLeft)
     }
+
+    @Test
+    // Tall enough that the next row is clear of the foot, where a held tile scrolls the grid.
+    @Config(qualifiers = "w384dp-h1200dp-xhdpi")
+    fun a_phone_tile_makes_the_others_make_room() = assertTilesMakeRoom("phone", from = 1, to = 2)
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-xhdpi")
+    fun a_tablet_tile_makes_the_others_make_room() = assertTilesMakeRoom("tablet", from = 1, to = 2)
 
     @Test
     @Config(qualifiers = "w384dp-h832dp-xhdpi")

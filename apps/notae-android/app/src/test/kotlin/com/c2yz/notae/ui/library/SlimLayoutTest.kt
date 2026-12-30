@@ -197,15 +197,15 @@ class SlimLayoutTest {
     fun overflowed_actions_stay_reachable() {
         show(Fixture.palmSunday())
 
-        // Every action is on the bar or in ⋮: Reorder, the first to go into ⋮ after Share and the view choice.
+        // Every action is on the bar or in ⋮: Share, the first to go into ⋮.
         if (compose.onAllNodesWithTag(HEADER_OVERFLOW_TAG).fetchSemanticsNodes().isNotEmpty()) {
             compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
-            compose.onNodeWithText("Reorder").performClick()
+            compose.onNodeWithText("Share set").performClick()
         } else {
-            compose.onNodeWithContentDescription("Reorder").performClick()
+            compose.onNodeWithContentDescription("Share").performClick()
         }
 
-        assertEquals(Action.ReorderStarted, actions.last())
+        assertEquals(Action.ShareSet("palm", false, false), actions.last())
     }
 
     @Test

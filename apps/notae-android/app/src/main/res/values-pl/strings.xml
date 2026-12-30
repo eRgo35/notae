@@ -383,7 +383,6 @@
     <string name="set_back">Wróć do zestawów</string>
     <string name="set_start">Zacznij</string>
     <string name="set_add">Dodaj</string>
-    <string name="set_reorder">Zmień kolejność</string>
     <!-- The open set's ⋮ on a phone: its sorts put the set in that order once. -->
     <string name="set_options">Opcje zestawu</string>
     <string name="set_sort_number">Sortuj według numeru</string>
@@ -396,11 +395,8 @@
     <string name="sets_sort_edited">Ostatnio edytowane</string>
     <string name="sets_sort_name">Nazwa</string>
     <string name="sets_sort_date">Data</string>
-    <string name="set_reorder_hint">Przeciągnij wiersz lub użyj strzałek, aby zmienić kolejność</string>
-    <string name="set_reorder_hint_phone">Przeciągnij wiersz, aby zmienić kolejność</string>
     <string name="set_move_up">Przesuń %1$s w górę</string>
     <string name="set_move_down">Przesuń %1$s w dół</string>
-    <string name="set_drag">Przeciągnij, aby zmienić kolejność: %1$s</string>
     <string name="set_empty">Ten zestaw jest pusty</string>
     <string name="set_empty_detail">Tu pojawią się utwory dodane do tego zestawu.</string>
     <string name="set_add_pieces">Dodaj utwory</string>
