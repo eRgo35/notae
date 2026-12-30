@@ -9,6 +9,18 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-30
+
+See [`docs/release-notes/v0.28.0.md`](docs/release-notes/v0.28.0.md).
+
+### Changed
+
+- Android: a set is put in order in its own grid: hold a piece or a text note, drag it to its place and let go (#263). The Reorder button and its separate list are gone. A screen reader moves a piece by one place with its actions, a keyboard with Ctrl and the left or right arrow.
+
+### Fixed
+
+- Android: the large title and the buttons beside it move evenly into the bar as the scores scroll; on a tablet they sped up, passed their place and came back (#262).
+
 ## [0.27.0] - 2026-12-29
 
 See [`docs/release-notes/v0.27.0.md`](docs/release-notes/v0.27.0.md).
