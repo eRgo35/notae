@@ -26,6 +26,7 @@ const advent: SetCard = {
   edited: { type: 'Today' },
   previews: [],
   has_drawings: false,
+  archived: false,
 };
 
 /** All scores with [count] of them, s0 a favourite, and the set Advent. */
@@ -238,4 +239,19 @@ test('when picking ends, the keyboard goes back to the last picked score', () =>
   button('Share')!.focus();
   click(button('Share')!);
   expect(document.activeElement).toBe(tile(3));
+});
+
+test('the cross ends the selection, nothing picked', () => {
+  const { target, tile, count, sent } = show();
+  vi.useFakeTimers();
+  press(tile(1), 'pointerdown', 'mouse');
+  vi.advanceTimersByTime(500);
+  press(tile(1), 'pointerup', 'mouse');
+  click(tile(1));
+  flushSync();
+  expect(count()).toBe('1 selected');
+  click(target.querySelector<HTMLElement>('[aria-label="Cancel selection"]')!);
+  flushSync();
+  expect(count()).toBeNull();
+  expect(sent).toEqual([]);
 });

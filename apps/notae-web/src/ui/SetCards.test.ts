@@ -22,6 +22,7 @@ const card = (id: string, previews: (string | null)[], notes = 0): SetCard => ({
   edited: { type: 'Today' },
   previews,
   has_drawings: false,
+  archived: false,
 });
 
 const CARDS = [
@@ -113,8 +114,8 @@ test("a set's ⋮ drops a menu down at it in a wide window, as the other ⋮ men
   expect(menu.matches(':popover-open')).toBe(true);
   expect(
     [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim()),
-  ).toEqual(['Edit set', 'Share', 'Delete set']);
-  menu.querySelectorAll<HTMLElement>('[role="menuitem"]')[2]!.click();
+  ).toEqual(['Edit set', 'Share', 'Archive', 'Delete set']);
+  menu.querySelectorAll<HTMLElement>('[role="menuitem"]')[3]!.click();
   flushSync();
   expect(sent).toEqual([{ type: 'DeleteSet', set_id: 'Palm' }]);
   expect(target.querySelector('[role="menu"]')).toBeNull();
@@ -135,4 +136,76 @@ test("a set's ⋮ stays a sheet in a phone window (#226)", () => {
   flushSync();
   expect(target.querySelector('[role="menu"]')).toBeNull();
   expect(document.querySelector('dialog[open]')).not.toBeNull();
+});
+
+/** Three sets and two archived ones. */
+const SPLIT = ['A', 'B', 'C', 'X', 'Y'].map((id) => ({
+  ...card(id, []),
+  archived: id === 'X' || id === 'Y',
+}));
+
+function split(sent: Action[], archiveCollapsed = false): HTMLElement {
+  windowOf(true);
+  setLanguage('en');
+  const target = document.body.appendChild(document.createElement('div'));
+  shown = mount(SetCards, {
+    target,
+    props: { cards: SPLIT, archiveCollapsed, send: (action: Action) => sent.push(action) },
+  });
+  flushSync();
+  return target;
+}
+
+const names = (list: Element) =>
+  [...list.querySelectorAll('.name')].map((name) => name.textContent);
+
+function drag(from: HTMLElement, to: HTMLElement): void {
+  const [a, b] = [from.getBoundingClientRect(), to.getBoundingClientRect()];
+  const at = (type: string, box: DOMRect) =>
+    from.querySelector('.open')!.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  at('pointerdown', a);
+  at('pointermove', b);
+  at('pointerup', b);
+  from.querySelector<HTMLElement>('.open')!.click();
+  flushSync();
+}
+
+test('a card dragged onto another takes its place and opens nothing, an archived one among its own', () => {
+  const sent: Action[] = [];
+  const target = split(sent);
+  const [sets, archive] = [...target.querySelectorAll('ul')];
+  expect([names(sets!), names(archive!)]).toEqual([
+    ['A', 'B', 'C'],
+    ['X', 'Y'],
+  ]);
+  drag(sets!.children[0] as HTMLElement, sets!.children[2] as HTMLElement);
+  drag(archive!.children[1] as HTMLElement, archive!.children[0] as HTMLElement);
+  expect(sent).toEqual([
+    { type: 'MoveSetTo', set_id: 'A', index: 2 },
+    { type: 'MoveSetTo', set_id: 'Y', index: 0 },
+  ]);
+});
+
+test("the archive's heading folds it, and a folded one shows only its heading", () => {
+  const sent: Action[] = [];
+  let heading = split(sent).querySelector<HTMLElement>('.archive')!;
+  expect(heading.getAttribute('aria-expanded')).toBe('true');
+  heading.click();
+  expect(sent).toEqual([{ type: 'SetSetsArchiveCollapsed', collapsed: true }]);
+  void unmount(shown!);
+  document.body.replaceChildren();
+  const target = split(sent, true);
+  heading = target.querySelector<HTMLElement>('.archive')!;
+  expect(heading.getAttribute('aria-expanded')).toBe('false');
+  expect(target.querySelectorAll('ul')).toHaveLength(1);
 });

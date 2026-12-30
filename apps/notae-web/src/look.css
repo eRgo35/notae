@@ -518,3 +518,44 @@ label.labelled > span {
     }
   }
 }
+
+/* The pointer holds the tile, not its button: no press tint under it. */
+.tile.dragged button:not(:disabled) {
+  filter: none;
+  background-image: none;
+}
+
+/* A tile that is moved by holding it (lib/tileDrag.svelte.ts): an open set's and a set's card. */
+.tile {
+  position: relative;
+  border-radius: var(--radius);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition-property: scale, box-shadow;
+  transition-duration: var(--motion-medium);
+  transition-timing-function: var(--ease-emphasized);
+}
+/* While a tile is held, the others glide to make room (Medium, emphasized); the held one follows the pointer, lifted
+   (scale and a shadow), and once dropped glides onto its slot (Short). Without the class the new order puts them in
+   place at once. */
+.tile.room {
+  transition-property: scale, box-shadow, transform;
+}
+.tile.dragged {
+  z-index: 1;
+  scale: 1.04;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  cursor: grabbing;
+  transition-property: scale, box-shadow;
+}
+.tile.settling {
+  z-index: 1;
+  transition-duration: var(--motion-short);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile {
+    transition: none;
+  }
+}

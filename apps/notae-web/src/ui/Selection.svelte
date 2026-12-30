@@ -82,6 +82,9 @@
       </span>
     {/key}
   </h1>
+  <button type="button" class="icon cancel" aria-label={t('selection_cancel')} onclick={onEnd}>
+    <Icon name="close" />
+  </button>
 </div>
 
 <div
@@ -159,6 +162,9 @@
     font-weight: 650;
   }
   /* One UI's round All checkbox, its label under it. */
+  .cancel {
+    margin-inline-start: auto;
+  }
   .all {
     display: grid;
     justify-items: center;

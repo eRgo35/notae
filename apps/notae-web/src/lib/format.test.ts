@@ -80,6 +80,7 @@ test('titles and subtitles', () => {
   expect(subtitleText({ type: 'Scores', count: 12 })).toBe('12 scores');
   expect(subtitleText({ type: 'Sets', count: 1 })).toBe('1 set');
   expect(subtitleText({ type: 'Sets', count: 2 })).toBe('2 sets · recently edited first');
+  expect(subtitleText({ type: 'Sets', count: 2 }, 'Custom')).toBe('2 sets');
   expect(subtitleText({ type: 'Set', date: null, pieces: 9, notes: 1 })).toBe('9 pieces · 1 note');
   expect(subtitleText({ type: 'Set', date: '2026-03-29', pieces: 0, notes: 0 })).toBe(
     'Mar 29, 2026',

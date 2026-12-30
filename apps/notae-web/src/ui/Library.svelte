@@ -181,6 +181,7 @@
 
   let root = $state<HTMLElement>();
   let setView = $state<SetView>();
+  let setCards = $state<SetCards>();
 
   /**
    * The app's Back (Escape, the browser's Back), before the core's: a set tile's drag ends, or the picking does; true
@@ -188,7 +189,7 @@
    */
   export function back(): boolean {
     if (root === undefined || root.closest('[inert]') !== null) return false;
-    if (setView?.back() === true) return true;
+    if (setView?.back() === true || setCards?.back() === true) return true;
     if (!selecting) return false;
     endPicking();
     return true;
@@ -496,7 +497,7 @@
     {:else}
       <div class="heading" bind:this={heading}>
         <h1>{titleText(snapshot.title)}</h1>
-        <p class="muted">{subtitleText(snapshot.subtitle)}</p>
+        <p class="muted">{subtitleText(snapshot.subtitle, snapshot.layout.sets_sort)}</p>
       </div>
     {/if}
     {#if setId !== null && snapshot.set_notes !== null && snapshot.set_notes !== ''}
@@ -512,23 +513,11 @@
           : t('settings_export_failed', exportStatus.detail)}
       </p>
     {/if}
-    {#if inSets && snapshot.set_cards.length > 0}
+    {#if setId !== null && pieces}
       <div class="tools">
-        <button type="button" class="tonal" onclick={() => send({ type: 'NewSet' })}>
-          <Icon name="add" />{t('library_new_set')}
+        <button type="button" class="tonal" onclick={() => (sharing = true)}>
+          <Icon name="share" />{t('share_set')}
         </button>
-      </div>
-    {/if}
-    {#if setId !== null}
-      <div class="tools">
-        <button type="button" class="tonal" onclick={() => send({ type: 'OpenAddPicker' })}>
-          <Icon name="add" />{t('set_add')}
-        </button>
-        {#if pieces}
-          <button type="button" class="tonal" onclick={() => (sharing = true)}>
-            <Icon name="share" />{t('share_set')}
-          </button>
-        {/if}
       </div>
     {/if}
     {#if setId !== null}
@@ -542,7 +531,13 @@
         {send}
       />
     {:else if inSets && snapshot.set_cards.length > 0}
-      <SetCards cards={snapshot.set_cards} {view} {send} />
+      <SetCards
+        bind:this={setCards}
+        cards={snapshot.set_cards}
+        {view}
+        archiveCollapsed={snapshot.layout.sets_archive_collapsed}
+        {send}
+      />
     {:else if (inSets && snapshot.set_cards.length === 0) || snapshot.rows.length === 0}
       <div class="empty">
         {#if key === 'all' && snapshot.banner.busy}
@@ -607,6 +602,17 @@
   />
 {/snippet}
 
+<!-- The section's one main action floats in the corner, as Android's: New set, or an open set's Add. -->
+{#if (inSets && snapshot.set_cards.length > 0) || (setId !== null && snapshot.set_entries.length > 0)}
+  <button
+    type="button"
+    class="primary fab"
+    onclick={() => send({ type: setId === null ? 'NewSet' : 'OpenAddPicker' })}
+  >
+    <Icon name="add" />{t(setId === null ? 'library_new_set' : 'set_add')}
+  </button>
+{/if}
+
 {#if sharing && setId !== null}
   <ShareSetDialog {setId} {hasDrawings} {send} onClose={() => (sharing = false)} />
 {/if}
@@ -617,10 +623,16 @@
     min-height: 100dvh;
     padding: 0 var(--space-m) var(--space-l);
   }
+  .library:has(~ .fab) {
+    padding-bottom: 104px;
+  }
   /* A narrow window keeps the foot of the list clear of the bottom bar, or of the selection's bar. */
   @media (max-width: 959.98px) {
     .library {
       padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+    .library:has(~ .fab) {
+      padding-bottom: calc(152px + env(safe-area-inset-bottom));
     }
   }
   /* The columns change once, at once: the sidebar's own layer and the scores move (W4), never the columns. */
@@ -638,6 +650,25 @@
   /* The selection's bar covers the foot of the list. */
   .wide.selecting .list {
     padding-bottom: 96px;
+  }
+  .fab {
+    position: fixed;
+    inset-inline-end: calc(var(--space-l) + env(safe-area-inset-right));
+    bottom: calc(var(--space-l) + env(safe-area-inset-bottom));
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 56px;
+    border-radius: 28px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  }
+  /* A narrow window: above the bottom bar. */
+  @media (max-width: 959.98px) {
+    .fab {
+      inset-inline-end: var(--space-m);
+      bottom: calc(80px + env(safe-area-inset-bottom));
+    }
   }
   .tools {
     display: flex;

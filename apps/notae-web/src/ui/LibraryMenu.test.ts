@@ -25,6 +25,7 @@ const advent: SetCard = {
   edited: { type: 'Today' },
   previews: [],
   has_drawings: false,
+  archived: false,
 };
 
 /** The section [section_key] with four scores and the set Advent, in the Normal layout. */
@@ -168,6 +169,7 @@ test('an open set has a ⋮ in every layout: View, a divider, then Edit, Sort an
       'Edit set',
       'Sort by number',
       'Sort by title',
+      'Archive',
       'Delete set',
     ]);
     // The divider stands between the library's items and the set's, and nowhere else.
@@ -239,7 +241,7 @@ test("Sort in the ⋮ offers the scores' sorts, and on Sets the sets'", () => {
   click(sets.item('Sort'));
   expect(submenu(sets.target)).toEqual({
     heading: 'Sort',
-    choices: ['Last edited/✓', 'Name', 'Date'],
+    choices: ['Last edited/✓', 'Name', 'Date', 'Own order'],
   });
   click(choice(sets.target, 'Name'));
   expect(sets.sent).toEqual([{ type: 'SetSetsSort', sort: 'Name' }]);

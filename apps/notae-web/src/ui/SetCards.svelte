@@ -6,7 +6,7 @@
   import type { Action, LibraryView, SetCard } from '../lib/core/types';
   import { editedText, setDetail } from '../lib/format';
   import { t } from '../lib/i18n';
-  import { glide } from '../lib/motion';
+  import { tileDrag, type TileDrag } from '../lib/tileDrag.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Dropdown from './Dropdown.svelte';
   import Icon from './Icon.svelte';
@@ -17,19 +17,40 @@
   let {
     cards,
     view = 'Grid',
+    archiveCollapsed = false,
     send,
   }: {
     cards: SetCard[];
     view?: LibraryView;
+    archiveCollapsed?: boolean;
     send: (action: Action) => void;
   } = $props();
   const relaxed = $derived(view === 'Relaxed');
 
-  /** A card glides from its old place when the order changes (W4, Medium). */
-  function reorder(node: Element, { from }: { from: DOMRect; to: DOMRect }) {
-    glide(new Map([[node, from]]));
-    return { duration: 0 };
+  /** The archived sets stand under their own heading, which folds them away; a card moves only among its own. */
+  const current = $derived(cards.filter((card) => !card.archived));
+  const archived = $derived(cards.filter((card) => card.archived));
+
+  const dragOf = (group: () => SetCard[]) =>
+    tileDrag({
+      ids: () => group().map((card) => card.id),
+      canMove: () => true,
+      drop: (set_id, index) => send({ type: 'MoveSetTo', set_id, index }),
+      step: (set_id, delta) => send({ type: 'MoveSet', set_id, delta }),
+    });
+  const currentTiles = dragOf(() => current);
+  const archivedTiles = dragOf(() => archived);
+
+  /** The app's Back during a drag ends it, the card back in its place: true says it did. */
+  export function back(): boolean {
+    return currentTiles.back() || archivedTiles.back();
   }
+
+  const archive = (card: SetCard): Action => ({
+    type: 'ArchiveSet',
+    set_id: card.id,
+    archived: !card.archived,
+  });
 
   /** The set whose actions are open, and whether its share choice is. */
   let acting = $state<SetCard | null>(null);
@@ -44,10 +65,18 @@
   }
 </script>
 
-<div class="sets">
-  <ul class="cards" class:relaxed>
-    {#each cards as card (card.id)}
-      <li class="card" animate:reorder>
+{#snippet list(group: SetCard[], tiles: TileDrag)}
+  {@const reorder = tiles.reorder}
+  <ul class="cards" class:relaxed {@attach tiles.list}>
+    {#each group as card, i (card.id)}
+      <li
+        class="card tile"
+        animate:reorder
+        class:dragged={tiles.dragged(i)}
+        class:room={tiles.moving}
+        class:settling={tiles.settling(i)}
+        style:transform={tiles.shift(i)}
+      >
         <button
           type="button"
           class="open"
@@ -73,6 +102,10 @@
               entries={[
                 { name: t('set_edit'), run: () => send({ type: 'EditSet', set_id: card.id }) },
                 { name: t('share_set'), run: () => (sharing = card) },
+                {
+                  name: t(card.archived ? 'set_unarchive' : 'set_archive'),
+                  run: () => send(archive(card)),
+                },
                 { name: t('set_delete'), run: () => send({ type: 'DeleteSet', set_id: card.id }) },
               ]}
               buttonClass="icon"
@@ -91,9 +124,46 @@
             </button>
           {/if}
         </span>
+        {#if i > 0}
+          <button
+            type="button"
+            class="sr"
+            tabindex="-1"
+            aria-label={t('set_move_up', card.name)}
+            onclick={() => tiles.step(i, -1)}
+          ></button>
+        {/if}
+        {#if i < group.length - 1}
+          <button
+            type="button"
+            class="sr"
+            tabindex="-1"
+            aria-label={t('set_move_down', card.name)}
+            onclick={() => tiles.step(i, 1)}
+          ></button>
+        {/if}
       </li>
     {/each}
   </ul>
+{/snippet}
+
+<div class="sets">
+  {@render list(current, currentTiles)}
+  {#if archived.length > 0}
+    <h2>
+      <button
+        type="button"
+        class="archive"
+        aria-expanded={!archiveCollapsed}
+        onclick={() => send({ type: 'SetSetsArchiveCollapsed', collapsed: !archiveCollapsed })}
+      >
+        {t('sets_archive')}
+        <span class="count">{archived.length}</span>
+        <span class="chevron" class:folded={archiveCollapsed}><Icon name="down" /></span>
+      </button>
+    </h2>
+    {#if !archiveCollapsed}{@render list(archived, archivedTiles)}{/if}
+  {/if}
 </div>
 
 <Modal open={acting !== null} title={acting?.name ?? ''} onClose={() => (acting = null)}>
@@ -112,6 +182,9 @@
         }}
       >
         <Icon name="share" />{t('share_set')}
+      </button>
+      <button type="button" class="tonal" onclick={() => act(archive(card))}>
+        <Icon name="archive" />{t(card.archived ? 'set_unarchive' : 'set_archive')}
       </button>
       <button
         type="button"
@@ -137,6 +210,47 @@
 {/if}
 
 <style>
+  h2 {
+    margin: var(--space-m) 0 var(--space-s);
+    font-size: var(--text-m);
+  }
+  .archive {
+    display: flex;
+    align-items: center;
+    gap: var(--space-s);
+    width: 100%;
+    min-height: 48px;
+    padding: 0 var(--space-xs);
+    border: none;
+    border-radius: 12px;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+  }
+  .archive .count {
+    flex: 1;
+    color: var(--text-muted);
+    font-size: var(--text-s);
+    font-weight: 400;
+  }
+  .chevron {
+    color: var(--text-muted);
+    transition: rotate var(--motion-short) var(--ease-emphasized);
+  }
+  .chevron.folded {
+    rotate: -90deg;
+  }
+  :global([dir='rtl']) .chevron.folded {
+    rotate: 90deg;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: none;
+    }
+  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

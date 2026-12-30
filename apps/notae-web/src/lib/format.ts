@@ -10,6 +10,7 @@ import type {
   SectionTitle,
   SetupError,
   StatusMessage,
+  SetsSort,
   Subtitle,
   SyncError,
   SyncInfo,
@@ -173,13 +174,16 @@ export function titleText(title: SectionTitle): string {
 }
 
 /** "N scores", "N sets · recently edited first", or the open set's date and counts. */
-export function subtitleText(s: Subtitle): string {
+export function subtitleText(s: Subtitle, setsSort: SetsSort = 'Edited'): string {
   switch (s.type) {
     case 'Scores':
       return tp('library_scores', s.count);
     case 'Sets':
-      // The order only says something once there are two sets to order.
-      return tp(s.count < 2 ? 'library_sets' : 'library_sets_subtitle', s.count);
+      // The order only says something once there are two sets to order, and only the last edited first has words here.
+      return tp(
+        s.count < 2 || setsSort !== 'Edited' ? 'library_sets' : 'library_sets_subtitle',
+        s.count,
+      );
     case 'Set':
       return [
         s.date === null ? null : localDate(s.date),

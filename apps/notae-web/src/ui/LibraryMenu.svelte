@@ -10,6 +10,7 @@
   import { flushSync } from 'svelte';
   import type { Action, LibraryView, ScoreSort, SetsSort, Snapshot } from '../lib/core/types';
   import { t } from '../lib/i18n';
+  import { duration, motion } from '../lib/motion';
   import type { StringKey } from '../lib/strings.gen';
   import Icon from './Icon.svelte';
 
@@ -47,6 +48,7 @@
     ['Edited', 'sets_sort_edited'],
     ['Name', 'sets_sort_name'],
     ['Date', 'sets_sort_date'],
+    ['Custom', 'sets_sort_custom'],
   ];
 
   /** [apart]: a divider stands before it. */
@@ -110,6 +112,11 @@
       const sort = (by: 'Number' | 'Title') => () => send({ type: 'SortSet', set_id, by });
       list.push({ name: t('set_sort_number'), disabled, run: sort('Number') });
       list.push({ name: t('set_sort_title'), disabled, run: sort('Title') });
+      const archived = snapshot.set_cards.some((card) => card.id === set_id && card.archived);
+      list.push({
+        name: t(archived ? 'set_unarchive' : 'set_archive'),
+        run: () => send({ type: 'ArchiveSet', set_id, archived: !archived }),
+      });
       list.push({ name: t('set_delete'), run: () => send({ type: 'DeleteSet', set_id }) });
     }
     return list;
@@ -130,11 +137,28 @@
     ) ?? []),
   ];
 
-  /** Shows [next] in the menu's place, the keyboard on its current choice. */
+  /** Shows [next] in the menu's place, the keyboard on its current choice. It comes in from the end, the items leave to
+      the start and the menu grows to its height (W4, Medium). */
   function turnTo(next: Page): void {
+    const before = menu?.offsetHeight;
     page = next;
     open = true;
     flushSync();
+    const ms = duration(motion.medium);
+    if (menu !== undefined && before !== undefined && ms > 0) {
+      const timing = { duration: ms, easing: 'cubic-bezier(0.22, 0.25, 0, 1)' };
+      menu.animate(
+        [
+          { height: `${before}px`, overflow: 'hidden' },
+          { height: `${menu.offsetHeight}px`, overflow: 'hidden' },
+        ],
+        timing,
+      );
+      const way = getComputedStyle(menu).direction === 'rtl' ? -1 : 1;
+      menu
+        .querySelector('.page')
+        ?.animate([{ transform: `translateX(${way * 33}%)`, opacity: 0 }, {}], timing);
+    }
     (menu?.querySelector<HTMLElement>('[aria-checked="true"]') ?? enabled()[0])?.focus();
   }
 
@@ -265,20 +289,22 @@
           </button>
         {/each}
       {:else}
-        <span class="heading" aria-hidden="true">{page.heading}</span>
-        {#each page.choices as choice (choice.name)}
-          <button
-            type="button"
-            role="menuitemradio"
-            tabindex="-1"
-            aria-checked={choice.chosen}
-            class:chosen={choice.chosen}
-            onclick={() => choose(choice)}
-          >
-            <span>{choice.name}</span>
-            {#if choice.chosen}<span class="check"><Icon name="check" /></span>{/if}
-          </button>
-        {/each}
+        <div class="page" role="presentation">
+          <span class="heading" aria-hidden="true">{page.heading}</span>
+          {#each page.choices as choice (choice.name)}
+            <button
+              type="button"
+              role="menuitemradio"
+              tabindex="-1"
+              aria-checked={choice.chosen}
+              class:chosen={choice.chosen}
+              onclick={() => choose(choice)}
+            >
+              <span>{choice.name}</span>
+              {#if choice.chosen}<span class="check"><Icon name="check" /></span>{/if}
+            </button>
+          {/each}
+        </div>
       {/if}
     </div>
   {/if}

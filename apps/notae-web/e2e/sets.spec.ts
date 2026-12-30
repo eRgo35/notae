@@ -756,3 +756,46 @@ test('Escape closes the palette and not the score, and the pen keeps its colour 
   await button('Draw').click();
   await expect(button('Blue')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('set cards are put in order by holding and dragging, and archived under a heading that folds', async ({
+  page,
+}) => {
+  await imported(page);
+  await section(page, 'Sets').click();
+  for (const name of ['Advent', 'Lent', 'Easter']) {
+    await page.getByRole('button', { name: 'New set' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill(name);
+    await dialog.getByRole('button', { name: 'Save set' }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+    await section(page, 'Sets').click();
+  }
+  const names = page.locator('li.card .name');
+  await expect(names).toHaveText(['Easter', 'Lent', 'Advent']);
+
+  // The section is still coming in; a press lands on it once it has.
+  await expect(page.locator('html[data-screen-change]')).toHaveCount(0);
+  const first = (await page.locator('li.card').nth(0).boundingBox())!;
+  const last = (await page.locator('li.card').nth(2).boundingBox())!;
+  await page.mouse.move(first.x + 60, first.y + 60);
+  await page.mouse.down();
+  await expect(page.locator('li.card.dragged')).toHaveCount(1);
+  await page.mouse.move(last.x + 60, last.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await expect(names).toHaveText(['Lent', 'Advent', 'Easter']);
+
+  await page.getByRole('button', { name: 'More actions for Advent' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(names).toHaveText(['Lent', 'Easter', 'Advent']);
+  const heading = page.getByRole('button', { name: /^Archive/ });
+  await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await expect(names).toHaveText(['Lent', 'Easter']);
+
+  // The order, the archive and the fold are kept.
+  await page.reload();
+  await section(page, 'Sets').click();
+  await expect(names).toHaveText(['Lent', 'Easter']);
+  await heading.click();
+  await expect(names).toHaveText(['Lent', 'Easter', 'Advent']);
+});

@@ -157,6 +157,7 @@ test('the sets section lists the sets and makes a new one', () => {
     edited: { type: 'Today' } as const,
     previews: [],
     has_drawings: false,
+    archived: false,
   };
   const target = render(sent, {
     ...snapshot,

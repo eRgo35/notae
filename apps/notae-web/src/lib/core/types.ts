@@ -178,6 +178,7 @@ export type SetCard = {
   edited: Edited;
   previews: (string | null)[];
   has_drawings: boolean;
+  archived: boolean;
 };
 
 export type Edited = { type: 'Today' } | { type: 'Yesterday' } | { type: 'On'; date: string };
@@ -337,6 +338,7 @@ export type LayoutPrefs = {
   library_view: LibraryView;
   score_sort: ScoreSort;
   sets_sort: SetsSort;
+  sets_archive_collapsed: boolean;
   sidebar_collapsed_portrait: boolean;
   sidebar_collapsed_landscape: boolean;
   open_scores_in: OpenScoresIn;
@@ -362,7 +364,7 @@ export type LibrarySection = { from: number; to: number; name: string };
 /** `Relaxed` (whole pages) is drawn as the grid on the web for now. */
 export type LibraryView = 'Grid' | 'List' | 'Relaxed';
 export type ScoreSort = 'Number' | 'Title';
-export type SetsSort = 'Edited' | 'Name' | 'Date';
+export type SetsSort = 'Edited' | 'Name' | 'Date' | 'Custom';
 export type OpenScoresIn = 'Notae' | 'SystemApp';
 export type ViewerLayout = 'Auto' | 'Pages' | 'Scroll';
 export type ViewerPages = 'Auto' | 'One' | 'Two';
@@ -446,6 +448,7 @@ export type Action =
   | { type: 'SetLibraryView'; view: LibraryView }
   | { type: 'SetScoreSort'; sort: ScoreSort }
   | { type: 'SetSetsSort'; sort: SetsSort }
+  | { type: 'SetSetsArchiveCollapsed'; collapsed: boolean }
   | { type: 'SelectLibrarySection'; index: number | null }
   | { type: 'SelectComposerFilter'; name: string | null }
   | { type: 'SetOpenScoresIn'; choice: OpenScoresIn }
@@ -491,6 +494,9 @@ export type Action =
   | { type: 'ImportKeepBoth' }
   | { type: 'ImportCancelled' }
   | { type: 'NewSet' }
+  | { type: 'ArchiveSet'; set_id: string; archived: boolean }
+  | { type: 'MoveSet'; set_id: string; delta: number }
+  | { type: 'MoveSetTo'; set_id: string; index: number }
   | { type: 'OpenSet'; set_id: string }
   | { type: 'EditSet'; set_id: string }
   | { type: 'SaveSetDialog'; name: string; date: string | null; notes: string | null }

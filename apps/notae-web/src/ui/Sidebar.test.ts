@@ -20,6 +20,7 @@ const card = (id: string, name: string): SetCard => ({
   edited: { type: 'Today' },
   previews: [],
   has_drawings: false,
+  archived: false,
 });
 
 const withSets: Snapshot = {
