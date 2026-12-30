@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-30
+
+See [`docs/release-notes/v0.29.0.md`](docs/release-notes/v0.29.0.md).
+
 ### Added
 
 - Android and web: sets are put in your own order by holding a card and dragging it, and a set can be archived: it moves under an Archive heading that folds.
