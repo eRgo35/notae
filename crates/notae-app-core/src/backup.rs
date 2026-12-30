@@ -16,7 +16,6 @@ use crate::recent::is_content_key;
 use crate::score_notes::{ScoreNote, ScoreNotes};
 use crate::sets::{Set, SetStore};
 use crate::share::{SharedSet, parse_shared};
-use crate::ui::browse::civil_from_days;
 
 /// The export version: 5 adds the notes on bars.
 pub(crate) const SCHEMA_VERSION: u64 = 5;
@@ -161,7 +160,7 @@ pub fn export_json(
 /// `notae-sets-YYYY-MM-DD.json` for the UTC date of `now` (Unix seconds).
 #[must_use]
 pub fn suggested_file_name(now: u64) -> String {
-    let (year, month, day) = civil_from_days(now / 86_400);
+    let (year, month, day) = notae_domain::civil_from_days(now / 86_400);
     format!("notae-sets-{year:04}-{month:02}-{day:02}.json")
 }
 

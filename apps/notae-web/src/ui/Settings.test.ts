@@ -239,6 +239,12 @@ test('library_page_shows_only_chosen_source', async () => {
   expect(kept).toEqual(['check', 'stop', 'zip']);
 });
 
+test('the library says which release it is', async () => {
+  const layout = { release: 2026123001, scrollbar_step: 10, sections: [] };
+  const target = await render([], { ...snapshot, library_layout: layout });
+  expect(target.textContent).toMatch(/nothing to fix\s+· release 2026123001/);
+});
+
 test('a check says Checking… and waits', async () => {
   const link: LinkStatus = {
     url: 'https://czyz.icu/nutki',

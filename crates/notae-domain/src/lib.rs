@@ -4,6 +4,7 @@
 //! storage or platform crate.
 
 mod bars;
+mod date;
 mod filename;
 mod identity;
 mod metadata;
@@ -14,6 +15,7 @@ mod status;
 mod text;
 
 pub use bars::{BarMap, BarSpan};
+pub use date::civil_from_days;
 pub use filename::{
     FilenameError, ParsedFilename, is_note_filename, parse_filename, parse_note_filename,
 };

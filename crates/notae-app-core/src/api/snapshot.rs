@@ -894,12 +894,16 @@ pub struct LibraryLayout {
     pub scrollbar_step: u32,
     /// The sections, in order and without overlap.
     pub sections: Vec<LibrarySection>,
+    /// Which release of the library this is, `YYYYMMDDnn`; `None` for one built without a number.
+    #[uniffi(default = None)]
+    pub release: Option<u32>,
 }
 
 impl LibraryLayout {
     /// The layout with its section names in English where it gives one, when `english`.
     fn new(layout: &Layout, english: bool) -> Self {
         Self {
+            release: layout.release,
             scrollbar_step: layout.scrollbar_step.unwrap_or(DEFAULT_SCROLLBAR_STEP),
             sections: layout
                 .sections

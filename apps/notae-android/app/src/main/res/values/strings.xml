@@ -264,6 +264,7 @@
     <string name="settings_change">Change</string>
     <string name="settings_import_zip">Import</string>
     <string name="settings_maintenance">Library maintenance</string>
+    <string name="settings_release">release %s</string>
     <string name="settings_indexed">Indexed scores</string>
     <string name="settings_no_text">PDFs without searchable text</string>
     <string name="settings_no_text_hint">Their lyrics cannot be searched; titles, composers and tags still can. To add the text, run notae ocr on a PC.</string>

@@ -3462,6 +3462,7 @@ fn set_white_paper_persists() {
 
 fn package_layout() -> LibraryLayout {
     LibraryLayout {
+        release: None,
         scrollbar_step: 10,
         sections: vec![
             LibrarySection {
@@ -3607,13 +3608,14 @@ fn a_changed_layout_alone_reaches_the_snapshot() {
     let harness = start(dir.path(), platform);
     open_and_scan(&harness);
 
-    let layout = serde_json::json!({"scrollbar_step": 25});
+    let layout = serde_json::json!({"release": 2_026_123_001_u32, "scrollbar_step": 25});
     serve_sidecar(&harness.platform, ave_entry("Ave", None), Some(layout));
     harness.core.dispatch(Action::AcknowledgeOperation);
     harness.core.dispatch(Action::Rescan);
     harness.listener.wait_for("the new layout", |snapshot| {
         snapshot.library_layout
             == Some(LibraryLayout {
+                release: Some(2_026_123_001),
                 scrollbar_step: 25,
                 sections: Vec::new(),
             })

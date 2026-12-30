@@ -52,6 +52,10 @@ are required.
 
 `notae build` copies the file into `library.json` as `layout`. A mistake in it stops the build.
 
+It also adds `release` there, a number that says which release of the library this is: `2026123001` is the first one
+built on 30 December 2026 (UTC), `2026123002` the second. A build that changes nothing keeps the number. The apps show it
+in Settings › Library. A library without `notae.json` has no number.
+
 ## `Indeks.csv`
 
 UTF-8, with or without a byte order mark, separated by commas (not semicolons). The first line holds the column names,

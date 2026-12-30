@@ -33,6 +33,7 @@ pub fn init(folder: &Path) -> Result<Report, ToolError> {
         .map(|name| name.to_string_lossy().into_owned());
     let layout = Layout {
         name,
+        release: None,
         scrollbar_step: Some(10),
         sections: Vec::new(),
         tags_en: Default::default(),

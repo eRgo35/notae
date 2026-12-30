@@ -57,6 +57,7 @@ import com.c2yz.notae.core.PlatformLibrary
 import com.c2yz.notae.core.RecordingListener
 import com.c2yz.notae.core.ScanSummary
 import com.c2yz.notae.core.Screen
+import com.c2yz.notae.core.LibraryLayout
 import com.c2yz.notae.core.SettingsInfo
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.SyncPhase
@@ -528,6 +529,13 @@ class SettingsScreenTest {
 
         compose.scrollListTo("Downloading new scores…").assertIsDisplayed()
         compose.onNodeWithText("40 MB of 80 MB").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_library_says_which_release_it_is() {
+        show(settings().copy(libraryLayout = LibraryLayout(10u, emptyList(), release = 2_026_123_001u)))
+        open("Library")
+        compose.onNodeWithText("20 scores · nothing to fix · release 2026123001", useUnmergedTree = true).assertExists()
     }
 
     @Test

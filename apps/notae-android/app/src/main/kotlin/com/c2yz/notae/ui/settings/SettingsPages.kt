@@ -204,6 +204,7 @@ internal fun SwitchRow(label: String, checked: Boolean, hint: String? = null, on
 internal fun LazyListScope.libraryItems(
     name: String,
     settings: SettingsInfo,
+    release: UInt?,
     zip: ZipImports,
     chosen: LibrarySource,
     onChoose: (LibrarySource) -> Unit,
@@ -245,17 +246,21 @@ internal fun LazyListScope.libraryItems(
         }
     }
     item { GroupLabel(stringResource(R.string.settings_status)) }
-    item { SettingsCard { PageRow(stringResource(R.string.settings_library_status), libraryStatus(settings), onClick = onStatus) } }
+    item { SettingsCard { PageRow(stringResource(R.string.settings_library_status), libraryStatus(settings, release), onClick = onStatus) } }
 }
 
-/** "20 scores · nothing to fix", or how many conflicts and unreadable files the last scan found. */
+/**
+ * "20 scores · nothing to fix", or how many conflicts and unreadable files the last scan found; then which [release] of
+ * the library this is, where it says.
+ */
 @Composable
-internal fun libraryStatus(settings: SettingsInfo): String {
+internal fun libraryStatus(settings: SettingsInfo, release: UInt? = null): String {
     val count = settings.indexedCount.toInt()
     val scores = pluralStringResource(R.plurals.library_scores, count, count)
     val problems = settings.latestScan?.let { (it.conflicts + it.failures).toInt() } ?: 0
     val fix = if (problems == 0) stringResource(R.string.settings_nothing_to_fix) else pluralStringResource(R.plurals.settings_to_fix, problems, problems)
-    return stringResource(R.string.settings_pair, scores, fix)
+    val status = stringResource(R.string.settings_pair, scores, fix)
+    return if (release == null) status else stringResource(R.string.settings_pair, status, stringResource(R.string.settings_release, release.toString()))
 }
 
 /** A row of a radio list: its radio, title and an optional hint. */

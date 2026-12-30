@@ -68,6 +68,10 @@ pub struct Layout {
     /// Library name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Which release of the library this is, `YYYYMMDDnn`: the day it was built and which of that
+    /// day's releases. Only in `library.json`: `notae build` counts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<u32>,
     /// Catalogue numbers one scrollbar step covers, 1 to 100.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrollbar_step: Option<u32>,
@@ -378,6 +382,7 @@ mod tests {
     fn layout(step: Option<u32>, sections: &[(u32, u32)]) -> Layout {
         Layout {
             name: None,
+            release: None,
             scrollbar_step: step,
             sections: sections
                 .iter()

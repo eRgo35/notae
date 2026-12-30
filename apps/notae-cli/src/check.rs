@@ -934,8 +934,16 @@ fn check_sidecar(
         report.errors.push(format!("{rel:?}: not in library.json"));
     }
     if src.has(LAYOUT_NAME) && layout.is_some() {
-        let wanted = layout.and_then(|l| serde_json::to_value(l).ok());
-        if wanted != file.layout {
+        // The release number is only in library.json.
+        let built = file
+            .layout()
+            .ok()
+            .flatten()
+            .map(|built| notae_domain::Layout {
+                release: layout.and_then(|l| l.release),
+                ..built
+            });
+        if layout != built.as_ref() {
             report.errors.push(format!(
                 "library.json does not match {LAYOUT_NAME} any more; run `notae build`"
             ));

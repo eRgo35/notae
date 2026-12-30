@@ -14,6 +14,7 @@ The hand-written release notes for each version live in
 - Android and web: sets are put in your own order by holding a card and dragging it, and a set can be archived: it moves under an Archive heading that folds.
 - Android and web: Cancel (✕) in the selection bar ends selecting.
 - Android: pulling down says how it went: up to date, updated, no connection; while the library downloads, the ring shows the percentage.
+- Android and web: Settings › Library shows which release of the library this is, for example 2026123001, the first one of that day. `notae build` counts them.
 - Web: an open set is put in order by holding and dragging its tiles in the grid, as on Android.
 
 ### Changed

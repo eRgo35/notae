@@ -83,6 +83,7 @@
   } = $props();
 
   const settings = $derived(snapshot.settings);
+  const release = $derived(snapshot.library_layout?.release ?? null);
   const scan = $derived(settings.latest_scan);
   const link = $derived(library.link);
 
@@ -235,6 +236,9 @@
             tp('library_scores', settings.indexed_count),
             problems === 0 ? t('settings_nothing_to_fix') : tp('settings_to_fix', problems),
           )}
+          {#if release !== null}
+            · {t('settings_release', String(release))}
+          {/if}
         </span>
         <dl>
           <dt>{t('settings_no_text')}</dt>

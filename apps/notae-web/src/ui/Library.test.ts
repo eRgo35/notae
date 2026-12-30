@@ -73,6 +73,7 @@ function sectioned(section_key: string, ...numbers: (string | null)[]): Snapshot
       number,
     })),
     library_layout: {
+      release: null,
       scrollbar_step: 10,
       sections: [
         { from: 101, to: 199, name: 'Adwent' },

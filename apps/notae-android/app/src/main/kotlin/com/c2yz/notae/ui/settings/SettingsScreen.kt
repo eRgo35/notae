@@ -200,6 +200,7 @@ fun SettingsScreen(
                 SettingsPage.LIBRARY -> libraryItems(
                     snapshot.settings.libraryName.orEmpty(),
                     snapshot.settings,
+                    snapshot.libraryLayout?.release,
                     zip,
                     source,
                     { source = it },

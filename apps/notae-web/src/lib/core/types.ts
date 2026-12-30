@@ -358,7 +358,12 @@ export type LayoutPrefs = {
   highlighter_color: number;
 };
 
-export type LibraryLayout = { scrollbar_step: number; sections: LibrarySection[] };
+/** `release` is `YYYYMMDDnn`, null for a library built without a number. */
+export type LibraryLayout = {
+  release: number | null;
+  scrollbar_step: number;
+  sections: LibrarySection[];
+};
 export type LibrarySection = { from: number; to: number; name: string };
 
 /** `Relaxed` (whole pages) is drawn as the grid on the web for now. */

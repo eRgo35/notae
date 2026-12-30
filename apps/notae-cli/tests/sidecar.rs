@@ -415,7 +415,10 @@ fn layout_from_notae_json_reaches_library_json() {
     assert_eq!(layout.sections[0].name, "Advent");
     assert_eq!(
         notae_cli::read_layout(dir.path()).expect("read"),
-        Some(layout)
+        Some(notae_domain::Layout {
+            release: None,
+            ..layout
+        })
     );
 }
 
@@ -683,4 +686,30 @@ fn a_version_past_the_end_or_named_twice_is_an_error() {
         );
         assert!(!dir.path().join(".notae").exists());
     }
+}
+
+#[test]
+fn a_changed_library_gets_the_next_release_number_and_an_unchanged_one_keeps_its_own() {
+    let dir = tempfile::tempdir().expect("tmp");
+    fixture(dir.path());
+    let name = |name: &str| {
+        fs::write(
+            dir.path().join("notae.json"),
+            format!(r#"{{"name":"{name}"}}"#),
+        )
+        .expect("notae.json");
+    };
+    let release = || {
+        run(dir.path(), &FakeRenderer::new()).expect("build");
+        let layout = load(dir.path()).layout().expect("valid").expect("layout");
+        layout.release.expect("a release number")
+    };
+    name("Schola");
+    let first = release();
+    assert_eq!(first % 100, 1, "the day's first: {first}");
+    assert!(first > 2_026_000_000, "starts with the date: {first}");
+    assert_eq!(release(), first, "nothing changed");
+    name("Chór");
+    let second = release();
+    assert!(second > first, "{first} -> {second}");
 }

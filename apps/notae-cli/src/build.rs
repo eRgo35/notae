@@ -3,10 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use notae_domain::{
     Layout, PageRanges, SIDECAR_DIR, SIDECAR_FILE, SIDECAR_THUMBNAILS, SIDECAR_VERSION,
-    SidecarEntry, SidecarFile, Version, parse_filename, validate_page_ranges, validate_versions,
+    SidecarEntry, SidecarFile, Version, civil_from_days, parse_filename, validate_page_ranges,
+    validate_versions,
 };
 use sha2::{Digest, Sha256};
 
@@ -296,6 +298,17 @@ fn write_sidecar(
         }
         fs::rename(temp, target).map_err(|e| ToolError::new("moving a new file", e))?;
     }
+    let target = library.join(SIDECAR_FILE);
+    let layout = layout.map(|layout| {
+        let before = fs::read(&target)
+            .ok()
+            .and_then(|json| serde_json::from_slice::<SidecarFile>(&json).ok());
+        let release = release(first_of_today(), before.as_ref(), &entries, &layout);
+        Layout {
+            release: Some(release),
+            ..layout
+        }
+    });
     let file = SidecarFile {
         version: SIDECAR_VERSION,
         generator: format!("notae {}", env!("CARGO_PKG_VERSION")),
@@ -308,7 +321,6 @@ fn write_sidecar(
     let mut json = serde_json::to_string_pretty(&file)
         .map_err(|e| ToolError::new("serializing library.json", e))?;
     json.push('\n');
-    let target = library.join(SIDECAR_FILE);
     let tmp = library.join(SIDECAR_DIR).join("library.json.tmp");
     fs::write(&tmp, json).map_err(|e| ToolError::new("writing library.json", e))?;
     fs::rename(&tmp, &target).map_err(|e| ToolError::new("replacing library.json", e))?;
@@ -316,6 +328,45 @@ fn write_sidecar(
     let wanted: BTreeSet<&str> = file.scores.iter().map(|e| e.sha256.as_str()).collect();
     remove_stale_thumbnails(thumbs_dir, &wanted)?;
     notation::remove_stale(library, &file.scores)
+}
+
+/// Today's first release number, `YYYYMMDD01` in UTC.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the PC tool never runs on wasm32"
+)]
+fn first_of_today() -> u32 {
+    let days = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() / 86_400);
+    let (year, month, day) = civil_from_days(days);
+    u32::try_from(year).unwrap_or(0) * 1_000_000 + month * 10_000 + day * 100 + 1
+}
+
+/// The release number of a library with these `entries` and this `layout`: the one it had `before`
+/// when nothing in it changed, else `today`'s first, or the next one when that is taken.
+fn release(
+    today: u32,
+    before: Option<&SidecarFile>,
+    entries: &[SidecarEntry],
+    layout: &Layout,
+) -> u32 {
+    let Some((file, old)) = before.and_then(|file| Some((file, file.layout().ok().flatten()?)))
+    else {
+        return today;
+    };
+    let Some(number) = old.release else {
+        return today;
+    };
+    let same = Layout {
+        release: layout.release,
+        ..old
+    };
+    if file.scores == entries && same == *layout {
+        number
+    } else {
+        today.max(number.saturating_add(1))
+    }
 }
 
 /// Folders at the library root that hold no library scores: transcription

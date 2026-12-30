@@ -299,6 +299,7 @@ fn christmas() -> Layout {
     };
     Layout {
         name: None,
+        release: None,
         scrollbar_step: None,
         sections: vec![section(100, 199, "Adwent"), section(300, 399, "Kolędy")],
         tags_en: Default::default(),
@@ -377,6 +378,7 @@ fn hymnal() -> Layout {
     };
     Layout {
         name: None,
+        release: None,
         scrollbar_step: None,
         sections: vec![section(1, 100, "Pieśni"), section(101, 200, "Psalmy")],
         tags_en: Default::default(),

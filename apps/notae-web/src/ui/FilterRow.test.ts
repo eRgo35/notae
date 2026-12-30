@@ -11,6 +11,7 @@ let shown: ReturnType<typeof mount> | null = null;
 const sectioned: Snapshot = {
   ...snapshot,
   library_layout: {
+    release: null,
     scrollbar_step: 10,
     sections: [
       { from: 1, to: 99, name: 'Adwent' },
