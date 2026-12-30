@@ -59,6 +59,12 @@
     <string name="link_stop">Stop updating</string>
     <string name="link_progress">%1$s of %2$s</string>
     <string name="link_downloading_update">Downloading new scores…</string>
+    <string name="pull_up_to_date">Up to date</string>
+    <string name="pull_updated">Scores updated</string>
+    <string name="pull_offline">No connection</string>
+    <string name="pull_failed">The link did not answer</string>
+    <string name="pull_later">The server is busy</string>
+    <string name="pull_percent">%1$d%%</string>
     <string name="zip_unpacking">Unpacking “%1$s”…</string>
     <string name="zip_replace_question">Replace your library with the scores in “%1$s”?</string>
     <string name="zip_replace_detail">Notes, favorites, sets and drawings stay with the scores that are in it.</string>
@@ -372,6 +378,8 @@
     <string name="set_actions_dialog">Set actions dialog</string>
     <string name="set_edit">Edit set</string>
     <string name="set_delete">Delete set</string>
+    <string name="set_archive">Archive</string>
+    <string name="set_unarchive">Unarchive</string>
     <string name="share_set">Share</string>
     <string name="share_set_plain">Share set</string>
     <string name="share_set_with_notes">Share set with notes</string>
@@ -391,6 +399,10 @@
     <string name="sets_sort_edited">Last edited</string>
     <string name="sets_sort_name">Name</string>
     <string name="sets_sort_date">Date</string>
+    <string name="sets_sort_custom">Own order</string>
+    <string name="sets_archive">Archive</string>
+    <string name="sets_archive_folded">Folded</string>
+    <string name="sets_archive_unfolded">Unfolded</string>
     <string name="set_move_up">Move %1$s up</string>
     <string name="set_move_down">Move %1$s down</string>
     <string name="set_empty">This set is empty</string>
@@ -558,6 +570,7 @@
         <item quantity="other">%d selected</item>
     </plurals>
     <string name="selection_select">Select</string>
+    <string name="selection_cancel">Cancel selection</string>
     <string name="selection_all">All</string>
     <string name="selection_favorite">Favorite</string>
     <string name="selection_unfavorite">Unfavorite</string>
@@ -630,7 +643,7 @@
     <string name="tour_reading_body">Tap the edge of a page to turn it. Use Line by line to read notation one line at a time.</string>
     <string name="tour_skip">Skip</string>
     <string name="tour_next">Next</string>
-    <string name="tour_done">Done</string>
+    <string name="tour_done">Let’s go!</string>
     <string name="tour_position">Card %1$d of %2$d</string>
     <string name="settings_show_tour">Show the tour</string>
 </resources>

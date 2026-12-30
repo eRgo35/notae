@@ -17,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -198,11 +199,12 @@ class SlimLayoutTest {
         show(Fixture.palmSunday())
 
         // Every action is on the bar or in ⋮: Share, the first to go into ⋮.
-        if (compose.onAllNodesWithTag(HEADER_OVERFLOW_TAG).fetchSemanticsNodes().isNotEmpty()) {
+        if (compose.onAllNodesWithContentDescription("Share").fetchSemanticsNodes().isEmpty()) {
             compose.onNodeWithTag(HEADER_OVERFLOW_TAG).performClick()
             compose.onNodeWithText("Share set").performClick()
         } else {
             compose.onNodeWithContentDescription("Share").performClick()
+            compose.onNodeWithText("Share set").performClick()
         }
 
         assertEquals(Action.ShareSet("palm", false, false), actions.last())

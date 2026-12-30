@@ -746,6 +746,8 @@ class ScreenMotionTest {
     fun the_title_folds_on_scroll_beside_the_menu() {
         assertTitleFolds("beside the menu", Fixture.library())
         snapshot = Fixture.library()
+        // The swipes back to the top ended in a pull: its pill says how that went, then leaves.
+        compose.mainClock.advanceTimeBy(5_000)
         finish()
         // A finger drawing the scores up 24 dp a frame, then lifting.
         val grid = compose.onNodeWithTag(GRID_TAG)

@@ -1,5 +1,7 @@
 package com.c2yz.notae.ui.library
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -7,6 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +70,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -92,6 +96,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -118,6 +123,7 @@ import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.sets.SETS_SORTS
 import com.c2yz.notae.ui.sets.SetMenu
+import com.c2yz.notae.ui.sets.setArchived
 import com.c2yz.notae.ui.sets.setCanReorder
 import com.c2yz.notae.ui.sets.setCanShare
 import com.c2yz.notae.ui.sets.setHasDrawings
@@ -383,15 +389,14 @@ private fun TitleBar(
         }
     }
     val trailing: @Composable () -> Unit = trailing@{
-        // An empty slot while selecting, so the layout still finds one.
-        if (selection != null) return@trailing Box {}
+        if (selection != null) return@trailing CancelSelection(selection.onCancel)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
             // Inside a set its own ⋮: the sorts, Edit set and Share.
             Box(Modifier.screenBar("more")) {
                 if (inSet) {
                     val setId = snapshot.sectionKey.removePrefix(SET_PREFIX)
-                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), onAction, onSortSet)
+                    SetMenu(setId, setHasDrawings(snapshot, setId), canSort = setCanReorder(snapshot), canShare = setCanShare(snapshot), archived = setArchived(snapshot, setId), onAction, onSortSet)
                 } else {
                     OverflowMenu(snapshot, menu, onAction)
                 }
@@ -527,10 +532,8 @@ internal fun LibraryMenuButton(buttonModifier: Modifier = Modifier, content: @Co
     val window = LocalWindowInfo.current.containerSize.width
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val close = {
-        open = false
-        page = null
-    }
+    // The page stays while the menu fades out; the next opening starts at the menu's own items.
+    val close = { open = false }
     Box(Modifier.onGloballyPositioned { anchor = it.boundsInWindow().let { bounds -> bounds.left to bounds.right } }) {
         IconButton(stringResource(R.string.more_options), painterResource(R.drawable.ic_more_vertical), {
             page = null
@@ -547,7 +550,17 @@ internal fun LibraryMenuButton(buttonModifier: Modifier = Modifier, content: @Co
             tonalElevation = 0.dp,
             shadowElevation = 8.dp,
         ) {
-            content(LibraryMenuScope(page, { page = it }, close))
+            // A second menu comes in from the end as the items leave to the start, the menu growing to its height.
+            AnimatedContent(
+                page,
+                transitionSpec = {
+                    val from = if (rtl) -1 else 1
+                    (slideInHorizontally(NotaeMotion.medium()) { from * it / 3 } + fadeIn(NotaeMotion.medium()))
+                        .togetherWith(slideOutHorizontally(NotaeMotion.medium()) { -from * it / 3 } + fadeOut(NotaeMotion.short()))
+                        .using(SizeTransform { _, _ -> NotaeMotion.medium() })
+                },
+                label = "menu page",
+            ) { shown -> Column { content(LibraryMenuScope(shown, { page = it }, close)) } }
         }
     }
 }

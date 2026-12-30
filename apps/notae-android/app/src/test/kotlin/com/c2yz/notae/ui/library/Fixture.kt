@@ -99,7 +99,7 @@ object Fixture {
     /** All scores, in the grid, with the side panel open. */
     /** Notae's viewer on [row], opened from set [setId] when one is given. */
     /** The layout choices of a fresh install. */
-    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false, edgeTaps = true, notationSize = 65u, penColor = 0xFF000000u, highlighterColor = 0x66FFEB3Bu)
+    val layout = LayoutPrefs(LibraryView.GRID, scoreSort = ScoreSort.NUMBER, setsSort = SetsSort.EDITED, setsArchiveCollapsed = false, sidebarCollapsedPortrait = true, sidebarCollapsedLandscape = false, openScoresIn = OpenScoresIn.NOTAE, stylusSeen = false, viewerLayout = ViewerLayout.AUTO, viewerPages = ViewerPages.AUTO, viewerScale = ViewerScale.Auto, viewerVersion = null, nativeNotation = false, whitePaper = false, edgeTaps = true, notationSize = 65u, penColor = 0xFF000000u, highlighterColor = 0x66FFEB3Bu)
 
     fun viewer(row: Row = rows[0], setId: String? = null): Viewer = Viewer(
         uri = "content://tree/scores",
@@ -158,9 +158,9 @@ object Fixture {
     /** The three sets, most recently edited first. */
     val setCards = listOf(
         // The fixture's scores have no thumbnails yet, so Palm Sunday's stack is three blank pages.
-        SetCard("palm", "Niedziela Palmowa", "2026-03-29", 9u, 8u, 1u, Edited.Today, listOf(null, null, null), hasDrawings = false),
-        SetCard("empty", "Pusty zestaw", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false),
-        SetCard("friday", FRIDAY_NAME, "2026-04-03", 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false),
+        SetCard("palm", "Niedziela Palmowa", "2026-03-29", 9u, 8u, 1u, Edited.Today, listOf(null, null, null), hasDrawings = false, archived = false),
+        SetCard("empty", "Pusty zestaw", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false, archived = false),
+        SetCard("friday", FRIDAY_NAME, "2026-04-03", 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false, archived = false),
     )
 
     /**
@@ -168,11 +168,11 @@ object Fixture {
      * the second has no thumbnail yet, notes only, and empty.
      */
     fun stackCards(pages: List<String?>): List<SetCard> = listOf(
-        SetCard("palm", "Niedziela Palmowa", "2026-03-29", 9u, 8u, 1u, Edited.Today, pages.take(3), hasDrawings = false),
-        SetCard("wedding", "Ślub Anny i Piotra", "2026-06-20", 1u, 1u, 0u, Edited.Yesterday, pages.take(1), hasDrawings = false),
-        SetCard("advent", "Roraty", "2026-12-01", 2u, 2u, 0u, Edited.On("2026-12-18"), listOf(pages[1], null), hasDrawings = false),
-        SetCard("retreat", "Rekolekcje - teksty", null, 2u, 0u, 2u, Edited.On("2026-12-16"), emptyList(), hasDrawings = false),
-        SetCard("empty", "Pusty zestaw", null, 0u, 0u, 0u, Edited.On("2026-02-14"), emptyList(), hasDrawings = false),
+        SetCard("palm", "Niedziela Palmowa", "2026-03-29", 9u, 8u, 1u, Edited.Today, pages.take(3), hasDrawings = false, archived = false),
+        SetCard("wedding", "Ślub Anny i Piotra", "2026-06-20", 1u, 1u, 0u, Edited.Yesterday, pages.take(1), hasDrawings = false, archived = false),
+        SetCard("advent", "Roraty", "2026-12-01", 2u, 2u, 0u, Edited.On("2026-12-18"), listOf(pages[1], null), hasDrawings = false, archived = false),
+        SetCard("retreat", "Rekolekcje - teksty", null, 2u, 0u, 2u, Edited.On("2026-12-16"), emptyList(), hasDrawings = false, archived = false),
+        SetCard("empty", "Pusty zestaw", null, 0u, 0u, 0u, Edited.On("2026-02-14"), emptyList(), hasDrawings = false, archived = false),
     )
 
     /** The Sets section over [stackCards]. */

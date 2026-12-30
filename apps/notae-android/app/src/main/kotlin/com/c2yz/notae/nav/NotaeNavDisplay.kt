@@ -361,6 +361,7 @@ private fun entryFor(key: NavKey, shown: State<Shown>, motion: ScreenMotion): Na
                 it.snapshot,
                 it.onAction,
                 refresh = it.refresh,
+                link = it.zip.link,
                 refreshing = it.snapshot.banner.busy || it.snapshot.sync.running || it.zip.link?.result == LinkResult.CHECKING,
             )
         }

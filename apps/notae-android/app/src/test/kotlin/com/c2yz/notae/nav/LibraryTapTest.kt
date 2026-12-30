@@ -23,8 +23,13 @@ import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PositionOf
 import com.c2yz.notae.core.Selection
 import com.c2yz.notae.core.Snapshot
-import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.platform.LinkResult
+import com.c2yz.notae.platform.LinkStatus
 import com.c2yz.notae.ui.library.Fixture
+import com.c2yz.notae.ui.library.GRID_TAG
+import com.c2yz.notae.ui.library.PullResult
+import com.c2yz.notae.ui.library.downloaded
+import com.c2yz.notae.ui.library.pullResult
 import com.c2yz.notae.ui.theme.NotaeTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -91,6 +96,14 @@ class LibraryTapTest {
         compose.waitForIdle()
 
         assertEquals(1, refreshes)
+    }
+
+    @Test
+    fun a_refresh_that_found_nothing_says_so() {
+        assertEquals(PullResult.UP_TO_DATE, pullResult(LinkStatus("l", 0, LinkResult.UP_TO_DATE)))
+        assertEquals(PullResult.UP_TO_DATE, pullResult(null))
+        assertEquals(PullResult.OFFLINE, pullResult(LinkStatus("l", 0, LinkResult.OFFLINE)))
+        assertEquals(null, downloaded(LinkStatus("l", 0, LinkResult.CHECKING, read = 5, total = -1)))
     }
 
     @Test

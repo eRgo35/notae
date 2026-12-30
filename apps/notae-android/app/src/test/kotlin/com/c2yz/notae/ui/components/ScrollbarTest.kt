@@ -145,7 +145,7 @@ class ScrollbarTest {
     fun aSetsAndTheSetCardsThumbsReachTheEnd() {
         val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
         val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
-        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false) })
+        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false, archived = false) })
         val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         for (view in listOf(LibraryView.GRID, LibraryView.LIST)) {
             assertReachesTheEnd("set $view", hasTestTag(GRID_TAG), moreActions("Title 40")) { LibraryScreen(set.withView(view), {}) }
@@ -211,7 +211,7 @@ class ScrollbarTest {
         val rows = List(41) { Fixture.row(it, "Title $it").copy(itemId = "item-$it", selectionId = "item-$it", position = (it + 1).toUInt()) }
         val set = Fixture.palmSunday().copy(rows = rows, setEntries = rows.map { SetEntry.Piece(it) })
         val library = Fixture.library().copy(rows = rows.map { it.copy(itemId = null) })
-        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false) })
+        val sets = Fixture.sets().copy(setCards = List(41) { SetCard("set-$it", "Set $it", null, 0u, 0u, 0u, Edited.Today, emptyList(), hasDrawings = false, archived = false) })
         val list = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         val cases: List<Triple<String, SemanticsMatcher, @Composable () -> Unit>> = listOf(
             Triple("set", hasTestTag(GRID_TAG)) { LibraryScreen(set, {}) },

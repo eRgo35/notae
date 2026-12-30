@@ -59,6 +59,12 @@
     <string name="link_stop">Przestań aktualizować</string>
     <string name="link_progress">%1$s z %2$s</string>
     <string name="link_downloading_update">Pobieram nowe nuty…</string>
+    <string name="pull_up_to_date">Wszystko aktualne</string>
+    <string name="pull_updated">Zaktualizowano nuty</string>
+    <string name="pull_offline">Brak połączenia</string>
+    <string name="pull_failed">Link nie odpowiada</string>
+    <string name="pull_later">Serwer jest zajęty</string>
+    <string name="pull_percent">%1$d%%</string>
     <string name="zip_unpacking">Rozpakowuję „%1$s”…</string>
     <string name="zip_replace_question">Zastąpić bibliotekę nutami z „%1$s”?</string>
     <string name="zip_replace_detail">Notatki, ulubione, zestawy i rysunki zostaną przy utworach, które w nim są.</string>
@@ -376,6 +382,8 @@
     <string name="set_actions_dialog">Okno działań dla zestawu</string>
     <string name="set_edit">Edytuj zestaw</string>
     <string name="set_delete">Usuń zestaw</string>
+    <string name="set_archive">Przenieś do archiwum</string>
+    <string name="set_unarchive">Przywróć z archiwum</string>
     <string name="share_set">Udostępnij</string>
     <string name="share_set_plain">Udostępnij zestaw</string>
     <string name="share_set_with_notes">Udostępnij zestaw z notatkami</string>
@@ -395,6 +403,10 @@
     <string name="sets_sort_edited">Ostatnio edytowane</string>
     <string name="sets_sort_name">Nazwa</string>
     <string name="sets_sort_date">Data</string>
+    <string name="sets_sort_custom">Własna kolejność</string>
+    <string name="sets_archive">Archiwum</string>
+    <string name="sets_archive_folded">Zwinięte</string>
+    <string name="sets_archive_unfolded">Rozwinięte</string>
     <string name="set_move_up">Przesuń %1$s w górę</string>
     <string name="set_move_down">Przesuń %1$s w dół</string>
     <string name="set_empty">Ten zestaw jest pusty</string>
@@ -563,6 +575,7 @@
         <item quantity="other">Zaznaczono: %d</item>
     </plurals>
     <string name="selection_select">Zaznacz</string>
+    <string name="selection_cancel">Anuluj zaznaczanie</string>
     <string name="selection_all">Wszystkie</string>
     <string name="selection_favorite">Ulubione</string>
     <string name="selection_unfavorite">Usuń z ulubionych</string>
@@ -633,7 +646,7 @@
     <string name="tour_reading_body">Dotknij brzegu strony, aby ją przewrócić. Widok nut pokazuje zapis nutowy po jednej linii.</string>
     <string name="tour_skip">Pomiń</string>
     <string name="tour_next">Dalej</string>
-    <string name="tour_done">Gotowe</string>
+    <string name="tour_done">Zaczynamy!</string>
     <string name="tour_position">Karta %1$d z %2$d</string>
     <string name="settings_show_tour">Pokaż przewodnik</string>
 </resources>

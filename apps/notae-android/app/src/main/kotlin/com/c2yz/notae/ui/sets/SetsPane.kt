@@ -1,8 +1,10 @@
 package com.c2yz.notae.ui.sets
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -16,37 +18,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
-import com.c2yz.notae.core.SetEntry
-import com.c2yz.notae.core.Snapshot
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -56,19 +51,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,33 +87,42 @@ import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.Edited
-import com.c2yz.notae.core.SetCard
-import com.c2yz.notae.core.SetsSort
 import com.c2yz.notae.core.ScoreSort
+import com.c2yz.notae.core.SetCard
+import com.c2yz.notae.core.SetEntry
+import com.c2yz.notae.core.SetsSort
+import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.Subtitle
 import com.c2yz.notae.platform.formatIsoDate
 import com.c2yz.notae.ui.components.ActionSheet
-import com.c2yz.notae.ui.components.PILL_MIN_HEIGHT
-import com.c2yz.notae.ui.components.PillButton
-import com.c2yz.notae.ui.components.PillShape
-import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.Chrome
 import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.NotaeCard
+import com.c2yz.notae.ui.components.PILL_MIN_HEIGHT
+import com.c2yz.notae.ui.components.PillButton
+import com.c2yz.notae.ui.components.PillShape
 import com.c2yz.notae.ui.components.SheetAction
+import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
 import com.c2yz.notae.ui.components.windowWidthClass
-import com.c2yz.notae.ui.library.GridScrollbar
-import com.c2yz.notae.ui.library.FAB_CLEARANCE
-import com.c2yz.notae.ui.library.ListScrollbar
-import com.c2yz.notae.ui.library.cellHeight
-import com.c2yz.notae.ui.library.MenuItem
 import com.c2yz.notae.ui.library.DropChip
+import com.c2yz.notae.ui.library.FAB_CLEARANCE
+import com.c2yz.notae.ui.library.GridScrollbar
+import com.c2yz.notae.ui.library.MenuItem
 import com.c2yz.notae.ui.library.NARROW_GRID
 import com.c2yz.notae.ui.library.PagePreview
+import com.c2yz.notae.ui.library.SetGridDrag
+import com.c2yz.notae.ui.library.StayInPlace
+import com.c2yz.notae.ui.library.cellHeight
 import com.c2yz.notae.ui.library.gridColumns
+import com.c2yz.notae.ui.library.heldTile
+import com.c2yz.notae.ui.library.moveActions
+import com.c2yz.notae.ui.library.moveKeys
+import com.c2yz.notae.ui.library.rememberSetGridDrag
+import com.c2yz.notae.ui.library.setGridDrag
+import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
 
 /** The Sets screen's pane of set cards or rows. */
@@ -113,7 +130,7 @@ internal const val SETS_TAG = "sets"
 
 
 /** The sets' orders, as the sort chip's menu lists them. */
-internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE)
+internal val SETS_SORTS = listOf(SetsSort.EDITED, SetsSort.NAME, SetsSort.DATE, SetsSort.CUSTOM)
 
 /**
  * 0.3.0's `SetsPane`: the sets as cards (grid) or rows (list) in a card, with the scrollbar handle. On a tablet ([onNew])
@@ -131,6 +148,8 @@ internal fun SetsPane(
     onNew: (() -> Unit)? = null,
     openId: String? = null,
     relaxed: Boolean = false,
+    archiveCollapsed: Boolean = false,
+    onAction: ((Action) -> Unit)? = null,
 ) {
     // The extended button's height as laid out (it grows with the text) and its margins: the foot the sets leave free.
     val density = LocalDensity.current
@@ -138,17 +157,19 @@ internal fun SetsPane(
     val newRoom = if (onNew != null) newHeight + NEW_SET_MARGIN * 2 else 0.dp
     NotaeCard(modifier.fillMaxSize().testTag(SETS_TAG)) {
         if (list) {
-            val state = rememberLazyListState()
+            val state = rememberLazyGridState()
             // On a phone the rows end 12 dp from the card's edge, leaving the scrollbar's thumb that margin to itself.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
-            LazyColumn(
-                Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp),
+            val tiles = rememberSetTiles(state, cards, archiveCollapsed, onMore, onAction)
+            LazyVerticalGrid(
+                GridCells.Fixed(1),
+                Modifier.fillMaxSize().padding(vertical = 8.dp).padding(start = 8.dp, end = if (phone) 12.dp else 8.dp).then(tiles.drag),
                 state = state,
                 contentPadding = PaddingValues(bottom = newRoom),
             ) {
-                items(cards, key = { it.id }) { card -> Box(Modifier.animateItem()) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) { menu(card) } } }
+                setTiles(tiles) { card, place -> Box(place) { SetRow(card, card.id == openId, { onOpen(card) }, { onMore(card) }) { menu(card) } } }
             }
-            ListScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp))
+            GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(vertical = 8.dp), tiles.headings)
         } else if (relaxed) {
             // #190: one column on a phone, two on a tablet, more where two cards of RELAXED_SET_CELL fit more than twice.
             val phone = windowChrome() == Chrome.BOTTOM_BAR
@@ -159,21 +180,22 @@ internal fun SetsPane(
                 val gap = if (narrow) 12.dp else 16.dp
                 val columns = relaxedSetColumns(maxWidth - inset * 2, gap, narrow)
                 val state = rememberLazyGridState()
+                val tiles = rememberSetTiles(state, cards, archiveCollapsed, onMore, onAction)
                 key(columns, narrow) {
                     LazyVerticalGrid(
                         GridCells.Fixed(columns),
-                        Modifier.fillMaxSize().padding(horizontal = inset),
+                        Modifier.fillMaxSize().padding(horizontal = inset).then(tiles.drag),
                         state = state,
                         contentPadding = PaddingValues(top = inset, bottom = bottom),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
                     ) {
-                        items(cards, key = { it.id }) { card ->
-                            RelaxedSetCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, Modifier.animateItem()) { menu(card) }
+                        setTiles(tiles) { card, place ->
+                            RelaxedSetCard(card, card.id == openId, { onOpen(card) }, { onMore(card) }, place) { menu(card) }
                         }
                     }
                 }
-                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
+                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp), tiles.headings)
             }
         } else {
             // 0.3.0's `SetGrid`: 20 dp inset, columns of at least 200 dp with 16 dp gaps, 24 dp between rows, and cards
@@ -193,38 +215,122 @@ internal fun SetsPane(
                 val text = with(density) { setCardText(nameLines) }
                 val columns = gridColumns(inner, gap, minCell, maxHeight - inset - 20.dp, 0.85f, text, phone, minShortCell = minCell)
                 val state = rememberLazyGridState()
+                val tiles = rememberSetTiles(state, cards, archiveCollapsed, onMore, onAction)
                 // As the score grid: other columns lay the grid out afresh, so its cards snap to their new places.
                 key(columns, narrow) {
                     LazyVerticalGrid(
                         GridCells.Fixed(columns),
-                        Modifier.fillMaxSize().padding(horizontal = inset),
+                        Modifier.fillMaxSize().padding(horizontal = inset).then(tiles.drag),
                         state = state,
                         contentPadding = PaddingValues(top = inset, bottom = bottom),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        items(cards, key = { it.id }) { card ->
-                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, Modifier.animateItem().cellHeight(0.85f, text)) { menu(card) }
+                        setTiles(tiles) { card, place ->
+                            SetFolderCard(card, card.id == openId, nameLines, { onOpen(card) }, { onMore(card) }, place.cellHeight(0.85f, text)) { menu(card) }
                         }
                     }
                 }
                 // On a phone the thumb ends above the floating New set button, as the grid's foot does.
-                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp))
+                GridScrollbar(state, Modifier.align(Alignment.TopEnd).padding(top = 20.dp, bottom = if (phone) FAB_CLEARANCE else 0.dp), tiles.headings)
             }
         }
         onNew?.let { new ->
-            PillButton(
-                stringResource(R.string.library_new_set),
-                new,
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(NEW_SET_MARGIN)
-                    .onSizeChanged { newHeight = with(density) { it.height.toDp() } }
-                    .shadow(6.dp, PillShape),
-                icon = painterResource(R.drawable.ic_add),
-                primary = true,
-            )
+            FloatingPill(stringResource(R.string.library_new_set), new, Modifier.align(Alignment.BottomEnd).onSizeChanged { newHeight = with(density) { it.height.toDp() } - NEW_SET_MARGIN * 2 })
         }
+    }
+}
+
+/** A wider window's floating Add in the corner of the list's card, with its label: New set, or an open set's Add. */
+@Composable
+internal fun FloatingPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    PillButton(
+        label,
+        onClick,
+        modifier.padding(NEW_SET_MARGIN).shadow(6.dp, PillShape),
+        icon = painterResource(R.drawable.ic_add),
+        primary = true,
+    )
+}
+
+/** The key of the archive's heading among the set cards. */
+private const val ARCHIVE_KEY = "archive heading"
+
+/** The set cards as they show: the sets, then the archive's under its heading unless it is folded; and how they drag. */
+private class SetTiles(
+    val sets: List<SetCard>,
+    val archived: List<SetCard>,
+    val collapsed: Boolean,
+    val dragging: SetGridDrag?,
+    val onAction: ((Action) -> Unit)?,
+) {
+    val drag: Modifier get() = dragging?.let { Modifier.setGridDrag(it) } ?: Modifier
+
+    /** The heading's place among the grid's items. */
+    val headings: Set<Int> = if (archived.isEmpty()) emptySet() else setOf(sets.size)
+}
+
+@Composable
+private fun rememberSetTiles(state: LazyGridState, cards: List<SetCard>, collapsed: Boolean, onMore: (SetCard) -> Unit, onAction: ((Action) -> Unit)?): SetTiles {
+    val (archived, sets) = cards.partition { it.archived }
+    val groups = listOf(sets, if (collapsed) emptyList() else archived).map { group -> group.map { it.id } }
+    val drag = onAction?.let { act ->
+        rememberSetGridDrag(state, groups, { id, index -> act(Action.MoveSetTo(id, index.toUInt())) }, { id -> cards.firstOrNull { it.id == id }?.let(onMore) })
+    }
+    val tiles = SetTiles(drag?.inOrder(sets) { it.id } ?: sets, if (collapsed) archived else drag?.inOrder(archived) { it.id } ?: archived, collapsed, drag, onAction)
+    if (drag != null) StayInPlace(state, (tiles.sets + tiles.archived).map { it.id })
+    return tiles
+}
+
+private fun LazyGridScope.setTiles(tiles: SetTiles, tile: @Composable (SetCard, Modifier) -> Unit) {
+    val group = { cards: List<SetCard> ->
+        itemsIndexed(cards, key = { _, card -> card.id }) { index, card ->
+            val drag = tiles.dragging
+            val act = tiles.onAction
+            if (drag == null || act == null) {
+                tile(card, Modifier.animateItem())
+            } else {
+                val move = { delta: Int -> act(Action.MoveSet(card.id, delta)) }
+                val moves = moveActions(card.name, index, cards.size, move)
+                val place = if (drag.held == card.id) Modifier.heldTile(drag, card.id) else Modifier.animateItem(placementSpec = NotaeMotion.medium())
+                CompositionLocalProvider(LocalSetMoves provides moves) { tile(card, place.moveKeys(move)) }
+            }
+        }
+    }
+    group(tiles.sets)
+    if (tiles.archived.isEmpty()) return
+    item(ARCHIVE_KEY, span = { GridItemSpan(maxLineSpan) }, contentType = ARCHIVE_KEY) {
+        ArchiveHeading(tiles.archived.size, tiles.collapsed, { tiles.onAction?.invoke(Action.SetSetsArchiveCollapsed(!tiles.collapsed)) }, Modifier.animateItem())
+    }
+    if (!tiles.collapsed) group(tiles.archived)
+}
+
+/** TalkBack's moves of the set card being drawn ([moveActions]); null where the cards do not drag. */
+private val LocalSetMoves = compositionLocalOf<List<CustomAccessibilityAction>?> { null }
+
+/** The line over the archived sets, as a section's name over its scores; a tap folds or unfolds them. */
+@Composable
+private fun ArchiveHeading(count: Int, collapsed: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val c = NotaeTheme.colors
+    val turn by animateFloatAsState(if (collapsed) -90f else 0f, NotaeMotion.short(), label = "archive")
+    val state = stringResource(if (collapsed) R.string.sets_archive_folded else R.string.sets_archive_unfolded)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics {
+                heading()
+                stateDescription = state
+            }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.sets_archive), color = c.accentText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(count.toString(), Modifier.weight(1f), color = c.muted, fontSize = 14.sp)
+        Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, tint = c.muted)
     }
 }
 
@@ -247,6 +353,7 @@ internal fun setsSortName(sort: SetsSort): String = stringResource(
         SetsSort.EDITED -> R.string.sets_sort_edited
         SetsSort.NAME -> R.string.sets_sort_name
         SetsSort.DATE -> R.string.sets_sort_date
+        SetsSort.CUSTOM -> R.string.sets_sort_custom
     },
 )
 
@@ -417,11 +524,18 @@ private fun SetRow(card: SetCard, open: Boolean, onOpen: () -> Unit, onMore: () 
 private fun Modifier.setClick(card: SetCard, open: Boolean, source: MutableInteractionSource, onOpen: () -> Unit, onMore: () -> Unit): Modifier {
     val opens = stringResource(R.string.set_opens)
     val actions = stringResource(R.string.score_more_actions, card.name)
+    val moves = LocalSetMoves.current
+    // Where the cards drag, the grid has the long press: held and let go in place, it opens the actions too.
+    val long: (() -> Unit)? = if (moves == null) onMore else null
     return semantics {
         contentDescription = card.name
         selected = open
+        if (moves != null) {
+            customActions = moves
+            onLongClick(actions) { true.also { onMore() } }
+        }
     }
-        .combinedClickable(source, null, onClickLabel = opens, role = Role.Button, onLongClickLabel = actions, onLongClick = onMore, onClick = onOpen)
+        .combinedClickable(source, null, onClickLabel = opens, role = Role.Button, onLongClickLabel = actions, onLongClick = long, onClick = onOpen)
 }
 
 /** 0.3.0's `SetActions`: the set's ⋮, named after it, the way to Edit set and Delete set. */
@@ -463,6 +577,7 @@ internal fun SetActionsSheet(card: SetCard, onDismiss: () -> Unit, onAction: (Ac
             SheetAction(stringResource(R.string.share_set), painterResource(R.drawable.ic_share), { sharing = true })
             ShareSetMenu(card.id, card.hasDrawings, sharing, { sharing = false }, onAction)
         }
+        SheetAction(stringResource(archiveLabel(card.archived)), painterResource(R.drawable.ic_archive), { onAction(Action.ArchiveSet(card.id, !card.archived)) })
         SheetAction(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { onAction(Action.DeleteSet(card.id)) })
     }
     LaunchedEffect(card.id) { first.requestFocus() }
@@ -490,6 +605,7 @@ internal fun SetActionsMenu(card: SetCard, expanded: Boolean, onDismiss: () -> U
             onDismiss()
             sharing = true
         })
+        MenuItem(stringResource(archiveLabel(card.archived)), painterResource(R.drawable.ic_archive), { onAction(Action.ArchiveSet(card.id, !card.archived)) })
         MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { onAction(Action.DeleteSet(card.id)) })
         LaunchedEffect(card.id) { first.requestFocus() }
     }
@@ -517,6 +633,7 @@ internal fun SetMenu(
     hasDrawings: Boolean,
     canSort: Boolean,
     canShare: Boolean,
+    archived: Boolean,
     onAction: (Action) -> Unit,
     onSort: (ScoreSort) -> Unit,
 ) {
@@ -549,11 +666,17 @@ internal fun SetMenu(
             )
             HorizontalDivider(color = c.divider)
             MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            MenuItem(stringResource(archiveLabel(archived)), painterResource(R.drawable.ic_archive), { choose(Action.ArchiveSet(setId, !archived)) })
             MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
         }
         ShareSetMenu(setId, hasDrawings, sharing, { sharing = false }, onAction)
     }
 }
+
+internal fun setArchived(snapshot: Snapshot, setId: String): Boolean = snapshot.setCards.any { it.id == setId && it.archived }
+
+/** Archive, or for an archived set the way back. */
+internal fun archiveLabel(archived: Boolean): Int = if (archived) R.string.set_unarchive else R.string.set_archive
 
 /** Whether the open set has two items to put in order. */
 internal fun setCanReorder(snapshot: Snapshot): Boolean = snapshot.setEntries.size >= 2

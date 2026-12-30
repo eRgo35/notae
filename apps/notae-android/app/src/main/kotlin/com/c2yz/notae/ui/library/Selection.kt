@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.c2yz.notae.R
 import com.c2yz.notae.core.SetCard
+import com.c2yz.notae.nav.screenBar
 import com.c2yz.notae.ui.components.ActionSheet
+import com.c2yz.notae.ui.components.IconButton
 import com.c2yz.notae.ui.components.SheetHandle
 import com.c2yz.notae.ui.sets.MiniStack
 import com.c2yz.notae.ui.sets.closeOnEscape
@@ -133,8 +135,15 @@ internal class SelectionChrome(
     val count: Int,
     val allSelected: Boolean,
     val onAll: () -> Unit,
+    val onCancel: () -> Unit,
     val actions: @Composable () -> Unit,
 )
+
+/** The ✕ at the title's end: ends the selecting, nothing picked. */
+@Composable
+internal fun CancelSelection(onCancel: () -> Unit) {
+    IconButton(stringResource(R.string.selection_cancel), painterResource(R.drawable.ic_close), onCancel, Modifier.screenBar("cancelSelection"))
+}
 
 /** "N selected", the large title while selecting. */
 @Composable

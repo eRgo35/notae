@@ -1,32 +1,17 @@
 package com.c2yz.notae.ui.library
 
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.pullToRefresh
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import com.c2yz.notae.ui.components.ClaimBack
 import androidx.compose.animation.Crossfade
-import com.c2yz.notae.ui.components.collapsingGaps
-import com.c2yz.notae.ui.components.AnimatedPresence
-import com.c2yz.notae.ui.theme.NotaeMotion
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.expandVertically
-import com.c2yz.notae.ui.components.backProgress
-import com.c2yz.notae.ui.components.LocalBackProgress
-import com.c2yz.notae.ui.components.AnimatedOverlay
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -35,24 +20,33 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,39 +54,33 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.util.lerp
-import kotlin.math.roundToInt
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.c2yz.notae.R
-import com.c2yz.notae.nav.screenBackground
-import com.c2yz.notae.nav.screenBar
-import com.c2yz.notae.nav.screenFade
-import com.c2yz.notae.nav.screenContent
 import com.c2yz.notae.core.Action
 import com.c2yz.notae.core.LibraryView
 import com.c2yz.notae.core.PdfOpenError
@@ -102,25 +90,41 @@ import com.c2yz.notae.core.SetCard
 import com.c2yz.notae.core.SetEntry
 import com.c2yz.notae.core.Snapshot
 import com.c2yz.notae.core.Subtitle
+import com.c2yz.notae.nav.screenBackground
+import com.c2yz.notae.nav.screenBar
+import com.c2yz.notae.nav.screenContent
+import com.c2yz.notae.nav.screenFade
+import com.c2yz.notae.platform.LinkStatus
+import com.c2yz.notae.ui.components.AnimatedOverlay
+import com.c2yz.notae.ui.components.AnimatedPresence
+import com.c2yz.notae.ui.components.Chrome
+import com.c2yz.notae.ui.components.ClaimBack
 import com.c2yz.notae.ui.components.EXPANDED_WIDTH
 import com.c2yz.notae.ui.components.IconButton
+import com.c2yz.notae.ui.components.LocalBackProgress
 import com.c2yz.notae.ui.components.NotaeCard
 import com.c2yz.notae.ui.components.PillButton
-import com.c2yz.notae.ui.components.Chrome
+import com.c2yz.notae.ui.components.WidthClass
+import com.c2yz.notae.ui.components.backProgress
+import com.c2yz.notae.ui.components.collapsingGaps
 import com.c2yz.notae.ui.components.toCount
 import com.c2yz.notae.ui.components.windowChrome
-import com.c2yz.notae.ui.components.WidthClass
 import com.c2yz.notae.ui.components.windowWidthClass
+import com.c2yz.notae.ui.sets.FloatingPill
+import com.c2yz.notae.ui.sets.IncludeDrawingsItem
 import com.c2yz.notae.ui.sets.SetActionsMenu
 import com.c2yz.notae.ui.sets.SetActionsSheet
+import com.c2yz.notae.ui.sets.SetsPane
 import com.c2yz.notae.ui.sets.ShareSetButton
-import com.c2yz.notae.ui.sets.IncludeDrawingsItem
+import com.c2yz.notae.ui.sets.archiveLabel
+import com.c2yz.notae.ui.sets.overlayOpen
+import com.c2yz.notae.ui.sets.setArchived
 import com.c2yz.notae.ui.sets.setCanShare
 import com.c2yz.notae.ui.sets.setHasDrawings
-import com.c2yz.notae.ui.sets.overlayOpen
-import com.c2yz.notae.ui.sets.SetsPane
 import com.c2yz.notae.ui.sets.setSubtitle
+import com.c2yz.notae.ui.theme.NotaeMotion
 import com.c2yz.notae.ui.theme.NotaeTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 internal const val SET_PREFIX = "set:"
@@ -179,6 +183,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     refresh: () -> Unit = {},
     refreshing: Boolean = false,
+    link: LinkStatus? = null,
 ) {
     val c = NotaeTheme.colors
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -324,11 +329,22 @@ fun LibraryScreen(
         // Pulled down (not while picking, which owns the finger): the ring turns until the scan, the link's
         // check and the sync it started are over. Work that starts by itself shows no ring.
         val pullState = rememberPullToRefreshState()
+        val latestLink by rememberUpdatedState(link)
         var pulled by remember { mutableStateOf(false) }
+        var pullEnd by remember { mutableStateOf<PullResult?>(null) }
         LaunchedEffect(pulled, refreshing) {
-            if (!pulled || refreshing) return@LaunchedEffect
+            if (!pulled) {
+                // The words stay on the pill until it has left.
+                delay(PULL_LEAVES_MS)
+                pullEnd = null
+                return@LaunchedEffect
+            }
+            pullEnd = null
+            if (refreshing) return@LaunchedEffect
             // The work takes a moment to start.
             delay(REFRESH_MIN_MS)
+            pullEnd = pullResult(latestLink)
+            delay(PULL_RESULT_MS)
             pulled = false
         }
         val pull = Modifier.pullToRefresh(pulled, pullState, enabled = !selecting) {
@@ -353,13 +369,7 @@ fun LibraryScreen(
                 }),
                 columns = columns,
                 pullIndicator = {
-                    PullToRefreshDefaults.Indicator(
-                        pullState,
-                        pulled,
-                        Modifier.align(Alignment.TopCenter),
-                        containerColor = NotaeTheme.colors.dialog,
-                        color = NotaeTheme.colors.accentText,
-                    )
+                    PullIndicator(pullState, pulled, downloaded(link), pullEnd, Modifier.align(Alignment.TopCenter))
                 },
             )
         }
@@ -370,6 +380,7 @@ fun LibraryScreen(
                 count = picked.size,
                 allSelected = everything,
                 // All again picks none: that ends a long press's mode, and keeps Select's.
+                onCancel = { picks.clear() },
                 onAll = { picks.selectAll(if (everything) emptyList() else pieces.map { it.selectionId }) },
             ) {
                 SelectionActions(
@@ -642,7 +653,9 @@ private fun Header(
             )
         }
     }
-    val trailing = if (selection != null) emptyList() else buildList {
+    val trailing = if (selection != null) {
+        listOf(HeaderItem("cancel", priority = 9, pinned = true, { CancelSelection(selection.onCancel) }))
+    } else buildList {
         add(
             HeaderItem("search", priority = 9, pinned = true, {
                 IconButton(stringResource(R.string.screen_search), painterResource(R.drawable.ic_search), { onAction(Action.OpenSearch) }, Modifier.screenBar("search"))
@@ -657,12 +670,6 @@ private fun Header(
                     MenuItem(stringResource(R.string.share_set_plain), painterResource(R.drawable.ic_share), { choose(Action.ShareSet(setId, false, hasDrawings && includeDrawings)) }, enabled = canShare)
                     MenuItem(stringResource(R.string.share_set_with_notes), painterResource(R.drawable.ic_note), { choose(Action.ShareSet(setId, true, hasDrawings && includeDrawings)) }, enabled = canShare)
                 },
-            )
-            val label = stringResource(R.string.set_add)
-            add(
-                HeaderItem("add", priority = 5, pinned = false, {
-                    PillButton(label, { onAction(Action.OpenAddPicker) }, Modifier.screenBar("add"), icon = painterResource(R.drawable.ic_add), tonal = true)
-                }) { choose -> MenuItem(label, painterResource(R.drawable.ic_add), { choose(Action.OpenAddPicker) }) },
             )
             // T4: Start opens the set's first piece; the set's one accent action, kept the longest.
             val first = firstPiece(snapshot)
@@ -700,6 +707,8 @@ private fun Header(
         // An open set's ⋮ ends with Edit set and Delete set, as its card's sheet does (#228).
         val setMenu: (@Composable ColumnScope.((Action) -> Unit) -> Unit)? = if (inSet && selection == null) { choose ->
             MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
+            val archived = setArchived(snapshot, setId)
+            MenuItem(stringResource(archiveLabel(archived)), painterResource(R.drawable.ic_archive), { choose(Action.ArchiveSet(setId, !archived)) })
             MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
         } else null
         HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = TITLE_BAR_INSET, start = 8.dp), ownMenu, setMenu) {
@@ -790,9 +799,9 @@ private fun ColumnScope.Content(
     val selected = snapshot.selection?.row?.selectionId
     val list = snapshot.layout.libraryView == LibraryView.LIST
     val sets = snapshot.sectionKey == "sets"
-    // A phone's floating Add button covers the foot of an open set's items: they scroll up clear of it.
+    // The floating Add button covers the foot of an open set's items: they scroll up clear of it.
     val phone = windowChrome() == Chrome.BOTTOM_BAR
-    val fabRoom = phone && snapshot.sectionKey.startsWith(SET_PREFIX)
+    val fabRoom = snapshot.sectionKey.startsWith(SET_PREFIX)
     // All scores and a composer's come sorted by number or by title; Recent and Favorites come newest first, a set in its
     // own order. Only sorted by number across every section do the scores fall under the sections' headings.
     val filtered = snapshot.sectionKey == "all" || snapshot.sectionKey.startsWith(COMPOSER_PREFIX)
@@ -819,9 +828,14 @@ private fun ColumnScope.Content(
         Crossfade(Shown(mode, scanning), Modifier.fillMaxSize().screenContent(NotaeTheme.colors.background), NotaeMotion.short(), label = "library content") { shown ->
             when (shown.mode) {
                 ContentMode.EMPTY -> EmptyState(snapshot, shown.scanning, onAction, area)
-                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, menu = setMenu, onNew = if (phone) null else ({ onAction(Action.NewSet) }), relaxed = snapshot.layout.libraryView == LibraryView.RELAXED)
+                ContentMode.SETS -> SetsPane(snapshot.setCards, list, { onAction(Action.OpenSet(it.id)) }, onSetMore, area, menu = setMenu, onNew = if (phone) null else ({ onAction(Action.NewSet) }), relaxed = snapshot.layout.libraryView == LibraryView.RELAXED, archiveCollapsed = snapshot.layout.setsArchiveCollapsed, onAction = onAction)
                 ContentMode.LIST -> ScoreList(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, byTitle, picks, onPick)
-                ContentMode.GRID -> ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns, onAction.takeIf { snapshot.sectionKey.startsWith(SET_PREFIX) })
+                ContentMode.GRID -> Box(area) {
+                    ScoreGrid(entries, open, onMore, onNoteMore, area, selected, menu, fabRoom, sections, step, cropped, byTitle, picks, onPick, columns, onAction.takeIf { snapshot.sectionKey.startsWith(SET_PREFIX) })
+                    if (fabRoom && !phone) {
+                        FloatingPill(stringResource(R.string.set_add), { onAction(Action.OpenAddPicker) }, Modifier.align(Alignment.BottomEnd))
+                    }
+                }
             }
         }
         pullIndicator()

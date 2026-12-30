@@ -61,6 +61,9 @@ private val EDGE_FAST = 900.dp
 /** How much larger a held tile is. */
 private const val HELD_SCALE = 1.04f
 
+/** A finger that moved less than this only held its tile. */
+private val STILL = 8.dp
+
 /** How long a dropped tile waits in its new place for the core to put it there, before it goes back. */
 private const val ANSWER_MS = 1_000L
 
@@ -70,9 +73,14 @@ private const val ANSWER_MS = 1_000L
  * new order arrives, so nothing moves twice.
  */
 internal class SetGridDrag(private val state: LazyGridState, private val scope: CoroutineScope, private val haptics: HapticFeedback, private val density: Density) {
-    /** The set as the core has it, and where its actions go. */
-    var entries: List<SetEntry> = emptyList()
-    var onAction: (Action) -> Unit = {}
+    /** The tiles' keys as the core has them, in groups a tile does not leave (a set's items are one). */
+    var groups: List<List<String>> = emptyList()
+
+    /** A tile was dropped on another place, its index within its group. */
+    var onDrop: (key: String, index: Int) -> Unit = { _, _ -> }
+
+    /** A tile was held and let go without moving. */
+    var onHeld: (key: String) -> Unit = {}
 
     /** The order on screen, by key, while it is not the core's. */
     private var order by mutableStateOf<List<String>?>(null)
@@ -108,6 +116,13 @@ internal class SetGridDrag(private val state: LazyGridState, private val scope: 
                 null -> null
             }
         }
+    }
+
+    /** [items] in the order on screen. */
+    fun <T> inOrder(items: List<T>, key: (T) -> String): List<T> {
+        val places = order?.withIndex()?.associate { (index, held) -> held to index } ?: return items
+        if (items.any { key(it) !in places }) return items
+        return items.sortedBy { places.getValue(key(it)) }
     }
 
     /** The core's order came, [keys]: it takes over from the one on screen once they agree, or when it does not in time. */
@@ -147,11 +162,12 @@ internal class SetGridDrag(private val state: LazyGridState, private val scope: 
         val tile = state.layoutInfo.visibleItemsInfo.firstOrNull { item ->
             at.x >= item.offset.x && at.x < item.offset.x + item.size.width && at.y >= item.offset.y && at.y < item.offset.y + item.size.height
         } ?: return false
+        val key = (tile.key as? String)?.takeIf { key -> groups.any { key in it } } ?: return false
         glide?.cancel()
         grab = at - tile.offset.toOffset()
         grabbedAt = at
         finger = at
-        held = tile.key as? String ?: return false
+        held = key
         inHand = true
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         glide = scope.launch { animate(lift, 1f, animationSpec = NotaeMotion.short()) { value, _ -> lift = value } }
@@ -169,11 +185,13 @@ internal class SetGridDrag(private val state: LazyGridState, private val scope: 
         val info = state.layoutInfo
         val size = slot(held)?.size ?: return
         val corner = corner(size.height)
+        val group = groups.firstOrNull { held in it } ?: return
         // Every tile is the same size, so the nearest corner is the nearest tile.
-        val to = info.visibleItemsInfo.minByOrNull { (it.offset.toOffset() - corner).getDistanceSquared() }?.index ?: return
-        val keys = order ?: entries.map { it.key() }
+        val over = info.visibleItemsInfo.filter { it.key in group }.minByOrNull { (it.offset.toOffset() - corner).getDistanceSquared() } ?: return
+        val keys = order ?: groups.flatten()
         val from = keys.indexOf(held)
-        if (from < 0 || to == from || to > keys.lastIndex) return
+        val to = keys.indexOf(over.key)
+        if (from < 0 || to < 0 || to == from) return
         order = keys.toMutableList().apply { add(to, removeAt(from)) }
         haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
@@ -206,13 +224,19 @@ internal class SetGridDrag(private val state: LazyGridState, private val scope: 
 
     /** Lets the tile go: it glides onto its place, which the core hears about if it is a new one. */
     fun drop() {
-        val key = held
+        val key = held ?: return
+        val still = (finger - grabbedAt).getDistance() < with(density) { STILL.toPx() }
         letGo()
         haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-        val from = entries.indexOfFirst { it.key() == key }
-        val to = order?.indexOf(key) ?: from
-        val itemId = entries.getOrNull(from)?.itemId()
-        if (itemId == null || to < 0 || to == from) order = null else onAction(Action.MoveSetItemTo(itemId, to.toUInt()))
+        val group = groups.firstOrNull { key in it }.orEmpty()
+        val from = group.indexOf(key)
+        val to = order?.filter { it in group }?.indexOf(key) ?: from
+        if (to >= 0 && to != from) {
+            onDrop(key, to)
+        } else {
+            order = null
+            if (still) onHeld(key)
+        }
     }
 
     /** The gesture was taken away: everything goes back. */
@@ -244,16 +268,29 @@ private fun SetEntry.itemId(): String? = when (this) {
 }
 
 @Composable
-internal fun rememberSetGridDrag(state: LazyGridState, entries: List<SetEntry>, onAction: (Action) -> Unit): SetGridDrag {
+internal fun rememberSetGridDrag(state: LazyGridState, entries: List<SetEntry>, onAction: (Action) -> Unit): SetGridDrag =
+    rememberSetGridDrag(state, listOf(entries.map { it.key() }), { key, index ->
+        entries.firstOrNull { it.key() == key }?.itemId()?.let { onAction(Action.MoveSetItemTo(it, index.toUInt())) }
+    })
+
+/** The drag of a grid whose tiles have the keys of [groups]; a drop tells [onDrop] the tile's new place in its group. */
+@Composable
+internal fun rememberSetGridDrag(
+    state: LazyGridState,
+    groups: List<List<String>>,
+    onDrop: (key: String, index: Int) -> Unit,
+    onHeld: (key: String) -> Unit = {},
+): SetGridDrag {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val drag = remember(state, haptics, density) { SetGridDrag(state, scope, haptics, density) }
     SideEffect {
-        drag.entries = entries
-        drag.onAction = onAction
+        drag.groups = groups
+        drag.onDrop = onDrop
+        drag.onHeld = onHeld
     }
-    val keys = entries.map { it.key() }
+    val keys = groups.flatten()
     LaunchedEffect(drag, keys, drag.settling) { drag.settle(keys) }
     return drag
 }
@@ -323,21 +360,27 @@ internal fun setMoves(entry: SetEntry, index: Int, count: Int, onAction: (Action
         is SetEntry.Piece -> entry.row.title
         is SetEntry.Note -> noteName(entry.text)
     }
-    return listOfNotNull(
-        CustomAccessibilityAction(stringResource(R.string.set_move_up, title)) { true.also { onAction(Action.MoveSetItem(itemId, -1)) } }.takeIf { index > 0 },
-        CustomAccessibilityAction(stringResource(R.string.set_move_down, title)) { true.also { onAction(Action.MoveSetItem(itemId, 1)) } }.takeIf { index < count - 1 },
-    )
+    return moveActions(title, index, count) { onAction(Action.MoveSetItem(itemId, it)) }
 }
 
+/** TalkBack's way to [move] the tile named [title] one place, at [index] of [count]. */
+@Composable
+internal fun moveActions(title: String, index: Int, count: Int, move: (delta: Int) -> Unit): List<CustomAccessibilityAction> = listOfNotNull(
+    CustomAccessibilityAction(stringResource(R.string.set_move_up, title)) { true.also { move(-1) } }.takeIf { index > 0 },
+    CustomAccessibilityAction(stringResource(R.string.set_move_down, title)) { true.also { move(1) } }.takeIf { index < count - 1 },
+)
+
 /** A keyboard's: Ctrl and an arrow move the focused [entry] one place. */
-internal fun Modifier.setMoveKeys(entry: SetEntry, onAction: (Action) -> Unit): Modifier = onKeyEvent { event ->
+internal fun Modifier.setMoveKeys(entry: SetEntry, onAction: (Action) -> Unit): Modifier =
+    entry.itemId()?.let { itemId -> moveKeys { onAction(Action.MoveSetItem(itemId, it)) } } ?: this
+
+internal fun Modifier.moveKeys(move: (delta: Int) -> Unit): Modifier = onKeyEvent { event ->
     val delta = when (event.key) {
         Key.DirectionLeft -> -1
         Key.DirectionRight -> 1
         else -> 0
     }
-    val itemId = entry.itemId()
-    if (delta == 0 || itemId == null || !event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onKeyEvent false
-    onAction(Action.MoveSetItem(itemId, delta))
+    if (delta == 0 || !event.isCtrlPressed || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+    move(delta)
     true
 }
