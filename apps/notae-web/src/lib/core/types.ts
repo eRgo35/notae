@@ -313,7 +313,13 @@ export type ViewerNotes = { by_version: LineFile[][] };
  * A drawing at one line width; `width_mm` is null for a library from before widths. `bars` is the library path of its
  * bar map, when it has one.
  */
-export type LineFile = { width_mm: number | null; path: string; bars: string | null };
+export type LineFile = {
+  width_mm: number | null;
+  path: string;
+  bars: string | null;
+  /** The page number drawings on its first line are kept under; the lines after it follow. */
+  first_page: number;
+};
 /** A note on one bar of the open score: the bar's number, its text and when it last changed (unix ms). */
 export type ViewerBarNote = { bar: number; text: string; modified: number };
 /** A version of a score: its name and its pages, in order. */

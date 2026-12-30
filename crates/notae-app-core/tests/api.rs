@@ -3238,6 +3238,11 @@ fn notes_paths_come_from_the_sidecar() {
             width_mm: None,
             path: format!(".notae/notation/{}/{name}.pdf", sha256_hex(b"Ave")),
             bars: None,
+            first_page: if name == "chant" {
+                200_000_000
+            } else {
+                400_000_000
+            },
         };
         // Version 1 is the chant and version 2 the modern; with one drawing, version 1 only.
         let by_version: Vec<Vec<LineFile>> = [chant.then_some("chant"), modern.then_some("modern")]
@@ -3275,6 +3280,9 @@ fn bar_maps_and_bar_notes_reach_the_viewer() {
         maps,
         [60, 120].map(|w| Some(format!("{folder}/modern-{w}.bars.json")))
     );
+    // Marks on the lines of one drawing are kept apart from every other's.
+    let pages: Vec<u32> = by_version.iter().flatten().map(|f| f.first_page).collect();
+    assert_eq!(pages, [206_000_000, 212_000_000, 406_000_000, 412_000_000]);
     assert!(viewer.bar_notes.is_empty());
 
     let note_key = viewer.row.note_key.clone();

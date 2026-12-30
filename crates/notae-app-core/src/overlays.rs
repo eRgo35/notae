@@ -10,11 +10,30 @@
 use std::io;
 use std::sync::Arc;
 
+use notae_domain::NotationKind;
 use serde::{Deserialize, Serialize};
 
 use crate::data_files::DataFiles;
 
 const SCHEMA_VERSION: u64 = 1;
+
+/// The first page number of the lines of native notation; pages of a PDF are all before it.
+pub const FIRST_LINE_PAGE: u32 = 200_000_000;
+
+/// The page numbers one drawing's lines may take.
+const LINES_PER_DRAWING: u32 = 100_000;
+
+/// The page number of the first line of the drawing of `kind` at `width_mm`. Lines break in other
+/// places at another width, so marks belong to the lines of one drawing. They are pages like any
+/// other to a version of Notae that does not know them, which keeps them.
+#[must_use]
+pub fn line_pages(kind: NotationKind, width_mm: Option<u32>) -> u32 {
+    let kind = match kind {
+        NotationKind::Chant => FIRST_LINE_PAGE,
+        NotationKind::Modern => 2 * FIRST_LINE_PAGE,
+    };
+    kind + width_mm.unwrap_or(0).min(1_000) * LINES_PER_DRAWING
+}
 
 /// How a stroke is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
@@ -55,7 +74,7 @@ pub struct TextBox {
 /// The drawings on one page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct PageOverlay {
-    /// Zero-based page index.
+    /// Zero-based page index, or a line of native notation ([`line_pages`]).
     pub page: u32,
     /// Lines, oldest first.
     pub strokes: Vec<Stroke>,

@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use notae_domain::{Layout, Notation, NotationKind, PageRanges, SIDECAR_NOTATION, Version};
 
 use crate::backup::{ImportFile, plan_import};
-use crate::overlays::Overlay;
+use crate::overlays::{Overlay, line_pages};
 use crate::sets::SetFieldError;
 use crate::state::OperationState;
 use crate::storage::StorageError;
@@ -757,8 +757,8 @@ pub struct ViewerNotes {
     /// The drawings each version shows line by line, by the version's place, each narrowest
     /// first. A drawing stands only for the version it was engraved from: with a chant and a
     /// modern drawing, version 1 shows the chant and version 2 the modern; with one drawing,
-    /// version 1 shows it. A version past these shows its PDF pages. The first also stands for
-    /// the whole score and All pages. Empty when there is no drawing.
+    /// version 1 shows it. A version past these shows its PDF pages. All pages shows every
+    /// version's drawing, one after another; a score without versions shows the first. Empty when there is no drawing.
     pub by_version: Vec<Vec<LineFile>>,
 }
 
@@ -773,6 +773,10 @@ pub struct LineFile {
     /// The library path of the drawing's bar map ([`notae_domain::BarMap`]), when it has one:
     /// where each bar is on each line, for notes on bars.
     pub bars: Option<String>,
+    /// The page number ([`crate::overlays::PageOverlay::page`]) that drawings on its first line are
+    /// kept under; the lines after it follow. See [`crate::overlays::line_pages`].
+    #[uniffi(default = 0)]
+    pub first_page: u32,
 }
 
 /// A version of a score: its name and its pages, in order.
@@ -858,6 +862,7 @@ fn viewer_notes(note_key: &str, notation: &Notation) -> ViewerNotes {
                             .map(|(_, map)| path(map))
                     })
                     .flatten(),
+                first_page: line_pages(kind, width_mm),
             })
             .collect()
     };
