@@ -67,6 +67,7 @@ Notae has been on Google Play (internal testing) since 0.7.1
 - [x] [#264](https://github.com/eRgo35/notae/issues/264) Line by line: All pages shows only the first version's notation
 - [x] [#265](https://github.com/eRgo35/notae/issues/265) Line by line: draw, highlight, erase and write on the lines
 - [x] [#266](https://github.com/eRgo35/notae/issues/266) Sets: order and archive set cards; reorder a set's pieces on the web by dragging
+- [x] [#267](https://github.com/eRgo35/notae/issues/267) Refresh: say how it went, show the download's percentage, and ask the server at most every 5 seconds
 
 ## Later
 
