@@ -62,10 +62,10 @@ Notae has been on Google Play (internal testing) since 0.7.1
 
 ## Next: 0.28.0
 
-0 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/37)).
+2 of 2 done ([milestone](https://github.com/eRgo35/notae/milestone/37)).
 
-- [ ] [#262](https://github.com/eRgo35/notae/issues/262) Library: the large title skips as it folds into its bar
-- [ ] [#263](https://github.com/eRgo35/notae/issues/263) Sets: reorder pieces by holding and dragging their tiles in the grid
+- [x] [#262](https://github.com/eRgo35/notae/issues/262) Library: the large title skips as it folds into its bar
+- [x] [#263](https://github.com/eRgo35/notae/issues/263) Sets: reorder pieces by holding and dragging their tiles in the grid
 
 ## Later
 
