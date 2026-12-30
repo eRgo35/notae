@@ -65,6 +65,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -432,11 +433,18 @@ private fun TitleBar(
         layout(width, constraints.maxHeight) {
             back?.placeRelative(edge, top + (bar - back.height) / 2)
             actions.placeRelative(width - edge - actions.width, top + (bar - actions.height) / 2)
-            val titleX = (largeX + (barX - largeX) * fraction).toInt()
-            val titleY = (largeY + (barY - largeY) * fraction).toInt()
+            // Moved in the layers, not in whole pixels, so neither steps on its way.
+            val titleX = lerp(largeX.toFloat(), barX.toFloat(), fraction) * if (rtl) -1f else 1f
+            val titleY = lerp(largeY.toFloat(), barY.toInt().toFloat(), fraction)
             // Under the title wherever it is, gone by halfway.
-            under.placeRelativeWithLayer(titleX, (titleY + text.height * scale).toInt() + 4.dp.roundToPx()) { alpha = (1f - fraction * 2f).coerceIn(0f, 1f) }
-            text.placeRelativeWithLayer(titleX, titleY) {
+            under.placeRelativeWithLayer(0, 0) {
+                translationX = titleX
+                translationY = titleY + text.height * scale + 4.dp.roundToPx()
+                alpha = (1f - fraction * 2f).coerceIn(0f, 1f)
+            }
+            text.placeRelativeWithLayer(0, 0) {
+                translationX = titleX
+                translationY = titleY
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)

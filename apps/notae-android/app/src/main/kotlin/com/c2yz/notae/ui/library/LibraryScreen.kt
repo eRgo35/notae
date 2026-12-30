@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.TransformOrigin
@@ -705,15 +706,21 @@ private fun Header(
         }
     }
     // A short window keeps every dp for the scores: its title takes only the room it needs. Folding, the area gives up
-    // what the scores have scrolled, down to the bar, its row at the foot.
+    // what the scores have scrolled, down to the bar, its row at the foot. The row is measured as it is at rest and its
+    // parts only move, each evenly from its place at rest to its place in the bar (#262).
     Box(
         Modifier
             .fillMaxWidth()
             .testTag(LARGE_TITLE_TAG)
             .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minHeight = 0))
-                val height = maxOf(placeable.height, (fold.area.toPx() - fold.folded()).roundToInt())
-                layout(placeable.width, height) { placeable.placeRelative(0, height - placeable.height) }
+                val row = measurable.measure(constraints.copy(minHeight = 0))
+                val rest = maxOf(row.height.toFloat(), fold.area.toPx())
+                val height = lerp(rest, TITLE_BAR.toPx().coerceAtMost(rest), fold.fraction()).roundToInt()
+                // From the middle of its own height to the middle of the bar's actions.
+                val sink = (row.height - TITLE_BAR_INSET.roundToPx()) / 2 - (TITLE_BAR - TITLE_BAR_INSET).roundToPx() / 2
+                layout(row.width, height) {
+                    row.placeRelativeWithLayer(0, height - row.height) { translationY = sink * fold.fraction() }
+                }
             },
     ) {
         // Reorder mode always shows the list: no layout to choose.
@@ -726,56 +733,57 @@ private fun Header(
             MenuItem(stringResource(R.string.set_edit), painterResource(R.drawable.ic_edit), { choose(Action.EditSet(setId)) })
             MenuItem(stringResource(R.string.set_delete), painterResource(R.drawable.ic_delete), { choose(Action.DeleteSet(setId)) })
         } else null
-        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp), ownMenu, setMenu) {
+        HeaderRow(leading, trailing, onAction, Modifier.fillMaxWidth().padding(top = TITLE_BAR_INSET, start = 8.dp), ownMenu, setMenu) {
             // The title changes with the section, so it fades through; the controls that stay put do not move.
-            Column(Modifier.screenFade(), verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp)) {
-                val fontSize = when {
-                    slim -> 24f
-                    portrait -> 34f
-                    else -> 30f
-                }
-                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                LargeTitle(
-                    selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
-                    selecting = selection != null,
-                    fontSize = fontSize.sp,
-                    // Shrinking to the bar's title as the phone's does, taking only the room it shows in.
-                    Modifier.fillMaxWidth().layout { measurable, constraints ->
-                        val scale = 1f - (1f - TOOLBAR_TITLE_SP / fontSize) * fold.fraction()
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, (placeable.height * scale).roundToInt()) {
-                            placeable.placeRelativeWithLayer(0, 0) {
-                                scaleX = scale
-                                scaleY = scale
-                                transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
-                            }
+            val fontSize = when {
+                slim -> 24f
+                portrait -> 34f
+                else -> 30f
+            }
+            val gap = if (slim) 2.dp else 4.dp
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            Layout(
+                {
+                    LargeTitle(
+                        selection?.let { selectionTitle(it.count) } ?: sectionTitle(snapshot.title),
+                        selecting = selection != null,
+                        fontSize = fontSize.sp,
+                        Modifier.fillMaxWidth(),
+                    )
+                    if (selection == null) Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
+                        // A short window has room for one line under the title: the set's notes win over its date and counts, and
+                        // the reorder hint wins over the notes.
+                        if (reordering || !(slim && notes != null)) {
+                            Text(if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot), color = c.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    },
-                )
-                // Under the title, folding away with it and gone by halfway, so text never draws over text.
-                if (selection == null) Column(
-                    Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        layout(placeable.width, (placeable.height * (1f - fold.fraction())).roundToInt()) {
-                            placeable.placeRelativeWithLayer(0, 0) { alpha = (1f - fold.fraction() * 2f).coerceIn(0f, 1f) }
+                        if (notes != null && !(slim && reordering)) {
+                            Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }.clipToBounds(),
-                    verticalArrangement = Arrangement.spacedBy(if (slim) 2.dp else 4.dp),
-                ) {
-                    val notes = snapshot.setNotes?.takeIf { inSet && it.isNotEmpty() }
-                    // A short window has room for one line under the title: the set's notes win over its date and counts, and
-                    // the reorder hint wins over the notes.
-                    if (selection == null && (reordering || !(slim && notes != null))) {
-                        Text(
-                            if (reordering) stringResource(R.string.set_reorder_hint) else libraryCaption(snapshot),
-                            color = c.muted,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                    if (selection == null && notes != null && !(slim && reordering)) {
-                        Text(notes, color = c.foreground, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                Modifier.screenFade(),
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minHeight = 0)
+                val title = measurables.first().measure(loose)
+                val caption = measurables.getOrNull(1)?.measure(loose)
+                val under = title.height + gap.roundToPx()
+                val height = if (caption == null) title.height else under + caption.height
+                // In the bar the title is the bar's size, as the phone's is, its middle level with the actions'.
+                val shrunk = TOOLBAR_TITLE_SP / fontSize
+                val barY = ((height - title.height * shrunk) / 2).roundToInt()
+                layout(title.width, height) {
+                    title.placeRelativeWithLayer(0, 0) {
+                        val scale = lerp(1f, shrunk, fold.fraction())
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = barY * fold.fraction()
+                        transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f)
+                    }
+                    // Under the title wherever it is, gone by halfway, so text never draws over text.
+                    caption?.placeRelativeWithLayer(0, under) {
+                        translationY = (barY - title.height * (1f - shrunk)) * fold.fraction()
+                        alpha = (1f - fold.fraction() * 2f).coerceIn(0f, 1f)
                     }
                 }
             }
@@ -785,6 +793,7 @@ private fun Header(
 
 /** The large title's bar once folded: the header's actions (48 dp) and the 8 dp over them. */
 private val TITLE_BAR = 56.dp
+private val TITLE_BAR_INSET = 8.dp
 
 /** The large title's [area] at rest, how far it has [folded] (pixels) and that as a [fraction] of its range, read as it lays out. */
 private class TitleFold(val area: Dp, val folded: () -> Float, val fraction: () -> Float)
