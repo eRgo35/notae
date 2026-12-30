@@ -867,6 +867,17 @@ class LineByLineTest {
     }
 
     @Test
+    fun drawingsOnTheLinesAreNotOnThePdf() {
+        val stroke = Stroke(Tool.PEN, 0xFF000000u, 0.003f, listOf(0.1f, 0.1f, 0.9f, 0.9f))
+        val onLine = PageOverlay(200_000_000u, listOf(stroke), emptyList())
+        show(inSet().copy(overlay = Overlay(Fixture.rows[0].noteKey, listOf(onLine))))
+        compose.onNodeWithContentDescription("Draw").assertIsEnabled()
+        compose.onNodeWithContentDescription("Hide drawings").assertDoesNotExist()
+        toggle()
+        compose.onNodeWithContentDescription("Hide drawings").assertIsDisplayed()
+    }
+
+    @Test
     fun previousAndNextPieceWorkInNotes() {
         val second = Fixture.rows[1].copy(itemId = "item-2")
         show(inSet().copy(hasNext = true, hasPrevious = true))

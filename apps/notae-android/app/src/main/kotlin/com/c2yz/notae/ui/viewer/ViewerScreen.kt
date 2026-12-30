@@ -542,7 +542,7 @@ fun ViewerScreen(
                     }
                 }
                 // The eye shows or hides the drawings; on a phone it is a row of the View menu instead.
-                val canHideDrawings = session == null && if (linesShown) viewer.overlay?.onLines == true else viewer.overlay != null
+                val canHideDrawings = session == null && if (linesShown) viewer.overlay?.onLines == true else viewer.overlay?.onPages == true
                 Box {
                     IconButton(stringResource(R.string.viewer_view), painterResource(R.drawable.ic_book_open), { viewMenu = true }, selected = viewMenu)
                     ViewMenu(
