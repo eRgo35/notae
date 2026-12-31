@@ -3256,6 +3256,40 @@ fn notes_paths_come_from_the_sidecar() {
 }
 
 #[test]
+fn a_piece_knows_whether_its_set_has_any_lines() {
+    for drawn in [true, false] {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let platform = library_platform(&["Ave", "Barka"]);
+        let mut entry = ave_entry("Ave Maria", None);
+        entry.notation = drawn.then(|| Notation {
+            chant: None,
+            modern: Some("ab".repeat(32)),
+            widths: vec![60],
+            bars: false,
+        });
+        serve_sidecar(&platform, entry, None);
+        let harness = start(dir.path(), platform);
+        let library = open_and_scan(&harness);
+        open(&harness, &library.rows[1]);
+        let alone = harness.core.snapshot().viewer.expect("viewer");
+        assert!(!alone.set_has_lines, "opened from the library");
+        assert!(harness.core.back());
+
+        set_with_first_piece(&harness, &library);
+        harness.core.dispatch(Action::OpenAddPicker);
+        harness.core.dispatch(Action::ToggleAddPickerPiece {
+            note_key: library.rows[1].note_key.clone(),
+        });
+        harness.core.dispatch(Action::CloseAddPicker);
+        open(&harness, &harness.core.snapshot().rows[1]);
+        let text = harness.core.snapshot().viewer.expect("viewer");
+        assert_eq!(text.row.title, "Barka");
+        assert_eq!(text.notes, None);
+        assert_eq!(text.set_has_lines, drawn);
+    }
+}
+
+#[test]
 fn bar_maps_and_bar_notes_reach_the_viewer() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let platform = library_platform(&["Ave"]);

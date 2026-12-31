@@ -15,7 +15,8 @@ import kotlin.math.sqrt
 /**
  * How the viewer shows a score: [scroll]ed or turned, [twoPages] side by side, at [scale] (never `Auto`). With [lines]
  * the pages are lines of music, read as one sheet; with [lineDp] too they were drawn for a width, and each page is
- * that many dp wide ([linePageDp]), centred, and a window narrower than it cuts up to [blankDp] off each side.
+ * that many dp wide ([linePageDp]), centred, and a window narrower than it cuts up to [blankDp] off each side. Whole
+ * pages at fit width are [lineDp] wide too, when it is set ([sizedPageDp]).
  */
 data class ViewLook(
     val scroll: Boolean,
@@ -108,6 +109,33 @@ fun linePageDp(file: LineFile, pageWidthPoints: Float, windowDp: Float, zoom: Fl
 /** How much of each side of that page, in dp, is blank and may be cut off by a narrower window; none for chant. */
 fun lineBlankDp(file: LineFile, windowDp: Float, zoom: Float): Float =
     if (chant(file)) 0f else lineScale(file, windowDp, zoom)?.let { PAGE_BLANK_MM * it / MM_PER_DP } ?: 0f
+
+/** What makes a page of words alone, set larger, look as large as the lyrics under notes: small letters of 6.5 pt and 5.8 pt. */
+private const val TEXT_SCALE = 0.9f
+
+/**
+ * How wide, in dp, a whole page [pageWidthPoints] wide is shown among lines of music at the notation size [zoom], so that
+ * its notes, or its words when it has [textAlone], are as large as theirs: no wider than lets its ink, [ink] of its width,
+ * fit [lineRoomDp], or the page fit the window [windowDp] wide.
+ */
+fun sizedPageDp(pageWidthPoints: Float, ink: ClosedFloatingPointRange<Float>, textAlone: Boolean, windowDp: Float, zoom: Float): Float {
+    val size = zoom * (if (windowDp < 600f) MOST_FILL else 1f) * (if (textAlone) TEXT_SCALE else 1f)
+    val most = maxOf(windowDp, lineRoomDp(windowDp) / (ink.endInclusive - ink.start).coerceAtLeast(0.01f))
+    return min(pageWidthPoints * MM_PER_POINT * size / MM_PER_DP, most)
+}
+
+/**
+ * The part of the width of a page [pageDp] wide that a window [windowDp] wide shows: all of it, or its middle, moved as
+ * far as it takes to show [ink] and, where there is room, a margin beside it.
+ */
+fun shownAcross(pageDp: Float, ink: ClosedFloatingPointRange<Float>, windowDp: Float): ClosedFloatingPointRange<Float> {
+    if (pageDp <= windowDp) return 0f..1f
+    // The window's width comes in whole dp, rounded down: up to one more reaches its edges.
+    val share = ((windowDp + 1f) / pageDp).coerceAtMost(1f)
+    val margin = ((share - (ink.endInclusive - ink.start)) / 2).coerceIn(0f, COMPACT_LINE_MARGIN_DP / pageDp)
+    val start = ((1f - share) / 2).coerceAtLeast(ink.endInclusive + margin - share).coerceAtMost(ink.start - margin).coerceIn(0f, 1f - share)
+    return start..start + share
+}
 
 /** The notation size a step [larger] or smaller than [percent], from [NOTATION_SIZES]; null past the end. */
 fun notationStep(percent: Int, larger: Boolean): Int? =

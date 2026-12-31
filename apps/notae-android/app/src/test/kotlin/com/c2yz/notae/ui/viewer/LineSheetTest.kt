@@ -94,9 +94,9 @@ class LineSheetTest {
 
     @Test
     fun aTrimmedPageGrowsToItsMarks() {
-        val span = (0.2f..0.4f).with(marks(0u), 0)
+        val span = InkSpan(0.2f..0.4f, 0f..1f).with(marks(0u), 0).down
         assertEquals(0.2f, span.start, 0.001f)
         assertEquals(0.51f, span.endInclusive, 0.001f)
-        assertEquals(0.2f..0.4f, (0.2f..0.4f).with(marks(0u), 1))
+        assertEquals(0.2f..0.4f, InkSpan(0.2f..0.4f, 0f..1f).with(marks(0u), 1).down)
     }
 }

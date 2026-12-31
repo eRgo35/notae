@@ -291,6 +291,8 @@ export type Viewer = {
   has_previous: boolean;
   has_next: boolean;
   set_position: PositionOf | null;
+  /** A piece of that set has native notation. The Android app sizes the pieces without any like it. */
+  set_has_lines: boolean;
   show_hint: boolean;
   overlay: Overlay | null;
   overlay_set_only: boolean;

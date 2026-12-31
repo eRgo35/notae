@@ -36,6 +36,7 @@ const viewerOf = (more: Partial<ViewerState> = {}): ViewerState => ({
   has_previous: false,
   has_next: true,
   set_position: { position: 1, total: 2 },
+  set_has_lines: false,
   show_hint: false,
   overlay: null,
   overlay_set_only: false,
@@ -319,6 +320,7 @@ const libraryViewer = (more: Partial<ViewerState> = {}) =>
     set_name: null,
     has_next: false,
     set_position: null,
+    set_has_lines: false,
     row: { ...row, item_id: null },
     ...more,
   });

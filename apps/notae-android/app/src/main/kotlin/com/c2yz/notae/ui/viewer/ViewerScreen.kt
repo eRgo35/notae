@@ -235,6 +235,9 @@ fun ViewerScreen(
             }
             NotationStepper((min(scale, linesZoom) * 100).roundToInt(), notationStep(now, larger = false), larger)
         }
+    } ?: (linesZoom * 100).roundToInt().takeIf { linesColumn && viewer.setHasLines }?.let { now ->
+        // A piece shown by its pages among others' lines: their size, which its pages follow.
+        NotationStepper(now, notationStep(now, larger = false), notationStep(now, larger = true))
     }
     // Also while the PDF is still opening, as after a rotation: no drawing starts that the lines would cover.
     val linesShown = linesOn && if (source == null) hasLines else linesFiles.isNotEmpty()

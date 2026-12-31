@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.c2yz.notae.core.Action
@@ -194,6 +195,39 @@ class SetColumnTest {
         assertEquals(400f, compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot().width.value, 1f)
         dragTo("Line 2 of 8")
         assertNoSteps()
+    }
+
+    private fun textAmongLines(size: Int): DpRect {
+        ink = 0.1f..0.4f
+        layout = layout.copy(notationSize = size.toUShort())
+        show(listOf(piece(1, 3), piece(2, 3, lines = false), piece(3, 3)).map { it.copy(setHasLines = true) }, start = 2)
+        waitFor("Page 1 of 3")
+        return compose.onNodeWithContentDescription("Page 1 of 3").getUnclippedBoundsInRoot()
+    }
+
+    @Test
+    fun amongLinesAPageOfTextFollowsTheirSize() {
+        val page = textAmongLines(30)
+        // A4 at 30 % and the tenth a phone adds, its larger text made as large as the lyrics.
+        assertEquals(1322.8f * 0.3f * 1.1f * 0.9f, page.width.value, 1f)
+        assertEquals(200f, (page.left + page.width / 2).value, 1f)
+    }
+
+    @Test
+    fun aPageOfTextTooLargeForAPhoneLosesItsBlankSidesFirst() {
+        val page = textAmongLines(170)
+        assertTrue("${page.width} wide", page.width > 600.dp)
+        // The ink is a fifth to four fifths of the page.
+        assertTrue("$page", (page.left + page.width * 0.2f).value in 7f..14f)
+        assertTrue("$page", (page.left + page.width * 0.8f).value in 386f..393f)
+    }
+
+    @Test
+    fun aPieceOfTextAmongLinesOffersTheirSize() {
+        textAmongLines(65)
+        compose.onNodeWithContentDescription("Page layout and size").performClick()
+        settle()
+        compose.onNodeWithText("65%", substring = true).assertExists()
     }
 
     @Test

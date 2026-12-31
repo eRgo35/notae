@@ -109,6 +109,7 @@ object Fixture {
         hasPrevious = false,
         hasNext = false,
         setPosition = setId?.let { PositionOf(1u, 2u) },
+        setHasLines = false,
         showHint = false,
         overlay = null,
         overlaySetOnly = false,

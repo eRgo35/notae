@@ -95,8 +95,8 @@ internal class OpenSheet(
     val pages: PageSource?,
     val bars: BarMap?,
     val error: String?,
-    /** The part of each page's height to show, or null for whole pages. */
-    val spans: List<ClosedFloatingPointRange<Float>>? = null,
+    /** The part of each page its ink takes, all there is to show of its height; null for whole pages. */
+    val spans: List<InkSpan>? = null,
 ) {
     /** Its lines, when it shows them. */
     val lines: LineSheet? get() = pages as? LineSheet
@@ -120,7 +120,8 @@ internal class ColumnLook(
 /**
  * A set as one column to scroll through (#252): [pieces], those near [current] in the set's order, one under another,
  * each after the first of the set under a rule with its place. A piece shows its lines ([ColumnLook.linesOn]) or, when it
- * has none, its pages: as wide as the window with [wholeWidth], among lines, else as the viewer's look has them. The
+ * has none, its pages: with [wholeWidth], among lines, as wide as the window or, in a set with any, in the size of the
+ * notes ([sizedPageDp]), else as the viewer's look has them. The
  * others open around the current one as they are ready, and [onShow] tells which one is being read. With [only] (while
  * drawing) the column holds that piece alone. [onPage] gives the page read of the current piece, and [onBeyond] a turn
  * past an end of the set or, with [only], of the piece.
@@ -170,6 +171,11 @@ internal fun SetColumn(
     val shown = pieces.subList(from, to + 1)
     val parts = shown.map { piece ->
         val sheet = sheets.getValue(piece.piece)
+        // Drawn on, a page shows its margins too.
+        val ink = sheet.spans?.let { spans -> spans.minOf { it.across.start }..spans.maxOf { it.across.endInclusive } }
+            ?.takeIf { look.drawing != piece.piece } ?: 0f..1f
+        val pageDp = sheet.pages?.takeIf { wholeWidth && piece.setHasLines && it.pageCount > 0 }
+            ?.let { sizedPageDp(it.pageWidthPoints(0), ink, textAlone = !piece.hasLines, look.windowDp, look.linesZoom) } ?: 0f
         val sheetLook = sheet.lines?.files?.firstOrNull()?.let { file ->
             val width = sheet.pages?.takeIf { it.pageCount > 0 }?.pageWidthPoints(0) ?: 0f
             LINES_LOOK.copy(
@@ -177,7 +183,7 @@ internal fun SetColumn(
                 blankDp = lineBlankDp(file, look.windowDp, look.linesZoom),
                 whitePaper = look.whitePaper,
             )
-        } ?: if (wholeWidth) ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth) else look.pages
+        } ?: if (wholeWidth) ViewLook(scroll = true, twoPages = false, scale = ViewerScale.FitWidth, lineDp = pageDp) else look.pages
         val rows = remember(sheet, sheetLook.twoPages) { rowsFor(sheet.pages?.pageCount ?: 0, sheetLook.twoPages) }
         val place = piece.setPosition
         SheetPart(
@@ -187,7 +193,8 @@ internal fun SetColumn(
             sheetLook,
             heading = place?.takeIf { it.position > 1u }?.let { { PieceRule(it.position.toInt(), it.total.toInt(), piece.row.title) } },
             message = sheet.error?.let { stringResource(R.string.viewer_cannot_open, it) },
-            spans = sheet.spans,
+            spans = sheet.spans?.map { it.down },
+            across = if (sheet.lines == null) shownAcross(pageDp, ink, look.windowDp) else 0f..1f,
         ) { index -> overlay(piece, sheet, index) }
     }
     val live by rememberUpdatedState(parts)
@@ -335,7 +342,7 @@ private fun rememberSheet(viewer: Viewer, look: ColumnLook, trim: Boolean, open:
     }
     val drawn = lines
     val trimmed = pages?.takeIf { trim && wanted.isEmpty() && it.pageCount <= MOST_TRIMMED }
-    val spans by produceState<Pair<PageSource, List<ClosedFloatingPointRange<Float>>>?>(null, trimmed) {
+    val spans by produceState<Pair<PageSource, List<InkSpan>>?>(null, trimmed) {
         value = trimmed?.let { source -> source to List(source.pageCount) { inkSpan(source, it) } }
     }
     var bars by remember(score) { mutableStateOf<Pair<LineSheet, BarMap>?>(null) }

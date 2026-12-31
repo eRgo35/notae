@@ -715,6 +715,8 @@ pub struct Viewer {
     pub has_next: bool,
     /// Its place among the set's pieces, skipping text notes and pieces not in the library.
     pub set_position: Option<PositionOf>,
+    /// A piece of that set has native notation, so its pieces without any are sized like it.
+    pub set_has_lines: bool,
     /// Show "Scores now open in Notae. Change it in Settings."
     pub show_hint: bool,
     /// The drawings shown: the set item's own ("In this set only"), else the score's, which
@@ -1168,6 +1170,14 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
     });
     let status = model.status();
     let prefs = model.ui_prefs();
+    let set_has_lines = model
+        .viewer_set_id()
+        .and_then(|id| model.sets().get(id))
+        .is_some_and(|set| {
+            browse::set_entries(model.search_rows(), set).iter().any(
+                |entry| matches!(entry, browse::SetEntry::Piece(row) if row.notation.is_some()),
+            )
+        });
     let viewer_of = |row: SearchRow, place: Option<SetPlace>, uri: String| {
         let (overlay, overlay_set_only) = model.viewer_overlay(&row);
         let modern_from_page = row.modern_from_page;
@@ -1200,6 +1210,7 @@ pub(super) fn build(model: &UiModel, extras: &Extras<'_>) -> Snapshot {
                 position: count(place.position),
                 total: count(place.total),
             }),
+            set_has_lines,
             show_hint: model.viewer_hint_due(),
             content_changed: overlay
                 .as_ref()

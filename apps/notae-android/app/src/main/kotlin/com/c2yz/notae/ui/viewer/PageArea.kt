@@ -465,7 +465,8 @@ private fun LazyListState.shownRow(last: Int): Int = if (!canScrollForward && ca
 
 /**
  * A score in a scrolled column: the [rows] of [source]'s pages in [look], under [heading], each page with its [overlay];
- * or, when it could not be opened, only the [message]. [spans] is the part of each page's height shown, null for all of it.
+ * or, when it could not be opened, only the [message]. [spans] is the part of each page's height shown, null for all of it,
+ * and [across] the part of every page's width.
  * [key] tells it from the column's other parts.
  */
 internal class SheetPart(
@@ -476,6 +477,7 @@ internal class SheetPart(
     val heading: (@Composable () -> Unit)? = null,
     val message: String? = null,
     val spans: List<ClosedFloatingPointRange<Float>>? = null,
+    val across: ClosedFloatingPointRange<Float> = 0f..1f,
     val overlay: @Composable (pageIndex: Int) -> Unit = {},
 ) {
     /** Its items in the column: its rows, or one for the message. */
@@ -591,7 +593,11 @@ internal fun ScrolledParts(
                     part.source?.let { source ->
                         // Lines fit the width alone: a block of verses taller than the window zooms as the lines around it do.
                         val linesWidth = if (part.look.lineDp > 0f) part.look.lineDp * pxPerDp else minOf(area.width, linesMax)
-                        val fitted = if (part.look.lines) Size(linesWidth, Float.POSITIVE_INFINITY) else area
+                        val fitted = when {
+                            part.look.lines -> Size(linesWidth, Float.POSITIVE_INFINITY)
+                            part.look.lineDp > 0f -> Size(linesWidth, area.height)
+                            else -> area
+                        }
                         RowSizes(source, part.rows, part.look, fitted, gap, dpi)
                     }
                 }
@@ -599,7 +605,9 @@ internal fun ScrolledParts(
         }
         // A page of lines wider than the window loses its blank sides first, so the notes stay centred without a pan.
         val widest = parts.indices.maxOfOrNull { at ->
-            val width = sizes[at]?.base?.maxOfOrNull { it.width } ?: 0f
+            val width = (sizes[at]?.base?.maxOfOrNull { it.width } ?: 0f) * parts[at].across.let { it.endInclusive - it.start }
+            // A page cut to the window's width may be a dp wider, which is nothing to pan to.
+            if (parts[at].across != 0f..1f) return@maxOfOrNull width.coerceAtMost(area.width)
             width - (width - area.width).coerceIn(0f, 2 * parts[at].look.blankDp * pxPerDp)
         } ?: 0f
         val sizesOf = { index: Int -> items.getOrNull(index)?.let { (at, row) -> sizes[at]?.let { it to row } } }
@@ -669,14 +677,16 @@ internal fun ScrolledParts(
                         val fitBoxes = pageBoxes(aspects, base, gap)
                         val span = part.spans?.getOrNull(row.first)?.takeIf { row.first == row.last }
                         Box(
-                            (if (span != null) Modifier.clipToBounds() else Modifier).layout { measurable, _ ->
+                            (if (span != null || part.across != 0f..1f) Modifier.clipToBounds() else Modifier).layout { measurable, _ ->
                                 val scaled = base * zoom.factor
                                 val width = scaled.width.roundToInt()
                                 val height = scaled.height.roundToInt()
                                 val placeable = measurable.measure(Constraints.fixed(width, height))
                                 val top = (height * (span?.start ?: 0f)).roundToInt()
                                 val bottom = (height * (span?.endInclusive ?: 1f)).roundToInt()
-                                layout(width, bottom - top) { placeable.place(0, -top) }
+                                val left = (width * part.across.start).roundToInt()
+                                val right = (width * part.across.endInclusive).roundToInt()
+                                layout(right - left, bottom - top) { placeable.place(-left, -top) }
                             },
                         ) {
                             aspects.indices.forEach { page ->

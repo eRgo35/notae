@@ -9,6 +9,12 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+### Fixed
+
+- Android: in a set read line by line, a page of words alone is as large as the words under the notes and follows
+  Notation size. It was always as wide as the window: too small on a phone, too large on a tablet. On a phone its blank
+  sides are cut off first; while you draw on it, the whole page shows.
+
 ## [0.29.0] - 2026-12-30
 
 See [`docs/release-notes/v0.29.0.md`](docs/release-notes/v0.29.0.md).
