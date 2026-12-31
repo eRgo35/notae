@@ -9,6 +9,10 @@ The hand-written release notes for each version live in
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-31
+
+See [`docs/release-notes/v0.29.1.md`](docs/release-notes/v0.29.1.md).
+
 ### Fixed
 
 - Android: in a set read line by line, a page of words alone is as large as the words under the notes and follows

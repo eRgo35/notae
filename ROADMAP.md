@@ -7,7 +7,7 @@ Notae has one maintainer. Work is tracked in
 The planned versions below are written from the open milestones whenever an
 issue or milestone changes; this page is the short version.
 
-## Released: 0.29.0
+## Released: 0.29.1
 
 0.5.0 replaced the Rust UI with a Jetpack Compose app over a UniFFI Rust core
 (application id `com.c2yz.notae`, Android only). 0.6.0 added phone layouts,
@@ -53,7 +53,8 @@ drawing toolbar with icons and colors, and 0.24.4 updates dependencies.
 0.26.3 closes the gaps around text pages in a set read Line by line,
 0.27.0 opens a score with one tap everywhere and shows a set as one grid,
 0.28.0 puts a set in order by holding and dragging its pieces in that grid,
-and 0.29.0 draws on the lines in Line by line and orders and archives sets.
+0.29.0 draws on the lines in Line by line and orders and archives sets,
+and 0.29.1 sizes pages of words in a set like the notes around them.
 See [`CHANGELOG.md`](CHANGELOG.md).
 
 Notae has been on Google Play (internal testing) since 0.7.1
